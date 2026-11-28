@@ -24,9 +24,9 @@ def test_model_field_descriptions() -> None:
 
     for domain in domains:
         model_classes = [x for x in vars(domain).values() if is_model_class(x)]
-        assert (
-            model_classes
-        ), f"no model classes discovered in domain module {domain.__name__}"
+        assert model_classes, (
+            f"no model classes discovered in domain module {domain.__name__}"
+        )
 
         for model_class in model_classes:
             fields: dict[str, Any] = {}
@@ -35,9 +35,9 @@ def test_model_field_descriptions() -> None:
 
             for field_name, field_info in fields.items():
                 desc = getattr(field_info, "description", None)
-                assert (
-                    desc is not None
-                ), f"{domain.__name__}.{model_class.__name__}.{field_name} has no description, add Field(description=...)"
-                assert (
-                    str(desc).strip() != ""
-                ), f"{domain.__name__}.{model_class.__name__}.{field_name} description is empty"
+                assert desc is not None, (
+                    f"{domain.__name__}.{model_class.__name__}.{field_name} has no description, add Field(description=...)"
+                )
+                assert str(desc).strip() != "", (
+                    f"{domain.__name__}.{model_class.__name__}.{field_name} description is empty"
+                )

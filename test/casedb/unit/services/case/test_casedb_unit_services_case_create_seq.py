@@ -1,7 +1,6 @@
 import gzip
 import hashlib
 from contextlib import nullcontext
-from test.util.mock_compat import Mock
 from uuid import UUID, uuid4
 
 import pytest
@@ -16,6 +15,7 @@ from gen_epix.casedb.domain import exc
 from gen_epix.casedb.services.case import create_seq
 from gen_epix.casedb.services.case.base import BaseCaseService
 from gen_epix.fastapp import CrudOperation
+from test.util.mock_compat import Mock
 
 _FILE_CONTENT = b"test file content"
 

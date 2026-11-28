@@ -1,10 +1,6 @@
 """Integration test for deleting casedb operational and reference data."""
 
 import logging
-from test.casedb.casedb_test_client import CasedbTestClient as Env
-from test.test_client.enum import (
-    EnumTestType as EnumTestType,  # to avoid PyTest warning
-)
 
 import pytest
 
@@ -14,6 +10,10 @@ from gen_epix.commondb.domain.util import get_app_cfgs
 from gen_epix.commondb.test.util import set_log_level
 from gen_epix.fastapp import CrudOperation
 from gen_epix.seqdb.domain import enum as seqdb_enum
+from test.casedb.casedb_test_client import CasedbTestClient as Env
+from test.test_client.enum import (
+    EnumTestType as EnumTestType,  # to avoid PyTest warning
+)
 
 TEST_TYPE = EnumTestType.CASEDB_INTEGRATION_CONTENT
 
@@ -70,9 +70,9 @@ class TestDeleteRefData:
         orgs_before = self._read_all(env, command.OrganizationCrudCommand, root_user)
         assert users_before, "expected demo users to exist before deletion"
         assert orgs_before, "expected demo organizations to exist before deletion"
-        assert self._read_all(
-            env, command.CaseTypeCrudCommand, root_user
-        ), "expected demo case types (reference data) to exist before deletion"
+        assert self._read_all(env, command.CaseTypeCrudCommand, root_user), (
+            "expected demo case types (reference data) to exist before deletion"
+        )
 
         ops_result = env.handle(command.DeleteAllOperationalDataCommand(user=root_user))
         assert ops_result.success, ops_result.details

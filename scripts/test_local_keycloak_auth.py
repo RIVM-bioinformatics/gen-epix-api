@@ -62,7 +62,7 @@ def read_json(response: httpx.Response, stage: str) -> dict[str, Any]:
             body = response.json()
             if isinstance(body, dict):
                 hint = hints.get(body.get("error"), "")
-        except (ValueError, TypeError):
+        except ValueError, TypeError:
             pass
         raise AuthenticationTestError(
             f"{stage}: HTTP {response.status_code}. {hint}".rstrip()
@@ -148,7 +148,7 @@ def obtain_token(client: httpx.Client) -> str:
             issuer=ISSUER,
             options={"require": ["iss", "sub", "aud", "exp", "iat"]},
         )
-    except (jwt.PyJWTError, StopIteration, ValueError, KeyError, TypeError):
+    except jwt.PyJWTError, StopIteration, ValueError, KeyError, TypeError:
         raise AuthenticationTestError(
             "Token signature, issuer, audience or timestamps are invalid."
         ) from None
@@ -171,7 +171,7 @@ def tls_context(ca_file: str | None) -> ssl.SSLContext:
             root_ca = Path(result.stdout.strip()) / "rootCA.pem"
             if root_ca.is_file():
                 ca_file = str(root_ca)
-        except (OSError, subprocess.SubprocessError):
+        except OSError, subprocess.SubprocessError:
             pass
     return ssl.create_default_context(cafile=ca_file)
 

@@ -210,9 +210,7 @@ def set_entity_repository_model_classes(
     """
     if field_name_map is None:
         field_name_map = {}
-    sa_metadata_field_names = (
-        set()
-    )  # Currently no SA-specific metadata fields, but this would be the place to add any if needed in the future, based on row_metadata_mixin_class
+    sa_metadata_field_names = set()  # Currently no SA-specific metadata fields, but this would be the place to add any if needed in the future, based on row_metadata_mixin_class
     sa_model_map = _build_sa_model_map(sa_models_by_service_type)
     for entity in domain.get_dag_sorted_entities():
         if not entity.persistable:

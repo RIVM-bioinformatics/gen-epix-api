@@ -5,7 +5,6 @@ Tests validate the SNP batch validation logic in
 upload_verify_batch_refdata.py.
 """
 
-from test.util.mock_compat import Mock
 from typing import Any
 from uuid import UUID, uuid4
 
@@ -40,6 +39,7 @@ from gen_epix.seqdb.services.seq.upload_verify_batch_refdata import (
     _verify_batch_refdata_snp_profiles,
     _verify_snp_reference_sequences,
 )
+from test.util.mock_compat import Mock
 
 
 class BaseSnpUploadTestCase:
@@ -204,12 +204,12 @@ class BaseSnpUploadTestCase:
     def expectBatchProcessed(self, upload_result: UploadResult) -> None:
         if upload_result.status not in EtlStatusSet.SUCCEEDED.value:
             pytest.fail(
-                "Upload was not processed," f" status: {upload_result.status.value}"
+                f"Upload was not processed, status: {upload_result.status.value}"
             )
 
     def expectBatchFailed(self, upload_result: UploadResult) -> None:
         if upload_result.status not in EtlStatusSet.FAILED.value:
-            pytest.fail("Upload did not fail," f" status: {upload_result.status.value}")
+            pytest.fail(f"Upload did not fail, status: {upload_result.status.value}")
 
     def expectHasLogCode(
         self,

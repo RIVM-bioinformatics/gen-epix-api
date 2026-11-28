@@ -52,7 +52,7 @@ class Client:
             _, hashed_marker, salt, stored_hash = parts
             computed_hash = hashlib.sha256((secret + salt).encode()).hexdigest()
             return secrets.compare_digest(stored_hash, computed_hash)
-        except (ValueError, IndexError):
+        except ValueError, IndexError:
             return False
 
     def validate_scopes(self, requested_scopes: list[str]) -> list[str]:

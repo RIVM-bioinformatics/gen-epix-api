@@ -36,7 +36,6 @@ def case_service_retrieve_is_own_cases(
     right = enum.CaseRight.READ_CASE
 
     with repository.uow() as uow:
-
         is_full_access = case_abac.is_full_access
         has_case_read = case_abac.get_combinations_with_access_right(right)
         if case_type_id not in has_case_read and not is_full_access:

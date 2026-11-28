@@ -7,7 +7,6 @@ agent, and etiology models persisted through the shared domain model layer.
 # pylint: disable=too-few-public-methods
 # This module defines base classes, methods are added later
 
-
 import json
 from typing import Any, ClassVar, Self
 from uuid import UUID

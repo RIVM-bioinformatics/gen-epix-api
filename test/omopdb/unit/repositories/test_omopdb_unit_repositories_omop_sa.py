@@ -1,7 +1,6 @@
 """Tests for SQLAlchemy OMOP repository result assembly."""
 
 from datetime import date
-from test.util.mock_compat import Mock
 from uuid import UUID
 
 import pytest
@@ -14,6 +13,7 @@ from gen_epix.omopdb.domain import model
 from gen_epix.omopdb.domain.enum import ServiceType
 from gen_epix.omopdb.repositories import sa_model as omop_sa
 from gen_epix.omopdb.repositories.omop_sa import OmopSARepository
+from test.util.mock_compat import Mock
 
 _PERSON_ID = UUID("00000000-0000-0000-0000-000000000001")
 _MISSING_PERSON_ID = UUID("00000000-0000-0000-0000-000000000002")

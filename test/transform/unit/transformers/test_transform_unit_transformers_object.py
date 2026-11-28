@@ -1,11 +1,10 @@
 """Test whole-object transformation behavior."""
 
-from test.util.mock_compat import Mock
-
 import pytest
 
 from gen_epix.transform.adapter import ObjectAdapter
 from gen_epix.transform.transformers.object import ObjectTransformer
+from test.util.mock_compat import Mock
 
 
 def test_transform_passes_unwrapped_object_and_adapts_replacement() -> None:

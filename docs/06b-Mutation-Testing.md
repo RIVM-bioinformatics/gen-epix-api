@@ -36,7 +36,7 @@ Practical rule:
 - Dev dependencies installed:
 
 ```console
-python -m pip install -r dev-requirements.txt
+uv sync --extra server
 ```
 
 ---
@@ -50,7 +50,7 @@ python -m pip install -r dev-requirements.txt
 Official `pytest-gremlins` default usage is:
 
 ```console
-python -m pytest --gremlins
+uv run python -m pytest --gremlins
 ```
 
 In this repository, that default command currently hits unrelated pytest collection errors before mutation execution is useful. For stable local runs, use the repository baseline below with `-c pytest.gremlins.ini`.
@@ -58,19 +58,19 @@ In this repository, that default command currently hits unrelated pytest collect
 If you want to verify current collection health quickly:
 
 ```console
-python -m pytest --collect-only -q
+uv run python -m pytest --collect-only -q
 ```
 
 ### Full run
 
 ```console
-python -m pytest -c pytest.gremlins.ini --gremlins
+uv run python -m pytest -c pytest.gremlins.ini --gremlins
 ```
 
 ### Full run with HTML report
 
 ```console
-python -m pytest -c pytest.gremlins.ini --gremlins --gremlin-report=html
+uv run python -m pytest -c pytest.gremlins.ini --gremlins --gremlin-report=html
 ```
 
 If full-suite collection fails, `pytest-gremlins` can still write an HTML report (when requested) to `gremlin-report.html`. For reliable local usage, prefer the scoped commands below.
@@ -82,21 +82,21 @@ If full-suite collection fails, `pytest-gremlins` can still write an HTML report
 Mutation testing can be slow. Start with a focused path:
 
 ```console
-python -m pytest -c pytest.gremlins.ini test/filter/unit --gremlins \
+uv run python -m pytest -c pytest.gremlins.ini test/filter/unit --gremlins \
   --gremlin-targets=gen_epix/filter
 ```
 
 Or a single test module:
 
 ```console
-python -m pytest -c pytest.gremlins.ini test/filter/unit/test_base_filter.py --gremlins \
+uv run python -m pytest -c pytest.gremlins.ini test/filter/unit/test_base_filter.py --gremlins \
   --gremlin-targets=gen_epix/filter/base.py
 ```
 
 ### Reliable scoped run with cache (bash)
 
 ```bash
-python -m pytest -c pytest.gremlins.ini test/filter/unit --gremlins \
+uv run python -m pytest -c pytest.gremlins.ini test/filter/unit --gremlins \
   --gremlin-targets=gen_epix/filter \
   --gremlin-cache \
   --gremlin-report=html
@@ -105,7 +105,7 @@ python -m pytest -c pytest.gremlins.ini test/filter/unit --gremlins \
 ### Reliable scoped run with cache (PowerShell)
 
 ```powershell
-python -m pytest -c pytest.gremlins.ini test/filter/unit --gremlins `
+uv run python -m pytest -c pytest.gremlins.ini test/filter/unit --gremlins `
   --gremlin-targets=gen_epix/filter `
   --gremlin-cache `
   --gremlin-report html
@@ -116,7 +116,7 @@ python -m pytest -c pytest.gremlins.ini test/filter/unit --gremlins `
 1. Warm cache (expected: mostly/all misses):
 
 ```bash
-python -m pytest -c pytest.gremlins.ini test/filter/unit --gremlins \
+uv run python -m pytest -c pytest.gremlins.ini test/filter/unit --gremlins \
   --gremlin-targets=gen_epix/filter \
   --gremlin-cache --gremlin-clear-cache \
   --gremlin-report=html
@@ -125,7 +125,7 @@ python -m pytest -c pytest.gremlins.ini test/filter/unit --gremlins \
 2. Re-run using cache (expected: many/all `cache hit (skipping)`):
 
 ```bash
-python -m pytest -c pytest.gremlins.ini test/filter/unit --gremlins \
+uv run python -m pytest -c pytest.gremlins.ini test/filter/unit --gremlins \
   --gremlin-targets=gen_epix/filter \
   --gremlin-cache
 ```
@@ -205,11 +205,7 @@ Or from VS Code:
 ### Create and activate virtual environment (inside WSL)
 
 ```bash
-python3 -m venv .venv-wsl
-source .venv-wsl/bin/activate
-python -m pip install -U pip
-python -m pip install -r requirements.txt
-python -m pip install -r dev-requirements.txt
+uv sync --extra server
 ```
 
 ### Run mutation testing in WSL
@@ -217,13 +213,13 @@ python -m pip install -r dev-requirements.txt
 Full run:
 
 ```bash
-python -m pytest -c pytest.gremlins.ini --gremlins --gremlin-report=html
+uv run python -m pytest -c pytest.gremlins.ini --gremlins --gremlin-report=html
 ```
 
 Scoped run with cache and HTML report:
 
 ```bash
-python -m pytest -c pytest.gremlins.ini test/filter/unit --gremlins \
+uv run python -m pytest -c pytest.gremlins.ini test/filter/unit --gremlins \
   --gremlin-targets=gen_epix/filter \
   --gremlin-cache \
   --gremlin-report=html
@@ -232,7 +228,7 @@ python -m pytest -c pytest.gremlins.ini test/filter/unit --gremlins \
 Re-run same scope using cache (console summary):
 
 ```bash
-python -m pytest -c pytest.gremlins.ini test/filter/unit --gremlins \
+uv run python -m pytest -c pytest.gremlins.ini test/filter/unit --gremlins \
   --gremlin-targets=gen_epix/filter \
   --gremlin-cache
 ```
@@ -248,10 +244,10 @@ cd ~/projects/gen-epix-api
 ```
 
 2. Sync changes (e.g. via `git pull`/`merge`).
-3. Re-activate your virtual environment:
+3. Sync the uv-managed project environment:
 
 ```bash
-source .venv-wsl/bin/activate
+uv sync --extra server
 ```
 
 4. Verify key config changes are present:
@@ -264,7 +260,7 @@ grep -n "mutants" pytest.ini || echo "MISSING: mutants ignore in pytest.ini"
 5. Optional quick validation before a long run:
 
 ```bash
-python -m pytest -c pytest.gremlins.ini --collect-only -q
+uv run python -m pytest -c pytest.gremlins.ini --collect-only -q
 ```
 
 ---
@@ -295,6 +291,6 @@ python -m pytest -c pytest.gremlins.ini --collect-only -q
 ## Evidence Sources
 
 - `Extending-the-System-mutation_testing.md` (primary source, adapted nearly intact)
-- `dev-requirements.txt#L1-L25`
+- `pyproject.toml` and `uv.lock`
 - `pytest.gremlins.ini`
 - `pyproject.toml` (`[tool.pytest-gremlins]` section)

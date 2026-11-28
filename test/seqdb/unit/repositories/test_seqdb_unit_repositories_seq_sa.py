@@ -2,10 +2,6 @@
 
 import json
 from datetime import datetime, timezone
-from test.seqdb.unit.repositories.seq_fasta_test_support import (
-    create_seq,
-    expected_fasta,
-)
 from types import SimpleNamespace
 from typing import Any, cast
 from uuid import uuid4
@@ -18,6 +14,10 @@ from gen_epix.fastapp import exc
 from gen_epix.fastapp.repositories.sa import SAUnitOfWork
 from gen_epix.seqdb.domain import enum, model
 from gen_epix.seqdb.repositories.seq_sa import SeqSARepository
+from test.seqdb.unit.repositories.seq_fasta_test_support import (
+    create_seq,
+    expected_fasta,
+)
 
 
 class FakeSession:

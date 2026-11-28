@@ -68,7 +68,6 @@ the OMOP person domain:
 """
 
 from datetime import date, datetime, timezone
-from test.util.mock_compat import Mock
 from uuid import UUID, uuid4
 
 import pytest
@@ -104,6 +103,7 @@ from gen_epix.omopdb.domain.model import (
 )
 from gen_epix.omopdb.services.omop.base import BaseOmopService
 from gen_epix.omopdb.services.omop.upload import PersonBatchUploader
+from test.util.mock_compat import Mock
 
 # ---------------------------------------------------------------------------
 # Base test case
@@ -923,9 +923,7 @@ class Test6Identifiers(BasePersonUploadTestCase):
         self.expectBatchProcessed(batch_result)
         self.expectStatusCount(batch_result, n_created=2)
         assert batch_result.persons[0].id == created_person_id
-        assert (
-            batch_result.persons[0].identifiers[0].id == created_identifier_id
-        )  # type: ignore[index]
+        assert batch_result.persons[0].identifiers[0].id == created_identifier_id  # type: ignore[index]
 
 
 # ---------------------------------------------------------------------------

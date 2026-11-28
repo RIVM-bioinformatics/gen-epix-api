@@ -1,4 +1,3 @@
-from test.util.mock_compat import Mock
 from uuid import UUID, uuid4
 
 import pytest
@@ -6,6 +5,7 @@ import pytest
 from gen_epix.commondb.domain import command, enum
 from gen_epix.commondb.domain.model.organization import User
 from gen_epix.commondb.policies.update_user_policy import UpdateUserPolicy
+from test.util.mock_compat import Mock
 
 
 def _make_role_set_map() -> dict[enum.RoleSet, set[str]]:

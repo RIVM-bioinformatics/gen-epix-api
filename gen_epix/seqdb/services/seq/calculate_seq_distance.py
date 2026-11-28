@@ -641,9 +641,9 @@ def _get_existing_profile_distance_updates(
         if distance <= max_stored_distance:
             updates[str(new_profile.id)] = distance
             # Symmetry: reverse entry is serialized into the new SeqDistance at step 6.
-            new_profile_distance_maps[new_profile.id][
-                str(existing_profile.id)
-            ] = distance
+            new_profile_distance_maps[new_profile.id][str(existing_profile.id)] = (
+                distance
+            )
     return updates
 
 
@@ -900,7 +900,8 @@ def _calculate_and_store_distances(
     # ID; values grow incrementally as the chunk loop processes existing
     # profiles. The final maps are written to SeqDistance.content in step 6.
     new_profile_distance_maps: dict[UUID, dict[str, float]] = {
-        x.id: {} for x in new_seq_profiles  # type: ignore[misc]
+        x.id: {}
+        for x in new_seq_profiles  # type: ignore[misc]
     }
 
     # Step 1 — Concurrency guard (uses caller's uow — read-only).
@@ -1237,7 +1238,7 @@ def _parse_nextclade_profile_content(content: str) -> _ParsedNextcladeProfile:
     alignment_end = int(nextclade_fields.get("alignment_end", _default_end))
     if alignment_end < alignment_start:
         raise ValueError(
-            "Invalid Nextclade alignment range: " f"{alignment_start}-{alignment_end}"
+            f"Invalid Nextclade alignment range: {alignment_start}-{alignment_end}"
         )
 
     variant_states: dict[int, tuple[str, str | None]] = {

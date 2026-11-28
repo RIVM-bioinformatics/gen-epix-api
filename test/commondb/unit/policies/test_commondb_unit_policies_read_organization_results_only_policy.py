@@ -1,4 +1,3 @@
-from test.util.mock_compat import Mock
 from typing import Any, cast
 from uuid import UUID, uuid4
 
@@ -16,6 +15,7 @@ from gen_epix.fastapp.services.rbac.service import (
     BaseRbacService as FastBaseRbacService,
 )
 from gen_epix.fastapp.user_manager import BaseUserManager as FastBaseUserManager
+from test.util.mock_compat import Mock
 
 
 class BasePolicyTestCase:
@@ -40,10 +40,14 @@ class BasePolicyTestCase:
             pass
 
         class DummyUserManager(FastBaseUserManager):
-            def construct_user_instance_from_claims(self, claims: dict[str, Any]) -> model.User | None:  # type: ignore[override]
+            def construct_user_instance_from_claims(
+                self, claims: dict[str, Any]
+            ) -> model.User | None:  # type: ignore[override]
                 return None
 
-            def create_root_user_from_claims(self, claims: dict[str, Any]) -> model.User:  # type: ignore[override]
+            def create_root_user_from_claims(
+                self, claims: dict[str, Any]
+            ) -> model.User:  # type: ignore[override]
                 return model.User(
                     id=uuid4(),
                     key=claims.get("email", "root@example.com"),
@@ -62,7 +66,9 @@ class BasePolicyTestCase:
             def auto_create_new_user(self, claims: dict[str, Any]) -> model.User | None:  # type: ignore[override]
                 return None
 
-            def create_new_user_from_token(self, user: model.User, token: str, **kwargs: Any) -> model.User:  # type: ignore[override]
+            def create_new_user_from_token(
+                self, user: model.User, token: str, **kwargs: Any
+            ) -> model.User:  # type: ignore[override]
                 return user
 
             def is_existing_user_by_key(self, user_key: str | None, uow: Any) -> bool:  # type: ignore[override]

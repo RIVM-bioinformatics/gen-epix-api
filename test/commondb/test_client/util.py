@@ -1,6 +1,5 @@
 import logging
 from collections.abc import Hashable
-from test.test_client.util import get_test_name, get_test_output_dir
 from typing import Any
 
 from gen_epix.commondb.api.exc import LAST_HANDLED_EXCEPTION
@@ -11,6 +10,7 @@ from gen_epix.commondb.domain.policy.permission import RoleGenerator
 from gen_epix.commondb.env import AppComposer
 from gen_epix.commondb.test.endpoint_test_client import EndpointTestClient
 from gen_epix.commondb.test.test_client import TestClient
+from test.test_client.util import get_test_name, get_test_output_dir
 
 TEST_CLIENTS: dict[Hashable, TestClient] = {}
 

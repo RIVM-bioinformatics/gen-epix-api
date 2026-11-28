@@ -6,11 +6,12 @@ import subprocess
 import sys
 import threading
 import time
-from test.test_client.enum import ServerType, ServerTypeSet
 from typing import Any
 
 import httpx
 import uvicorn
+
+from test.test_client.enum import ServerType, ServerTypeSet
 
 
 class ServerManager:
@@ -333,13 +334,11 @@ class ServerManager:
                     and callable(killpg)
                     and callable(getpgid)
                 ):
-                    killpg(
-                        getpgid(self.process.pid), signal.SIGTERM
-                    )  # pylint: disable=not-callable
+                    killpg(getpgid(self.process.pid), signal.SIGTERM)  # pylint: disable=not-callable
             elif os.name == "nt":
                 self.process.send_signal(signal.CTRL_BREAK_EVENT)
             self.process.wait(timeout=10)
-        except (subprocess.TimeoutExpired, ProcessLookupError):
+        except subprocess.TimeoutExpired, ProcessLookupError:
             if os.name == "posix":
                 try:
                     killpg = getattr(os, "killpg", None)
@@ -353,9 +352,7 @@ class ServerManager:
                         and callable(killpg)
                         and callable(getpgid)
                     ):
-                        killpg(
-                            getpgid(self.process.pid), sigkill
-                        )  # pylint: disable=not-callable
+                        killpg(getpgid(self.process.pid), sigkill)  # pylint: disable=not-callable
                 except ProcessLookupError:
                     # Process group already does not exist; safe to ignore during cleanup
                     pass

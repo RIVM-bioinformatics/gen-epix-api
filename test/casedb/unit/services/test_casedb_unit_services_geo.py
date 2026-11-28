@@ -1,6 +1,5 @@
 """Test concrete casedb geographic service behavior."""
 
-from test.util.mock_compat import Mock
 from uuid import uuid4
 
 import pytest
@@ -8,6 +7,7 @@ import pytest
 from gen_epix.casedb.domain import command
 from gen_epix.casedb.domain.enum import ServiceType
 from gen_epix.casedb.services.geo import GeoService
+from test.util.mock_compat import Mock
 
 
 def test_retrieve_containing_region_is_explicitly_unsupported() -> None:

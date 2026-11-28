@@ -294,7 +294,7 @@ use a new normal benchmark to measure the effect of any changes.
 You can rebuild reports from saved files without starting any applications:
 
 ```bash
-.venv/bin/python -m scripts.startup_benchmark report \
+uv run python -m scripts.startup_benchmark report \
   BENCHMARK_DIRECTORY/results.json \
   --diagnostics DIAGNOSTIC_DIRECTORY/diagnostics.json \
   --output REPORT_DIRECTORY
@@ -311,7 +311,7 @@ Generate a single interactive HTML file with `--input`. This leaves the existing
 positional-input directory report above unchanged:
 
 ```bash
-.venv/bin/python -m scripts.startup_benchmark report \
+uv run python -m scripts.startup_benchmark report \
   --input BENCHMARK_DIRECTORY/results.json \
   --output report.html
 
@@ -321,8 +321,8 @@ positional-input directory report above unchanged:
   --output report.html
 ```
 
-Install the dashboard dependencies with `python -m pip install -r
-dev-requirements.txt`. Jinja2 and Plotly are loaded only for HTML reports; the
+Install the project dependencies with `uv sync --extra server`. Jinja2 and Plotly
+are in the default `dev` group and are loaded only for HTML reports; the
 measurement and existing directory-report commands do not need them. Report
 generation does not launch applications and can run outside Linux/WSL.
 

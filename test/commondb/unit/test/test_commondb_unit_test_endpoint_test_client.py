@@ -1,7 +1,6 @@
 """Tests for the shared commondb endpoint test client."""
 
 import json
-from test.util.mock_compat import Mock
 from types import SimpleNamespace
 from uuid import UUID, uuid4
 
@@ -15,6 +14,7 @@ from gen_epix.commondb.domain import command, model
 from gen_epix.commondb.test.endpoint_test_client import EndpointTestClient
 from gen_epix.fastapp import Command, CrudOperation
 from gen_epix.filter.equals_string import EqualsStringFilter
+from test.util.mock_compat import Mock
 
 
 @pytest.fixture

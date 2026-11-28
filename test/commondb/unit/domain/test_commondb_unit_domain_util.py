@@ -4,7 +4,6 @@ import os
 from contextlib import nullcontext
 from enum import Enum
 from pathlib import Path
-from test.util.mock_compat import Mock
 from typing import ClassVar
 
 import pytest
@@ -31,6 +30,7 @@ from gen_epix.commondb.domain.util import (
 from gen_epix.fastapp import Command, Model, ModelFieldProps, exc
 from gen_epix.fastapp.domain.entity import Entity
 from gen_epix.fastapp.enum import CrudOperation
+from test.util.mock_compat import Mock
 
 
 class _TestServiceType(Enum):
@@ -269,8 +269,9 @@ def test_get_app_cfgs_builds_each_repository_config_and_links_seqdb(
     assert len(env_calls) == len(DevRepositoryConfig)
     assert all(cfg.log_level == "DEBUG" for cfg in cfgs.values())
     for name, cfg in cfgs.items():
-        assert cfg.cfg["service"]["seqdb"]["props"]["local_client"]["app_cfg"] is (
-            seqdb_cfgs[name]
+        assert (
+            cfg.cfg["service"]["seqdb"]["props"]["local_client"]["app_cfg"]
+            is (seqdb_cfgs[name])
         )
 
 

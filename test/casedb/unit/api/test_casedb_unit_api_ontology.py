@@ -1,5 +1,4 @@
 import asyncio
-from test.util.mock_compat import Mock, patch
 from typing import NoReturn
 from uuid import UUID, uuid4
 
@@ -10,6 +9,7 @@ from pydantic import ValidationError
 from gen_epix.casedb.api import ontology as ontology_module
 from gen_epix.casedb.domain import command, enum, model
 from gen_epix.commondb.domain.literal import MAX_REQUEST_BODY_ITERABLE_FIELD_LENGTH
+from test.util.mock_compat import Mock, patch
 
 ENDPOINT_PATH = "/diseases/{disease_id}/etiological_agents"
 

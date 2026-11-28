@@ -1,12 +1,11 @@
 """Regression tests for SQL unit-of-work exception propagation."""
 
-from test.util.mock_compat import Mock
-
 import pytest
 from sqlalchemy.exc import IntegrityError
 
 from gen_epix.fastapp import exc
 from gen_epix.fastapp.repositories.sa.unit_of_work import SAUnitOfWork
+from test.util.mock_compat import Mock
 
 
 @pytest.mark.parametrize("error_class", [KeyError, ValueError, RuntimeError])

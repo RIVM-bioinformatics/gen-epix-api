@@ -52,7 +52,7 @@ The SQL Compose files document client settings and startup commands. Avoid
 ### Full test suite (CI entry point)
 
 ```
-python run.py test_all
+uv run python run.py test_all
 ```
 
 This runs curated test directories via `coverage` and writes HTML/XML reports to `test/output/`. Performance and code-quality test folders are intentionally excluded from the default run. (Source: `run.py#L163-L200`; Source: `.github/workflows/main.yml#L167-L170`)
@@ -62,7 +62,7 @@ This runs curated test directories via `coverage` and writes HTML/XML reports to
 Use the `run_test` command to run tests in any folder:
 
 ```
-python run.py run_test "test/casedb/unit"
+uv run python run.py run_test "test/casedb/unit"
 ```
 
 Available folders mirror the `test/` directory tree:
@@ -71,9 +71,9 @@ Available folders mirror the `test/` directory tree:
 - **Submodules**: `data_access`, `services`, `domain`, `repositories`, `policies`, `routers`, etc.
 
 Examples:
-- `python run.py run_test "test/casedb/unit"` — all unit tests for casedb
-- `python run.py run_test "test/fastapp/integration"` — fastapp integration tests
-- `python run.py run_test "test/general/code"` — code quality tests
+- `uv run python run.py run_test "test/casedb/unit"` — all unit tests for casedb
+- `uv run python run.py run_test "test/fastapp/integration"` — fastapp integration tests
+- `uv run python run.py run_test "test/general/code"` — code quality tests
 
 The `run_test` command uses `pytest.main()` in-process. For VS Code debugging, launch
 configurations automatically call `run_test` with the appropriate folder path.
@@ -81,7 +81,7 @@ configurations automatically call `run_test` with the appropriate folder path.
 ### End-to-end tests
 
 ```
-python run.py test_end_to_end
+uv run python run.py test_end_to_end
 ```
 
 ### Live tests
@@ -93,7 +93,7 @@ unless explicitly selected, so `run.py test_all` (including its e2e folder) neve
 runs them even when a `.env` is present:
 
 ```
-python -m pytest test/end_to_end/remote_client -m live
+uv run python -m pytest test/end_to_end/remote_client -m live
 ```
 
 An app whose settings are missing or whose host is unreachable is skipped rather than
@@ -104,45 +104,45 @@ expected in the `.env` file. Only non-destructive reads are performed.
 
 ## 3. Code Quality Checks
 
-### Formatting
+### Formatting and import sorting
 
-CI uses `isort` and `black`:
+CI uses Ruff for import sorting and formatting:
 
 ```
-isort --check-only --diff --profile black .
-black --check --diff .
+uv run ruff check --select I .
+uv run ruff format --check --diff .
 ```
 
 To auto-fix:
 
 ```
-isort --profile black .
-black .
+uv run ruff check --select I --fix .
+uv run ruff format .
 ```
 
-(Source: `.github/workflows/main.yml#L73-L77`)
+(Source: `.github/workflows/main.yml`)
 
 ### Linting
 
 Run the same Ruff docstring check locally that CI runs:
 
 ```
-python run.py other_general_run_ruff
+uv run python run.py other_general_run_ruff
 ```
 
-This command checks Google-style docstring rules for `gen_epix/transform` only.
-The scope expands package by package as documented modules are completed.
+CI checks Google-style docstring rules throughout `gen_epix`; per-file Ruff
+exclusions keep the legacy fastapp summary style out of the D205 check for now.
 
 Run Pylint locally:
 
 ```
-python run.py other_general_run_pylint
+uv run python run.py other_general_run_pylint
 ```
 
 Or narrowed to specific error codes:
 
 ```
-python run.py other_general_run_pylint <error_code>
+uv run python run.py other_general_run_pylint <error_code>
 ```
 
 Pylint is currently used as an advisory score report in CI: the workflow captures
@@ -170,21 +170,20 @@ In practice:
 - document side effects, constraints, caller expectations, and invariants when
   they matter
 
-During the staged rollout, Ruff and Pylint intentionally overlap on missing
-docstring messages in the Ruff-enabled package. Ruff owns the Google-style
-section syntax checks, while Pylint continues to provide the existing broader
-code-quality report.
+Ruff and Pylint overlap on missing-docstring messages. Ruff owns the Google-style
+section syntax checks, while Pylint continues to provide the broader code-quality
+report.
 
 ### Type checking
 
 ```
-python run.py other_general_run_mypy
+uv run python run.py other_general_run_mypy
 ```
 
 Equivalent direct CI command:
 
 ```
-mypy --config-file mypy.ini ./
+uv run mypy --config-file mypy.ini ./
 ```
 
 Gen-EpiX uses `mypy` to protect architecture boundaries, catch defects earlier, and improve refactoring safety. The goal is pragmatic typing, not full static coverage.
@@ -207,11 +206,11 @@ CI runs the same `mypy.ini`-driven policy as a required quality gate. (Source: `
 ### All linters at once
 
 ```
-python run.py other_general_run_linters
+uv run python run.py other_general_run_linters
 ```
 
-Runs the repository linter presets, including Pylint, Ruff, isort, black, and
-mypy, and writes output to `test/output/`. (Source: `run.py`; Source:
+Runs the repository linter presets, including Pylint, Ruff docstring checks,
+Ruff import sorting and formatting, and mypy, and writes output to `test/output/`. (Source: `run.py`; Source:
 `test/test_client/linter.py`)
 
 ---
@@ -220,10 +219,11 @@ mypy, and writes output to `test/output/`. (Source: `run.py`; Source:
 
 | File | Contents |
 |------|----------|
-| `requirements.txt` | Runtime dependencies |
-| `dev-requirements.txt` | Dev/test tools: `pytest`, `isort`, `black`, `ruff`, `pylint`, `mypy`, `coverage` |
+| `requirements.txt` | Runtime dependencies for server installations |
+| `pyproject.toml` | Runtime dependencies, the `server` extra, and the `dev` dependency group |
+| `uv.lock` | Locked project and development dependencies |
 
-(Source: `requirements.txt#L3-L35`; Source: `dev-requirements.txt#L1-L25`)
+(Source: `requirements.txt`; Source: `pyproject.toml`; Source: `uv.lock`)
 
 ### Installing as a package: client versus server
 
@@ -233,7 +233,7 @@ mypy, and writes output to `test/output/`. (Source: `run.py`; Source:
 | Install | Contents | Use |
 |---------|----------|-----|
 | `pip install gen-epix` | Base `dependencies` | Domain models, commands and the remote clients (`CasedbClient`, `SeqdbClient`, `OmopdbClient`, `CommondbClient`) |
-| `pip install "gen-epix[server]"` | Base plus the `server` extra: FastAPI, Starlette, gunicorn, slowapi, python-multipart, SQLAlchemy, Alembic, cryptography, oauthlib, NumPy, SciPy, Biopython, cachetools, tomli-w, fire | Running an application, composing one in-process (`AppComposer`), SQLAlchemy repositories, the services and their calculations, `run.py` |
+| `pip install "gen-epix[server]"` | Base plus the `server` extra: FastAPI, Starlette, gunicorn, slowapi, python-multipart, SQLAlchemy, Alembic, pyodbc, cryptography, oauthlib, NumPy, SciPy, Biopython, cachetools, tomli-w, fire | Running an application, composing one in-process (`AppComposer`), SQLAlchemy repositories, the services and their calculations, `run.py` |
 
 `requirements.txt` equals the base dependencies plus the `server` extra; a test
 keeps them in sync. (Source: `test/general/code/test_general_dependency_list.py`)
@@ -286,7 +286,7 @@ regenerated after each merge to `dev` by the **Update Graphify Graph** CI workfl
 **Manual update (local or pre-PR):**
 
 ```bash
-python run.py other_graphify_update
+uv run python run.py other_graphify_update
 ```
 
 This runs `graphify-out/graphify_update.py`, an incremental update over the existing
@@ -361,7 +361,7 @@ Operator Note: `CASEDB` env setup also sets `SEQDB` env variables, so multi-app 
 - `gen_epix/commondb/config/settings_manager.py#L43-L67`
 - `gen_epix/commondb/env.py#L185-L197`
 - `requirements.txt#L3-L35`
-- `dev-requirements.txt#L1-L25`
+- `pyproject.toml` and `uv.lock`
 
 ## Startup benchmark
 
@@ -371,14 +371,14 @@ completed `HTTP 200 GET /v1/health` from the launched instance. Select `casedb`,
 
 ```bash
 # Measure 30 normal application starts.
-.venv/bin/python -m scripts.startup_benchmark benchmark casedb \
+uv run python -m scripts.startup_benchmark benchmark casedb \
   --idp-mode IDPS \
   --repository-mode DICT_DEMO \
   --runs 30 \
   --output test/output/startup_benchmark/casedb-benchmark
 
 # Collect import and startup phase diagnostics: 30 runs of each kind.
-.venv/bin/python -m scripts.startup_benchmark diagnose casedb \
+uv run python -m scripts.startup_benchmark diagnose casedb \
   --idp-mode IDPS \
   --repository-mode DICT_DEMO \
   --kind both \
@@ -386,7 +386,7 @@ completed `HTTP 200 GET /v1/health` from the launched instance. Select `casedb`,
   --output test/output/startup_benchmark/casedb-diagnostics
 
 # Combine the results in one offline HTML report.
-.venv/bin/python -m scripts.startup_benchmark report \
+uv run python -m scripts.startup_benchmark report \
   --input test/output/startup_benchmark/casedb-benchmark/results.json \
   --diagnostics test/output/startup_benchmark/casedb-diagnostics/diagnostics.json \
   --output test/output/startup_benchmark/casedb-report.html
@@ -395,7 +395,7 @@ completed `HTTP 200 GET /v1/health` from the launched instance. Select `casedb`,
 The positional-input report still writes Markdown, SVG, and JSON to a directory.
 The `--input` form writes one offline HTML dashboard with embedded Plotly charts,
 run filters, fixed overall statistics, and searchable import rankings. Install
-its Jinja2/Plotly dependencies from `dev-requirements.txt`, then open the HTML
+its Jinja2/Plotly dependencies from the default `dev` group, then open the HTML
 directly in a browser. Reporting reads saved JSON without starting applications
 and does not require Linux/WSL. Diagnostics are optional and must match the saved
 benchmark evidence. See the [dashboard usage guide](../scripts/startup_benchmark/README.md#offline-html-dashboard).

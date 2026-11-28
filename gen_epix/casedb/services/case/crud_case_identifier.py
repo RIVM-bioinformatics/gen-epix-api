@@ -140,11 +140,13 @@ def _crud_case_identifier_with_abac(
     # Get DataCollections per case
     user_id = None if cmd.user is None else cast(UUID, cmd.user.id)
     assert user_id is not None
-    case_data_collections_map: dict[UUID, frozenset[UUID]] = self._retrieve_case_data_collections_map(  # type: ignore[assignment]
-        uow,
-        user_id,
-        list(all_case_ids),
-        frozen=True,
+    case_data_collections_map: dict[UUID, frozenset[UUID]] = (
+        self._retrieve_case_data_collections_map(  # type: ignore[assignment]
+            uow,
+            user_id,
+            list(all_case_ids),
+            frozen=True,
+        )
     )
     for case_id in all_case_ids:
         if case_id not in case_data_collections_map:

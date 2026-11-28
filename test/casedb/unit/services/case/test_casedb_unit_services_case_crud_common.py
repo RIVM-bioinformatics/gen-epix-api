@@ -5,8 +5,6 @@ The tests follow the structure, naming, mocking strategy, typing,
 and layout conventions of the reference test file in commondb.
 """
 
-from test.casedb.unit.services.case.base import BaseCrudTestCase
-from test.util.mock_compat import Mock, patch
 from uuid import UUID, uuid4
 
 import pytest
@@ -22,6 +20,8 @@ from gen_epix.filter import (
     LogicalOperator,
     UuidSetFilter,
 )
+from test.casedb.unit.services.case.base import BaseCrudTestCase
+from test.util.mock_compat import Mock, patch
 
 
 @pytest.mark.parametrize("key", ["case_id", "case_set_id"])
@@ -364,7 +364,11 @@ class TestCrudWithAccessFilter(BaseCrudTestCase):
 
         # 3. Execute
         retval = crud_common.crud_with_access_filter(
-            self.service, self.uow, cmd, access_filter=None, cascade_if_delete=False  # type: ignore[arg-type]
+            self.service,
+            self.uow,
+            cmd,
+            access_filter=None,
+            cascade_if_delete=False,  # type: ignore[arg-type]
         )
 
         # 4. Verify
@@ -381,7 +385,11 @@ class TestCrudWithAccessFilter(BaseCrudTestCase):
 
         # 2. Execute
         _ = crud_common.crud_with_access_filter(
-            self.service, self.uow, cmd, access_filter=None, cascade_if_delete=True  # type: ignore[arg-type]
+            self.service,
+            self.uow,
+            cmd,
+            access_filter=None,
+            cascade_if_delete=True,  # type: ignore[arg-type]
         )
 
         # 3. Verify
@@ -398,7 +406,11 @@ class TestCrudWithAccessFilter(BaseCrudTestCase):
 
         # 2. Execute
         _ = crud_common.crud_with_access_filter(
-            self.service, self.uow, cmd, access_filter=None, cascade_if_delete=True  # type: ignore[arg-type]
+            self.service,
+            self.uow,
+            cmd,
+            access_filter=None,
+            cascade_if_delete=True,  # type: ignore[arg-type]
         )
 
         # 3. Verify
@@ -429,7 +441,11 @@ class TestCrudWithAccessFilter(BaseCrudTestCase):
 
         # 2. Execute
         _ = crud_common.crud_with_access_filter(
-            self.service, self.uow, cmd, access_filter=None, cascade_if_delete=True  # type: ignore[arg-type]
+            self.service,
+            self.uow,
+            cmd,
+            access_filter=None,
+            cascade_if_delete=True,  # type: ignore[arg-type]
         )
 
         # 3. Verify
@@ -454,7 +470,11 @@ class TestCrudWithAccessFilter(BaseCrudTestCase):
 
         # 2. Execute
         _ = crud_common.crud_with_access_filter(
-            self.service, self.uow, cmd, access_filter=None, cascade_if_delete=True  # type: ignore[arg-type]
+            self.service,
+            self.uow,
+            cmd,
+            access_filter=None,
+            cascade_if_delete=True,  # type: ignore[arg-type]
         )
 
         # 3. Verify
@@ -480,7 +500,11 @@ class TestCrudWithAccessFilter(BaseCrudTestCase):
 
         # 2. Execute
         _ = crud_common.crud_with_access_filter(
-            self.service, self.uow, cmd, access_filter=None, cascade_if_delete=True  # type: ignore[arg-type]
+            self.service,
+            self.uow,
+            cmd,
+            access_filter=None,
+            cascade_if_delete=True,  # type: ignore[arg-type]
         )
 
         # 3. Verify
@@ -513,7 +537,11 @@ class TestCrudWithAccessFilter(BaseCrudTestCase):
 
         # 2. Execute
         _ = crud_common.crud_with_access_filter(
-            self.service, self.uow, cmd, access_filter=None, cascade_if_delete=True  # type: ignore[arg-type]
+            self.service,
+            self.uow,
+            cmd,
+            access_filter=None,
+            cascade_if_delete=True,  # type: ignore[arg-type]
         )
 
         # 3. Verify
@@ -548,7 +576,11 @@ class TestCrudWithAccessFilter(BaseCrudTestCase):
 
         # 2. Execute
         _ = crud_common.crud_with_access_filter(
-            self.service, self.uow, cmd, access_filter=None, cascade_if_delete=True  # type: ignore[arg-type]
+            self.service,
+            self.uow,
+            cmd,
+            access_filter=None,
+            cascade_if_delete=True,  # type: ignore[arg-type]
         )
 
         # 3. Verify

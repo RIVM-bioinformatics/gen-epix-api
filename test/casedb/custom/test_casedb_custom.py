@@ -1,7 +1,4 @@
 import logging
-from test.test_client.enum import (
-    EnumTestType as EnumTestType,  # to avoid PyTest warning
-)
 from uuid import UUID
 
 import pytest
@@ -15,6 +12,9 @@ from gen_epix.filter import (
     FilterType,
     LogicalOperator,
     StringSetFilter,
+)
+from test.test_client.enum import (
+    EnumTestType as EnumTestType,  # to avoid PyTest warning
 )
 
 

@@ -22,7 +22,5 @@ def test_upsert_operations_delegate_to_generic_crud(operation: CrudOperation) ->
             calls.append(received_cmd)
             return "result"
 
-    assert (
-        seq_service_crud_tree_algorithm_class(CrudRecorder(), cmd) == "result"
-    )  # type: ignore[arg-type]
+    assert seq_service_crud_tree_algorithm_class(CrudRecorder(), cmd) == "result"  # type: ignore[arg-type]
     assert calls == [cmd]

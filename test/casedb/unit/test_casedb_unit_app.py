@@ -1,7 +1,6 @@
 """Unit tests for the casedb application module."""
 
 import importlib.util
-from test.util.mock_compat import Mock, patch
 from types import ModuleType
 from typing import Any, Callable
 
@@ -11,6 +10,7 @@ from gen_epix.casedb import config as config_module
 from gen_epix.casedb import env as env_module
 from gen_epix.casedb.domain import enum
 from gen_epix.commondb import app_setup
+from test.util.mock_compat import Mock, patch
 
 APP_SPEC = importlib.util.find_spec("gen_epix.casedb.app")
 

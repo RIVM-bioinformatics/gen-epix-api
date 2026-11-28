@@ -158,7 +158,9 @@ def create_system_endpoints(
 
     # Log
     @router.post("/log", operation_id="log")
-    async def log(user: registered_user_dependency, request_body: LogRequestBody) -> None:  # type: ignore
+    async def log(
+        user: registered_user_dependency, request_body: LogRequestBody
+    ) -> None:  # type: ignore
         """Log the provided log items."""
         try:
             _log_external_items(app, user, request_body)
@@ -186,9 +188,9 @@ def create_system_endpoints(
 
     # Optional endpoints depending on feature flags
     if app.get_feature_flag(enum.FeatureFlag.ALLOW_DELETE_ALL_OPERATIONAL_DATA):
-        assert (
-            delete_all_operational_data_command_class is not None
-        ), "delete_all_operational_data_command_class must be provided"
+        assert delete_all_operational_data_command_class is not None, (
+            "delete_all_operational_data_command_class must be provided"
+        )
 
         @router.delete(
             "/operational_data",
@@ -211,9 +213,9 @@ def create_system_endpoints(
             return retval
 
     if app.get_feature_flag(enum.FeatureFlag.ALLOW_DELETE_ALL_REF_DATA):
-        assert (
-            delete_all_ref_data_command_class is not None
-        ), "delete_all_ref_data_command_class must be provided"
+        assert delete_all_ref_data_command_class is not None, (
+            "delete_all_ref_data_command_class must be provided"
+        )
 
         @router.delete(
             "/ref_data",

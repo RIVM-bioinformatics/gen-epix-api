@@ -2,9 +2,8 @@
 
 # pylint: disable=duplicate-code
 
-from test.util.mock_compat import Mock, patch
-
 from gen_epix.casedb import env
+from test.util.mock_compat import Mock, patch
 
 
 def _assert_composer_forwards_configuration(

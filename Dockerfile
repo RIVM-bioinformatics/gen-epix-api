@@ -55,13 +55,11 @@ RUN mkdir -p /app/tmp /app/cache /app/logs && \
 
 # Download dependencies as a separate step to take advantage of Docker's caching.
 # Leverage a bind mount to requirements.txt to avoid having to copy them into
-# into this layer.
-# pyodbc is CPU architecture dependent and needs to be installed from source in github actions,
-# so it is not included in the requirements.txt
+# into this layer. CI builds pyodbc from source where required.
 RUN --mount=type=cache,target=/root/.cache/pip \
     --mount=type=bind,source=requirements.txt,target=requirements.txt \
     python -m pip install --upgrade pip \
-    && python -m pip install -r requirements.txt pyodbc==5.3.* --no-cache-dir
+    && python -m pip install -r requirements.txt --no-cache-dir
 
 # Copy the source code into the container.
 COPY --chown=${UID}:${GID} . /app

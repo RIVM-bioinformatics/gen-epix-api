@@ -1,10 +1,6 @@
 import logging
 from copy import deepcopy
 from datetime import datetime
-from test.casedb.casedb_test_client import CasedbTestClient as Env
-from test.test_client.enum import (
-    EnumTestType as EnumTestType,  # to avoid PyTest warning
-)
 from typing import Any, Iterable, cast
 from uuid import UUID
 
@@ -25,6 +21,10 @@ from gen_epix.filter.enum import LogicalOperator
 from gen_epix.seqdb.domain import command as seqdb_command
 from gen_epix.seqdb.domain import enum as seqdb_enum
 from gen_epix.seqdb.domain import model as seqdb_model
+from test.casedb.casedb_test_client import CasedbTestClient as Env
+from test.test_client.enum import (
+    EnumTestType as EnumTestType,  # to avoid PyTest warning
+)
 
 TEST_TYPE = EnumTestType.CASEDB_INTEGRATION_CASE_ACCESS
 

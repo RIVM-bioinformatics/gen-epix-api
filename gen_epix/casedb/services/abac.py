@@ -249,7 +249,8 @@ class AbacService(BaseAbacService):
                     command.UserAccessCasePolicyCrudCommand(
                         user=user,
                         obj_ids=[
-                            x.id for x in user_access_case_policies  # type: ignore[misc]
+                            x.id
+                            for x in user_access_case_policies  # type: ignore[misc]
                         ],
                         operation=CrudOperation.DELETE_SOME,
                     )
@@ -259,7 +260,8 @@ class AbacService(BaseAbacService):
                     command.UserShareCasePolicyCrudCommand(
                         user=user,
                         obj_ids=[
-                            x.id for x in user_share_case_policies  # type: ignore[misc]
+                            x.id
+                            for x in user_share_case_policies  # type: ignore[misc]
                         ],
                         operation=CrudOperation.DELETE_SOME,
                     )
@@ -426,7 +428,7 @@ class AbacService(BaseAbacService):
             )
             all_access_case_policies: list[
                 model.OrganizationAccessCasePolicy | model.UserAccessCasePolicy
-            ] = (organization_access_case_policies + user_access_case_policies)
+            ] = organization_access_case_policies + user_access_case_policies
             col_set_ids: set[UUID] = set(
                 x.read_col_set_id for x in all_access_case_policies if x.read_col_set_id
             ) | set(
@@ -556,7 +558,7 @@ class AbacService(BaseAbacService):
             )
             all_policies: list[
                 model.OrganizationAccessCasePolicy | model.OrganizationShareCasePolicy
-            ] = (org_access_policies + org_share_policies)
+            ] = org_access_policies + org_share_policies
 
         # Collect CaseTypeSet and ColSet IDs from policies
         case_type_set_ids = {

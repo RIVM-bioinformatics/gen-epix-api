@@ -527,7 +527,9 @@ class BaseService[Repository: BaseRepository = BaseRepository](abc.ABC):
             code, msg, add_debug_info=add_debug_info, **kwargs
         )
 
-    def _get_model_links(self, cmd: CrudCommand | UpdateAssociationCommand) -> tuple[
+    def _get_model_links(
+        self, cmd: CrudCommand | UpdateAssociationCommand
+    ) -> tuple[
         dict[int, Link],
         dict[int, Link],
     ]:

@@ -105,7 +105,8 @@ def _crud_case_with_abac(
         # cases
         for case in cases:
             data_collection_ids = case_data_collection_map.get(
-                case.id, set()  # type: ignore[arg-type]
+                case.id,
+                set(),  # type: ignore[arg-type]
             )
             is_allowed = case_abac.is_allowed(
                 case.case_type_id,

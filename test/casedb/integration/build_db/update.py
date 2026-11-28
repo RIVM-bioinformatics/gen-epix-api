@@ -1,3 +1,12 @@
+from uuid import UUID
+
+import pydantic
+import pytest
+
+from gen_epix.casedb.domain import enum, exc, model
+from gen_epix.commondb.domain.enum import FeatureFlag
+from gen_epix.commondb.domain.enum import Role as CommonRole
+from gen_epix.commondb.domain.enum import RoleSet as CommonRoleSet
 from test.casedb.casedb_test_client import CasedbTestClient as Env
 from test.casedb.integration.build_db.base import (
     ALL_USERS,
@@ -13,15 +22,6 @@ from test.casedb.integration.build_db.base import (
     SKIP_RAISE,
 )
 from test.commondb.integration.build_db.base import DEFAULT_CREATED_AT
-from uuid import UUID
-
-import pydantic
-import pytest
-
-from gen_epix.casedb.domain import enum, exc, model
-from gen_epix.commondb.domain.enum import FeatureFlag
-from gen_epix.commondb.domain.enum import Role as CommonRole
-from gen_epix.commondb.domain.enum import RoleSet as CommonRoleSet
 
 
 @pytest.mark.scenario_ids(
@@ -68,7 +68,7 @@ class TestUpdate:
                     f"{token}1_2",
                     f"{token}2_1",
                 ]
-                new_tgt_orgs = [f"org{i+1}" for i in range(0, 5)]
+                new_tgt_orgs = [f"org{i + 1}" for i in range(0, 5)]
                 is_sub_role = env.is_sub_role(tgt_role, role)
                 if (
                     is_sub_role

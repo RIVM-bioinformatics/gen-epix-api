@@ -11,10 +11,6 @@ stored observation (LSP-4178).
 import copy
 import logging
 from datetime import date
-from test.omopdb.integration.person_upload.ref_data import RefData
-from test.omopdb.omopdb_test_client import OmopdbTestClient as Env
-from test.test_client.enum import EnumTestType
-from test.test_client.pytest_params import BuildDbParams
 from uuid import UUID, uuid4
 
 import pytest
@@ -25,6 +21,10 @@ from gen_epix.commondb.domain.util import get_app_cfgs
 from gen_epix.etl.enum import EtlStatus
 from gen_epix.fastapp.enum import CrudOperation
 from gen_epix.omopdb.domain import command, enum, model
+from test.omopdb.integration.person_upload.ref_data import RefData
+from test.omopdb.omopdb_test_client import OmopdbTestClient as Env
+from test.test_client.enum import EnumTestType
+from test.test_client.pytest_params import BuildDbParams
 
 TEST_TYPE = EnumTestType.OMOPDB_INTEGRATION_PERSON_UPLOAD_ITEM_ERRORS
 OMOPDB_APP_CFGS = get_app_cfgs(

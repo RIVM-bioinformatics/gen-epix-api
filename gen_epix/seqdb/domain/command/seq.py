@@ -7,7 +7,6 @@ sample retrieval operations, plus CRUD metadata for seqdb sequence models.
 # pylint: disable=too-few-public-methods
 # This module defines base classes, methods are added later
 
-
 import datetime
 from typing import ClassVar, Self
 from uuid import UUID

@@ -1,10 +1,9 @@
-from test.casedb.unit.services.case.base import BaseCrudTestCase
-from test.util.mock_compat import Mock, patch
-
 import pytest
 
 import gen_epix.casedb.services.case.crud_case_type_set as crud_case_type_set
 from gen_epix.fastapp import CrudOperation
+from test.casedb.unit.services.case.base import BaseCrudTestCase
+from test.util.mock_compat import Mock, patch
 
 
 class TestCaseTypeSetCrud(BaseCrudTestCase):

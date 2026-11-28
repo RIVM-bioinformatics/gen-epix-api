@@ -1,7 +1,6 @@
 """Verify command dispatch and exception forwarding for sequence API adapters."""
 
 import asyncio
-from test.util.mock_compat import Mock
 from typing import Annotated, Any
 from uuid import UUID, uuid4
 
@@ -16,6 +15,7 @@ from gen_epix.seqdb.api.seq import (
     _handle_seq_command,
     create_seq_endpoints,
 )
+from test.util.mock_compat import Mock
 
 
 def test_handle_seq_command_returns_app_result() -> None:

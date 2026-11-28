@@ -23,9 +23,9 @@ class BaseCaseRepository(BaseRepository):
     """
 
     @staticmethod
-    def _get_date_mappers() -> (
-        dict[enum.ColType, Callable[[datetime.datetime], datetime.datetime]]
-    ):
+    def _get_date_mappers() -> dict[
+        enum.ColType, Callable[[datetime.datetime], datetime.datetime]
+    ]:
         """Build temporal-resolution date normalization functions.
 
         Returns:

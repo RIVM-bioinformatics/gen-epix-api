@@ -1,11 +1,10 @@
 """Test in-place field transformation behavior."""
 
-from test.util.mock_compat import Mock
-
 import pytest
 
 from gen_epix.transform.adapter import ObjectAdapter
 from gen_epix.transform.transformers.field import FieldTransformer
+from test.util.mock_compat import Mock
 
 
 def test_transform_updates_present_field_in_place() -> None:

@@ -5,8 +5,6 @@ Tests follow the structure and conventions of the commondb upload tests,
 ensuring strict isolation and full coverage of the public entry point.
 """
 
-from test.casedb.unit.services.case.base import BaseCrudTestCase
-from test.util.mock_compat import Mock, patch
 from typing import Any, List
 from uuid import UUID, uuid4
 
@@ -14,6 +12,8 @@ import pytest
 
 from gen_epix.casedb.domain import enum, exc, model
 from gen_epix.fastapp import CrudOperation
+from test.casedb.unit.services.case.base import BaseCrudTestCase
+from test.util.mock_compat import Mock, patch
 
 
 # Helpers
@@ -49,7 +49,7 @@ class RefDimLike:
 class BaseDimTestCase(BaseCrudTestCase):
     def setup_method(self) -> None:
         super().setup_method()
-        self.service._compose_id_filter = Mock(side_effect=lambda *pairs: (pairs))
+        self.service._compose_id_filter = Mock(side_effect=lambda *pairs: pairs)
 
         # IDs
         self.user_id = uuid4()

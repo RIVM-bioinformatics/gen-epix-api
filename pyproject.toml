@@ -62,6 +62,34 @@ server = [
     "cachetools==8.0.2",
     "tomli-w==1.2.0",
     "fire==0.7.1",
+    "pyodbc==5.3.*",
+]
+
+[dependency-groups]
+dev = [
+    "pandas==3.1.1",
+    "polars==2.2.0",
+    "xlsxwriter==3.3.4",
+    "pytest",
+    "pytest-asyncio",
+    "pytest-gremlins==1.15.0",
+    "pytest-xdist",
+    "pytest-mock==3.17.*",
+    "pytest-dependency==0.6.*",
+    "ruff==0.17.*",
+    "pylint==4.1.*",
+    "mypy==2.4.*",
+    "coverage==7.17.5",
+    "pyinstrument==5.1.*",
+    "Jinja2>=3.1.6,<4",
+    "plotly>=6,<8",
+    "pandas-stubs==3.1.*",
+    "openpyxl==3.1.*",
+    "types-cachetools==7.0.*",
+    "types-PyYAML==6.0.*",
+    "types-setuptools==84.2.*",
+    "types-python-dateutil==2.9.*",
+    "uvicorn==0.55.0",
 ]
 
 [project.urls]
@@ -88,21 +116,12 @@ filterwarnings = ["ignore:.*shadows an attribute in parent.*"]
 [tool.pytest-gremlins]
 paths = ["gen_epix"]
 
-[tool.black]
-line-length = 88
-target-version = ['py313']
-
-[tool.isort]
-profile = "black"
-float_to_top = true
-line_length = 88
-
 [tool.pylint.messages_control]
 # Match lsp-data's message policy; retain Pylint's default design limits.
 disable = [
     # Explicit same-name aliases document public re-exports.
     "useless-import-alias",
-    # Black owns formatting; URLs and field descriptions can exceed the line limit.
+    # Ruff owns formatting; URLs and field descriptions can exceed the line limit.
     "line-too-long",
     # A TODO marks work that is deliberately outside the current change.
     "fixme",
@@ -111,6 +130,7 @@ disable = [
 [tool.ruff]
 line-length = 88
 target-version = "py314"
+extend-exclude = ["**/*.md"]
 
 [tool.ruff.lint]
 extend-select = ["D205"]

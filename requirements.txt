@@ -15,6 +15,7 @@ pyjwt==2.15.1
 sqlalchemy==2.0.54
 sqlalchemy_utils==0.43.0
 alembic==1.20.1
+pyodbc==5.3.*
 
 # Data models/handling
 pydantic==2.14.4

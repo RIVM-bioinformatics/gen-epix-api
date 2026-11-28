@@ -11,9 +11,6 @@ but no user policies — root can create freely).
 import copy
 import datetime
 import logging
-from test.casedb.casedb_test_client import CasedbTestClient as Env
-from test.test_client.enum import EnumTestType
-from test.test_client.pytest_params import BuildDbParams
 
 import pytest
 
@@ -24,6 +21,9 @@ from gen_epix.commondb.domain.enum import AppType
 from gen_epix.commondb.domain.util import get_app_cfgs
 from gen_epix.fastapp.enum import CrudOperation
 from gen_epix.seqdb.domain import enum as seqdb_enum
+from test.casedb.casedb_test_client import CasedbTestClient as Env
+from test.test_client.enum import EnumTestType
+from test.test_client.pytest_params import BuildDbParams
 
 TEST_TYPE = EnumTestType.CASEDB_INTEGRATION_METADATA
 
@@ -120,9 +120,9 @@ class TestCasedbModelProcessMetadata:
         assert isinstance(result, model.CaseType)
         assert result.created_at is not None, "created_at should be set on creation"
         assert result.modified_at is not None, "modified_at should be set on creation"
-        assert (
-            result.modified_by == root_user.id
-        ), "modified_by should be set to the creating user"
+        assert result.modified_by == root_user.id, (
+            "modified_by should be set to the creating user"
+        )
 
     # ------------------------------------------------------------------ update
 
@@ -156,9 +156,9 @@ class TestCasedbModelProcessMetadata:
         )
 
         assert isinstance(result, model.CaseType)
-        assert (
-            result.created_at == original_created_at
-        ), "created_at must not be overwritten on update"
+        assert result.created_at == original_created_at, (
+            "created_at must not be overwritten on update"
+        )
 
     def test_update_case_type_does_not_accept_arbitrary_modified_at(self) -> None:
         """modified_at supplied in the update payload must be ignored by the backend."""
@@ -190,9 +190,9 @@ class TestCasedbModelProcessMetadata:
         )
 
         assert isinstance(result, model.CaseType)
-        assert (
-            result.modified_at != arbitrary_modified_at
-        ), "modified_at should not be set to the arbitrary value supplied in the update"
+        assert result.modified_at != arbitrary_modified_at, (
+            "modified_at should not be set to the arbitrary value supplied in the update"
+        )
 
     def test_update_case_type_updates_modified_by(self) -> None:
         """modified_by must be stamped with the updating user, not the creating user."""
@@ -220,6 +220,6 @@ class TestCasedbModelProcessMetadata:
         )
 
         assert isinstance(result, model.CaseType)
-        assert (
-            result.modified_by == root2.id
-        ), "modified_by should be set to the user who performed the update, not the creator"
+        assert result.modified_by == root2.id, (
+            "modified_by should be set to the user who performed the update, not the creator"
+        )

@@ -3,9 +3,6 @@ import base64
 import json
 import logging
 import time
-from test.fastapp.auth_test_client import AuthTestClient
-from test.fastapp.unit.auth.mock_jwk_and_token import MockJWKAndToken
-from test.util.mock_compat import MagicMock, Mock, patch
 from typing import Any
 from uuid import UUID
 
@@ -22,6 +19,9 @@ from gen_epix.fastapp.services.auth.oauth_idp_client import OauthIdpClient
 from gen_epix.fastapp.services.auth.token_introspection_manager import (
     TokenIntrospectionManager,
 )
+from test.fastapp.auth_test_client import AuthTestClient
+from test.fastapp.unit.auth.mock_jwk_and_token import MockJWKAndToken
+from test.util.mock_compat import MagicMock, Mock, patch
 
 VALID_JWT_TOKEN = jwt.encode(
     {"sub": "u"}, "test-secret-key-with-at-least-32-bytes", algorithm="HS256"
@@ -285,7 +285,6 @@ class TestProperties(BaseOauthIdpClientTestCase):
 
 @pytest.mark.scenario_ids("TC-SEC-28-05")
 class TestJwkFetching(BaseOauthIdpClientTestCase):
-
     def test_get_jwk_from_jwt_parsing_error_raises(self) -> None:
         # 1. Input
         client: OauthIdpClient = self.create_client()
@@ -422,7 +421,6 @@ class TestJwkFetching(BaseOauthIdpClientTestCase):
 
 @pytest.mark.scenario_ids("TC-SEC-28-05")
 class TestClaimsFromJwt(BaseOauthIdpClientTestCase):
-
     def test_tokens_use_only_their_own_provider_keys(self) -> None:
         signicat_token = MockJWKAndToken(token_expiration_minutes=10)
         keycloak_token = MockJWKAndToken(token_expiration_minutes=10)
@@ -510,7 +508,6 @@ class TestClaimsFromJwt(BaseOauthIdpClientTestCase):
             ),
             patch.object(OauthIdpClient, "get_jwk_from_jwt", return_value=Mock()),
         ):
-
             # 3. Execute
             result = asyncio.run(client.get_claims_from_jwt(VALID_JWT_TOKEN))
 

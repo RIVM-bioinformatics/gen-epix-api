@@ -1,7 +1,6 @@
 """Test outage-window authorization behavior."""
 
 from datetime import datetime
-from test.util.mock_compat import Mock
 
 import pytest
 
@@ -10,6 +9,7 @@ from gen_epix.commondb.policies import has_system_outage_policy
 from gen_epix.commondb.policies.has_system_outage_policy import (
     HasSystemOutagePolicy,
 )
+from test.util.mock_compat import Mock
 
 _NOW = 2_000_000_000
 

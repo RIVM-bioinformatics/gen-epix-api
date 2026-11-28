@@ -3,7 +3,6 @@ from __future__ import annotations
 import json
 import logging
 import traceback
-from test.util.mock_compat import Mock, patch
 from typing import Any, Callable, ClassVar, cast
 from uuid import UUID, uuid4
 
@@ -25,6 +24,7 @@ from gen_epix.fastapp.enum import (
 )
 from gen_epix.fastapp.exc import AuthException, RemoteServiceError, ServiceException
 from gen_epix.fastapp.model import Command, CrudCommand, Model, Policy
+from test.util.mock_compat import Mock, patch
 
 # Helpers and dummies for testing
 
@@ -226,7 +226,6 @@ class BaseClientTestCase:
 
 @pytest.mark.scenario_ids("TC-SEC-28-06")
 class TestInitAndProperties(BaseClientTestCase):
-
     def test_protocol_property_accepts_enum_and_string(self) -> None:
         # Protocol as enum
         app_enum = Client(

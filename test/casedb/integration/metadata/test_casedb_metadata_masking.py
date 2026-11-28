@@ -13,9 +13,6 @@ Parametrized for both the SQLite and dictionary backends.
 
 import copy
 import logging
-from test.casedb.casedb_test_client import CasedbTestClient as Env
-from test.test_client.enum import EnumTestType
-from test.test_client.pytest_params import BuildDbParams
 
 import pytest
 
@@ -26,6 +23,9 @@ from gen_epix.commondb.domain.enum import AppType
 from gen_epix.commondb.domain.util import get_app_cfgs
 from gen_epix.fastapp.enum import CrudOperation
 from gen_epix.seqdb.domain import enum as seqdb_enum
+from test.casedb.casedb_test_client import CasedbTestClient as Env
+from test.test_client.enum import EnumTestType
+from test.test_client.pytest_params import BuildDbParams
 
 TEST_TYPE = EnumTestType.CASEDB_INTEGRATION_METADATA_MASKING
 
@@ -144,15 +144,15 @@ class TestCasedbMetadataMasking:
 
         assert len(result) > 0, "Expected at least one CaseType"
         for case_type in result:
-            assert (
-                case_type.created_at is not None
-            ), f"{case_type.name}: created_at should not be None for root user"
-            assert (
-                case_type.modified_at is not None
-            ), f"{case_type.name}: modified_at should not be None for root user"
-            assert (
-                case_type.modified_by is not None
-            ), f"{case_type.name}: modified_by should not be None for root user"
+            assert case_type.created_at is not None, (
+                f"{case_type.name}: created_at should not be None for root user"
+            )
+            assert case_type.modified_at is not None, (
+                f"{case_type.name}: modified_at should not be None for root user"
+            )
+            assert case_type.modified_by is not None, (
+                f"{case_type.name}: modified_by should not be None for root user"
+            )
 
     # ------------------------------------------------------------------ org admin
 
@@ -162,19 +162,19 @@ class TestCasedbMetadataMasking:
 
         result = self._read_all_case_types(org_admin)
 
-        assert (
-            len(result) > 0
-        ), "Expected at least one CaseType accessible to org_admin1_1"
+        assert len(result) > 0, (
+            "Expected at least one CaseType accessible to org_admin1_1"
+        )
         for case_type in result:
-            assert (
-                case_type.created_at is None
-            ), f"{case_type.name}: created_at should be masked for org admin"
-            assert (
-                case_type.modified_at is None
-            ), f"{case_type.name}: modified_at should be masked for org admin"
-            assert (
-                case_type.modified_by is None
-            ), f"{case_type.name}: modified_by should be masked for org admin"
+            assert case_type.created_at is None, (
+                f"{case_type.name}: created_at should be masked for org admin"
+            )
+            assert case_type.modified_at is None, (
+                f"{case_type.name}: modified_at should be masked for org admin"
+            )
+            assert case_type.modified_by is None, (
+                f"{case_type.name}: modified_by should be masked for org admin"
+            )
 
     # ------------------------------------------------------------------ org user
 
@@ -184,16 +184,16 @@ class TestCasedbMetadataMasking:
 
         result = self._read_all_case_types(org_user)
 
-        assert (
-            len(result) > 0
-        ), "Expected at least one CaseType accessible to org_user1_1"
+        assert len(result) > 0, (
+            "Expected at least one CaseType accessible to org_user1_1"
+        )
         for case_type in result:
-            assert (
-                case_type.created_at is None
-            ), f"{case_type.name}: created_at should be masked for org user"
-            assert (
-                case_type.modified_at is None
-            ), f"{case_type.name}: modified_at should be masked for org user"
-            assert (
-                case_type.modified_by is None
-            ), f"{case_type.name}: modified_by should be masked for org user"
+            assert case_type.created_at is None, (
+                f"{case_type.name}: created_at should be masked for org user"
+            )
+            assert case_type.modified_at is None, (
+                f"{case_type.name}: modified_at should be masked for org user"
+            )
+            assert case_type.modified_by is None, (
+                f"{case_type.name}: modified_by should be masked for org user"
+            )

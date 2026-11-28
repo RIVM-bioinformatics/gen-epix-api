@@ -10,9 +10,6 @@ carrying a value for a column that does not exist.
 import copy
 import logging
 from dataclasses import dataclass
-from test.casedb.casedb_test_client import CasedbTestClient as Env
-from test.test_client.enum import EnumTestType
-from test.test_client.pytest_params import BuildDbParams
 from uuid import UUID, uuid4
 
 import pytest
@@ -27,6 +24,9 @@ from gen_epix.commondb.domain.util import get_app_cfgs
 from gen_epix.etl.enum import EtlStatus
 from gen_epix.fastapp import CrudOperation
 from gen_epix.seqdb.domain import enum as seqdb_enum
+from test.casedb.casedb_test_client import CasedbTestClient as Env
+from test.test_client.enum import EnumTestType
+from test.test_client.pytest_params import BuildDbParams
 
 TEST_TYPE = EnumTestType.CASEDB_INTEGRATION_CASE_UPLOAD_ITEM_ERRORS
 

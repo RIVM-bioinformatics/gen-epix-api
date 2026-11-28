@@ -5,15 +5,6 @@ import pstats
 import re
 import sys
 from pathlib import Path
-from test.casedb.casedb_test_client import CasedbTestClient
-from test.test_client.enum import (
-    EnumTestType as EnumTestType,  # to avoid pytest warning
-)
-from test.test_client.log_parser_v1 import V1LogParser
-from test.test_client.log_parser_v2 import V2LogParser
-from test.test_client.user_journey_v1 import UserJourneyColumn as V1UserJourneyColumn
-from test.test_client.user_journey_v2 import UserJourneyColumn as V2UserJourneyColumn
-from test.test_client.util import get_test_root_output_dir
 
 import pandas as pd
 import pyinstrument
@@ -24,6 +15,15 @@ from gen_epix.casedb.domain import enum
 from gen_epix.commondb.domain.enum import AppType, DevRepositoryConfig
 from gen_epix.commondb.domain.util import get_app_cfgs
 from gen_epix.seqdb.domain import enum as seqdb_enum
+from test.casedb.casedb_test_client import CasedbTestClient
+from test.test_client.enum import (
+    EnumTestType as EnumTestType,  # to avoid pytest warning
+)
+from test.test_client.log_parser_v1 import V1LogParser
+from test.test_client.log_parser_v2 import V2LogParser
+from test.test_client.user_journey_v1 import UserJourneyColumn as V1UserJourneyColumn
+from test.test_client.user_journey_v2 import UserJourneyColumn as V2UserJourneyColumn
+from test.test_client.util import get_test_root_output_dir
 
 PERFORMANCE_DF: list = []
 PERFORMANCE_HTML: dict = {}

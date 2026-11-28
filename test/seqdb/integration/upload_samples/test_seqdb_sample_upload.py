@@ -1,11 +1,6 @@
 """Check sample uploads directly and over HTTP on DICT and SQLite."""
 
 import json
-from test.seqdb.integration.upload_samples.ref_data import (
-    SeqUploadRefData,
-    create_sample_for_upload,
-)
-from test.seqdb.seqdb_test_client import SeqdbTestClient
 from typing import Any
 from uuid import UUID, uuid4
 
@@ -16,6 +11,11 @@ from gen_epix.commondb.domain.model import IdentifierForUpload, IdentifierIssuer
 from gen_epix.etl.enum import EtlStatus
 from gen_epix.fastapp.enum import CrudOperation
 from gen_epix.seqdb.domain import command, enum, model
+from test.seqdb.integration.upload_samples.ref_data import (
+    SeqUploadRefData,
+    create_sample_for_upload,
+)
+from test.seqdb.seqdb_test_client import SeqdbTestClient
 
 
 def _upload(

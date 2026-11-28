@@ -1,10 +1,9 @@
-from test.util.mock_compat import Mock
-
 import pytest
 
 from gen_epix.casedb.domain import command, model
 from gen_epix.casedb.domain.policy import BaseCaseAbacPolicy
 from gen_epix.casedb.policies.case_abac_policy import CaseAbacPolicy
+from test.util.mock_compat import Mock
 
 
 @pytest.fixture

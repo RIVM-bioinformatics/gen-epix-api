@@ -276,7 +276,7 @@ Environment variables + TOML files
 ### Local development — `run.py` + uvicorn
 
 ```
-python run.py api COMMONDB <idp_config> <repository_config>
+uv run python run.py api COMMONDB <idp_config> <repository_config>
 ```
 
 Before uvicorn starts, `Run.api()` calls `set_env_variables()`. That helper assembles the ordered list of TOML settings files for the chosen combination and writes them into the `COMMONDB_SETTINGS_FILES` env var. Uvicorn is then called with `reload=True` (hot-reload on file changes) and optional TLS. The app string is `"gen_epix.commondb.app:FAST_API"`. See [06a-CLI-Reference](./06a-CLI-Reference.md) for full CLI detail.

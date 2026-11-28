@@ -12,9 +12,6 @@ and can therefore be created with only a root user present.
 import copy
 import datetime
 import logging
-from test.commondb.test_client.util import get_test_client as commondb_get_test_client
-from test.test_client.enum import EnumTestType
-from test.test_client.pytest_params import BuildDbParams
 
 import pytest
 
@@ -23,6 +20,9 @@ from gen_epix.commondb.domain.enum import AppType
 from gen_epix.commondb.domain.util import get_app_cfgs
 from gen_epix.commondb.test.test_client import TestClient as Env
 from gen_epix.fastapp.enum import CrudOperation
+from test.commondb.test_client.util import get_test_client as commondb_get_test_client
+from test.test_client.enum import EnumTestType
+from test.test_client.pytest_params import BuildDbParams
 
 TEST_TYPE = EnumTestType.COMMONDB_INTEGRATION_METADATA
 
@@ -119,9 +119,9 @@ class TestCommondbModelProcessMetadata:
         result = self.env.create_data_collection(root_user, "dc_meta_create_3")
 
         assert isinstance(result, model.DataCollection)
-        assert (
-            result.modified_by == root_user.id
-        ), "modified_by should be set to the creating user"
+        assert result.modified_by == root_user.id, (
+            "modified_by should be set to the creating user"
+        )
 
     # ------------------------------------------------------------------ update
 
@@ -154,9 +154,9 @@ class TestCommondbModelProcessMetadata:
         )
 
         assert isinstance(result, model.DataCollection)
-        assert (
-            result.created_at == original_created_at
-        ), "created_at must not be overwritten on update"
+        assert result.created_at == original_created_at, (
+            "created_at must not be overwritten on update"
+        )
 
     def test_update_data_collection_updates_modified_by(self) -> None:
         """modified_by must be stamped with the updating user, not the creating user."""
@@ -182,9 +182,9 @@ class TestCommondbModelProcessMetadata:
         )
 
         assert isinstance(result, model.DataCollection)
-        assert (
-            result.modified_by == root2.id
-        ), "modified_by should be set to the user who performed the update, not the creator"
+        assert result.modified_by == root2.id, (
+            "modified_by should be set to the user who performed the update, not the creator"
+        )
 
     def test_update_data_collection_does_not_accept_arbitrary_modified_at(
         self,
@@ -217,6 +217,6 @@ class TestCommondbModelProcessMetadata:
         )
 
         assert isinstance(result, model.DataCollection)
-        assert (
-            result.modified_at != arbitrary_modified_at
-        ), "modified_at should not be set to the arbitrary value supplied in the update"
+        assert result.modified_at != arbitrary_modified_at, (
+            "modified_at should not be set to the arbitrary value supplied in the update"
+        )

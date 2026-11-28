@@ -14,11 +14,12 @@ Run tests with:
 import os
 import sys
 from datetime import datetime, timezone
+
+import pytest
+
 from test.test_client.oauth.jwks import JWKSManager
 from test.test_client.oauth.oidc_provider import OIDCProvider
 from test.util.mock_compat import MagicMock, patch
-
-import pytest
 
 # Add the oauth directory to the path for imports
 oauth_path = os.path.dirname(os.path.abspath(__file__))

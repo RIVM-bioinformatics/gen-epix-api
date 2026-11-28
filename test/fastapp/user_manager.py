@@ -20,7 +20,6 @@ MOCK_USER = MockUser(
 
 
 class UserManager(BaseUserManager):
-
     def __init__(self, user_class: type[User] = User) -> None:
         self.user_class = user_class
         self.users: dict[Hashable, User] = {}

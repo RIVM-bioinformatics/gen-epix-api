@@ -1,6 +1,5 @@
 """Test updating the creating data collection for existing cases."""
 
-from test.util.mock_compat import Mock
 from uuid import uuid4
 
 import pytest
@@ -12,6 +11,7 @@ from gen_epix.casedb.services.case.update_case_created_in_data_collection import
 from gen_epix.commondb.domain.enum import Role, RoleSet
 from gen_epix.fastapp import CrudOperation
 from gen_epix.fastapp.exc import InvalidIdsError
+from test.util.mock_compat import Mock
 
 
 def _case(created_in_data_collection_id):

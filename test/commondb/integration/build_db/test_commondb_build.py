@@ -1,5 +1,12 @@
 import copy
 import logging
+
+import pytest
+
+from gen_epix.commondb.domain import enum
+from gen_epix.commondb.domain.enum import AppType
+from gen_epix.commondb.domain.util import get_app_cfgs
+from gen_epix.commondb.test.test_client import TestClient as Env
 from test.commondb.integration.build_db.base import (  # REPOSITORY_TYPE,
     TEST_TYPE,
     VERBOSE,
@@ -12,13 +19,6 @@ from test.commondb.integration.build_db.read import TestRead as ModuleTestRead
 from test.commondb.integration.build_db.update import TestUpdate as ModuleTestUpdate
 from test.commondb.test_client.util import get_test_client as commondb_get_test_client
 from test.test_client.pytest_params import BuildDbParams
-
-import pytest
-
-from gen_epix.commondb.domain import enum
-from gen_epix.commondb.domain.enum import AppType
-from gen_epix.commondb.domain.util import get_app_cfgs
-from gen_epix.commondb.test.test_client import TestClient as Env
 
 APP_CFGS = get_app_cfgs(
     AppType.COMMONDB,

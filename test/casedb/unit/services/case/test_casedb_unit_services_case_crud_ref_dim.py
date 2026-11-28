@@ -1,7 +1,5 @@
 """Unit tests for reference-dimension CRUD service behavior."""
 
-from test.casedb.unit.services.case.base import BaseCrudTestCase
-from test.util.mock_compat import patch
 from uuid import UUID
 
 import pytest
@@ -9,6 +7,8 @@ import pytest
 from gen_epix.casedb.domain import enum, exc, model
 from gen_epix.casedb.services.case.crud_ref_dim import case_service_crud_ref_dim
 from gen_epix.fastapp import CrudOperation
+from test.casedb.unit.services.case.base import BaseCrudTestCase
+from test.util.mock_compat import patch
 
 
 class BaseRefDimTestCase(BaseCrudTestCase):

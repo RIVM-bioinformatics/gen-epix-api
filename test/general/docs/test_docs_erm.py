@@ -8,7 +8,6 @@ import docs.erm.erm_hash
 
 @pytest.mark.scenario_ids("TC-SEC-28-08")
 class TestERM:
-
     HASH_FILE = Path.cwd() / "docs" / "erm" / "erm.json"
 
     def test_erm_images_updated(self) -> None:
@@ -17,6 +16,6 @@ class TestERM:
         )
         with open(self.HASH_FILE, "r") as handle:
             actual_hash = json.load(handle)["models_hash"]
-        assert (
-            expected_hash == actual_hash
-        ), "ERM diagrams are outdated. Please regenerate them."
+        assert expected_hash == actual_hash, (
+            "ERM diagrams are outdated. Please regenerate them."
+        )

@@ -152,11 +152,9 @@ class CaseDictRepository(DictRepository, BaseCaseRepository):
                 )
 
         # Add case date results based on CaseDataCollectionLink.
-        case_date_collection_link_map: dict[
-            UUID, model.CaseDataCollectionLink
-        ] = self.db[
-            model.CaseDataCollectionLink
-        ]  # type: ignore[assignment]
+        case_date_collection_link_map: dict[UUID, model.CaseDataCollectionLink] = (
+            self.db[model.CaseDataCollectionLink]
+        )  # type: ignore[assignment]
         for link in case_date_collection_link_map.values():
             case_id = link.case_id
             if case_id not in case_map:

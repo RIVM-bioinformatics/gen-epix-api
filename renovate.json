@@ -39,23 +39,6 @@
             "automergeStrategy": "auto"
         },
         {
-            "matchFileNames": [
-                "dev-requirements.txt"
-            ],
-            "matchUpdateTypes": [
-                "major",
-                "minor",
-                "patch"
-            ],
-            "labels": [
-                "dependencies",
-                "dev"
-            ],
-            "automerge": true,
-            "automergeType": "pr",
-            "automergeStrategy": "auto"
-        },
-        {
             "matchPackageNames": [
                 "sqlalchemy"
             ],

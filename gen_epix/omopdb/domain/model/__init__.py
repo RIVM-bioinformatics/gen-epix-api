@@ -151,105 +151,103 @@ from gen_epix.omopdb.domain.model.omop import Vocabulary as Vocabulary
 from gen_epix.util import add_parent_class_docs
 
 # List up model classes per service and sorted according to links topology
-SORTED_MODELS_BY_SERVICE_TYPE: dict[enum.ServiceType, list[type[fastapp.Model]]] = (
-    {  # pyright: ignore[reportAssignmentType]
-        # Common models
-        enum.ServiceType.AUTH: list(
-            _COMMON_SORTED_MODELS_BY_SERVICE_TYPE[common_enum.ServiceType.AUTH]
-        ),
-        enum.ServiceType.SYSTEM: list(
-            _COMMON_SORTED_MODELS_BY_SERVICE_TYPE[common_enum.ServiceType.SYSTEM]
-        ),
-        enum.ServiceType.RBAC: list(
-            _COMMON_SORTED_MODELS_BY_SERVICE_TYPE[common_enum.ServiceType.RBAC]
-        ),
-        enum.ServiceType.ORGANIZATION: list(
-            _COMMON_SORTED_MODELS_BY_SERVICE_TYPE[common_enum.ServiceType.ORGANIZATION]
-        ),
-        # Specific models
-        enum.ServiceType.ABAC: list(
-            _COMMON_SORTED_MODELS_BY_SERVICE_TYPE[common_enum.ServiceType.ABAC]
-        )
-        + [],
-        enum.ServiceType.OMOP: [
-            # Ordered topologically based on foreign key dependencies
-            # Ontology
-            Vocabulary,
-            Domain,
-            ConceptClass,
-            Concept,
-            Relationship,
-            ConceptRelationship,
-            ConceptAncestor,
-            ConceptSynonym,
-            SourceToConceptMap,
-            DrugStrength,
-            # Health system
-            Location,
-            CareSite,
-            Provider,
-            # Metadata
-            CdmSource,
-            Metadata,
-            # Clinical data
-            Person,
-            PersonIdentifier,
-            ObservationPeriod,
-            ObservationPeriodIdentifier,
-            VisitOccurrence,
-            VisitOccurrenceIdentifier,
-            VisitDetail,
-            VisitDetailIdentifier,
-            ConditionOccurrence,
-            ConditionOccurrenceIdentifier,
-            ProcedureOccurrence,
-            ProcedureOccurrenceIdentifier,
-            DrugExposure,
-            DrugExposureIdentifier,
-            DeviceExposure,
-            DeviceExposureIdentifier,
-            Specimen,
-            SpecimenIdentifier,
-            Measurement,
-            MeasurementIdentifier,
-            Observation,
-            ObservationIdentifier,
-            Note,
-            NoteIdentifier,
-            NoteNlp,
-            NoteNlpIdentifier,
-            FactRelationship,
-            Death,
-            DeathIdentifier,
-            MeasurementRelation,
-            MeasurementRelationIdentifier,
-            # Health economics
-            PayerPlanPeriod,
-            Cost,
-            # Derived
-            ConditionEra,
-            DrugEra,
-            DoseEra,
-            CohortDefinition,
-            Cohort,
-            Episode,
-            EpisodeEvent,
-            # Non-persistent models including upload
-            PersonQuery,
-            PersonQueryResult,
-            FullPerson,
-            SpecimenForUpload,
-            MeasurementForUpload,
-            MeasurementRelationForUpload,
-            ObservationForUpload,
-            PersonForUpload,
-            PersonUploadResult,
-            PersonBatchForUpload,
-            PersonBatchUploadResult,
-            SpecimenIdsByCohortResult,
-        ],
-    }
-)
+SORTED_MODELS_BY_SERVICE_TYPE: dict[enum.ServiceType, list[type[fastapp.Model]]] = {  # pyright: ignore[reportAssignmentType]
+    # Common models
+    enum.ServiceType.AUTH: list(
+        _COMMON_SORTED_MODELS_BY_SERVICE_TYPE[common_enum.ServiceType.AUTH]
+    ),
+    enum.ServiceType.SYSTEM: list(
+        _COMMON_SORTED_MODELS_BY_SERVICE_TYPE[common_enum.ServiceType.SYSTEM]
+    ),
+    enum.ServiceType.RBAC: list(
+        _COMMON_SORTED_MODELS_BY_SERVICE_TYPE[common_enum.ServiceType.RBAC]
+    ),
+    enum.ServiceType.ORGANIZATION: list(
+        _COMMON_SORTED_MODELS_BY_SERVICE_TYPE[common_enum.ServiceType.ORGANIZATION]
+    ),
+    # Specific models
+    enum.ServiceType.ABAC: list(
+        _COMMON_SORTED_MODELS_BY_SERVICE_TYPE[common_enum.ServiceType.ABAC]
+    )
+    + [],
+    enum.ServiceType.OMOP: [
+        # Ordered topologically based on foreign key dependencies
+        # Ontology
+        Vocabulary,
+        Domain,
+        ConceptClass,
+        Concept,
+        Relationship,
+        ConceptRelationship,
+        ConceptAncestor,
+        ConceptSynonym,
+        SourceToConceptMap,
+        DrugStrength,
+        # Health system
+        Location,
+        CareSite,
+        Provider,
+        # Metadata
+        CdmSource,
+        Metadata,
+        # Clinical data
+        Person,
+        PersonIdentifier,
+        ObservationPeriod,
+        ObservationPeriodIdentifier,
+        VisitOccurrence,
+        VisitOccurrenceIdentifier,
+        VisitDetail,
+        VisitDetailIdentifier,
+        ConditionOccurrence,
+        ConditionOccurrenceIdentifier,
+        ProcedureOccurrence,
+        ProcedureOccurrenceIdentifier,
+        DrugExposure,
+        DrugExposureIdentifier,
+        DeviceExposure,
+        DeviceExposureIdentifier,
+        Specimen,
+        SpecimenIdentifier,
+        Measurement,
+        MeasurementIdentifier,
+        Observation,
+        ObservationIdentifier,
+        Note,
+        NoteIdentifier,
+        NoteNlp,
+        NoteNlpIdentifier,
+        FactRelationship,
+        Death,
+        DeathIdentifier,
+        MeasurementRelation,
+        MeasurementRelationIdentifier,
+        # Health economics
+        PayerPlanPeriod,
+        Cost,
+        # Derived
+        ConditionEra,
+        DrugEra,
+        DoseEra,
+        CohortDefinition,
+        Cohort,
+        Episode,
+        EpisodeEvent,
+        # Non-persistent models including upload
+        PersonQuery,
+        PersonQueryResult,
+        FullPerson,
+        SpecimenForUpload,
+        MeasurementForUpload,
+        MeasurementRelationForUpload,
+        ObservationForUpload,
+        PersonForUpload,
+        PersonUploadResult,
+        PersonBatchForUpload,
+        PersonBatchUploadResult,
+        SpecimenIdsByCohortResult,
+    ],
+}
 
 SORTED_SERVICE_TYPES = tuple(SORTED_MODELS_BY_SERVICE_TYPE.keys())
 

@@ -53,9 +53,9 @@ class TestTupleMapTransformer:
         for input_dict, expected in test_cases:
             adapter = ObjectAdapter(input_dict)
             result = transformer.transform(adapter)
-            assert (
-                result.get("tgt") == expected
-            ), f"Input {input_dict} should map tgt to {expected}"
+            assert result.get("tgt") == expected, (
+                f"Input {input_dict} should map tgt to {expected}"
+            )
 
     def test_multi_source_to_single_target(self) -> None:
         """Test mapping with multiple source fields to a single target field."""

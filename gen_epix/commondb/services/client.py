@@ -497,7 +497,9 @@ class CommondbClient(Client):
         request_body = api.UpdateUserOwnOrganizationRequestBody(
             organization_id=cmd.organization_id
         )
-        response_body: dict[str, Any] = self.request(cmd, HttpMethod.PUT, model=request_body)  # type: ignore[assignment]
+        response_body: dict[str, Any] = self.request(
+            cmd, HttpMethod.PUT, model=request_body
+        )  # type: ignore[assignment]
         return model.User(**response_body)
 
     def organization_identifier_issuer_link_update_association(
@@ -558,7 +560,9 @@ class CommondbClient(Client):
         self, cmd: command.RetrieveFeatureFlagsCommand
     ) -> dict[str, bool]:
         """Retrieve the current feature flag settings."""
-        response_body: dict[Literal["feature_flags"], dict[str, bool]] = self.request(cmd, HttpMethod.GET)  # type: ignore[assignment]
+        response_body: dict[Literal["feature_flags"], dict[str, bool]] = self.request(
+            cmd, HttpMethod.GET
+        )  # type: ignore[assignment]
         return response_body["feature_flags"]
 
     def retrieve_licenses(

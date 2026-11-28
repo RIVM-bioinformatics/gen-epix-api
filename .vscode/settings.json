@@ -1,17 +1,13 @@
 {
+    "python.defaultInterpreterPath": "${workspaceFolder}/.venv",
     "editor.formatOnSave": true,
-    "editor.codeActionsOnSave": {
-        "source.organizeImports": "explicit"
-    },
     "[python]": {
-        "editor.defaultFormatter": "ms-python.black-formatter",
+        "editor.defaultFormatter": "charliermarsh.ruff",
         "editor.codeActionsOnSave": {
-            "source.unusedImports": "explicit",
-            "source.organizeImports.isort": "always",
+            "source.fixAll.ruff": "explicit",
+            "source.organizeImports.ruff": "explicit"
         }
     },
-    "isort.importStrategy": "fromEnvironment",
-    "black-formatter.importStrategy": "fromEnvironment",
     "files.exclude": {
         "**/.git": false
     },

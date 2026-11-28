@@ -1,6 +1,4 @@
 from datetime import date
-from test.omopdb.integration.person_upload.ref_data import RefData
-from test.omopdb.omopdb_test_client import OmopdbTestClient as Env
 from typing import Any
 
 import pytest
@@ -8,6 +6,8 @@ import pytest
 from gen_epix.fastapp.enum import CrudOperation
 from gen_epix.omopdb.domain import command, model
 from gen_epix.omopdb.domain.model.omop.base import int_to_uuid
+from test.omopdb.integration.person_upload.ref_data import RefData
+from test.omopdb.omopdb_test_client import OmopdbTestClient as Env
 
 
 def _create(env: Env, root_user: model.User, crud_command_class: type, obj: Any) -> Any:

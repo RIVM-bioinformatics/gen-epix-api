@@ -5,7 +5,6 @@ from collections.abc import Iterable, Iterator
 from contextlib import nullcontext
 from enum import Enum
 from pathlib import Path
-from test.util.mock_compat import Mock
 from typing import Any, ClassVar, cast
 
 import pytest
@@ -36,6 +35,7 @@ from gen_epix.filter import (
     NumberSetFilter,
     StringSetFilter,
 )
+from test.util.mock_compat import Mock
 
 Base: Any = declarative_base()
 
@@ -1488,8 +1488,8 @@ def test_clear_repository_content_uses_dialect_specific_constraint_ddl(
     engine = Mock()
     connection = Mock()
     connection.dialect.name = dialect_name
-    connection.dialect.identifier_preparer.quote.side_effect = (
-        lambda value: f"`{value}`"
+    connection.dialect.identifier_preparer.quote.side_effect = lambda value: (
+        f"`{value}`"
     )
     engine.connect.side_effect = lambda: nullcontext(connection)
 

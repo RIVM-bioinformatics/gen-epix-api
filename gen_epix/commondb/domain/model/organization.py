@@ -85,9 +85,7 @@ class User(fastapp.User, Model):
             }
         ),
     )
-    id: UUID | None = Field(
-        default=None, description="The ID of the user"
-    )  # pyright: ignore[reportIncompatibleVariableOverride]
+    id: UUID | None = Field(default=None, description="The ID of the user")  # pyright: ignore[reportIncompatibleVariableOverride]
     key: str | None = Field(
         default=None,
         description="Unique user key, normalized to lowercase.",

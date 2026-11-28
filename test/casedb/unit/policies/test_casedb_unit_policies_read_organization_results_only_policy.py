@@ -1,7 +1,5 @@
 """Test casedb organization-scoped read policy registration."""
 
-from test.util.mock_compat import Mock
-
 import pytest
 
 from gen_epix.casedb.domain import command
@@ -12,6 +10,7 @@ from gen_epix.casedb.policies.read_organization_results_only_policy import (
 from gen_epix.commondb.policies import (
     ReadOrganizationResultsOnlyPolicy as CommonReadOrganizationResultsOnlyPolicy,
 )
+from test.util.mock_compat import Mock
 
 ORGANIZATION_COMMAND_CLASSES = {
     command.OrganizationAccessCasePolicyCrudCommand,

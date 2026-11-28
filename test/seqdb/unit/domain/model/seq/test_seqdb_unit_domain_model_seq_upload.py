@@ -32,7 +32,6 @@ from gen_epix.seqdb.domain.model.seq.upload import (
 
 @pytest.mark.scenario_ids("TC-SEC-31-01")
 class TestModelAlleleForUpload:
-
     def test_valid_with_locus_id(self) -> None:
         """Test valid AlleleForUpload with locus_id."""
         locus_id = uuid4()
@@ -268,7 +267,6 @@ class TestModelSeqForUpload:
 
 @pytest.mark.scenario_ids("TC-RBAC-04-11", "TC-SEC-31-01")
 class TestModelSeqProfileForUpload:
-
     def test_json_serialization(self) -> None:
         """Test JSON serialization of AlleleProfileForUpload."""
         allele_id1, allele_id2 = uuid4(), uuid4()
@@ -771,7 +769,6 @@ class TestModelSeqProfileForUpload:
 
 @pytest.mark.scenario_ids("TC-SEC-31-01")
 class TestModelSampleForUpload:
-
     @staticmethod
     def _create_sample_seq_for_upload(**kwargs: Any) -> model.SeqForUpload:
         """Create a sample SeqForUpload with default values and optional overrides."""
@@ -1142,7 +1139,6 @@ class TestModelSampleForUpload:
 
 @pytest.mark.scenario_ids("TC-SEC-31-01")
 class TestModelSampleBatchForUpload:
-
     def setup_method(self) -> None:
         self.test_dir = Path(__file__).parent.parent.parent / "models_for_upload"
 
@@ -1907,6 +1903,6 @@ class TestSampleChildOrder:
             model.SeqClassification,
             model.SeqTaxonomy,
         ):
-            assert child_order.index(model.Seq) < child_order.index(
-                dependent
-            ), f"{dependent.__name__} must be uploaded after Seq"
+            assert child_order.index(model.Seq) < child_order.index(dependent), (
+                f"{dependent.__name__} must be uploaded after Seq"
+            )

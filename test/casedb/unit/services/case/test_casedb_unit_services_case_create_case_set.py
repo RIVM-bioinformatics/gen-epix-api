@@ -1,5 +1,4 @@
 from contextlib import nullcontext
-from test.util.mock_compat import MagicMock, patch
 from types import SimpleNamespace
 from typing import Any, cast
 from uuid import UUID, uuid4
@@ -13,6 +12,7 @@ from gen_epix.casedb.services.case.create_case_set import (
 from gen_epix.casedb.services.case.service import CaseService
 from gen_epix.fastapp import CrudOperation
 from gen_epix.fastapp.service import BaseService
+from test.util.mock_compat import MagicMock, patch
 
 
 @pytest.fixture

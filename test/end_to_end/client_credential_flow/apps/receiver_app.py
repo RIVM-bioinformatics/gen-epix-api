@@ -33,7 +33,8 @@ class ReceiverApp:  # pylint: disable=too-few-public-methods
 
     @asynccontextmanager
     async def _lifespan(
-        self, app: FastAPI  # pylint: disable=unused-argument
+        self,
+        app: FastAPI,  # pylint: disable=unused-argument
     ) -> AsyncGenerator[None, None]:
         """Initialize OIDC client on startup."""
         try:
