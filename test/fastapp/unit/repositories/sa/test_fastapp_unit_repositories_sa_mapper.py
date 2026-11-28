@@ -238,9 +238,10 @@ class TestBaseSAMapper(BaseMapperTestCase):
         # 2. Mocks (none)
 
         # 3. Execute
-        mapper_with, mapper_without = _DummyMapper(
-            self.model_class, row_with_schema
-        ), _DummyMapper(self.model_class, row_without_schema)
+        mapper_with, mapper_without = (
+            _DummyMapper(self.model_class, row_with_schema),
+            _DummyMapper(self.model_class, row_without_schema),
+        )
 
         # 4. Verify
         assert mapper_with.schema_name == "myschema"
@@ -308,7 +309,10 @@ class TestSAMapper(BaseMapperTestCase):
             )
         with pytest.raises(RepositoryServiceError):
             mapper._check_field_names(
-                row_class, 1, "field_names", {"created_at"}  # type: ignore[arg-type]
+                row_class,
+                1,
+                "field_names",
+                {"created_at"},  # type: ignore[arg-type]
             )
 
     def test_relationship_fields_map_only_when_row_attribute_exists(self) -> None:

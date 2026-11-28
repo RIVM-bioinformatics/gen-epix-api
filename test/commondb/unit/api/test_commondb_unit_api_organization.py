@@ -1,6 +1,5 @@
 """Tests for the organization API's anonymization and own-user endpoint contracts."""
 
-from test.util.mock_compat import Mock
 from uuid import uuid4
 
 import pytest
@@ -21,6 +20,7 @@ from gen_epix.commondb.domain import command
 from gen_epix.commondb.domain.model.organization import User
 from gen_epix.fastapp.enum import PermissionType
 from gen_epix.fastapp.model import Permission
+from test.util.mock_compat import Mock
 
 
 def _create_anonymize_endpoint(

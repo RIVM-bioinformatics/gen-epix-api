@@ -6,8 +6,9 @@ including ID token generation, userinfo endpoint, and discovery metadata.
 """
 
 from datetime import datetime, timedelta, timezone
-from test.test_client.oauth.jwks import JWKSManager
 from typing import Any
+
+from test.test_client.oauth.jwks import JWKSManager
 
 
 class OIDCProvider:

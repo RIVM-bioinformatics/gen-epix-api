@@ -1,12 +1,11 @@
 """Unit tests for the shared no-app application composer."""
 
-from test.util.mock_compat import Mock, patch
-
 import pytest
 
 from gen_epix.commondb import env
 from gen_epix.fastapp import exc
 from gen_epix.fastapp.model import Command
+from test.util.mock_compat import Mock, patch
 
 
 class DummyCommand(Command):

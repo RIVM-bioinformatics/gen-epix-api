@@ -1,12 +1,12 @@
 """Tests for partial-date range validation."""
 
 from datetime import datetime
-from test.filter.unit import util
 
 import pytest
 from pydantic import ValidationError
 
 from gen_epix.filter.partial_date_range import PartialDateRangeFilter
+from test.filter.unit import util
 
 
 def test_invalid_quarter_bound_raises_validation_error() -> None:

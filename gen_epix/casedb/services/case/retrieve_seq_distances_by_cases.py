@@ -152,7 +152,16 @@ def case_service_retrieve_seq_distances_by_cases(
             else:
                 # @ABAC: remove all cases with non-readable dist_col from distances
                 assert user_id is not None
-                cases, _ = self._retrieve_cases_with_content_right(uow, user_id, case_abac, enum.CaseRight.READ_CASE, cmd.case_type_id, case_ids=None, filter_content=True, apply_max_n_cases=False)  # type: ignore[assignment]
+                cases, _ = self._retrieve_cases_with_content_right(
+                    uow,
+                    user_id,
+                    case_abac,
+                    enum.CaseRight.READ_CASE,
+                    cmd.case_type_id,
+                    case_ids=None,
+                    filter_content=True,
+                    apply_max_n_cases=False,
+                )  # type: ignore[assignment]
                 for case in cases:
                     seq_profile_id_str = case.content.get(dist_col_id)
                     if seq_profile_id_str is not None:

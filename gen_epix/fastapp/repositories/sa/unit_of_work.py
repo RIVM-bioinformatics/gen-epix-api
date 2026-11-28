@@ -141,6 +141,8 @@ class SAUnitOfWork(BaseUnitOfWork):
             else:
                 self.rollback()
                 # Propagate exception
-                SAUnitOfWork._handle_exception(exception_class, exception_value, traceback)  # type: ignore[arg-type]
+                SAUnitOfWork._handle_exception(
+                    exception_class, exception_value, traceback
+                )  # type: ignore[arg-type]
         finally:
             self._session.close()

@@ -2,10 +2,6 @@
 
 import json
 from datetime import datetime
-from test.seqdb.unit.repositories.seq_fasta_test_support import (
-    create_seq,
-    expected_fasta,
-)
 from uuid import uuid4
 
 import pytest
@@ -14,6 +10,10 @@ from gen_epix.fastapp import exc
 from gen_epix.fastapp.enum import CrudOperation
 from gen_epix.seqdb.domain import enum, model
 from gen_epix.seqdb.repositories.seq_dict import SeqDictRepository
+from test.seqdb.unit.repositories.seq_fasta_test_support import (
+    create_seq,
+    expected_fasta,
+)
 
 
 def create_repository(

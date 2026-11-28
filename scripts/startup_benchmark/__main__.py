@@ -204,7 +204,7 @@ def execute(args: Any) -> int:
                 )
             save_json(output / "results.json", data)
             print(
-                f"{kind} {i+1}/{len(kinds)}: {record.status}, seconds={record.seconds}, cleanup={record.cleanup}",
+                f"{kind} {i + 1}/{len(kinds)}: {record.status}, seconds={record.seconds}, cleanup={record.cleanup}",
                 flush=True,
             )
             if record.status != "success":

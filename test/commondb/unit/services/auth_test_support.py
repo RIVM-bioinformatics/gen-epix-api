@@ -1,7 +1,5 @@
 import datetime
 from contextlib import contextmanager
-from test.fastapp.enum import ServiceType
-from test.fastapp.unit.auth.mock_jwk_and_token import MockJWKAndToken
 from typing import Any, Generator
 from uuid import UUID, uuid4
 
@@ -19,6 +17,8 @@ from gen_epix.fastapp.enum import CrudOperation
 from gen_epix.fastapp.middleware import HandleAuthExceptionMiddleware
 from gen_epix.fastapp.services.auth import AuthService, OauthIdpClient
 from gen_epix.fastapp.services.auth.model import Claims
+from test.fastapp.enum import ServiceType
+from test.fastapp.unit.auth.mock_jwk_and_token import MockJWKAndToken
 
 DEFAULT_USER_EMAIL = "user1@org1.org"
 UNKNOWN_USER_EMAIL = "unknown@other.org"

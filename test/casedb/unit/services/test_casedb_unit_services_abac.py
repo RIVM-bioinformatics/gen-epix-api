@@ -14,7 +14,6 @@ The tests handle the following scenarios:
 
 from __future__ import annotations
 
-from test.util.mock_compat import MagicMock, Mock, patch
 from types import SimpleNamespace
 from typing import Any, cast
 from uuid import UUID, uuid4
@@ -28,6 +27,7 @@ from gen_epix.casedb.services.abac import AbacService
 from gen_epix.commondb.domain.enum import RoleSet as CommonRoleSet
 from gen_epix.commondb.domain.model.organization import User as OrgUser
 from gen_epix.fastapp import EventTiming
+from test.util.mock_compat import MagicMock, Mock, patch
 
 
 class BaseAbacTestCase:

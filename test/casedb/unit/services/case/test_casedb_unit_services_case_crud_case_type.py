@@ -1,5 +1,3 @@
-from test.casedb.unit.services.case.base import BaseCrudTestCase
-from test.util.mock_compat import Mock
 from uuid import UUID, uuid4
 
 import pytest
@@ -7,6 +5,8 @@ import pytest
 import gen_epix.casedb.services.case.crud_case_type as crud_case_type
 from gen_epix.casedb.domain import exc
 from gen_epix.fastapp import CrudOperation
+from test.casedb.unit.services.case.base import BaseCrudTestCase
+from test.util.mock_compat import Mock
 
 
 class TestCaseTypeCrud(BaseCrudTestCase):

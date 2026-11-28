@@ -1,5 +1,3 @@
-from test.util.mock_compat import MagicMock, Mock, patch
-
 import httpx
 import pytest
 
@@ -8,6 +6,7 @@ from gen_epix.fastapp.services.auth.model import OidcServerCfg
 from gen_epix.fastapp.services.auth.token_introspection_manager import (
     TokenIntrospectionManager,
 )
+from test.util.mock_compat import MagicMock, Mock, patch
 
 
 class TestTokenIntrospectionManager:

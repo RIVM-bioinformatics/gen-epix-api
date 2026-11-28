@@ -1,5 +1,3 @@
-from test.casedb.unit.services.case.base import BaseCrudTestCase
-from test.util.mock_compat import Mock
 from typing import cast
 from uuid import uuid4
 
@@ -19,6 +17,8 @@ from gen_epix.filter import (
     LogicalOperator,
     UuidSetFilter,
 )
+from test.casedb.unit.services.case.base import BaseCrudTestCase
+from test.util.mock_compat import Mock
 
 
 class TestCaseSetMemberCrud(BaseCrudTestCase):

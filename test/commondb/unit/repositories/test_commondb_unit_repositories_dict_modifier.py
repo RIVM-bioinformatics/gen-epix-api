@@ -11,13 +11,13 @@ Verifies that:
 """
 
 import datetime
-from test.commondb.unit.conftest import DEFAULT_CREATED_AT, DEFAULT_MODIFIED_AT
 from uuid import uuid4
 
 import pytest
 
 from gen_epix.commondb.domain.model.base import ModelNoId
 from gen_epix.commondb.repositories.dict_modifier import CommondbDictModelModifier
+from test.commondb.unit.conftest import DEFAULT_CREATED_AT, DEFAULT_MODIFIED_AT
 
 _FIXED_NOW = datetime.datetime(2024, 6, 15, 12, 0, 0, tzinfo=datetime.timezone.utc)
 
@@ -38,7 +38,6 @@ def _make_obj(
 
 @pytest.mark.scenario_ids("TC-SEC-29-04")
 class TestCommondbDictModelModifier:
-
     def setup_method(self) -> None:
         self.user_id = uuid4()
         self.modifier = CommondbDictModelModifier(timestamp_factory=_fixed_factory)

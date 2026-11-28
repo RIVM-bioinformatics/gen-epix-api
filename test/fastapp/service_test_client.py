@@ -1,16 +1,5 @@
 from collections.abc import Hashable
 from pathlib import Path
-from test.fastapp.command import (
-    Model1_1CrudCommand,
-    Model1_2CrudCommand,
-    Model2_1CrudCommand,
-    Model2_2CrudCommand,
-)
-from test.fastapp.enum import ServiceType
-from test.fastapp.model import Base1, Base2, Model1_1, Model1_2, Model2_1, Model2_2
-from test.fastapp.service import Service1, Service2
-from test.fastapp.user_manager import UserManager
-from test.test_client.util import get_test_name, get_test_root_output_dir
 from typing import Any
 from uuid import UUID
 
@@ -24,10 +13,20 @@ from gen_epix.fastapp import (
 )
 from gen_epix.fastapp.repositories import SARepository
 from gen_epix.fastapp.repositories.dict.repository import DictRepository
+from test.fastapp.command import (
+    Model1_1CrudCommand,
+    Model1_2CrudCommand,
+    Model2_1CrudCommand,
+    Model2_2CrudCommand,
+)
+from test.fastapp.enum import ServiceType
+from test.fastapp.model import Base1, Base2, Model1_1, Model1_2, Model2_1, Model2_2
+from test.fastapp.service import Service1, Service2
+from test.fastapp.user_manager import UserManager
+from test.test_client.util import get_test_name, get_test_root_output_dir
 
 
 class ServiceTestClient:
-
     TEST_CLIENTS: dict[tuple[str, type[BaseRepository]], "ServiceTestClient"] = {}
 
     @classmethod
@@ -256,40 +255,56 @@ class ServiceTestClient:
     def create_all_model_instances(
         self, user: model.User | None = None
     ) -> tuple[list[Model1_1], list[Model1_2], list[Model2_1], list[Model2_2]]:
-        models1_1: list[Model1_1] = self.get_model_instances_for_class(Model1_1, set_id=False)  # type: ignore[assignment]
+        models1_1: list[Model1_1] = self.get_model_instances_for_class(
+            Model1_1, set_id=False
+        )  # type: ignore[assignment]
         models1_1_created = self.app.handle(
             Model1_1CrudCommand(
-                user=user, objs=models1_1, operation=CrudOperation.CREATE_SOME  # type: ignore[arg-type]
+                user=user,
+                objs=models1_1,
+                operation=CrudOperation.CREATE_SOME,  # type: ignore[arg-type]
             )
         )
         assert all([x == y for x, y in zip(models1_1, models1_1_created)])
 
-        models1_2: list[Model1_2] = self.get_model_instances_for_class(Model1_2, set_id=False)  # type: ignore[assignment]
+        models1_2: list[Model1_2] = self.get_model_instances_for_class(
+            Model1_2, set_id=False
+        )  # type: ignore[assignment]
         for i, model1_2 in enumerate(models1_2):
             model1_2.model1_1_id = models1_1_created[i].id
         models1_2_created = self.app.handle(
             Model1_2CrudCommand(
-                user=user, objs=models1_2, operation=CrudOperation.CREATE_SOME  # type: ignore[arg-type]
+                user=user,
+                objs=models1_2,
+                operation=CrudOperation.CREATE_SOME,  # type: ignore[arg-type]
             )
         )
         assert all([x == y for x, y in zip(models1_2, models1_2_created)])
 
-        models2_1: list[Model2_1] = self.get_model_instances_for_class(Model2_1, set_id=False)  # type: ignore[assignment]
+        models2_1: list[Model2_1] = self.get_model_instances_for_class(
+            Model2_1, set_id=False
+        )  # type: ignore[assignment]
         for i, model2_1 in enumerate(models2_1):
             model2_1.model1_2_id = models1_2_created[i].id
         models2_1_created = self.app.handle(
             Model2_1CrudCommand(
-                user=user, objs=models2_1, operation=CrudOperation.CREATE_SOME  # type: ignore[arg-type]
+                user=user,
+                objs=models2_1,
+                operation=CrudOperation.CREATE_SOME,  # type: ignore[arg-type]
             )
         )
         assert all([x == y for x, y in zip(models2_1, models2_1_created)])
 
-        models2_2: list[Model2_2] = self.get_model_instances_for_class(Model2_2, set_id=False)  # type: ignore[assignment]
+        models2_2: list[Model2_2] = self.get_model_instances_for_class(
+            Model2_2, set_id=False
+        )  # type: ignore[assignment]
         for i, model2_2 in enumerate(models2_2):
             model2_2.model2_1_id = models2_1_created[i].id
         models2_2_created = self.app.handle(
             Model2_2CrudCommand(
-                user=user, objs=models2_2, operation=CrudOperation.CREATE_SOME  # type: ignore[arg-type]
+                user=user,
+                objs=models2_2,
+                operation=CrudOperation.CREATE_SOME,  # type: ignore[arg-type]
             )
         )
         assert all([x == y for x, y in zip(models2_2, models2_2_created)])

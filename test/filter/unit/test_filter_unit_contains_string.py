@@ -1,11 +1,10 @@
 """Tests for ContainsStringFilter matching."""
 
-from test.filter.unit import util
-
 import pytest
 from pydantic import ValidationError
 
 from gen_epix.filter.contains_string import ContainsStringFilter
+from test.filter.unit import util
 
 
 def test_contains_string_filter_matches_case_sensitive_substrings() -> None:

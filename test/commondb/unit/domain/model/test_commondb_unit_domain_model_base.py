@@ -17,7 +17,6 @@ from gen_epix.commondb.domain.model.base import ModelNoId
 # TODO: check scenario ids, how are they determined?
 @pytest.mark.scenario_ids("TC-MODEL-01")
 class TestSetModified:
-
     def setup_method(self) -> None:
         self.user_id = uuid4()
         self.model = ModelNoId()
@@ -42,7 +41,6 @@ class TestSetModified:
 
 @pytest.mark.scenario_ids("TC-MODEL-02")
 class TestSetCreated:
-
     def setup_method(self) -> None:
         self.user_id = uuid4()
         self.model = ModelNoId()

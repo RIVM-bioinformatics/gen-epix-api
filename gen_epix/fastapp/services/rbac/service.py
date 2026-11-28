@@ -159,9 +159,7 @@ class BaseRbacService(BaseService):
             raise ValueError(
                 f"Invalid value for on_missing_root_permissions: {on_missing_root_permissions}"
             )
-        all_permissions: set[Permission] = (
-            self.app.domain.permissions  # type: ignore[assignment]
-        )
+        all_permissions: set[Permission] = self.app.domain.permissions  # type: ignore[assignment]
         if root_role and root_role not in role_permissions:
             self.register_role(root_role, all_permissions, **kwargs)
         for role, permissions_or_tuples in role_permissions.items():
@@ -257,7 +255,9 @@ class BaseRbacService(BaseService):
 
     def get_root_permissions(self) -> set[Permission]:
         """Get all possible permissions."""
-        permissions: set[Permission] = self.app.domain.get_permissions_for_domain(frozen=False)  # type: ignore[assignment]
+        permissions: set[Permission] = self.app.domain.get_permissions_for_domain(
+            frozen=False
+        )  # type: ignore[assignment]
         return permissions
 
     @abc.abstractmethod

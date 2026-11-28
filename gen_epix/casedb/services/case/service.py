@@ -412,7 +412,11 @@ class CaseService(BaseCaseService):
                 case_or_set.created_in_data_collection_id,
                 data_collection_ids,
             )
-            retval.append(case_abac.get_case_set_rights(*args) if is_case_set else case_abac.get_case_rights(*args))  # type: ignore[arg-type]
+            retval.append(
+                case_abac.get_case_set_rights(*args)
+                if is_case_set
+                else case_abac.get_case_rights(*args)
+            )  # type: ignore[arg-type]
 
         return retval
 
@@ -1116,9 +1120,9 @@ class CaseService(BaseCaseService):
             NotImplementedError: If limit resolution receives an unsupported right.
             ValueError: If case-date metadata cannot use a temporal converter.
         """
-        case_date_col_mappers: dict[UUID, Callable[[str], datetime.datetime]] | None = (
-            {}
-        )
+        case_date_col_mappers: (
+            dict[UUID, Callable[[str], datetime.datetime]] | None
+        ) = {}
         max_n_cases = 0
         if apply_max_n_cases:
             if right == enum.CaseRight.READ_CASE:
@@ -1389,7 +1393,9 @@ class CaseService(BaseCaseService):
             field_names=[link_field_name1, link_field_name2],
             filter=filter,
         )
-        association_map: dict[UUID, Set[UUID]] = map_paired_elements(value_pairs_iterable, as_set=True, frozen=frozen)  # type: ignore[assignment]
+        association_map: dict[UUID, Set[UUID]] = map_paired_elements(
+            value_pairs_iterable, as_set=True, frozen=frozen
+        )  # type: ignore[assignment]
 
         return association_map
 

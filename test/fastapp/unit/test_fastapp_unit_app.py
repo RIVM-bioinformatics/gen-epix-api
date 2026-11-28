@@ -15,7 +15,6 @@ import json
 import logging
 import uuid
 from datetime import datetime
-from test.util.mock_compat import Mock
 from typing import ClassVar, List
 from uuid import UUID
 
@@ -27,6 +26,7 @@ from gen_epix.fastapp.app import App
 from gen_epix.fastapp.enum import EventTiming
 from gen_epix.fastapp.log import LogItem
 from gen_epix.fastapp.model import Command, User
+from test.util.mock_compat import Mock
 
 # ---------------------------------------------------------------------------
 # Minimal Command subclass that mirrors the real RetrieveCasesByIdCommand shape
@@ -209,9 +209,9 @@ def test_long_string_is_truncated() -> None:
     long_str = "x" * 1000
     result = app._summarise_command_object_for_log({"content": long_str})
     truncated = result["content"]
-    assert isinstance(
-        truncated, str
-    ), "Truncated string must remain a string, not a dict"
+    assert isinstance(truncated, str), (
+        "Truncated string must remain a string, not a dict"
+    )
     assert len(truncated) < len(long_str)
     assert truncated.startswith("x" * App.DEFAULT_LOG_MAX_STRING_LENGTH)
     assert "[1000 chars]" in truncated
@@ -322,9 +322,9 @@ def test_create_log_message_with_large_command_stays_under_16384_bytes() -> None
     )
 
     log_message = app.create_log_message("test1234", "STARTED_COMMAND", cmd=cmd)
-    assert (
-        len(log_message) < 16_384
-    ), f"Log message exceeds 16 384 bytes: {len(log_message)}"
+    assert len(log_message) < 16_384, (
+        f"Log message exceeds 16 384 bytes: {len(log_message)}"
+    )
 
 
 def test_app_starts_with_empty_cache_registries() -> None:

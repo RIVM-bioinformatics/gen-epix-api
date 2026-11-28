@@ -2,7 +2,6 @@
 
 import json
 from contextlib import nullcontext
-from test.util.mock_compat import Mock, patch
 from types import SimpleNamespace
 from uuid import uuid4
 
@@ -22,6 +21,7 @@ from gen_epix.casedb.services.case.retrieve_seq_distances_by_cases import (
 from gen_epix.fastapp import PermissionTypeSet
 from gen_epix.seqdb.domain import enum as seqdb_enum
 from gen_epix.seqdb.domain import model as seqdb_model
+from test.util.mock_compat import Mock, patch
 
 
 @pytest.fixture

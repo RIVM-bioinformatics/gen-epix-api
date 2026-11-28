@@ -1,11 +1,10 @@
 """Tests for the exported streaming pipeline's executor-backed processing."""
 
-from test.util.mock_compat import Mock
-
 import pytest
 
 from gen_epix.transform.pipeline import Pipeline
 from gen_epix.transform.streaming_pipeline import StreamingPipeline
+from test.util.mock_compat import Mock
 
 
 @pytest.mark.asyncio

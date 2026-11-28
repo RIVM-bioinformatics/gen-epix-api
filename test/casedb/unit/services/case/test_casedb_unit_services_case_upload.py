@@ -1,4 +1,3 @@
-from test.util.mock_compat import Mock
 from uuid import uuid4
 
 import pytest
@@ -7,6 +6,7 @@ import gen_epix.casedb.services.case.upload as case_upload
 from gen_epix.commondb.domain.literal import NULL_ID
 from gen_epix.commondb.domain.model.organization import IdentifierForUpload, User
 from gen_epix.commondb.domain.model.upload import UploadResult
+from test.util.mock_compat import Mock
 
 
 @pytest.fixture

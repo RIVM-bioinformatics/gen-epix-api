@@ -739,7 +739,9 @@ class TestCaseAbac(BaseCaseAbacTestCase):
 
         with pytest.raises(exc.InvalidArgumentsError):
             abac._validate_private_creation_or_deletion(
-                CaseRight.ADD_CASE, None, {}  # type: ignore[arg-type]
+                CaseRight.ADD_CASE,
+                None,
+                {},  # type: ignore[arg-type]
             )
 
     def test_remove_returns_false_without_access_or_share_right(self) -> None:

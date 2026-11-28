@@ -6,6 +6,14 @@ to a real SA_SQLITE database via SQLAlchemy Core executemany.
 
 import json
 import warnings
+from uuid import UUID, uuid4
+
+import pytest
+
+from gen_epix.fastapp import CrudOperation
+from gen_epix.fastapp.domain.entity import Entity
+from gen_epix.seqdb.domain import DOMAIN, model
+from gen_epix.seqdb.domain import enum as seqdb_enum
 from test.seqdb.performance.calculate_seq_distances.generate_seqdb_models import (
     generate_scale_test_db,
 )
@@ -14,15 +22,6 @@ from test.seqdb.performance.common import (
     create_sqlite_repository,
     fill_empty_sqlite_repository,
 )
-from uuid import UUID, uuid4
-
-import pytest
-
-from gen_epix.fastapp import CrudOperation
-from gen_epix.fastapp.domain.entity import Entity
-from gen_epix.seqdb.domain import DOMAIN
-from gen_epix.seqdb.domain import enum as seqdb_enum
-from gen_epix.seqdb.domain import model
 
 
 @pytest.mark.scenario_ids("TC-11-13-01")

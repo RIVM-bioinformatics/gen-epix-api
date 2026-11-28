@@ -1,4 +1,3 @@
-from test.fastapp.enum import ServiceType
 from typing import ClassVar
 from uuid import UUID
 
@@ -12,6 +11,7 @@ from gen_epix import fastapp
 from gen_epix.fastapp.domain import Domain, Entity, create_links
 from gen_epix.fastapp.model import Model
 from gen_epix.fastapp.repositories import ServerUtcCurrentTime
+from test.fastapp.enum import ServiceType
 
 DOMAIN = Domain("service.test")
 

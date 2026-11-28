@@ -1,6 +1,5 @@
 """Shared base test case for CRUD unit tests under ``casedb.services.case``."""
 
-from test.util.mock_compat import Mock
 from typing import Any, Iterable
 from uuid import UUID, uuid4
 
@@ -10,6 +9,7 @@ from gen_epix.commondb.domain.model.organization import User
 from gen_epix.fastapp import CrudOperation
 from gen_epix.fastapp.enum import CrudOperationSet
 from gen_epix.fastapp.unit_of_work import BaseUnitOfWork
+from test.util.mock_compat import Mock
 
 
 class BaseCrudTestCase:

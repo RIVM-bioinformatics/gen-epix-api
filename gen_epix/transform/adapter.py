@@ -143,7 +143,7 @@ class PolarsAdapter:
         """Get value by key with optional default."""
         try:
             return self._obj[key]
-        except (KeyError, IndexError):
+        except KeyError, IndexError:
             return default
 
     def set(self, key: Hashable, value: Any) -> None:

@@ -1,9 +1,8 @@
-from test.omopdb.integration.build_db.base import BELOW_APP_ADMIN_USERS, SKIP_RAISE
-
 import pytest
 
 from gen_epix.commondb.test.test_client import TestClient as Env
 from gen_epix.omopdb.domain import exc, model
+from test.omopdb.integration.build_db.base import BELOW_APP_ADMIN_USERS, SKIP_RAISE
 
 
 @pytest.mark.scenario_ids("TC-SEC-31-02")

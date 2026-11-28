@@ -1,11 +1,11 @@
 from datetime import datetime, timezone
-from test.util.mock_compat import MagicMock, Mock, patch
 from types import SimpleNamespace
 from uuid import UUID
 
 from gen_epix.fastapp.enum import AuthProtocol, HttpMethod
 from gen_epix.omopdb.domain import command, model
 from gen_epix.omopdb.services.client import OmopdbClient
+from test.util.mock_compat import MagicMock, Mock, patch
 
 
 def _fake_app_init(self: object, domain: object, **kwargs: object) -> None:

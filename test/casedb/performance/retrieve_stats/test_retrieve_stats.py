@@ -1,13 +1,6 @@
 import logging
 import random
 import time
-from test.casedb.casedb_test_client import CasedbTestClient as Env
-from test.casedb.performance.retrieve_stats.base import (
-    DEV_REPOSITORY_CONFIG,
-    SKIP_ENDPOINTS,
-    TEST_TYPE,
-    VERBOSE,
-)
 from uuid import UUID
 
 import pytest
@@ -18,6 +11,13 @@ from gen_epix.commondb.domain.util import get_app_cfgs
 from gen_epix.fastapp import CrudOperation
 from gen_epix.seqdb.domain import enum as seqdb_enum
 from gen_epix.util import profile_method
+from test.casedb.casedb_test_client import CasedbTestClient as Env
+from test.casedb.performance.retrieve_stats.base import (
+    DEV_REPOSITORY_CONFIG,
+    SKIP_ENDPOINTS,
+    TEST_TYPE,
+    VERBOSE,
+)
 
 TARGET_USER_KEY = "lsppoc.rivm6@rivmnl.onmicrosoft.com"
 

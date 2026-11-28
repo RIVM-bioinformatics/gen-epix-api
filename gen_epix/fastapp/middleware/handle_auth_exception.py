@@ -32,7 +32,9 @@ class HandleAuthExceptionMiddleware(BaseHTTPMiddleware):
         if self._logger:
             message = (
                 self._fast_app.create_log_message(
-                    "e4cf7b23", None, exception=exception  # type: ignore[arg-type]
+                    "e4cf7b23",
+                    None,
+                    exception=exception,  # type: ignore[arg-type]
                 )
                 if self._fast_app is not None
                 else str(exception)

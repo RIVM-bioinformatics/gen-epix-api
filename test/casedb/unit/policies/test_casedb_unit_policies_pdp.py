@@ -1,4 +1,3 @@
-from test.util.mock_compat import Mock
 from uuid import UUID, uuid4
 
 import pytest
@@ -7,6 +6,7 @@ from gen_epix.casedb.domain import command, enum
 from gen_epix.casedb.policies.pdp import PolicyDecisionPoint
 from gen_epix.fastapp import exc
 from gen_epix.fastapp.enum import OnException
+from test.util.mock_compat import Mock
 
 
 @pytest.fixture

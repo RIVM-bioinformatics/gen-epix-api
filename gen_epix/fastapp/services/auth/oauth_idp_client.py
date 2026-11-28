@@ -101,18 +101,16 @@ class OauthIdpClient(OauthTokenClient, IdpClient, OpenIdConnect):
         )
 
         if self.server_cfg.enable_introspection:
-            self.token_introspection_manager: TokenIntrospectionManager = (
-                TokenIntrospectionManager(
-                    server_cfg=self.server_cfg,
-                    discovery_url=discovery_url or self.server_cfg.discovery_url or "",
-                    ssl_context=self.ssl_context,
-                    introspect_token_request_headers=introspect_token_request_headers,
-                    introspection_auth_method=self.server_cfg.introspection_auth_method,
-                    introspection_timeout_seconds=self.server_cfg.introspection_timeout_seconds,
-                    introspection_interval_seconds=self.server_cfg.introspection_interval_seconds,
-                    log_item_class=self._log_item_class,
-                    logger=self.logger,
-                )
+            self.token_introspection_manager: TokenIntrospectionManager = TokenIntrospectionManager(
+                server_cfg=self.server_cfg,
+                discovery_url=discovery_url or self.server_cfg.discovery_url or "",
+                ssl_context=self.ssl_context,
+                introspect_token_request_headers=introspect_token_request_headers,
+                introspection_auth_method=self.server_cfg.introspection_auth_method,
+                introspection_timeout_seconds=self.server_cfg.introspection_timeout_seconds,
+                introspection_interval_seconds=self.server_cfg.introspection_interval_seconds,
+                log_item_class=self._log_item_class,
+                logger=self.logger,
             )
 
         # Set cfg and retrieve remaining information

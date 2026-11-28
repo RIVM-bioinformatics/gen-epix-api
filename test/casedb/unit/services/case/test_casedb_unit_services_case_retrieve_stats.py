@@ -1,5 +1,4 @@
 from datetime import datetime, timedelta, timezone
-from test.util.mock_compat import Mock, patch
 from typing import Any
 from uuid import UUID, uuid4
 
@@ -16,6 +15,7 @@ from gen_epix.commondb.domain.model.organization import User
 from gen_epix.fastapp.enum import CrudOperation
 from gen_epix.filter.datetime_range import DatetimeRangeFilter
 from gen_epix.filter.enum import FilterType
+from test.util.mock_compat import Mock, patch
 
 
 class BaseRetrieveStatsTestCase:

@@ -250,7 +250,6 @@ class Child1UploadResult(commondb_model.UploadResult):
 
 
 class ParentUploadResult(commondb_model.ParentUploadResult):
-
     RESULT_ID: ClassVar[str] = "6b4f92c7"
     ENTITY: ClassVar = commondb_model.ParentUploadResult.model_entity().clone()
     NAME: ClassVar = "ParentUploadResult"
@@ -279,7 +278,6 @@ class ParentBatchForUpload(commondb_model.BaseBatchForUpload):
 
 
 class ParentBatchUploadResult(commondb_model.BaseBatchUploadResult):
-
     RESULT_ID: ClassVar[str] = "a3e7f1b9"
     ENTITY: ClassVar = commondb_model.BaseBatchUploadResult.model_entity().clone()
     BATCH_FOR_UPLOAD_CLASS: ClassVar = ParentBatchForUpload  # type: ignore[assignment]

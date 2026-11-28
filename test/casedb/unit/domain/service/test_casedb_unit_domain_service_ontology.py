@@ -1,13 +1,12 @@
 """Unit tests for gen_epix.casedb.domain.service.ontology."""
 
-from test.util.mock_compat import MagicMock
-
 import pytest
 
 from gen_epix.casedb.domain import command
 from gen_epix.casedb.domain.enum import ServiceType
 from gen_epix.casedb.domain.service import ontology as module
 from gen_epix.casedb.domain.service.ontology import BaseOntologyService
+from test.util.mock_compat import MagicMock
 
 
 class _Service(BaseOntologyService):

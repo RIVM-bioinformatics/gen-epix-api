@@ -3,7 +3,6 @@
 import base64
 import json
 import logging
-from test.util.mock_compat import MagicMock, Mock, patch
 from typing import Any
 
 import httpx
@@ -18,6 +17,7 @@ from gen_epix.fastapp.services.auth import (
     oauth_token_client as oauth_token_client_module,
 )
 from gen_epix.fastapp.services.auth.model import OidcServerCfg
+from test.util.mock_compat import MagicMock, Mock, patch
 
 HTTPX_CLIENT = f"{oauth_token_client_module.__name__}.httpx.Client"
 SLEEP = f"{oauth_token_client_module.__name__}.time.sleep"

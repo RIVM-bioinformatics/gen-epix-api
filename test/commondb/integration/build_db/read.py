@@ -1,22 +1,21 @@
-from test.commondb.integration.build_db.base import (
-    DATA_USERS,
-    GUEST_USERS,
-    NO_DATA_USERS,
-    SKIP_RAISE,
-)
 from uuid import UUID
 
 import pytest
 
 from gen_epix.commondb.domain import exc, model
 from gen_epix.commondb.test.test_client import TestClient as Env
+from test.commondb.integration.build_db.base import (
+    DATA_USERS,
+    GUEST_USERS,
+    NO_DATA_USERS,
+    SKIP_RAISE,
+)
 
 
 @pytest.mark.scenario_ids(
     "TC-RBAC-01-17", "TC-RBAC-02-10", "TC-RBAC-02-12", "TC-RBAC-03-05", "TC-RBAC-03-07"
 )
 class TestRead:
-
     def test_read_user(self, env: Env) -> None:
         # Read all users as root, app_admin
         all_users = list(env.db[model.User].values())
@@ -62,7 +61,8 @@ class TestRead:
     def test_read_organization_admin_emails(self, env: Env) -> None:
         # Read all organization admin emails
         all_users: dict[UUID, model.User] = {
-            x.id: x for x in env.read_all("root1_1", model.User)  # type: ignore[misc]
+            x.id: x
+            for x in env.read_all("root1_1", model.User)  # type: ignore[misc]
         }
         all_org_admin_policies: list[model.OrganizationAdminPolicy] = env.read_all(
             "root1_1", model.OrganizationAdminPolicy
@@ -73,9 +73,7 @@ class TestRead:
                 policy.user_id
             )
         for user_or_str in DATA_USERS:
-            user: model.User = env.get_obj(
-                model.User, user_or_str
-            )  # type: ignore[assignment]
+            user: model.User = env.get_obj(model.User, user_or_str)  # type: ignore[assignment]
             user_name_emails = sorted(
                 env.read_organization_admin_name_emails(user),
                 key=lambda x: (x.name, x.email),

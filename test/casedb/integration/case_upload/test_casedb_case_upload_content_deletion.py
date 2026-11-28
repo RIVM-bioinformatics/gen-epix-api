@@ -15,9 +15,6 @@ and persistence path (to exercise LSP-3647), rather than mocking either.
 
 import copy
 import logging
-from test.casedb.casedb_test_client import CasedbTestClient as Env
-from test.test_client.enum import EnumTestType
-from test.test_client.pytest_params import BuildDbParams
 
 import pytest
 
@@ -31,6 +28,9 @@ from gen_epix.commondb.domain.util import get_app_cfgs
 from gen_epix.etl.enum import EtlStatus
 from gen_epix.fastapp import CrudOperation
 from gen_epix.seqdb.domain import enum as seqdb_enum
+from test.casedb.casedb_test_client import CasedbTestClient as Env
+from test.test_client.enum import EnumTestType
+from test.test_client.pytest_params import BuildDbParams
 
 TEST_TYPE = EnumTestType.CASEDB_INTEGRATION_CONTENT
 

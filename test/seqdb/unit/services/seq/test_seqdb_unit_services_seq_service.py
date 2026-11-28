@@ -49,10 +49,7 @@ def test_retrieve_seq_fasta_separates_wrapped_records() -> None:
     result = "".join(SeqService.retrieve_seq_fasta(cast(SeqService, service), cmd))
 
     assert result == (
-        f">{seq_id_one}:{contig_id_one}\n"
-        "acgt\n"
-        f">{seq_id_two}:{contig_id_two}\n"
-        "tgca\n"
+        f">{seq_id_one}:{contig_id_one}\nacgt\n>{seq_id_two}:{contig_id_two}\ntgca\n"
     )
 
 
@@ -66,7 +63,7 @@ def test_retrieve_seq_fasta_wrap_zero_yields_unwrapped_records() -> None:
     result = "".join(SeqService.retrieve_seq_fasta(cast(SeqService, service), cmd))
 
     assert result == (
-        f">{seq_id}:{first_contig}\nacgtac\n" f">{seq_id}:{second_contig}\ntgcata\n"
+        f">{seq_id}:{first_contig}\nacgtac\n>{seq_id}:{second_contig}\ntgcata\n"
     )
 
 

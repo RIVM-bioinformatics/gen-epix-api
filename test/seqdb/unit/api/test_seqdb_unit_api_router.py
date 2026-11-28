@@ -1,7 +1,6 @@
-from test.util.mock_compat import Mock
-
 from gen_epix.seqdb.api import router as seqdb_router
 from gen_epix.seqdb.domain import command
+from test.util.mock_compat import Mock
 
 
 def test_create_routers_wires_delete_commands(monkeypatch) -> None:

@@ -1,4 +1,10 @@
 import logging
+
+import pytest
+
+from gen_epix.commondb.domain.enum import AppType
+from gen_epix.commondb.domain.util import get_app_cfgs
+from gen_epix.omopdb.domain import enum
 from test.omopdb.integration.person_upload.base import (
     DEV_REPOSITORY_CONFIG,
     SKIP_ENDPOINTS,
@@ -6,12 +12,6 @@ from test.omopdb.integration.person_upload.base import (
     VERBOSE,
 )
 from test.omopdb.omopdb_test_client import OmopdbTestClient as Env
-
-import pytest
-
-from gen_epix.commondb.domain.enum import AppType
-from gen_epix.commondb.domain.util import get_app_cfgs
-from gen_epix.omopdb.domain import enum
 
 OMOPDB_APP_CFGS = get_app_cfgs(
     AppType.OMOPDB,

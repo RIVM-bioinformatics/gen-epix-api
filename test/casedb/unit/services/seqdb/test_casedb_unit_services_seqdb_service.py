@@ -1,6 +1,5 @@
 """Unit tests for casedb's seqdb service composition."""
 
-from test.util.mock_compat import Mock, patch
 from uuid import uuid4
 
 import pytest
@@ -11,6 +10,7 @@ from gen_epix.fastapp import exc
 from gen_epix.seqdb.domain import command as seqdb_command
 from gen_epix.seqdb.domain import enum as seqdb_enum
 from gen_epix.seqdb.domain import model as seqdb_model
+from test.util.mock_compat import Mock, patch
 
 
 def test_lowercase_client_type_is_rejected() -> None:

@@ -19,6 +19,10 @@ Notes:
 """
 
 import re
+
+import pytest
+
+from gen_epix.casedb.domain import enum as casedb_enum
 from test.casedb.casedb_test_client import CasedbTestClient as Env
 from test.casedb.integration.data_access.setup.define_edge_cases_operational import (
     CASE_TYPE_SETS_OP,
@@ -26,10 +30,6 @@ from test.casedb.integration.data_access.setup.define_edge_cases_operational imp
     DATA_COLLECTIONS_OP,
     EDGE_CASES_OP,
 )
-
-import pytest
-
-from gen_epix.casedb.domain import enum as casedb_enum
 
 VERBOSE = False
 
@@ -49,7 +49,8 @@ _DC_TO_DATA_COLLECTION: dict[str, str] = {
 
 @pytest.fixture(scope="module")
 def setup_case_data_operational(
-    env: Env, setup_test_users_and_organizations_operational: None  # noqa: ARG001
+    env: Env,
+    setup_test_users_and_organizations_operational: None,  # noqa: ARG001
 ) -> None:
     """
     Create case types, col infrastructure, data collections, cases, and access

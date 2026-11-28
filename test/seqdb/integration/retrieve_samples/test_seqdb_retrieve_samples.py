@@ -1,11 +1,5 @@
 import logging
 from datetime import timedelta
-from test.seqdb.integration.retrieve_samples.base import (
-    SKIP_ENDPOINTS,
-    TEST_TYPE,
-    VERBOSE,
-)
-from test.seqdb.seqdb_test_client import SeqdbTestClient as Env
 from typing import ClassVar
 
 import pytest
@@ -16,6 +10,12 @@ from gen_epix.commondb.domain.util import get_app_cfgs
 from gen_epix.fastapp.enum import CrudOperation
 from gen_epix.seqdb.domain import command, enum, model
 from gen_epix.util import get_package_root
+from test.seqdb.integration.retrieve_samples.base import (
+    SKIP_ENDPOINTS,
+    TEST_TYPE,
+    VERBOSE,
+)
+from test.seqdb.seqdb_test_client import SeqdbTestClient as Env
 
 seqdb_APP_CFGS = get_app_cfgs(
     AppType.SEQDB,
@@ -72,7 +72,6 @@ def env(request: pytest.FixtureRequest) -> Env:
 
 
 class TestRetrieveSamples:
-
     all_samples: ClassVar[list[model.Sample]] = []
     test_samples: ClassVar[list[model.Sample]] = []
 

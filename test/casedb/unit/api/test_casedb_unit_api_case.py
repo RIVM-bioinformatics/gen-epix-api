@@ -1,7 +1,6 @@
 import base64
 from collections.abc import Callable
 from functools import partial
-from test.util.mock_compat import Mock
 from typing import Any
 from unittest.mock import AsyncMock
 from uuid import uuid4
@@ -15,6 +14,7 @@ from fastapi.testclient import TestClient
 from gen_epix.casedb.api import case as casedb_api_case
 from gen_epix.casedb.domain import command
 from gen_epix.seqdb.domain import enum as seqdb_enum
+from test.util.mock_compat import Mock
 
 
 @pytest.fixture
@@ -286,7 +286,7 @@ def test_retrieve_stats_forwards_request_fields(
     input_command = _get_input_command(handle_command)
     assert isinstance(input_command, command_type)
     assert getattr(input_command, ids_field) == getattr(request_body, ids_field)
-    assert getattr(input_command, "datetime_range_filter") is None
+    assert input_command.datetime_range_filter is None
 
 
 def test_retrieve_cases_by_query_forwards_query(
@@ -327,8 +327,8 @@ def test_retrieve_cases_or_rights_forwards_ids(
 
     input_command = _get_input_command(handle_command)
     assert isinstance(input_command, command_type)
-    assert getattr(input_command, "case_type_id") == case_type_id
-    assert getattr(input_command, "case_ids") == case_ids
+    assert input_command.case_type_id == case_type_id
+    assert input_command.case_ids == case_ids
 
 
 def test_retrieve_case_set_rights_forwards_ids(

@@ -3,7 +3,6 @@
 import ast
 from collections.abc import Hashable
 from pathlib import Path
-from test.util.mock_compat import Mock, patch
 from types import SimpleNamespace
 from typing import Any, NoReturn
 
@@ -15,6 +14,7 @@ from gen_epix.commondb.api.system import create_system_endpoints
 from gen_epix.commondb.domain import command, enum, model
 from gen_epix.fastapp.api import CrudEndpointGenerator
 from gen_epix.fastapp.app import App
+from test.util.mock_compat import Mock, patch
 
 _REPO_ROOT = Path(__file__).parents[4]
 _ROUTER_FILES = [

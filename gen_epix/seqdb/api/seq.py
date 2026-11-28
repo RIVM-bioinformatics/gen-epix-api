@@ -69,7 +69,10 @@ def _handle_seq_command(
             handle_exception(error_code, user, exception)
         else:
             handle_exception(
-                error_code, user, exception, request_ids=request_ids  # type: ignore[call-arg]
+                error_code,
+                user,
+                exception,
+                request_ids=request_ids,  # type: ignore[call-arg]
             )
 
 
@@ -228,7 +231,9 @@ def create_seq_endpoints(
                 )
             )
         except Exception as exception:
-            handle_exception("f1c2d3e4", user, exception, request_ids=request_body.seq_profile_ids)  # type: ignore[call-arg]
+            handle_exception(
+                "f1c2d3e4", user, exception, request_ids=request_body.seq_profile_ids
+            )  # type: ignore[call-arg]
         return retval
 
     @router.post(

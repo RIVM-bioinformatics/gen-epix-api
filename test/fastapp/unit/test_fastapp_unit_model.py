@@ -1,6 +1,5 @@
 """Validate default FastApp model and policy contracts."""
 
-from test.fastapp.model import Model1_1
 from typing import Any, ClassVar
 from uuid import uuid4
 
@@ -18,6 +17,7 @@ from gen_epix.fastapp.model import (
     User,
 )
 from gen_epix.filter.base import Filter
+from test.fastapp.model import Model1_1
 
 
 class _AnyFilter(Filter):

@@ -466,9 +466,7 @@ class TestClient:
         modified_by: UUID | None = None,
     ) -> model.DataCollection:
         """Create a data collection and store it in the local object store."""
-        user: model.User = self.get_obj(
-            self.user_class, user_or_str
-        )  # type: ignore[assignment]
+        user: model.User = self.get_obj(self.user_class, user_or_str)  # type: ignore[assignment]
         data_collection = self.handle(
             command.DataCollectionCrudCommand(
                 user=user,
@@ -492,9 +490,7 @@ class TestClient:
     ) -> model.OrganizationAdminPolicy:
         """Create an organization admin policy and store it in the local object store."""
         user: model.User = self.get_obj(self.user_class, user_or_str)  # type: ignore[assignment]
-        tgt_user: model.User = self.get_obj(
-            self.user_class, tgt_user_or_str
-        )  # type: ignore[assignment]
+        tgt_user: model.User = self.get_obj(self.user_class, tgt_user_or_str)  # type: ignore[assignment]
         assert tgt_user.id is not None
         organization: model.Organization = self.get_obj(
             model.Organization, organization_or_str
@@ -521,9 +517,7 @@ class TestClient:
         description: str | None = None,
     ) -> model.IdentifierIssuer:
         """Create an identifier issuer and store it in the local object store."""
-        user: model.User = self.get_obj(
-            self.user_class, user_or_str
-        )  # type: ignore[assignment]
+        user: model.User = self.get_obj(self.user_class, user_or_str)  # type: ignore[assignment]
         identifier_issuer = self.handle(
             command.IdentifierIssuerCrudCommand(
                 user=user,
@@ -544,9 +538,7 @@ class TestClient:
         identifier_issuer_or_str: str | model.IdentifierIssuer,
     ) -> model.OrganizationIdentifierIssuerLink:
         """Create an organization-identifier issuer link and store it in the local object store."""
-        user: model.User = self.get_obj(
-            self.user_class, user_or_str
-        )  # type: ignore[assignment]
+        user: model.User = self.get_obj(self.user_class, user_or_str)  # type: ignore[assignment]
         organization: model.Organization = self.get_obj(
             model.Organization, organization_or_str
         )  # type: ignore[assignment]
@@ -567,17 +559,13 @@ class TestClient:
                 )
             )
         )
-        return self.set_obj(
-            organization_identifier_issuer_link
-        )  # type: ignore[return-value]
+        return self.set_obj(organization_identifier_issuer_link)  # type: ignore[return-value]
 
     def read_all_user_invitations(
         self, user_or_str: str | model.User
     ) -> list[model.UserInvitation]:
         """Retrieve all user invitations via the app."""
-        user: model.User = self.get_obj(
-            self.user_class, user_or_str
-        )  # type: ignore[assignment]
+        user: model.User = self.get_obj(self.user_class, user_or_str)  # type: ignore[assignment]
         invitations: list[model.UserInvitation] = self.handle(
             self.user_invitation_crud_command_class(
                 user=user,
@@ -590,9 +578,7 @@ class TestClient:
         self, user_or_str: str | model.User
     ) -> list[model.UserNameEmail]:
         """Retrieve name-email pairs for organization admins via the app."""
-        user: model.User = self.get_obj(
-            self.user_class, user_or_str
-        )  # type: ignore[assignment]
+        user: model.User = self.get_obj(self.user_class, user_or_str)  # type: ignore[assignment]
         user_name_emails: list[model.UserNameEmail] = self.app.handle(
             self.retrieve_organization_admin_name_emails_command_class(user=user)
         )
@@ -640,12 +626,8 @@ class TestClient:
             ValueError: If an organization is provided with dummy organization enabled.
             AssertionError: If required persisted user identifiers are absent.
         """
-        user: model.User = self.get_obj(
-            self.user_class, user_or_str
-        )  # type: ignore[assignment]
-        tgt_user: model.User = self.get_obj(
-            self.user_class, tgt_user_or_str, copy=True
-        )  # type: ignore[assignment]
+        user: model.User = self.get_obj(self.user_class, user_or_str)  # type: ignore[assignment]
+        tgt_user: model.User = self.get_obj(self.user_class, tgt_user_or_str, copy=True)  # type: ignore[assignment]
         if not organization_or_str:
             if set_dummy_organization:
                 organization_id = self.generate_id()
@@ -694,20 +676,14 @@ class TestClient:
         self, user_or_str: str | model.User, tgt_user_or_str: str | model.User
     ) -> model.User:
         """Anonymize a user's personal information and update the local object store."""
-        user: model.User = self.get_obj(
-            self.user_class, user_or_str
-        )  # type: ignore[assignment]
-        tgt_user: model.User = self.get_obj(
-            self.user_class, tgt_user_or_str
-        )  # type: ignore[assignment]
+        user: model.User = self.get_obj(self.user_class, user_or_str)  # type: ignore[assignment]
+        tgt_user: model.User = self.get_obj(self.user_class, tgt_user_or_str)  # type: ignore[assignment]
         anonymized_user: model.User = self.handle(
             command.AnonymizeUserCommand(user=user, tgt_user_id=cast(UUID, tgt_user.id))
         )
         table = self.db[self.user_class]
         table.pop(tgt_user.name, None)
-        anonymized_user.name = (
-            tgt_user.key
-        )  # set the name to avoid test client from failing when trying to retrieve the user by name
+        anonymized_user.name = tgt_user.key  # set the name to avoid test client from failing when trying to retrieve the user by name
         return self.set_obj(anonymized_user, update=True)  # type: ignore[return-value]
 
     def get_root_user(self, user_key: str | None = None) -> model.User:
@@ -737,7 +713,9 @@ class TestClient:
             ValueError: If the user is not an administrator and failures are requested.
         """
         user: model.User = self.get_obj(self.user_class, user_or_str)  # type: ignore[assignment]
-        df: dict[UUID, model.OrganizationAdminPolicy] = self.db[self.organization_admin_policy_class]  # type: ignore[assignment]
+        df: dict[UUID, model.OrganizationAdminPolicy] = self.db[
+            self.organization_admin_policy_class
+        ]  # type: ignore[assignment]
         org_admin_policies = [x for x in df.values() if x.user_id == user.id]
         if not org_admin_policies:
             if on_no_admin == "raise":
@@ -756,7 +734,9 @@ class TestClient:
     ) -> list[model.User]:
         """Return the active admin users for the given user's own organisation."""
         user: model.User = self.get_obj(self.user_class, user_or_str)  # type: ignore[assignment]
-        df: dict[UUID, model.OrganizationAdminPolicy] = self.db[self.organization_admin_policy_class]  # type: ignore[assignment]
+        df: dict[UUID, model.OrganizationAdminPolicy] = self.db[
+            self.organization_admin_policy_class
+        ]  # type: ignore[assignment]
         org_admin_policies: list[model.OrganizationAdminPolicy] = [
             x
             for x in df.values()
@@ -801,7 +781,9 @@ class TestClient:
             ValueError: If the user is not an administrator and failures are requested.
         """
         user: model.User = self.get_obj(self.user_class, user_or_str)  # type: ignore[assignment]
-        df: dict[UUID, model.OrganizationAdminPolicy] = self.db[self.organization_admin_policy_class]  # type: ignore[assignment]
+        df: dict[UUID, model.OrganizationAdminPolicy] = self.db[
+            self.organization_admin_policy_class
+        ]  # type: ignore[assignment]
         org_admin_policies: list[model.OrganizationAdminPolicy] = [
             x for x in df.values() if x.user_id == user.id and x.is_active
         ]
@@ -907,9 +889,7 @@ class TestClient:
                 user=user,
                 operation=CrudOperation.READ_SOME,
                 obj_ids=(
-                    list(obj_ids)
-                    if isinstance(obj_ids, set)
-                    else obj_ids  # type: ignore[arg-type]
+                    list(obj_ids) if isinstance(obj_ids, set) else obj_ids  # type: ignore[arg-type]
                 ),
             ),
             use_endpoint=False,
@@ -973,9 +953,7 @@ class TestClient:
     ) -> model.Model:
         """Update an object's properties and store the result in the local object store."""
         user: model.User = self.get_obj(self.user_class, user_or_key)  # type: ignore[assignment]
-        obj: model.Model = self.get_obj(
-            model_class, obj_or_key, copy=True
-        )  # type: ignore[assignment]
+        obj: model.Model = self.get_obj(model_class, obj_or_key, copy=True)  # type: ignore[assignment]
         self._update_object_properties(
             obj, props, set_dummy_link, exclude_none=exclude_none
         )
@@ -1038,9 +1016,7 @@ class TestClient:
             if delete_user_or_str is None:
                 delete_user: model.User = user
             else:
-                delete_user = self.get_obj(
-                    self.user_class, delete_user_or_str
-                )  # type: ignore[assignment]
+                delete_user = self.get_obj(self.user_class, delete_user_or_str)  # type: ignore[assignment]
 
             is_existing_obj = self.app.handle(
                 self.app.domain.get_crud_command_for_model(model_class)(
@@ -1102,9 +1078,7 @@ class TestClient:
         self, user_or_str: str | model.User, role: str, exclusive: bool = True
     ) -> bool:
         """Check whether the user has the given role (exclusively, by default)."""
-        user: model.User = self.get_obj(
-            self.user_class, user_or_str
-        )  # type: ignore[assignment]
+        user: model.User = self.get_obj(self.user_class, user_or_str)  # type: ignore[assignment]
         roles = user.roles
         if exclusive:
             return role in roles and len(roles) == 1
@@ -1136,9 +1110,7 @@ class TestClient:
     def print_users(self) -> None:
         """Print all users with their organisations and roles to stdout."""
         root_user: model.User = self.get_root_user()
-        users: list[model.User] = self.read_all(
-            root_user, self.user_class
-        )  # type: ignore[assignment]
+        users: list[model.User] = self.read_all(root_user, self.user_class)  # type: ignore[assignment]
         organizations: dict[UUID, model.Organization] = {
             x.id: x  # type: ignore[misc]
             for x in self.read_all(root_user, model.Organization)
@@ -1379,9 +1351,7 @@ class TestClient:
         if isinstance(obj, str) or isinstance(obj, datetime.datetime):
             key = (obj,)
         elif isinstance(obj, UUID):
-            key = [
-                x for x, y in table.items() if get_obj_id(y) == obj
-            ]  # type: ignore[assignment]
+            key = [x for x, y in table.items() if get_obj_id(y) == obj]  # type: ignore[assignment]
             if len(key) > 0:
                 key = key[0]  # type: ignore[assignment]
             elif on_missing == "raise":  # type: ignore[unreachable]

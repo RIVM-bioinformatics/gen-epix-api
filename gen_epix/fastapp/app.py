@@ -963,7 +963,7 @@ class App:
                     }
                 return [_walk(x) for x in obj]
             if isinstance(obj, str) and len(obj) > self._log_max_string_length:
-                return f"{obj[:self._log_max_string_length]}…[{len(obj)} chars]"
+                return f"{obj[: self._log_max_string_length]}…[{len(obj)} chars]"
             return obj
 
         return _walk(data)  # type: ignore[return-value]
@@ -1034,7 +1034,7 @@ class App:
         """
         try:
             parsed = int(value)
-        except (TypeError, ValueError):
+        except TypeError, ValueError:
             raise exc.InitializationServiceError(
                 "d9c8e1b1",
                 f"Invalid integer config value: {value}",

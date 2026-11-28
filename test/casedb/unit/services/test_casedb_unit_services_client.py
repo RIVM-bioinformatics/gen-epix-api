@@ -11,7 +11,6 @@ from __future__ import annotations
 import base64
 import datetime
 import json
-from test.util.mock_compat import MagicMock, Mock, patch
 from typing import Any
 from uuid import uuid4
 
@@ -23,6 +22,7 @@ from gen_epix.casedb.services.client import CasedbClient
 from gen_epix.filter.datetime_range import DatetimeRangeFilter
 from gen_epix.seqdb.domain import enum as seqdb_enum
 from gen_epix.seqdb.domain import model as seqdb_model
+from test.util.mock_compat import MagicMock, Mock, patch
 
 
 def test_delete_all_ref_data_route_and_timeout_are_registered() -> None:

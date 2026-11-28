@@ -1,6 +1,5 @@
 """Verify locus-code-map CRUD service delegation."""
 
-from test.util.mock_compat import Mock
 from types import SimpleNamespace
 
 import pytest
@@ -8,6 +7,7 @@ import pytest
 from gen_epix.seqdb.services.seq.crud_locus_code_map import (
     seq_service_crud_locus_code_map,
 )
+from test.util.mock_compat import Mock
 
 
 def _create_command(operation: str) -> SimpleNamespace:

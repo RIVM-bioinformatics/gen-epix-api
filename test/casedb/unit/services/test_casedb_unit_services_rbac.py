@@ -1,9 +1,8 @@
 """Verify casedb-specific configuration of the shared RBAC service."""
 
-from test.util.mock_compat import patch
-
 from gen_epix.casedb.domain import enum
 from gen_epix.casedb.services import rbac
+from test.util.mock_compat import patch
 
 
 def test_init_forwards_common_configuration_and_casedb_roles() -> None:

@@ -9,7 +9,6 @@ from gen_epix.omopdb.domain import command, model
 
 
 class OmopdbEndpointTestClient(EndpointTestClient):
-
     def __init__(
         self,
         app: App,

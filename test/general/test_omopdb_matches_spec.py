@@ -165,7 +165,6 @@ Base: type = orm.declarative_base(name=enum.ServiceType.OMOP.value)
 
 @pytest.mark.scenario_ids("TC-SEC-31-02")
 class TestOmopSpecification:
-
     CHARACTER_REPLACEMENTS = {
         "\\n": "\n",
         "\\r": "\r",
@@ -306,7 +305,7 @@ class TestOmopSpecification:
                 foreign_keys_str = (
                     ", links=create_links({"
                     + ", ".join(
-                        f'{i+1}: ("{x[0]}", {x[1].__name__}, None)'
+                        f'{i + 1}: ("{x[0]}", {x[1].__name__}, None)'
                         for i, x in enumerate(
                             zip(
                                 foreign_key_from_field_names,

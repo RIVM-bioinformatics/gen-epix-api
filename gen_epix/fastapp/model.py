@@ -8,15 +8,15 @@ from collections.abc import Hashable, Iterable
 from functools import cached_property
 from typing import Any, ClassVar, Literal, Self, overload
 
-from pydantic import BaseModel
-from pydantic import BaseModel as PydanticBaseModel
 from pydantic import (
+    BaseModel,
     Field,
     PrivateAttr,
     computed_field,
     field_serializer,
     model_validator,
 )
+from pydantic import BaseModel as PydanticBaseModel
 
 from gen_epix.fastapp import exc
 from gen_epix.fastapp.domain.entity import Entity

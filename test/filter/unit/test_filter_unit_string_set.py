@@ -2,11 +2,11 @@
 
 import uuid
 from enum import IntEnum
-from test.filter.unit import util
 
 import pytest
 
 from gen_epix.filter.string_set import StringSetFilter
+from test.filter.unit import util
 
 
 @pytest.mark.parametrize(

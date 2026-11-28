@@ -55,7 +55,8 @@ class SeqDictRepository(DictRepository, BaseSeqRepository):
             + [model.SampleIdentifier]
         )
         db: dict[model.Model, dict[UUID, list[model.Model]]] = {  # type: ignore[assignment]
-            x: {y: [] for y in sample_ids} for x in model_classes  # type: ignore[misc]
+            x: {y: [] for y in sample_ids}
+            for x in model_classes  # type: ignore[misc]
         }
         invalid_ids = [x for x in sample_ids if x not in self.db[model.Sample]]
         if invalid_ids:

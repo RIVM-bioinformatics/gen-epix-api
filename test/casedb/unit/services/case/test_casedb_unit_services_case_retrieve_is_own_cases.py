@@ -5,7 +5,6 @@ Tests follow the style and conventions of test_retrieve_case.py,
 using typed variables, explicit mocking, and the 1-2-3-4 section structure.
 """
 
-from test.util.mock_compat import Mock
 from typing import Any
 from uuid import UUID, uuid4
 
@@ -19,6 +18,7 @@ from gen_epix.casedb.services.case.retrieve_is_own_cases import (
     case_service_retrieve_is_own_cases,
 )
 from gen_epix.commondb.domain.enum import Role
+from test.util.mock_compat import Mock
 
 
 class _FakeCaseAbacPolicy(BaseCaseAbacPolicy):

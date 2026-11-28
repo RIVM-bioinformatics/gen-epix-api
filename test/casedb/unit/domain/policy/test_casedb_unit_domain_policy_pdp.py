@@ -1,5 +1,4 @@
 from collections.abc import Iterable
-from test.util.mock_compat import Mock
 from typing import Literal
 from uuid import UUID
 
@@ -8,6 +7,7 @@ import pytest
 from gen_epix.casedb.domain import command, enum, model
 from gen_epix.casedb.domain.policy.pdp import BasePolicyDecisionPoint
 from gen_epix.fastapp import OnException
+from test.util.mock_compat import Mock
 
 
 class _ConcretePolicyDecisionPoint(BasePolicyDecisionPoint):

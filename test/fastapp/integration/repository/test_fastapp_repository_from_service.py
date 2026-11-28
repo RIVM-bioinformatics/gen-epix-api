@@ -1,3 +1,8 @@
+import pytest
+
+from gen_epix.fastapp.enum import CrudOperation
+from gen_epix.fastapp.repositories.dict.repository import DictRepository
+from gen_epix.fastapp.repositories.sa.repository import SARepository
 from test.fastapp.command import (
     Model1_1CrudCommand,
     Model1_2CrudCommand,
@@ -7,12 +12,6 @@ from test.fastapp.command import (
 from test.fastapp.enum import TestType as EnumTestType  # to avoid PyTest warning
 from test.fastapp.model import DOMAIN, Model1_1, Model1_2, Model2_1, Model2_2
 from test.fastapp.service_test_client import ServiceTestClient as Env
-
-import pytest
-
-from gen_epix.fastapp.enum import CrudOperation
-from gen_epix.fastapp.repositories.dict.repository import DictRepository
-from gen_epix.fastapp.repositories.sa.repository import SARepository
 
 
 @pytest.fixture(params=[DictRepository, SARepository])
@@ -26,7 +25,6 @@ def env(request: pytest.FixtureRequest) -> Env:
 
 @pytest.mark.scenario_ids("TC-SEC-28-04")
 class TestRepository:
-
     def test_to_from_sql(self, env: Env) -> None:
         props = [
             (Model1_1, env.repository1),

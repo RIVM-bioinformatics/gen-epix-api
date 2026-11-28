@@ -24,13 +24,6 @@ import copy
 import json
 import logging
 from datetime import date
-from test.omopdb.integration.person_upload.base import (
-    TEST_TYPE,
-    VERBOSE,
-)
-from test.omopdb.integration.person_upload.ref_data import RefData
-from test.omopdb.omopdb_test_client import OmopdbTestClient as Env
-from test.test_client.pytest_params import BuildDbParams
 from uuid import UUID, uuid4
 
 import pytest
@@ -49,6 +42,13 @@ from gen_epix.omopdb.domain.model import (
     PersonForUpload,
     SpecimenForUpload,
 )
+from test.omopdb.integration.person_upload.base import (
+    TEST_TYPE,
+    VERBOSE,
+)
+from test.omopdb.integration.person_upload.ref_data import RefData
+from test.omopdb.omopdb_test_client import OmopdbTestClient as Env
+from test.test_client.pytest_params import BuildDbParams
 
 OMOPDB_APP_CFGS = get_app_cfgs(
     AppType.OMOPDB,

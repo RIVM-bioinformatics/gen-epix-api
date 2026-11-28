@@ -1,3 +1,8 @@
+from typing import Any
+
+import pytest
+
+from gen_epix.casedb.domain import enum, exc, model
 from test.casedb.casedb_test_client import CasedbTestClient as Env
 from test.casedb.integration.build_db.base import (
     APP_ADMIN,
@@ -10,11 +15,6 @@ from test.casedb.integration.build_db.base import (
     SKIP_RAISE,
 )
 from test.omopdb.integration.build_db.base import ROOT
-from typing import Any
-
-import pytest
-
-from gen_epix.casedb.domain import enum, exc, model
 
 
 @pytest.mark.scenario_ids(
@@ -672,12 +672,8 @@ class TestCreate:
     @pytest.mark.skipif(SKIP_CREATE_DATA, reason="Skipped to facilitate debugging")
     def test_create_col(self, env: Env) -> None:
         # Create Col as root, app_admin, refdata_admin
-        ref_cols: list[model.RefCol] = env.read_all(
-            "root1_1", model.RefCol
-        )  # type: ignore[assignment]
-        dims: list[model.Dim] = env.read_all(
-            "root1_1", model.Dim
-        )  # type: ignore[assignment]
+        ref_cols: list[model.RefCol] = env.read_all("root1_1", model.RefCol)  # type: ignore[assignment]
+        dims: list[model.Dim] = env.read_all("root1_1", model.Dim)  # type: ignore[assignment]
         users: list[str] = ["root1_1", "app_admin1_1"] + ["refdata_admin1_1"] * len(
             enum.ColType
         )
@@ -720,9 +716,7 @@ class TestCreate:
         SKIP_RAISE or SKIP_CREATE_DATA, reason="Skipped to facilitate debugging"
     )
     def test_create_col_raise(self, env: Env) -> None:
-        dims: list[model.Dim] = env.read_all(
-            "root1_1", model.Dim
-        )  # type: ignore[assignment]
+        dims: list[model.Dim] = env.read_all("root1_1", model.Dim)  # type: ignore[assignment]
         dim = dims[0]
         for exec_user in BELOW_APP_ADMIN_DATA_USERS:
             code = dim.code.replace("dim", "col")
@@ -756,17 +750,17 @@ class TestCreate:
         env.create_col_set(
             "root1_1",
             "col_set1",
-            {f"col1_{i+1}_1_1" for i in range(0, 5)},
+            {f"col1_{i + 1}_1_1" for i in range(0, 5)},
         )
         env.create_col_set(
             "app_admin1_1",
             "col_set2",
-            {f"col2_{i+1}_1_1" for i in range(0, 5)},
+            {f"col2_{i + 1}_1_1" for i in range(0, 5)},
         )
         env.create_col_set(
             "app_admin1_2",
             "col_set3",
-            {f"col3_{i+1}_1_1" for i in range(0, 5)},
+            {f"col3_{i + 1}_1_1" for i in range(0, 5)},
         )
         env.create_col_set(
             "app_admin1_1",

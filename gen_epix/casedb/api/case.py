@@ -420,7 +420,8 @@ def create_case_endpoints(
         description=command.RetrievePhylogeneticTreeByCasesCommand.__doc__,
     )
     def retrieve__phylogenetic_tree(
-        user: registered_user_dependency, request_body: RetrievePhylogeneticTreeRequestBody  # type: ignore[valid-type]
+        user: registered_user_dependency,
+        request_body: RetrievePhylogeneticTreeRequestBody,  # type: ignore[valid-type]
     ) -> model.PhylogeneticTree:
         """See router description."""
         return cast(
@@ -475,7 +476,8 @@ def create_case_endpoints(
         description=command.RetrieveSimilarCasesCommand.__doc__,
     )
     def retrieve__similar_cases(
-        user: registered_user_dependency, request_body: RetrieveSimilarCasesRequestBody  # type: ignore[valid-type]
+        user: registered_user_dependency,
+        request_body: RetrieveSimilarCasesRequestBody,  # type: ignore[valid-type]
     ) -> RetrieveSimilarCasesResponseBody:
         """See router description."""
         return cast(
@@ -512,9 +514,7 @@ def create_case_endpoints(
         user: model.User | None = None
         app_impl: AppImplDetails = app.impl
         try:
-            auth_service: AuthService = app_impl.services[
-                enum.ServiceType.AUTH
-            ]  # type: ignore[assignment]
+            auth_service: AuthService = app_impl.services[enum.ServiceType.AUTH]  # type: ignore[assignment]
             user = run_on_event_loop(auth_service.get_existing_user_from_token, token)  # type: ignore[assignment]
             fasta_iterable = app.handle(
                 command.RetrieveGeneticSequenceFastaByCaseCommand(

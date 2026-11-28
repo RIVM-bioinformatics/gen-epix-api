@@ -185,5 +185,6 @@ class RoleGenerator(CommonRoleGenerator):
     )
 
     ROLE_PERMISSIONS = BaseRbacService.expand_hierarchical_role_permissions(
-        ROLE_HIERARCHY, ROLE_PERMISSION_SETS  # type: ignore[arg-type]
+        ROLE_HIERARCHY,
+        ROLE_PERMISSION_SETS,  # type: ignore[arg-type]
     )

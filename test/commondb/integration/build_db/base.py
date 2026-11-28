@@ -1,4 +1,5 @@
 import datetime
+
 from test.test_client.enum import EnumTestType
 
 # Variables for debugging purposes

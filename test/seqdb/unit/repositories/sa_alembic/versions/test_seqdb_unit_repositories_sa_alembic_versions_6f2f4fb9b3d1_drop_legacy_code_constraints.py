@@ -1,9 +1,10 @@
 """Verify SQL Server cleanup and downgrade behavior for the legacy-code migration."""
 
 from importlib import import_module
-from test.util.mock_compat import MagicMock
 
 import pytest
+
+from test.util.mock_compat import MagicMock
 
 migration = import_module(
     "gen_epix.seqdb.repositories.sa_alembic.versions."

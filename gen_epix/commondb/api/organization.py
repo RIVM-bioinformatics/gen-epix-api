@@ -76,7 +76,8 @@ def create_organization_endpoints(
         description=invite_user_command_class.__doc__,
     )
     def invite_user(
-        user: registered_user_dependency, user_invitation: InviteUserRequestBody  # type: ignore[valid-type]
+        user: registered_user_dependency,
+        user_invitation: InviteUserRequestBody,  # type: ignore[valid-type]
     ) -> user_invitation_class:  # type: ignore[valid-type]
         """See router description."""
         try:
@@ -123,7 +124,8 @@ def create_organization_endpoints(
         description=command.RegisterInvitedUserCommand.__doc__,
     )
     def user_registrations__post_one(
-        user: new_user_dependency, token: str  # type: ignore[valid-type]
+        user: new_user_dependency,
+        token: str,  # type: ignore[valid-type]
     ) -> user_class:  # type: ignore[valid-type]
         """See router description."""
         try:
@@ -254,7 +256,9 @@ def create_organization_endpoints(
         description=update_user_command_class.__doc__,
     )
     def update_user(
-        user: registered_user_dependency, object_id: UUID, request_body: UpdateUserRequestBody  # type: ignore[valid-type]
+        user: registered_user_dependency,
+        object_id: UUID,
+        request_body: UpdateUserRequestBody,  # type: ignore[valid-type]
     ) -> user_class:  # type: ignore[valid-type]
         """See router description."""
         try:
@@ -277,7 +281,8 @@ def create_organization_endpoints(
         description=command.UpdateUserOwnOrganizationCommand.__doc__,
     )
     def update_user_own_organization(
-        user: registered_user_dependency, data: UpdateUserOwnOrganizationRequestBody  # type: ignore[valid-type]
+        user: registered_user_dependency,
+        data: UpdateUserOwnOrganizationRequestBody,  # type: ignore[valid-type]
     ) -> user_class:  # type: ignore[valid-type]
         """See router description."""
         try:

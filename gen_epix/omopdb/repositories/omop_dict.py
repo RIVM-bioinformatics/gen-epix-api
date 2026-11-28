@@ -94,7 +94,8 @@ class OmopDictRepository(DictRepository, BaseOmopRepository):
             + [model.PersonIdentifier]
         )
         db: dict[model.Model, dict[UUID, list[model.Model]]] = {  # type: ignore[assignment]
-            x: {y: [] for y in person_ids} for x in model_classes  # type: ignore[misc]
+            x: {y: [] for y in person_ids}
+            for x in model_classes  # type: ignore[misc]
         }
         self._group_direct_person_data(person_id_set, model_classes, db)
         self._add_specimen_identifiers_by_person(db)

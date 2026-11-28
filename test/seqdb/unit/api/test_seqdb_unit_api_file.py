@@ -1,6 +1,5 @@
 """Verify file API command dispatch and exception forwarding."""
 
-from test.util.mock_compat import Mock
 from typing import Annotated, Any
 
 import pytest
@@ -10,6 +9,7 @@ from fastapi.routing import APIRoute
 from gen_epix.seqdb.api import file as file_api
 from gen_epix.seqdb.api.file_schema import CreateFileRequestBody
 from gen_epix.seqdb.domain import enum
+from test.util.mock_compat import Mock
 
 
 def test_create_file_forwards_dispatch_failure_to_exception_handler(

@@ -161,7 +161,7 @@ class SettingsManager:
             raise RuntimeError("Settings not loaded. Call load_settings() first.")
         try:
             return self._settings_cache[key_path]
-        except (KeyError, TypeError):
+        except KeyError, TypeError:
             return default
 
     @staticmethod

@@ -61,9 +61,9 @@ class TokenStore:
 
     def __init__(self) -> None:
         self._tokens: dict[str, Token] = {}
-        self._refresh_tokens: dict[str, str] = (
-            {}
-        )  # refresh_token -> access_token mapping
+        self._refresh_tokens: dict[
+            str, str
+        ] = {}  # refresh_token -> access_token mapping
 
     def store_token(self, access_token: str, token: Token) -> None:
         """Store an access token."""

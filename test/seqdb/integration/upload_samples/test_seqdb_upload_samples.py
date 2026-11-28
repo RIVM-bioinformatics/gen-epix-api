@@ -6,11 +6,6 @@ fail_batch_on_item_error=False the samples that pass verification are stored eve
 when another sample in the same batch fails.
 """
 
-from test.seqdb.integration.upload_samples.ref_data import (
-    SeqUploadRefData,
-    create_sample_for_upload,
-)
-from test.seqdb.seqdb_test_client import SeqdbTestClient as Env
 from typing import Any
 from uuid import uuid4
 
@@ -20,6 +15,11 @@ from gen_epix.commondb.domain.enum import UploadAction
 from gen_epix.etl.enum import EtlStatus
 from gen_epix.fastapp.enum import CrudOperation
 from gen_epix.seqdb.domain import command, model
+from test.seqdb.integration.upload_samples.ref_data import (
+    SeqUploadRefData,
+    create_sample_for_upload,
+)
+from test.seqdb.seqdb_test_client import SeqdbTestClient as Env
 
 
 def _read_all(env: Env, crud_command_class: type[command.CrudCommand]) -> list:

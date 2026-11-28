@@ -1,5 +1,13 @@
 import copy
 import logging
+
+import pytest
+
+from gen_epix.casedb.domain import enum
+from gen_epix.commondb.domain import enum as commondb_enum
+from gen_epix.commondb.domain.enum import AppType
+from gen_epix.commondb.domain.util import get_app_cfgs
+from gen_epix.seqdb.domain import enum as seqdb_enum
 from test.casedb.casedb_test_client import CasedbTestClient as Env
 from test.casedb.integration.build_db.base import TEST_TYPE, VERBOSE  # REPOSITORY_TYPE,
 
@@ -9,14 +17,6 @@ from test.casedb.integration.build_db.delete import TestDelete as ModuleTestDele
 from test.casedb.integration.build_db.read import TestRead as ModuleTestRead
 from test.casedb.integration.build_db.update import TestUpdate as ModuleTestUpdate
 from test.test_client.pytest_params import BuildDbParams
-
-import pytest
-
-from gen_epix.casedb.domain import enum
-from gen_epix.commondb.domain import enum as commondb_enum
-from gen_epix.commondb.domain.enum import AppType
-from gen_epix.commondb.domain.util import get_app_cfgs
-from gen_epix.seqdb.domain import enum as seqdb_enum
 
 # SEQDB_APP_CFGS must be built first; CASEDB_APP_CFGS references it so that
 # the casedb app can locate the embedded seqdb local app configuration.

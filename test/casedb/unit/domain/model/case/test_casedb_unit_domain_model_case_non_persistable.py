@@ -378,9 +378,7 @@ class TestCaseQueryResult:
 
     def test_missing_flag_is_invalid(self) -> None:
         with pytest.raises(ValidationError):
-            CaseQueryResult(
-                case_query=CaseQuery(case_type_id=uuid4()), case_ids=[]
-            )  # type: ignore[call-arg]
+            CaseQueryResult(case_query=CaseQuery(case_type_id=uuid4()), case_ids=[])  # type: ignore[call-arg]
 
 
 class TestCaseCohortLink:

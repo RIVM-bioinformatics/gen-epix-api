@@ -1,5 +1,12 @@
 import copy
 import logging
+
+import pytest
+
+from gen_epix.commondb.domain import enum
+from gen_epix.commondb.domain.enum import AppType
+from gen_epix.commondb.domain.util import get_app_cfgs
+from gen_epix.omopdb.domain import enum as omopdb_enum
 from test.omopdb.integration.build_db.base import TEST_TYPE, VERBOSE  # REPOSITORY_TYPE,
 
 # Import test classes in order of dependency of execution
@@ -9,13 +16,6 @@ from test.omopdb.integration.build_db.read import TestRead as ModuleTestRead
 from test.omopdb.integration.build_db.update import TestUpdate as ModuleTestUpdate
 from test.omopdb.omopdb_test_client import OmopdbTestClient as Env
 from test.test_client.pytest_params import BuildDbParams
-
-import pytest
-
-from gen_epix.commondb.domain import enum
-from gen_epix.commondb.domain.enum import AppType
-from gen_epix.commondb.domain.util import get_app_cfgs
-from gen_epix.omopdb.domain import enum as omopdb_enum
 
 APP_CFGS = get_app_cfgs(
     AppType.OMOPDB,

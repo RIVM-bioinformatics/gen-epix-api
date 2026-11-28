@@ -1,8 +1,7 @@
-from test.util.mock_compat import Mock
-
 from gen_epix.fastapp import App
 from gen_epix.fastapp.services.auth.base import BaseAuthService
 from gen_epix.fastapp.services.auth.command import GetIdentityProvidersCommand
+from test.util.mock_compat import Mock
 
 
 def test_register_handlers_registers_identity_provider_command() -> None:

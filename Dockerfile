@@ -28,6 +28,10 @@ ENV PYTHONUNBUFFERED=1
 
 WORKDIR /app
 
+COPY --from=ghcr.io/astral-sh/uv:0.10.9 /uv /uvx /bin/
+ENV PATH="/app/.venv/bin:${PATH}"
+ENV UV_LINK_MODE=copy
+
 # Install the Microsoft ODBC 18 driver from the Debian 13 package feed.
 # See https://learn.microsoft.com/en-us/sql/linux/sql-server-linux-setup-tools
 RUN apt-get update && apt-get install -y --no-install-recommends \
@@ -53,15 +57,12 @@ ARG GID=1001
 RUN mkdir -p /app/tmp /app/cache /app/logs && \
     chown -R "${UID}:${GID}" /app
 
-# Download dependencies as a separate step to take advantage of Docker's caching.
-# Leverage a bind mount to requirements.txt to avoid having to copy them into
-# into this layer.
-# pyodbc is CPU architecture dependent and needs to be installed from source in github actions,
-# so it is not included in the requirements.txt
-RUN --mount=type=cache,target=/root/.cache/pip \
-    --mount=type=bind,source=requirements.txt,target=requirements.txt \
-    python -m pip install --upgrade pip \
-    && python -m pip install -r requirements.txt pyodbc==5.3.* --no-cache-dir
+# Install locked server dependencies in a cached layer without copying the app.
+RUN --mount=type=cache,target=/root/.cache/uv \
+    --mount=type=bind,source=pyproject.toml,target=pyproject.toml \
+    --mount=type=bind,source=uv.lock,target=uv.lock \
+    uv sync --locked --no-dev --extra server --no-install-project \
+    && rm /bin/uv /bin/uvx
 
 # Copy the source code into the container.
 COPY --chown=${UID}:${GID} . /app

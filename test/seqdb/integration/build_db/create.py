@@ -1,3 +1,6 @@
+import pytest
+
+from gen_epix.seqdb.domain import enum, exc, model
 from test.seqdb.integration.build_db.base import (
     BELOW_APP_ADMIN_DATA_USERS,
     BELOW_APP_ADMIN_REFDATA_USERS,
@@ -7,10 +10,6 @@ from test.seqdb.integration.build_db.base import (
     SKIP_RAISE,
 )
 from test.seqdb.seqdb_test_client import SeqdbTestClient as Env
-
-import pytest
-
-from gen_epix.seqdb.domain import enum, exc, model
 
 
 @pytest.mark.scenario_ids("TC-11-09-02", "TC-11-10-01", "TC-11-11-01", "TC-11-12-01")

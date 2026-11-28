@@ -1,7 +1,6 @@
 """Exercise ordered batch defaults and the proxy delegation contract."""
 
 from collections.abc import Iterator
-from test.util.mock_compat import MagicMock
 
 import pytest
 
@@ -9,6 +8,7 @@ from gen_epix.fastapp.cache.backend.base import CacheBackend, ProxyBackend
 from gen_epix.fastapp.cache.lock import Mutex
 from gen_epix.fastapp.cache.model import NO_VALUE, CachedValue, EntryMetadata, NoValue
 from gen_epix.fastapp.cache.stats import CacheStatistics
+from test.util.mock_compat import MagicMock
 
 
 class _ConcreteBackend(CacheBackend):

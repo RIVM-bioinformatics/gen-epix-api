@@ -104,8 +104,9 @@ def analyze_phases(
             else "direct inclusive; exclusive unavailable"
         )
     complete = sorted((s["time_ns"], s["end_ns"]) for s in spans if "end_ns" in s)
-    gaps, end = [], (
-        started_ns if started_ns is not None else (complete[0][0] if complete else 0)
+    gaps, end = (
+        [],
+        (started_ns if started_ns is not None else (complete[0][0] if complete else 0)),
     )
     for left, right in complete:
         if ready_ns is not None:

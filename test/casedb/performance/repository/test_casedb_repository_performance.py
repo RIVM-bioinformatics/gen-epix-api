@@ -3,11 +3,6 @@ import logging
 import pstats
 import sys
 from pathlib import Path
-from test.casedb.casedb_test_client import CasedbTestClient
-from test.test_client.enum import (
-    EnumTestType as EnumTestType,  # to avoid PyTest warning
-)
-from test.test_client.util import get_test_root_output_dir
 
 import pandas as pd
 import pytest
@@ -18,6 +13,11 @@ from gen_epix.commondb.domain.enum import AppType, DevRepositoryConfig
 from gen_epix.commondb.domain.util import get_app_cfgs
 from gen_epix.fastapp import CrudOperation
 from gen_epix.seqdb.domain import enum as seqdb_enum
+from test.casedb.casedb_test_client import CasedbTestClient
+from test.test_client.enum import (
+    EnumTestType as EnumTestType,  # to avoid PyTest warning
+)
+from test.test_client.util import get_test_root_output_dir
 
 PERFORMANCE_DF: list[dict] = []
 
@@ -41,7 +41,6 @@ CASEDB_APP_CFGS = get_app_cfgs(
 
 @pytest.mark.scenario_ids("TC-PERF-09-01")
 class TestRead:
-
     def test_read_case_sets(self) -> None:
         test_name = sys._getframe().f_code.co_name
         for repository_type in DevRepositoryConfig:

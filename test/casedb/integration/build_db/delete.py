@@ -1,3 +1,6 @@
+import pytest
+
+from gen_epix.casedb.domain import exc, model
 from test.casedb.casedb_test_client import CasedbTestClient as Env
 from test.casedb.integration.build_db.base import (
     APP_ADMIN_OR_ABOVE_USERS,
@@ -11,10 +14,6 @@ from test.casedb.integration.build_db.base import (
     SKIP_RAISE,
     USER_NAME_ROOTS,
 )
-
-import pytest
-
-from gen_epix.casedb.domain import exc, model
 
 
 @pytest.mark.scenario_ids(
@@ -38,7 +37,6 @@ from gen_epix.casedb.domain import exc, model
     "TC-BIO-04-02",
 )
 class TestDelete:
-
     def test_delete_organization(self, env: Env) -> None:
         # Root: delete any organization except own is allowed
         env.create_organization(ROOT, "org99")

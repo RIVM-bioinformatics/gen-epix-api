@@ -1,9 +1,8 @@
 """Check SeqDB model bindings in its shared organization service."""
 
-from test.util.mock_compat import Mock
-
 from gen_epix.seqdb.domain import model
 from gen_epix.seqdb.services.organization import OrganizationService
+from test.util.mock_compat import Mock
 
 
 def test_organization_service_uses_seqdb_user_and_invitation_models():

@@ -1,11 +1,10 @@
 """Test predicate-controlled transformer delegation."""
 
-from test.util.mock_compat import Mock
-
 import pytest
 
 from gen_epix.transform.adapter import ObjectAdapter
 from gen_epix.transform.transformers.conditional import ConditionalTransformer
+from test.util.mock_compat import Mock
 
 
 def test_transform_delegates_and_returns_transformed_adapter() -> None:

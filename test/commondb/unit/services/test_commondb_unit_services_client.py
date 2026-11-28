@@ -13,7 +13,6 @@ from __future__ import annotations
 
 import json
 from datetime import datetime, timezone
-from test.util.mock_compat import MagicMock, Mock, patch
 from typing import Any, cast
 from uuid import uuid4
 
@@ -29,6 +28,7 @@ from gen_epix.fastapp import Client, exc
 from gen_epix.fastapp.domain.domain import Domain
 from gen_epix.fastapp.enum import AuthProtocol, HttpProtocol, OAuthFlow
 from gen_epix.fastapp.model import Command, Permission
+from test.util.mock_compat import MagicMock, Mock, patch
 
 _JWT_TEST_HS256_SECRET = "commondb-remote-app-test-secret-key-32b"
 
@@ -366,17 +366,13 @@ class TestGetHeaders(BaseCommondbClientTestCase):
             headers1 = app.get_headers(cmd)
             assert "Authorization" in headers1
             assert headers1["Authorization"] == f"Bearer {jwt_token}"
-            call_count1 = (
-                mock_idp_client.retrieve_jwt_with_client_credentials_flow_and_expiry.call_count
-            )
+            call_count1 = mock_idp_client.retrieve_jwt_with_client_credentials_flow_and_expiry.call_count
 
             # Second call uses cached token
             headers2 = app.get_headers(cmd)
             assert headers2 == headers1
             # Call count should not increase (token was cached)
-            call_count2 = (
-                mock_idp_client.retrieve_jwt_with_client_credentials_flow_and_expiry.call_count
-            )
+            call_count2 = mock_idp_client.retrieve_jwt_with_client_credentials_flow_and_expiry.call_count
             assert call_count2 == call_count1
 
     def test_get_headers_refreshes_token_within_refresh_margin(self) -> None:
@@ -451,17 +447,13 @@ class TestGetHeaders(BaseCommondbClientTestCase):
             headers = app.get_headers(cmd)
             assert "Authorization" in headers
             assert headers["Authorization"] == f"Bearer {jwt_token}"
-            call_count_1 = (
-                mock_idp_client.retrieve_jwt_with_client_credentials_flow_and_expiry.call_count
-            )
+            call_count_1 = mock_idp_client.retrieve_jwt_with_client_credentials_flow_and_expiry.call_count
 
             # Unknown lifetime means the client requests a fresh token.
             headers2 = app.get_headers(cmd)
             assert headers2 == headers
             # The token endpoint was called again.
-            call_count_2 = (
-                mock_idp_client.retrieve_jwt_with_client_credentials_flow_and_expiry.call_count
-            )
+            call_count_2 = mock_idp_client.retrieve_jwt_with_client_credentials_flow_and_expiry.call_count
             assert call_count_2 == call_count_1 + 1
 
 

@@ -1,7 +1,5 @@
 """Test the commondb authentication endpoint factory contract."""
 
-from test.util.mock_compat import Mock, patch
-
 import pytest
 from fastapi import APIRouter, HTTPException
 from fastapi.routing import APIRoute
@@ -9,6 +7,7 @@ from fastapi.routing import APIRoute
 from gen_epix.commondb.api.auth import create_auth_endpoints
 from gen_epix.commondb.domain import command, enum
 from gen_epix.fastapp.api import CrudEndpointGenerator
+from test.util.mock_compat import Mock, patch
 
 
 def _registered_user_dependency() -> None:

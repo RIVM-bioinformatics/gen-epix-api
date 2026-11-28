@@ -30,11 +30,7 @@ from gen_epix.fastapp.enum import (
     StringCasing,
 )
 from gen_epix.fastapp.model import Permission
-from gen_epix.filter import (
-    CompositeFilter,
-    Filter,
-    FilterUnion,
-)
+from gen_epix.filter import CompositeFilter, Filter, FilterUnion
 
 _USER_DEPENDENCY_REQUIRED = "User dependency must be provided"
 _READ_API_MODEL_REQUIRED = "Read API model class must be provided"
@@ -120,16 +116,16 @@ class CrudEndpointGenerator:
         invalid_ids = []
         try:
             ids = [id_class(x) for x in ids_str.split(",")]
-        except (ValueError, TypeError):
+        except ValueError, TypeError:
             try:
                 raw_ids = json.loads(ids_str)
                 ids = []
                 for id_ in raw_ids:
                     try:
                         ids.append(id_class(id_))
-                    except (ValueError, TypeError):
+                    except ValueError, TypeError:
                         invalid_ids.append(id_)
-            except (json.JSONDecodeError, TypeError):
+            except json.JSONDecodeError, TypeError:
                 invalid_ids.append(ids_str)
                 ids = None
         return ids, invalid_ids
@@ -148,7 +144,11 @@ class CrudEndpointGenerator:
         if read_api_model_class is None:
             raise ValueError(_READ_API_MODEL_REQUIRED)
 
-        def endpoint_function(user: user_dependency, limit: int | None = None, offset: int | None = None) -> Any:  # type: ignore[valid-type]
+        def endpoint_function(
+            user: user_dependency,  # type: ignore[valid-type]
+            limit: int | None = None,
+            offset: int | None = None,
+        ) -> Any:
             """Endpoint function."""
             obj_ids = None
             try:
@@ -536,7 +536,8 @@ class CrudEndpointGenerator:
         id_class = route.id_class
 
         def endpoint_function(
-            user: user_dependency, create_obj: create_api_model_class  # type: ignore[valid-type]
+            user: user_dependency,  # type: ignore[valid-type]
+            create_obj: create_api_model_class,  # type: ignore[valid-type]
         ) -> Any:
             """Endpoint function."""
             try:
@@ -561,7 +562,7 @@ class CrudEndpointGenerator:
             except Exception as exception:
                 try:
                     request_ids = [create_obj.id]  # type: ignore[attr-defined]
-                except (AttributeError, TypeError):
+                except AttributeError, TypeError:
                     request_ids = None
                 handle_exception_fn(
                     "02c70ca7" + route.endpoint_basename,
@@ -605,7 +606,8 @@ class CrudEndpointGenerator:
         id_class = route.id_class
 
         def endpoint_function(
-            user: user_dependency, create_objs: list[create_api_model_class]  # type: ignore[valid-type]
+            user: user_dependency,  # type: ignore[valid-type]
+            create_objs: list[create_api_model_class],  # type: ignore[valid-type]
         ) -> Any:
             """Endpoint function."""
             try:
@@ -633,7 +635,7 @@ class CrudEndpointGenerator:
             except Exception as exception:
                 try:
                     request_ids = [x.id for x in create_objs]  # type: ignore[attr-defined]
-                except (AttributeError, TypeError):
+                except AttributeError, TypeError:
                     request_ids = None
                 handle_exception_fn(
                     "e96480ac" + route.endpoint_basename,

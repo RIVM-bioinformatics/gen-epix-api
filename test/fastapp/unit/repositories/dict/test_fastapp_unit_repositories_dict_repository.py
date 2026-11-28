@@ -1,6 +1,5 @@
 import datetime
 import io
-from test.util.mock_compat import MagicMock, Mock
 from typing import Any, Iterable, Literal, Optional, cast
 from uuid import UUID, uuid4
 
@@ -14,6 +13,7 @@ from gen_epix.fastapp.repositories.dict.repository import DictRepository
 from gen_epix.fastapp.repositories.dict.unit_of_work import DictUnitOfWork
 from gen_epix.fastapp.unit_of_work import BaseUnitOfWork
 from gen_epix.filter import Filter
+from test.util.mock_compat import MagicMock, Mock
 
 
 class ParentModel(Model):

@@ -3,7 +3,6 @@
 # Pytest injects fixtures through parameters with the fixture's name.
 # pylint: disable=redefined-outer-name
 
-from test.util.mock_compat import MagicMock, Mock
 from types import SimpleNamespace
 from uuid import UUID
 
@@ -13,6 +12,7 @@ from gen_epix.casedb.services.case.read_association_with_valid_ids import (
     case_service_read_association_with_valid_ids,
 )
 from gen_epix.fastapp import CrudOperation
+from test.util.mock_compat import MagicMock, Mock
 
 ID_A = UUID(int=1)
 ID_B = UUID(int=2)

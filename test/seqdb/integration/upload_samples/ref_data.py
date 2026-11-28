@@ -1,9 +1,9 @@
 from dataclasses import dataclass
-from test.seqdb.seqdb_test_client import SeqdbTestClient as Env
 from typing import Any
 from uuid import UUID, uuid4
 
 from gen_epix.seqdb.domain import enum, model
+from test.seqdb.seqdb_test_client import SeqdbTestClient as Env
 
 
 @dataclass(frozen=True)

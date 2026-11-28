@@ -203,7 +203,6 @@ def case_service_retrieve_genetic_sequence_fasta_by_case(
     assert case_abac is not None
 
     with repository.uow() as uow:
-
         seq_ids_or_none: list[UUID | None] = _get_seq_ids_from_cases(
             self,
             uow,

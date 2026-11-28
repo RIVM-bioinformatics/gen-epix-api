@@ -1,18 +1,4 @@
 import logging
-from test.casedb.casedb_test_client import CasedbTestClient as Env
-from test.casedb.integration.data_access.base_opsdata import (
-    DEV_REPOSITORY_CONFIG,
-    SKIP_ENDPOINTS,
-    TEST_TYPE,
-    VERBOSE,
-)
-from test.casedb.integration.data_access.setup.define_edge_cases_operational import (
-    EDGE_CASES_OP,
-    EDGE_CASES_OP_BY_USER,
-)
-from test.casedb.integration.data_access.setup.define_edge_cases_reference import (
-    EdgeCaseSpec,
-)
 
 import pytest
 from rich import print as rich_print
@@ -27,6 +13,20 @@ from gen_epix.commondb.domain.enum import AppType
 from gen_epix.commondb.domain.util import get_app_cfgs
 from gen_epix.fastapp import CrudOperation
 from gen_epix.seqdb.domain import enum as seqdb_enum
+from test.casedb.casedb_test_client import CasedbTestClient as Env
+from test.casedb.integration.data_access.base_opsdata import (
+    DEV_REPOSITORY_CONFIG,
+    SKIP_ENDPOINTS,
+    TEST_TYPE,
+    VERBOSE,
+)
+from test.casedb.integration.data_access.setup.define_edge_cases_operational import (
+    EDGE_CASES_OP,
+    EDGE_CASES_OP_BY_USER,
+)
+from test.casedb.integration.data_access.setup.define_edge_cases_reference import (
+    EdgeCaseSpec,
+)
 
 SEQDB_APP_CFGS = get_app_cfgs(
     AppType.SEQDB,
@@ -224,7 +224,6 @@ class TestCasedbEdgeCasesAccess:
 
         # per case in full_cases, create a command
         for case in full_cases:
-
             # User has to retrieve cases per case type
             get_cmd_user = RetrieveCasesByIdCommand(
                 case_type_id=case.case_type_id,  # CaseType is required for access control checks

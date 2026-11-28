@@ -1,18 +1,6 @@
 import asyncio
 from datetime import datetime, timedelta, timezone
 from math import floor
-from test.commondb.unit.services.auth_test_support import (
-    DEFAULT_USER_EMAIL,
-    GUEST_ROLE,
-    MOCK_USER_ID,
-    OLD_IAT_MINUTES,
-    ROOT_ROLE,
-    AuthEnv,
-    make_cdb_user,
-)
-from test.fastapp.auth_test_client import AuthTestClient
-from test.fastapp.unit.auth.mock_jwk_and_token import MockJWKAndToken
-from test.util.mock_compat import AsyncMock, MagicMock, Mock, patch
 from typing import Any, cast
 from uuid import UUID, uuid4
 
@@ -25,6 +13,18 @@ from gen_epix.fastapp.services.auth.idp_client import IdpClient
 from gen_epix.fastapp.services.auth.model import Claims, IdentityProvider, IDPUser
 from gen_epix.fastapp.services.auth.oauth_idp_client import OauthIdpClient
 from gen_epix.fastapp.services.auth.service import AuthService
+from test.commondb.unit.services.auth_test_support import (
+    DEFAULT_USER_EMAIL,
+    GUEST_ROLE,
+    MOCK_USER_ID,
+    OLD_IAT_MINUTES,
+    ROOT_ROLE,
+    AuthEnv,
+    make_cdb_user,
+)
+from test.fastapp.auth_test_client import AuthTestClient
+from test.fastapp.unit.auth.mock_jwk_and_token import MockJWKAndToken
+from test.util.mock_compat import AsyncMock, MagicMock, Mock, patch
 
 
 @pytest.mark.scenario_ids("TC-SEC-28-05")
@@ -473,9 +473,7 @@ class TestGetNewUserFromClaims(BaseAuthServiceTestCase):
         claims: Claims = self.create_claims(idp_client.id)
         # Set up mocks
         self.service._idp_client_by_id[idp_client.id] = idp_client
-        idp_client.get_claims_from_userinfo.return_value = (
-            {}
-        )  # ensure dict for update()
+        idp_client.get_claims_from_userinfo.return_value = {}  # ensure dict for update()
         self.user_manager.construct_user_instance_from_claims.return_value = None
         # Execute/Verify
         with pytest.raises(exc.UnauthorizedAuthError):

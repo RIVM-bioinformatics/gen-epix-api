@@ -15,7 +15,6 @@ from gen_epix.commondb.domain.util import set_env_variables
 
 
 class Run:
-
     APP_URI: dict[AppType, dict[str, str | int]] = {
         AppType.CASEDB: {
             "app": "gen_epix.casedb.app:FAST_API",

@@ -788,7 +788,11 @@ class DictRepository(BaseRepository):
             raise_on_missing,
         )
         DictRepository._verify_duplicate_keys(
-            get_id, self._keys_generators[model_class], model_class, objs, df.values()  # type: ignore[arg-type]
+            get_id,
+            self._keys_generators[model_class],
+            model_class,
+            objs,
+            df.values(),  # type: ignore[arg-type]
         )
 
     def delete_one(
@@ -909,9 +913,9 @@ class DictRepository(BaseRepository):
     ) -> list[tuple[str, type[Model], str, int, dict[Hashable, Model] | None]]:
         """Build the link descriptors for an entity from its declared FK fields."""
         # Return list[tuple[link_field_name, LinkModel, relationship_field_name, link_type_id, linked_df|None]]
-        links: list[tuple[str, type[Model], str, int, dict[Hashable, Model] | None]] = (
-            []
-        )
+        links: list[
+            tuple[str, type[Model], str, int, dict[Hashable, Model] | None]
+        ] = []
         for link_field_name in entity.get_link_field_names():
             (
                 link_type_id,
