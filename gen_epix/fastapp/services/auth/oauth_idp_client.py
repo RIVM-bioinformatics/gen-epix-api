@@ -3,6 +3,7 @@
 import json
 import logging
 import ssl
+from threading import Lock
 from typing import Any
 from uuid import UUID
 
@@ -93,6 +94,7 @@ class OauthIdpClient(OauthTokenClient, IdpClient, OpenIdConnect):
             client_credential_flow_base_delay=client_credential_flow_base_delay,
         )
         self._signing_keys: dict[str, jwt.PyJWK] = {}
+        self._signing_keys_lock = Lock()
         self._allowed_signing_algorithms = (
             self.server_cfg.id_token_signing_alg_values_supported
             or self.DEFAULT_ALLOWED_SIGNING_ALGORITHMS
@@ -178,8 +180,11 @@ class OauthIdpClient(OauthTokenClient, IdpClient, OpenIdConnect):
 
         key: jwt.PyJWK | None = self._signing_keys.get(key_id)
         if not key:
-            self._refresh_signing_keys()
-            key = self._signing_keys.get(key_id)
+            with self._signing_keys_lock:
+                key = self._signing_keys.get(key_id)
+                if key is None:
+                    self._refresh_signing_keys()
+                    key = self._signing_keys.get(key_id)
             if not key:
                 self._log_keys_fetch_failure(key_id)
                 raise exc.UnauthorizedAuthError("759a2688")
@@ -453,10 +458,11 @@ class OauthIdpClient(OauthTokenClient, IdpClient, OpenIdConnect):
             raise exc.ServiceUnavailableError("611dcc58") from exception
 
         # verify keys
-        self._signing_keys = {}
+        signing_keys = {}
         for key_data in response_dict["keys"]:
             if key_data.get("use") in ["sig"] and key_data.get("kty") == "RSA":
-                self._signing_keys[key_data["kid"]] = jwt.PyJWK.from_dict(key_data)
+                signing_keys[key_data["kid"]] = jwt.PyJWK.from_dict(key_data)
+        self._signing_keys = signing_keys
 
     def _log_auth_error(self, exception: exc.AuthException) -> None:
         """Log auth error."""
