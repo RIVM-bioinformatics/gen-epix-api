@@ -223,12 +223,12 @@ source files when (a) modifying/debugging specific code, (b) the graph lacks the
 ## Agent skills
 
 - Repository-only skills live in `.agents/skills/<name>/SKILL.md` (read by Codex and Copilot).
-  Shared skills come from the `gen-epix-agent-skills` plugins; do not copy them here.
+- Shared skills are supplied by VS Code agent plugins such as `ai-toolkit`; do not copy them here.
 - Claude Code reads `.claude/skills`, a git symlink to `../.agents/skills`. On Windows it only
   works with Developer Mode on and `git config core.symlinks true`; otherwise the link is a
   small text file and Claude Code sees no repository skills.
-- Bundled scripts live inside the skill folder. Use the `skill-generation` skill to add or
-  change a skill.
+- Bundled scripts live inside the skill folder.
+- Use the `create-skill` skill to add or change a skill.
 - To change how a shared skill behaves in this repository, add a `## Skill rules: <name>`
   section to this file. It may make the skill's safety rules stricter, never looser.
 
