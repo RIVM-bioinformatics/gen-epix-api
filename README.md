@@ -251,8 +251,8 @@ Gen-EpiX relies on several Python packages to provide its functionality:
 
 For a complete list of dependencies, refer to:
 
-- [requirements.txt](requirements.txt) - Runtime dependencies for server installations
-- [pyproject.toml](pyproject.toml) and [uv.lock](uv.lock) - Development dependencies and lockfile
+- [pyproject.toml](pyproject.toml) - Runtime dependencies, server extra, and development group
+- [uv.lock](uv.lock) - Locked dependency resolution
 
 **Python Version**
 Gen-EpiX requires Python 3.14 or higher.

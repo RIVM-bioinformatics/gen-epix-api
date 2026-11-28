@@ -103,7 +103,7 @@ The root `Dockerfile` builds the image for the local and public compose stacks (
 Key steps in the image:
 1. Starts from `python:3.14.x-slim` on Debian 13, the Debian release of the deployed image.
 2. Installs `msodbcsql18` from Microsoft's Debian 13 feed, which the `SA_SQL` repository backend needs (SQL Server via pyodbc), and sets `SECLEVEL=0` for the ODBC driver.
-3. Installs Python dependencies from `requirements.txt` with layer caching.
+3. Installs the locked server extra from `pyproject.toml` and `uv.lock` with layer caching.
 4. Copies the source tree into `/app`, without `cert/` (excluded by `.dockerignore`), so `run.py` serves plain HTTP.
 5. Runs as the non-root user `1001:1001`, which owns `/app` and the writable `/app/tmp`, `/app/cache` and `/app/logs`.
 6. Adds a health check (`curl /v1/health` on port 8000); the compose files set one per service.

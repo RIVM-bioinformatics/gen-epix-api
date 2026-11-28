@@ -41,8 +41,7 @@ dependencies = [
 [project.optional-dependencies]
 # Needed to run an application: the web framework, the SQLAlchemy repositories,
 # the validation of signed tokens, the calculations and caches of the services,
-# writing the configuration and the run.py command line. requirements.txt lists
-# the base dependencies plus this extra.
+# writing the configuration and the run.py command line.
 server = [
     # For compatibility with apache-airflow-core 3.3.0 used in other repositories, fastapi must be pinned to <0.137.0
     # "fastapi[standard]==0.141.1",

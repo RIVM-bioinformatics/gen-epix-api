@@ -219,24 +219,22 @@ Ruff import sorting and formatting, and mypy, and writes output to `test/output/
 
 | File | Contents |
 |------|----------|
-| `requirements.txt` | Runtime dependencies for server installations |
 | `pyproject.toml` | Runtime dependencies, the `server` extra, and the `dev` dependency group |
 | `uv.lock` | Locked project and development dependencies |
 
-(Source: `requirements.txt`; Source: `pyproject.toml`; Source: `uv.lock`)
+(Source: `pyproject.toml`; Source: `uv.lock`)
 
 ### Installing as a package: client versus server
 
-`pyproject.toml` splits the runtime dependencies in two, for projects that install
-`gen-epix` as a package instead of from `requirements.txt`:
+`pyproject.toml` splits the runtime dependencies in two for projects that install
+`gen-epix` as a package:
 
 | Install | Contents | Use |
 |---------|----------|-----|
 | `pip install gen-epix` | Base `dependencies` | Domain models, commands and the remote clients (`CasedbClient`, `SeqdbClient`, `OmopdbClient`, `CommondbClient`) |
 | `pip install "gen-epix[server]"` | Base plus the `server` extra: FastAPI, Starlette, gunicorn, slowapi, python-multipart, SQLAlchemy, Alembic, pyodbc, cryptography, oauthlib, NumPy, SciPy, Biopython, cachetools, tomli-w, fire | Running an application, composing one in-process (`AppComposer`), SQLAlchemy repositories, the services and their calculations, `run.py` |
 
-`requirements.txt` equals the base dependencies plus the `server` extra; a test
-keeps them in sync. (Source: `test/general/code/test_general_dependency_list.py`)
+The CI environment installs the project from this metadata with `uv sync --locked`.
 
 The client side stays importable without the `server` extra because packages that
 re-export server-side names resolve them on first access (`gen_epix/_lazy.py`),
@@ -360,7 +358,6 @@ Operator Note: `CASEDB` env setup also sets `SEQDB` env variables, so multi-app 
 - `gen_epix/commondb/util.py#L61-L119`
 - `gen_epix/commondb/config/settings_manager.py#L43-L67`
 - `gen_epix/commondb/env.py#L185-L197`
-- `requirements.txt#L3-L35`
 - `pyproject.toml` and `uv.lock`
 
 ## Startup benchmark

@@ -61,9 +61,8 @@ client versus server" in `docs/06-Development-Guide.md`.
       a model; if a model method needs one, import it inside that method.
 - Development tools and type stubs go in the `dev` dependency group in
       `pyproject.toml`; `uv.lock` is the lockfile.
-- `requirements.txt` is the base dependencies plus `server`, and must follow
-      `pyproject.toml`; `test/general/code/test_general_dependency_list.py` checks
-      this.
+- Keep `uv.lock` synchronized with `pyproject.toml`; CI runs `uv sync --locked`
+      to reject stale lockfiles.
 
 ## Commands
 

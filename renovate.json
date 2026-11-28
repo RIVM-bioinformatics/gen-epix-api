@@ -12,7 +12,8 @@
     "packageRules": [
         {
             "matchFileNames": [
-                "requirements.txt"
+                "pyproject.toml",
+                "uv.lock"
             ],
             "matchUpdateTypes": [
                 "major"
@@ -25,7 +26,8 @@
         },
         {
             "matchFileNames": [
-                "requirements.txt"
+                "pyproject.toml",
+                "uv.lock"
             ],
             "matchUpdateTypes": [
                 "minor",
