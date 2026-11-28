@@ -55,7 +55,10 @@ class IsOrganizationAdminPolicy(CommonIsOrganizationAdminPolicy):
         ),
     ) -> set[UUID]:
         """Extract organization IDs directly from organization case policies."""
-        policies: list[model.OrganizationAccessCasePolicy] | list[model.OrganizationShareCasePolicy] = cmd.get_objs()  # type: ignore[assignment]
+        policies: (
+            list[model.OrganizationAccessCasePolicy]
+            | list[model.OrganizationShareCasePolicy]
+        ) = cmd.get_objs()  # type: ignore[assignment]
         return {x.organization_id for x in policies}
 
     def _get_organization_ids_for_user_case_policy(
@@ -73,7 +76,9 @@ class IsOrganizationAdminPolicy(CommonIsOrganizationAdminPolicy):
         Returns:
             Organization IDs of the users referenced by the policies.
         """
-        policies: list[model.UserAccessCasePolicy] | list[model.UserShareCasePolicy] = cmd.get_objs()  # type: ignore[assignment]
+        policies: list[model.UserAccessCasePolicy] | list[model.UserShareCasePolicy] = (
+            cmd.get_objs()
+        )  # type: ignore[assignment]
         users: list[model.User] = self.abac_service.app.handle(
             command.UserCrudCommand(
                 user=cmd.user,

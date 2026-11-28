@@ -1,9 +1,10 @@
 import importlib.util
 from pathlib import Path
-from test.util.mock_compat import patch
 from types import SimpleNamespace
 
 import pytest
+
+from test.util.mock_compat import patch
 
 _MODULE_PATH = (
     Path(__file__).resolve().parents[6]

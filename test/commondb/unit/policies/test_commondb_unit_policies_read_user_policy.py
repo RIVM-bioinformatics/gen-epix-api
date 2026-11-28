@@ -11,7 +11,6 @@ The tests cover all branches in ReadUserPolicy.filter:
 Each test verifies the return values, exceptions, and interactions with app.handle and get_mapped_class.
 """
 
-from test.util.mock_compat import Mock
 from types import SimpleNamespace
 from typing import Any, Iterable, List, Tuple
 from uuid import UUID, uuid4
@@ -23,6 +22,7 @@ from gen_epix.commondb.domain.enum import Role, RoleSet
 from gen_epix.commondb.domain.model.organization import User
 from gen_epix.commondb.policies.read_user_policy import ReadUserPolicy
 from gen_epix.fastapp.enum import CrudOperation
+from test.util.mock_compat import Mock
 
 
 class BaseReadUserPolicyTestCase:

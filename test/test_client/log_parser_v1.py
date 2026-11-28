@@ -3,8 +3,6 @@ import json
 from collections.abc import Iterable
 from datetime import datetime
 from enum import Enum
-from test.test_client.log_parser import AzureColumn, LogCode, LogParser, LogType
-from test.test_client.user_journey_v1 import UserJourneyColumn, V1UserJourney
 from typing import Any
 
 import pandas as pd
@@ -17,6 +15,8 @@ from gen_epix.filter import (
     RegexFilter,
     StringSetFilter,
 )
+from test.test_client.log_parser import AzureColumn, LogCode, LogParser, LogType
+from test.test_client.user_journey_v1 import UserJourneyColumn, V1UserJourney
 
 
 class LogSourceKey(Enum):
@@ -76,7 +76,6 @@ class LogKeySet(Enum):
 
 
 class V1LogParser(LogParser):
-
     LOG_LINE_PATTERN: str = r'\{"' + LogSourceKey.TIMESTAMP.value + r'":'
     LOG_LINE_METADATA_KEY_MAP: dict[str, LogKey] = {
         LogSourceKey.TIMESTAMP.value: LogKey.TIMESTAMP,

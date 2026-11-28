@@ -1,8 +1,7 @@
-from test.casedb.unit.services.case.base import BaseCrudTestCase
-from test.util.mock_compat import Mock, patch
-
 import gen_epix.casedb.services.case.crud_col_set as crud_col_set
 from gen_epix.fastapp import CrudOperation
+from test.casedb.unit.services.case.base import BaseCrudTestCase
+from test.util.mock_compat import Mock, patch
 
 
 class TestColSetCrud(BaseCrudTestCase):

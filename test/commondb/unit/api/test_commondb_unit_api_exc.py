@@ -1,12 +1,11 @@
 """Test that remote-app errors are returned opaquely by the API exception handler."""
 
-from test.util.mock_compat import Mock
-
 import pytest
 from fastapi import HTTPException
 
 from gen_epix.commondb.api.exc import handle_command, handle_exception
 from gen_epix.fastapp.exc import RemoteServiceError, ServiceException
+from test.util.mock_compat import Mock
 
 _REMOTE_MESSAGE = (
     "HTTP status {status} error when handling remote command X: "

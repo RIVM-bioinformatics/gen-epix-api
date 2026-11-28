@@ -1,6 +1,5 @@
 """Test CommonDB and OMOP self-only read-policy behavior."""
 
-from test.util.mock_compat import Mock
 from typing import Any
 from uuid import uuid4
 
@@ -16,6 +15,7 @@ from gen_epix.fastapp.exc import AuthException
 from gen_epix.omopdb.policies.read_self_results_only_policy import (
     ReadSelfResultsOnlyPolicy as OmopReadSelfResultsOnlyPolicy,
 )
+from test.util.mock_compat import Mock
 
 
 @pytest.mark.parametrize(

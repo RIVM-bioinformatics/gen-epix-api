@@ -3,8 +3,6 @@ import time
 from collections.abc import Generator
 from contextlib import contextmanager
 from pathlib import Path
-from test.test_client.enum import ServerType
-from test.test_client.server_manager import ServerManager
 
 import pytest
 
@@ -21,6 +19,8 @@ from gen_epix.seqdb.api.router import create_routers as seqdb_create_routers
 from gen_epix.seqdb.config import SeqdbAppCfg
 from gen_epix.seqdb.domain import enum as seqdb_enum
 from gen_epix.seqdb.env import AppComposer as SeqdbAppComposer
+from test.test_client.enum import ServerType
+from test.test_client.server_manager import ServerManager
 
 SSL_CERTFILE = Path("cert/cert.pem").absolute().as_posix()
 SSL_KEYFILE = Path("cert/key.pem").absolute().as_posix()

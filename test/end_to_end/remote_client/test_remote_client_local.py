@@ -16,10 +16,6 @@ import logging
 import socket
 from collections.abc import Generator
 from pathlib import Path
-from test.end_to_end.casedb_seqdb_connection.envvar import set_envvar
-from test.test_client.enum import ServerType
-from test.test_client.oauth.server import LOGGER as OAUTH_LOGGER
-from test.test_client.server_manager import ServerManager
 
 import pytest
 
@@ -31,6 +27,10 @@ from gen_epix.fastapp.enum import CrudOperation
 from gen_epix.seqdb.api.router import create_routers as seqdb_create_routers
 from gen_epix.seqdb.config import SeqdbAppCfg
 from gen_epix.seqdb.env import AppComposer as SeqdbAppComposer
+from test.end_to_end.casedb_seqdb_connection.envvar import set_envvar
+from test.test_client.enum import ServerType
+from test.test_client.oauth.server import LOGGER as OAUTH_LOGGER
+from test.test_client.server_manager import ServerManager
 
 pytestmark = pytest.mark.e2e
 

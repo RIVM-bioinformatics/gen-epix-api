@@ -1,5 +1,4 @@
 from datetime import UTC, datetime
-from test.util.mock_compat import MagicMock, Mock
 from uuid import UUID
 
 import pytest
@@ -13,6 +12,7 @@ from gen_epix.omopdb.services.omop.retrieve_person import (
     omop_service_retrieve_persons_by_id,
     omop_service_retrieve_persons_by_query,
 )
+from test.util.mock_compat import MagicMock, Mock
 
 
 @pytest.mark.parametrize(

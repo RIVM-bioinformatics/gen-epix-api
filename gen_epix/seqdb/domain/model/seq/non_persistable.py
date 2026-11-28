@@ -44,15 +44,13 @@ class SampleQuery(Model):
     modified_since: datetime | None = Field(
         default=None,
         description=(
-            "Lower bound of the last-modified datetime range to filter by "
-            "(inclusive)."
+            "Lower bound of the last-modified datetime range to filter by (inclusive)."
         ),
     )
     modified_until: datetime | None = Field(
         default=None,
         description=(
-            "Upper bound of the last-modified datetime range to filter by "
-            "(exclusive)."
+            "Upper bound of the last-modified datetime range to filter by (exclusive)."
         ),
     )
 

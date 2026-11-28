@@ -10,9 +10,6 @@ Parametrized for both the SQLite and dictionary backends.
 
 import copy
 import logging
-from test.commondb.test_client.util import get_test_client as commondb_get_test_client
-from test.test_client.enum import EnumTestType
-from test.test_client.pytest_params import BuildDbParams
 
 import pytest
 
@@ -21,6 +18,9 @@ from gen_epix.commondb.domain.enum import AppType
 from gen_epix.commondb.domain.util import get_app_cfgs
 from gen_epix.commondb.test.test_client import TestClient as Env
 from gen_epix.fastapp.enum import CrudOperation
+from test.commondb.test_client.util import get_test_client as commondb_get_test_client
+from test.test_client.enum import EnumTestType
+from test.test_client.pytest_params import BuildDbParams
 
 COMMONDB_TEST_TYPE = EnumTestType.COMMONDB_INTEGRATION_METADATA_MASKING
 
@@ -127,16 +127,16 @@ class TestCommondbMetadataMasking:
             user: model.User = self.env.get_obj(model.User, user_str)  # type: ignore[assignment]
             read_data_collections = self._read_all_data_collections(user)
             is_masked = user_str not in APP_ADMIN_OR_ABOVE_USERS
-            assert (
-                len(read_data_collections) > 0
-            ), "Expected at least one DataCollection"
+            assert len(read_data_collections) > 0, (
+                "Expected at least one DataCollection"
+            )
             for data_collection in read_data_collections:
-                assert (
-                    data_collection.created_at is None
-                ) == is_masked, f"{data_collection.name}: created_at should {'be None' if is_masked else 'not be None'} for {user_str}"
-                assert (
-                    data_collection.modified_at is None
-                ) == is_masked, f"{data_collection.name}: modified_at should {'be None' if is_masked else 'not be None'} for {user_str}"
-                assert (
-                    data_collection.modified_by is None
-                ) == is_masked, f"{data_collection.name}: modified_by should {'be None' if is_masked else 'not be None'} for {user_str}"
+                assert (data_collection.created_at is None) == is_masked, (
+                    f"{data_collection.name}: created_at should {'be None' if is_masked else 'not be None'} for {user_str}"
+                )
+                assert (data_collection.modified_at is None) == is_masked, (
+                    f"{data_collection.name}: modified_at should {'be None' if is_masked else 'not be None'} for {user_str}"
+                )
+                assert (data_collection.modified_by is None) == is_masked, (
+                    f"{data_collection.name}: modified_by should {'be None' if is_masked else 'not be None'} for {user_str}"
+                )

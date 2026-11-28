@@ -1,8 +1,6 @@
 """Integration tests for OMOPDB operational content."""
 
 import logging
-from test.omopdb.omopdb_test_client import OmopdbTestClient as Env
-from test.test_client.enum import EnumTestType
 
 import pytest
 
@@ -10,6 +8,8 @@ from gen_epix.commondb.domain.enum import AppType, DevRepositoryConfig
 from gen_epix.commondb.domain.util import get_app_cfgs
 from gen_epix.fastapp import CrudOperation
 from gen_epix.omopdb.domain import command, enum
+from test.omopdb.omopdb_test_client import OmopdbTestClient as Env
+from test.test_client.enum import EnumTestType
 
 TEST_TYPE = EnumTestType.OMOPDB_INTEGRATION_CONTENT
 APP_CFGS = get_app_cfgs(

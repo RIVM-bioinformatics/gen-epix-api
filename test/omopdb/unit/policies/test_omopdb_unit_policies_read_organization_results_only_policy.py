@@ -1,12 +1,11 @@
 """Verify the organization scope configured by the OmopDB read policy."""
 
-from test.util.mock_compat import MagicMock
-
 from gen_epix.commondb.domain import command
 from gen_epix.commondb.domain.service import BaseAbacService
 from gen_epix.omopdb.policies.read_organization_results_only_policy import (
     ReadOrganizationResultsOnlyPolicy,
 )
+from test.util.mock_compat import MagicMock
 
 
 def test_policy_retains_organization_scoped_command_configuration():

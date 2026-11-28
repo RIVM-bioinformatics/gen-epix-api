@@ -1,7 +1,6 @@
 import json
 from collections.abc import Callable, Iterator
 from datetime import datetime, timezone
-from test.util.mock_compat import Mock, patch
 from typing import Any, cast
 from uuid import UUID, uuid4
 
@@ -37,6 +36,7 @@ from gen_epix.seqdb.services.seq.calculate_seq_distance import (
     seq_service_retrieve_seq_distance_last_modified,
     seq_service_update_seq_distances,
 )
+from test.util.mock_compat import Mock, patch
 
 
 def _mock_uow() -> Mock:
@@ -438,14 +438,12 @@ class TestCalculateSeqDistancesForNewProfiles(BaseCalculateSeqDistanceTestCase):
         # Profile's profiling protocol uses
         # other_ref_seq_id; distance protocol uses
         # ref_seq_id -> no match -> empty results
-        snp_profiling_protocol: model.Protocol = (
-            model.Protocol(  # type: ignore[call-arg]
-                id=self.snp_detection_protocol_id,
-                code="SNP_PROFILING_OTHER_REF",
-                protocol_type=enum.ProtocolType.SEQ_PROFILE,
-                seq_profile_type=enum.SeqProfileType.SNP,
-                ref_seq_id=self.other_ref_seq_id,
-            )
+        snp_profiling_protocol: model.Protocol = model.Protocol(  # type: ignore[call-arg]
+            id=self.snp_detection_protocol_id,
+            code="SNP_PROFILING_OTHER_REF",
+            protocol_type=enum.ProtocolType.SEQ_PROFILE,
+            seq_profile_type=enum.SeqProfileType.SNP,
+            ref_seq_id=self.other_ref_seq_id,
         )
         snp_distance_protocol: model.Protocol = _make_seq_distance_protocol_for_snp(
             protocol_id=self.protocol_id,
@@ -1010,7 +1008,6 @@ class TestCalculateSeqDistancesForNewProfiles(BaseCalculateSeqDistanceTestCase):
 
 @pytest.mark.scenario_ids("TC-11-13-01")
 class TestCalculateSeqDistancesBatchInvariant(BaseCalculateSeqDistanceTestCase):
-
     def _make_batch_allele_profiles(
         self,
     ) -> tuple[
@@ -1129,23 +1126,23 @@ class TestCalculateSeqDistancesBatchInvariant(BaseCalculateSeqDistanceTestCase):
         # Every inter-batch pair must be present in BOTH directions
         intra_batch_pairs = [(n1_id, n2_id), (n1_id, n3_id), (n2_id, n3_id)]
         for id_a, id_b in intra_batch_pairs:
-            assert (
-                str(id_b) in created_maps[id_a]
-            ), f"distance({id_a},{id_b}) missing from {id_a}'s map"
-            assert (
-                str(id_a) in created_maps[id_b]
-            ), f"distance({id_b},{id_a}) missing from {id_b}'s map"
+            assert str(id_b) in created_maps[id_a], (
+                f"distance({id_a},{id_b}) missing from {id_a}'s map"
+            )
+            assert str(id_a) in created_maps[id_b], (
+                f"distance({id_b},{id_a}) missing from {id_b}'s map"
+            )
             # Symmetry: both values must be equal
-            assert (
-                created_maps[id_a][str(id_b)] == created_maps[id_b][str(id_a)]
-            ), f"Asymmetric distance for pair ({id_a},{id_b})"
+            assert created_maps[id_a][str(id_b)] == created_maps[id_b][str(id_a)], (
+                f"Asymmetric distance for pair ({id_a},{id_b})"
+            )
 
         # Cross pairs must still be present
         for n_id in [n1_id, n2_id, n3_id]:
             for e_id in existing_ids:
-                assert (
-                    str(e_id) in created_maps[n_id]
-                ), f"N×E distance missing: new={n_id}, existing={e_id}"
+                assert str(e_id) in created_maps[n_id], (
+                    f"N×E distance missing: new={n_id}, existing={e_id}"
+                )
 
     def test_batch_upload_intra_batch_pair_over_threshold_not_stored(self) -> None:
         """Inter-batch pairs whose distance exceeds max_stored_distance are omitted."""
@@ -1191,9 +1188,9 @@ class TestCalculateSeqDistancesBatchInvariant(BaseCalculateSeqDistanceTestCase):
         }
         # All maps must be empty — nothing was within threshold
         for n_id in [n1_id, n2_id, n3_id]:
-            assert (
-                created_maps[n_id] == {}
-            ), f"Expected empty map for {n_id} but got {created_maps[n_id]}"
+            assert created_maps[n_id] == {}, (
+                f"Expected empty map for {n_id} but got {created_maps[n_id]}"
+            )
 
     def test_single_new_profile_skips_intra_batch_loop(self) -> None:
         locus_set_id = self.locus_set_id
@@ -2256,12 +2253,12 @@ class TestNumpyAlleleIntegration:
         i32_maps = _run(True, False, True)
 
         for n_id in [n1_id, n2_id, n3_id]:
-            assert (
-                py_maps[n_id] == nb_maps[n_id]
-            ), f"numpy_batch mismatch at profile {n_id}"
-            assert (
-                py_maps[n_id] == i32_maps[n_id]
-            ), f"int32_vocab mismatch at profile {n_id}"
+            assert py_maps[n_id] == nb_maps[n_id], (
+                f"numpy_batch mismatch at profile {n_id}"
+            )
+            assert py_maps[n_id] == i32_maps[n_id], (
+                f"int32_vocab mismatch at profile {n_id}"
+            )
 
         # Explicit locus-position checks on the Python reference path.
         assert py_maps[n1_id][str(e1_id)] == 0.0  # identical

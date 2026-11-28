@@ -2,7 +2,6 @@
 
 import datetime
 from collections.abc import Callable, Hashable
-from test.filter.unit import util
 from typing import Any
 
 import pytest
@@ -17,6 +16,7 @@ from gen_epix.filter.number_range import NumberRangeFilter
 from gen_epix.filter.partial_date_range import PartialDateRangeFilter
 from gen_epix.filter.regex import RegexFilter
 from gen_epix.filter.string_set import StringSetFilter
+from test.filter.unit import util
 
 
 def test_not_nested_composite_match() -> None:

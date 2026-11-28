@@ -1,7 +1,6 @@
-from test.util.mock_compat import Mock
-
 from gen_epix.omopdb.api import router as omopdb_router
 from gen_epix.omopdb.domain import command
+from test.util.mock_compat import Mock
 
 
 def test_create_routers_wires_delete_commands(monkeypatch) -> None:

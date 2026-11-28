@@ -1,8 +1,6 @@
 """Integration tests for SeqDB operational content."""
 
 import logging
-from test.seqdb.seqdb_test_client import SeqdbTestClient as Env
-from test.test_client.enum import EnumTestType
 
 import pytest
 
@@ -10,6 +8,8 @@ from gen_epix.commondb.domain.enum import AppType, DevRepositoryConfig
 from gen_epix.commondb.domain.util import get_app_cfgs
 from gen_epix.fastapp import CrudOperation
 from gen_epix.seqdb.domain import command, enum
+from test.seqdb.seqdb_test_client import SeqdbTestClient as Env
+from test.test_client.enum import EnumTestType
 
 TEST_TYPE = EnumTestType.SEQDB_INTEGRATION_CONTENT
 APP_CFGS = get_app_cfgs(

@@ -14,11 +14,12 @@ Run tests with:
 import os
 import sys
 from datetime import datetime
-from test.test_client.oauth.client_store import Client, ClientStore
-from test.util.mock_compat import patch
 from typing import Any
 
 import pytest
+
+from test.test_client.oauth.client_store import Client, ClientStore
+from test.util.mock_compat import patch
 
 # Add the oauth directory to the path for imports
 oauth_path = os.path.dirname(os.path.abspath(__file__))

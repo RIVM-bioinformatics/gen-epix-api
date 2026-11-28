@@ -1,14 +1,14 @@
 """Tests for sequence batch upsert behavior."""
 
-from test.seqdb.unit.services.seq.test_seqdb_unit_services_seq_upload_verify_batch import (
-    BaseUploadTestCase,
-)
 from uuid import uuid4
 
 import pytest
 
 from gen_epix.etl.enum import EtlStatus
 from gen_epix.seqdb.domain import model
+from test.seqdb.unit.services.seq.test_seqdb_unit_services_seq_upload_verify_batch import (
+    BaseUploadTestCase,
+)
 
 
 @pytest.mark.scenario_ids("TC-11-13-01")

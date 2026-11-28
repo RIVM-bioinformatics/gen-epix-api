@@ -5,7 +5,6 @@ import logging
 from importlib import import_module
 from importlib.metadata import PackageNotFoundError
 from pathlib import Path
-from test.util.mock_compat import MagicMock, Mock, patch
 
 import pytest
 
@@ -15,6 +14,7 @@ from gen_epix.commondb.policies.model_metadata_policy import ModelMetadataPolicy
 from gen_epix.commondb.services.system import SystemService
 from gen_epix.fastapp import CrudOperation, EventTiming
 from gen_epix.fastapp.domain import Domain
+from test.util.mock_compat import MagicMock, Mock, patch
 
 
 def _write_pyproject(
@@ -308,7 +308,7 @@ def test_package_metadata_supports_missing_project_urls(
     _write_pyproject(
         tmp_path,
         monkeypatch,
-        '[project]\nname = "gen-epix-api"\nversion = "1.2.3"\n' 'license = "MIT"\n',
+        '[project]\nname = "gen-epix-api"\nversion = "1.2.3"\nlicense = "MIT"\n',
     )
 
     packages = SystemService._parse_and_get_package_metadata()

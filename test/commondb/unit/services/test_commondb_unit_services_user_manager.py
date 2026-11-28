@@ -7,6 +7,14 @@ Tests verify that the refactored implementation:
 - Follows proper exception semantics and ordering
 """
 
+from typing import Any
+from uuid import UUID, uuid4
+
+import pytest
+
+from gen_epix.commondb.domain import exc, model
+from gen_epix.commondb.services.user_manager import UserManager
+from gen_epix.fastapp.enum import CrudOperation
 from test.commondb.unit.services.auth_test_support import (
     CREATOR_USER_ID,
     DEFAULT_USER_EMAIL,
@@ -18,14 +26,6 @@ from test.commondb.unit.services.auth_test_support import (
     make_cdb_user,
 )
 from test.util.mock_compat import Mock
-from typing import Any
-from uuid import UUID, uuid4
-
-import pytest
-
-from gen_epix.commondb.domain import exc, model
-from gen_epix.commondb.services.user_manager import UserManager
-from gen_epix.fastapp.enum import CrudOperation
 
 
 @pytest.fixture

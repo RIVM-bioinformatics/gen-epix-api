@@ -227,7 +227,7 @@ def test_seqdb_qc_migration_backfills_legacy_results(
         )
         connection.execute(
             sa.text(
-                "INSERT INTO seq.qc_result (id, qc_result) " "VALUES (:id, :qc_result)"
+                "INSERT INTO seq.qc_result (id, qc_result) VALUES (:id, :qc_result)"
             ),
             [
                 {"id": 1, "qc_result": "FAIL"},
@@ -282,8 +282,7 @@ def test_commondb_initial_migration_supports_sqlite(
 ) -> None:
     """Create and drop the CommonDB schema through SQLite migrations."""
     migration = importlib.import_module(
-        "gen_epix.commondb.repositories.sa_alembic.versions."
-        "b9c5e10bf42c_initial_schema"
+        "gen_epix.commondb.repositories.sa_alembic.versions.b9c5e10bf42c_initial_schema"
     )
     engine = sa.create_engine("sqlite://")
     schema_map = {"abac": None, "organization": None, "system": None}

@@ -20,17 +20,18 @@ import json
 import logging
 import time
 from collections.abc import Generator
+from typing import Any
+
+import httpx
+import jwt
+import pytest
+
 from test.end_to_end.client_credential_flow.apps import (  # pylint: disable=import-error
     RequestorApp,
 )
 from test.test_client.enum import ServerType
 from test.test_client.server_manager import ServerManager
 from test.util.mock_compat import MagicMock, Mock, patch
-from typing import Any
-
-import httpx
-import jwt
-import pytest
 
 # Configure logging
 logging.basicConfig(level=logging.WARNING)
@@ -153,15 +154,15 @@ class TestOauthClientCredentialsFlow:
         response = requestor_app.call_protected_endpoint(endpoint_url, access_token)
 
         # Step 3: Verify successful response
-        assert (
-            response.status_code == 200
-        ), f"Expected 200, got {response.status_code}: {response.text}"
+        assert response.status_code == 200, (
+            f"Expected 200, got {response.status_code}: {response.text}"
+        )
 
         response_data = response.json()
         assert response_data["status"] == "OK", "Should receive OK status"
-        assert (
-            "Authentication successful" in response_data["message"]
-        ), "Should contain success message"
+        assert "Authentication successful" in response_data["message"], (
+            "Should contain success message"
+        )
 
         logger.info("✅ Successful OAuth Client Credentials flow test passed")
 
@@ -181,9 +182,9 @@ class TestOauthClientCredentialsFlow:
         response = requestor_app.call_protected_endpoint(endpoint_url, invalid_token)
 
         # Step 3: Verify unauthorized response
-        assert (
-            response.status_code == 401
-        ), f"Expected 401, got {response.status_code}: {response.text}"
+        assert response.status_code == 401, (
+            f"Expected 401, got {response.status_code}: {response.text}"
+        )
 
         logger.info("✅ Invalid token test passed")
 
@@ -200,9 +201,9 @@ class TestOauthClientCredentialsFlow:
             response = client.get(endpoint_url, timeout=10.0)
 
         # Should receive 401 due to missing Bearer token
-        assert (
-            response.status_code == 401
-        ), f"Expected 401, got {response.status_code}: {response.text}"
+        assert response.status_code == 401, (
+            f"Expected 401, got {response.status_code}: {response.text}"
+        )
 
         logger.info("✅ Missing token test passed")
 
@@ -358,9 +359,9 @@ class TestOauthClientCredentialsFlow:
             requestor_app.client_id,
         ]
         for field in sensitive_fields:
-            assert (
-                field not in decoded_token
-            ), f"Token should not contain sensitive field: {field}"
+            assert field not in decoded_token, (
+                f"Token should not contain sensitive field: {field}"
+            )
 
     @pytest.mark.scenario_ids("TC-SEC-24-02")
     def test_expiry_jwt_token(self, requestor_app: RequestorApp) -> None:
@@ -377,9 +378,9 @@ class TestOauthClientCredentialsFlow:
         assert "exp" in decoded_token, "Token should have an expiry (exp) claim"
 
         current_time = int(time.time())
-        assert (
-            decoded_token["exp"] > current_time
-        ), "Token expiry should be in the future"
+        assert decoded_token["exp"] > current_time, (
+            "Token expiry should be in the future"
+        )
 
     def test_jwt_is_using_aws_cognito(
         self, oauth_server: ServerManager, requestor_app: RequestorApp
@@ -397,9 +398,9 @@ class TestOauthClientCredentialsFlow:
         assert "iss" in decoded_token, "Token should have an issuer (iss) claim"
 
         expected_issuer = requestor_app.oauth_idp_client.issuer
-        assert (
-            decoded_token["iss"] == expected_issuer
-        ), f"Token issuer should be {expected_issuer}"
+        assert decoded_token["iss"] == expected_issuer, (
+            f"Token issuer should be {expected_issuer}"
+        )
 
     def test_check_jwt_if_using_asymmetric(self, requestor_app: RequestorApp) -> None:
         """Test that JWT tokens are signed using asymmetric keys."""
@@ -444,9 +445,9 @@ class TestOauthClientCredentialsFlow:
         endpoint_url = f"http://localhost:9001/test_client_credential_flow"
         response = requestor_app.call_protected_endpoint(endpoint_url, modified_token)
 
-        assert (
-            response.status_code == 401
-        ), f"Expected 401, got {response.status_code}: {response.text}"
+        assert response.status_code == 401, (
+            f"Expected 401, got {response.status_code}: {response.text}"
+        )
 
     def test_try_modifying_payload_without_chaning_signature(
         self,
@@ -472,9 +473,9 @@ class TestOauthClientCredentialsFlow:
         endpoint_url = "http://localhost:9001/test_client_credential_flow"
         response = requestor_app.call_protected_endpoint(endpoint_url, modified_token)
 
-        assert (
-            response.status_code == 401
-        ), f"Expected 401, got {response.status_code}: {response.text}"
+        assert response.status_code == 401, (
+            f"Expected 401, got {response.status_code}: {response.text}"
+        )
 
     @pytest.mark.scenario_ids("TC-SEC-24-05", "TC-SEC-24-04")
     def test_try_removing_signature_part(self, requestor_app: RequestorApp) -> None:
@@ -494,9 +495,9 @@ class TestOauthClientCredentialsFlow:
         endpoint_url = "http://localhost:9001/test_client_credential_flow"
         response = requestor_app.call_protected_endpoint(endpoint_url, modified_token)
 
-        assert (
-            response.status_code == 401
-        ), f"Expected 401, got {response.status_code}: {response.text}"
+        assert response.status_code == 401, (
+            f"Expected 401, got {response.status_code}: {response.text}"
+        )
 
     @pytest.mark.parametrize(
         "header_field, injection",
@@ -528,9 +529,9 @@ class TestOauthClientCredentialsFlow:
         endpoint_url = "http://localhost:9001/test_client_credential_flow"
         response = requestor_app.call_protected_endpoint(endpoint_url, modified_token)
 
-        assert (
-            response.status_code == 401
-        ), f"Expected 401 for injected header '{header_field}', got {response.status_code}: {response.text}"
+        assert response.status_code == 401, (
+            f"Expected 401 for injected header '{header_field}', got {response.status_code}: {response.text}"
+        )
 
     def test_verify_if_within_scope(self, requestor_app: RequestorApp) -> None:
         """Test that JWT tokens have correct scopes."""

@@ -2,11 +2,11 @@
 
 import importlib.util
 from pathlib import Path
-from test.util.mock_compat import call, patch
 
 import sqlalchemy as sa
 
 from gen_epix.casedb.domain import enum
+from test.util.mock_compat import call, patch
 
 _MODULE_PATH = (
     Path(__file__).resolve().parents[6]

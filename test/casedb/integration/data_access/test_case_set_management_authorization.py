@@ -2,7 +2,6 @@
 
 import asyncio
 from pathlib import Path
-from test.casedb.casedb_test_client import CasedbTestClient
 from typing import Any, get_args
 from uuid import uuid4
 
@@ -19,6 +18,7 @@ from gen_epix.commondb.domain.util import set_env_variables
 from gen_epix.fastapp import CrudOperation
 from gen_epix.filter import UuidSetFilter
 from gen_epix.seqdb.config import SeqdbAppCfg
+from test.casedb.casedb_test_client import CasedbTestClient
 
 pytestmark = pytest.mark.integration
 
@@ -43,9 +43,9 @@ def authorization_env(request, tmp_path_factory):
         )
         seqdb_cfg = SeqdbAppCfg(log_any=False)
         casedb_cfg = CasedbAppCfg(log_any=False)
-        casedb_cfg.cfg["service"]["seqdb"]["props"]["local_client"][
-            "app_cfg"
-        ] = seqdb_cfg
+        casedb_cfg.cfg["service"]["seqdb"]["props"]["local_client"]["app_cfg"] = (
+            seqdb_cfg
+        )
         casedb_cfg.copy_repository_files(directory)
         seqdb_cfg.copy_repository_files(directory)
         env = CasedbTestClient("case_set_authorization", directory, casedb_cfg)

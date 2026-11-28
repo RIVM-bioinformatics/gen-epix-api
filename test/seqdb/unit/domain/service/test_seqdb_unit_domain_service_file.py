@@ -1,12 +1,12 @@
 """Verify the abstract seqdb file-service handler contract."""
 
 import inspect
-from test.util.mock_compat import MagicMock, call
 from uuid import UUID
 
 from gen_epix.seqdb.domain import command, model
 from gen_epix.seqdb.domain.enum import ServiceType
 from gen_epix.seqdb.domain.service.file import BaseFileService
+from test.util.mock_compat import MagicMock, call
 
 
 class ConcreteFileService(BaseFileService):

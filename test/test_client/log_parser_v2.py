@@ -4,8 +4,6 @@ from collections.abc import Callable, Iterable
 from datetime import datetime
 from enum import Enum
 from pathlib import Path
-from test.test_client.log_parser import AzureColumn, LogCode, LogParser, LogType
-from test.test_client.user_journey_v2 import UserJourneyColumn, V2UserJourney
 from typing import Any
 from uuid import UUID
 
@@ -19,6 +17,8 @@ from gen_epix.filter import (
     RegexFilter,
     StringSetFilter,
 )
+from test.test_client.log_parser import AzureColumn, LogCode, LogParser, LogType
+from test.test_client.user_journey_v2 import UserJourneyColumn, V2UserJourney
 
 
 class SourcePath(Enum):
@@ -75,7 +75,6 @@ class KeySet(Enum):
 
 
 class V2LogParser(LogParser):
-
     LOG_LINE_PATTERN: str = r'\{"' + SourcePath.TIMESTAMP.value[0] + r'":'
     LOG_LINE_KEY_MAP_: dict[SourcePath, Key] = {
         SourcePath.TIMESTAMP: Key.TIMESTAMP,

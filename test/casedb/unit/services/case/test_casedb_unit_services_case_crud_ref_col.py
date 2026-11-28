@@ -1,7 +1,5 @@
 """Unit tests for RefCol CRUD service behavior and model state validation."""
 
-from test.casedb.unit.services.case.base import BaseCrudTestCase
-from test.util.mock_compat import Mock, patch
 from typing import Any, ClassVar, cast
 from uuid import UUID, uuid4
 
@@ -10,6 +8,8 @@ import pytest
 from gen_epix.casedb.domain import enum, exc, model
 from gen_epix.casedb.services.case.crud_ref_col import case_service_crud_ref_col
 from gen_epix.fastapp import CrudOperation
+from test.casedb.unit.services.case.base import BaseCrudTestCase
+from test.util.mock_compat import Mock, patch
 
 
 class BaseRefColTestCase(BaseCrudTestCase):

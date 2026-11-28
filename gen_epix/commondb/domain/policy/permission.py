@@ -150,7 +150,8 @@ class RoleGenerator:
     }
 
     ROLE_PERMISSIONS = BaseRbacService.expand_hierarchical_role_permissions(
-        ROLE_HIERARCHY, ROLE_PERMISSION_SETS  # type: ignore[arg-type]
+        ROLE_HIERARCHY,
+        ROLE_PERMISSION_SETS,  # type: ignore[arg-type]
     )
 
     @staticmethod
@@ -166,9 +167,9 @@ class RoleGenerator:
         common permission definitions across different domains.
         """
         role_permission_sets = RoleGenerator.ROLE_PERMISSION_SETS
-        mapped_role_permission_sets: dict[Enum, set[tuple[type, PermissionTypeSet]]] = (
-            {}
-        )
+        mapped_role_permission_sets: dict[
+            Enum, set[tuple[type, PermissionTypeSet]]
+        ] = {}
         for role, permission_tuples in role_permission_sets.items():
             mapped_role = common_role_enum_map[role]
             mapped_role_permission_sets.setdefault(mapped_role, set())

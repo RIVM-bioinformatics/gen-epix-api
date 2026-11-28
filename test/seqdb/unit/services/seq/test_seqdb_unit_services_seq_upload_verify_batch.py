@@ -5,7 +5,6 @@ Tests the seq_service_upload_samples function and its component steps.
 """
 
 import base64
-from test.util.mock_compat import Mock
 from typing import Any, Sequence, cast
 from uuid import UUID, uuid4
 
@@ -30,6 +29,7 @@ from gen_epix.seqdb.services.seq.upload_verify_batch import (
     _verify_protocol,
     _verify_sample_refdata,
 )
+from test.util.mock_compat import Mock
 
 
 def create_allele_profile_base64(num_alleles: int = 4) -> str:
@@ -192,7 +192,9 @@ class BaseUploadTestCase:
         """Create a test upload command."""
         if not isinstance(samples, list):
             samples = [samples]
-        sample_batch = model.SampleBatchForUpload(batch_id=batch_id or self.batch_id, samples=samples, alleles=alleles)  # type: ignore[call-arg]
+        sample_batch = model.SampleBatchForUpload(
+            batch_id=batch_id or self.batch_id, samples=samples, alleles=alleles
+        )  # type: ignore[call-arg]
         cmd = command.UploadSamplesCommand(
             user=self.user,
             sample_batch=sample_batch,

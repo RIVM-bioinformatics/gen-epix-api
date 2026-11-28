@@ -1,7 +1,5 @@
 import logging
 from pathlib import Path
-from test.omopdb.omopdb_endpoint_test_client import OmopdbEndpointTestClient
-from test.test_client.util import get_test_name, get_test_output_dir
 from typing import Any
 
 from gen_epix.commondb.api.exc import LAST_HANDLED_EXCEPTION
@@ -11,6 +9,8 @@ from gen_epix.commondb.test.test_client import TestClient
 from gen_epix.omopdb.api.router import create_routers
 from gen_epix.omopdb.domain import model
 from gen_epix.omopdb.env import AppComposer
+from test.omopdb.omopdb_endpoint_test_client import OmopdbEndpointTestClient
+from test.test_client.util import get_test_name, get_test_output_dir
 
 
 class OmopdbTestClient(TestClient):

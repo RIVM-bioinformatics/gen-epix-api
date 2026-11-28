@@ -1,7 +1,6 @@
 import logging
 from collections.abc import Hashable
 from datetime import datetime, timezone
-from test.util.mock_compat import MagicMock
 from typing import Any, ClassVar, cast
 from uuid import UUID, uuid4
 
@@ -25,6 +24,7 @@ from gen_epix.fastapp.services.remote.service import BaseRemoteService
 from gen_epix.fastapp.unit_of_work import BaseUnitOfWork
 from gen_epix.filter import EqualsUuidFilter
 from gen_epix.filter.enum import FilterType
+from test.util.mock_compat import MagicMock
 
 
 class ServiceModel(Model):

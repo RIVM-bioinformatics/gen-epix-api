@@ -158,14 +158,12 @@ class CaseAbac(BaseModel):
             Rights aggregated from applicable access and source-to-target share
             records.
         """
-        case_rights: CaseRights = (
-            self._get_case_or_set_rights(  # type: ignore[assignment]
-                case_id,
-                False,
-                case_type_id,
-                created_in_data_collection_id,
-                data_collection_ids,
-            )
+        case_rights: CaseRights = self._get_case_or_set_rights(  # type: ignore[assignment]
+            case_id,
+            False,
+            case_type_id,
+            created_in_data_collection_id,
+            data_collection_ids,
         )
         return case_rights
 
@@ -190,14 +188,12 @@ class CaseAbac(BaseModel):
             Rights aggregated from applicable access and source-to-target share
             records.
         """
-        case_set_rights: CaseSetRights = (
-            self._get_case_or_set_rights(  # type: ignore[assignment]
-                case_set_id,
-                True,
-                case_type_id,
-                created_in_data_collection_id,
-                data_collection_ids,
-            )
+        case_set_rights: CaseSetRights = self._get_case_or_set_rights(  # type: ignore[assignment]
+            case_set_id,
+            True,
+            case_type_id,
+            created_in_data_collection_id,
+            data_collection_ids,
         )
         return case_set_rights
 
@@ -1072,20 +1068,20 @@ class CaseAbac(BaseModel):
             NotImplementedError: If ``right`` has no share-source mapping.
         """
         if right == CaseRight.ADD_CASE:
-            get_share_from_data_collections_fn = (
-                lambda x: x.add_case_from_data_collection_ids
+            get_share_from_data_collections_fn = lambda x: (
+                x.add_case_from_data_collection_ids
             )
         elif right == CaseRight.REMOVE_CASE:
-            get_share_from_data_collections_fn = (
-                lambda x: x.remove_case_from_data_collection_ids
+            get_share_from_data_collections_fn = lambda x: (
+                x.remove_case_from_data_collection_ids
             )
         elif right == CaseRight.ADD_CASE_SET:
-            get_share_from_data_collections_fn = (
-                lambda x: x.add_case_set_from_data_collection_ids
+            get_share_from_data_collections_fn = lambda x: (
+                x.add_case_set_from_data_collection_ids
             )
         elif right == CaseRight.REMOVE_CASE_SET:
-            get_share_from_data_collections_fn = (
-                lambda x: x.remove_case_set_from_data_collection_ids
+            get_share_from_data_collections_fn = lambda x: (
+                x.remove_case_set_from_data_collection_ids
             )
         else:
             raise NotImplementedError(f"Right {right.value} not implemented")
@@ -1109,16 +1105,16 @@ class CaseAbac(BaseModel):
         if right == CaseRight.ADD_CASE:
             get_from_data_collections_fn = lambda x: x.add_case_from_data_collection_ids
         elif right == CaseRight.REMOVE_CASE:
-            get_from_data_collections_fn = (
-                lambda x: x.remove_case_from_data_collection_ids
+            get_from_data_collections_fn = lambda x: (
+                x.remove_case_from_data_collection_ids
             )
         elif right == CaseRight.ADD_CASE_SET:
-            get_from_data_collections_fn = (
-                lambda x: x.add_case_set_from_data_collection_ids
+            get_from_data_collections_fn = lambda x: (
+                x.add_case_set_from_data_collection_ids
             )
         elif right == CaseRight.REMOVE_CASE_SET:
-            get_from_data_collections_fn = (
-                lambda x: x.remove_case_set_from_data_collection_ids
+            get_from_data_collections_fn = lambda x: (
+                x.remove_case_set_from_data_collection_ids
             )
         else:
             raise NotImplementedError(f"Right {right.value} not implemented")

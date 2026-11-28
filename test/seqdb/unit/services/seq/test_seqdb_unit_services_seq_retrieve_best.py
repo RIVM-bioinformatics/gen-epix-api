@@ -1,7 +1,6 @@
 """Unit tests for gen_epix.seqdb.services.seq.retrieve_best."""
 
 from datetime import datetime, timezone
-from test.util.mock_compat import Mock
 from typing import Any
 from uuid import UUID, uuid4
 
@@ -18,6 +17,7 @@ from gen_epix.seqdb.services.seq.retrieve_best import (
     seq_service_retrieve_best_seq_per_sample,
     seq_service_retrieve_best_seq_profile_per_sample,
 )
+from test.util.mock_compat import Mock
 
 # ---------------------------------------------------------------------------
 # Helpers

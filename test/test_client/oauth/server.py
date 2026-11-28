@@ -18,12 +18,6 @@ import time
 from collections.abc import AsyncGenerator
 from contextlib import asynccontextmanager
 from datetime import datetime, timedelta, timezone
-from test.test_client.oauth.authorization_code_store import AuthorizationCodeStore
-from test.test_client.oauth.client_store import Client, ClientStore
-from test.test_client.oauth.jwks import JWKSManager
-from test.test_client.oauth.oidc_provider import OIDCProvider
-from test.test_client.oauth.token_store import Token, TokenStore
-from test.test_client.oauth.validators import OAuth2Validator
 from typing import Any
 
 import jwt
@@ -31,6 +25,13 @@ from fastapi import Depends, FastAPI, HTTPException, Request, status
 from fastapi.responses import JSONResponse, RedirectResponse
 from fastapi.security import HTTPBasic, HTTPBasicCredentials
 from pydantic import BaseModel
+
+from test.test_client.oauth.authorization_code_store import AuthorizationCodeStore
+from test.test_client.oauth.client_store import Client, ClientStore
+from test.test_client.oauth.jwks import JWKSManager
+from test.test_client.oauth.oidc_provider import OIDCProvider
+from test.test_client.oauth.token_store import Token, TokenStore
+from test.test_client.oauth.validators import OAuth2Validator
 
 # Configure logging
 logging.basicConfig(level=logging.INFO)

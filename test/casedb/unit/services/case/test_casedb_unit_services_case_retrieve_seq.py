@@ -1,5 +1,3 @@
-from test.casedb.unit.services.case.base import BaseCrudTestCase
-from test.util.mock_compat import Mock, patch
 from types import SimpleNamespace
 from uuid import uuid4
 
@@ -10,6 +8,8 @@ from gen_epix.casedb.domain import command, enum, exc, model
 from gen_epix.fastapp.enum import CrudOperation
 from gen_epix.seqdb.domain import command as seqdb_command
 from gen_epix.seqdb.domain import enum as seqdb_enum
+from test.casedb.unit.services.case.base import BaseCrudTestCase
+from test.util.mock_compat import Mock, patch
 
 
 class TestRetrieveGeneticSequenceFasta(BaseCrudTestCase):

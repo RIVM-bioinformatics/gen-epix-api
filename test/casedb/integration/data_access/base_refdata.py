@@ -1,7 +1,6 @@
-from test.test_client.enum import EnumTestType
-
 # Variables for debugging purposes
 from gen_epix.commondb.domain.enum import DevRepositoryConfig
+from test.test_client.enum import EnumTestType
 
 TEST_TYPE = EnumTestType.CASEDB_INTEGRATION_REFDATA_ACCESS
 

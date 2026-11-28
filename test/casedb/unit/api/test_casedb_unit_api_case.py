@@ -1,7 +1,6 @@
 import asyncio
 import base64
 from collections.abc import Callable
-from test.util.mock_compat import Mock
 from typing import Any
 from unittest.mock import AsyncMock
 from uuid import uuid4
@@ -13,6 +12,7 @@ from fastapi.routing import APIRoute
 from gen_epix.casedb.api import case as casedb_api_case
 from gen_epix.casedb.domain import command
 from gen_epix.seqdb.domain import enum as seqdb_enum
+from test.util.mock_compat import Mock
 
 
 @pytest.fixture

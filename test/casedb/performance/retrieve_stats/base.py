@@ -1,6 +1,5 @@
-from test.test_client.enum import EnumTestType
-
 from gen_epix.commondb.domain.enum import DevRepositoryConfig
+from test.test_client.enum import EnumTestType
 
 # Variables for debugging purposes
 

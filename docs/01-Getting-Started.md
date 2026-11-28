@@ -6,12 +6,12 @@ Creation Date: March 1, 2026
 
 - **Python ≥ 3.14** (Source: `pyproject.toml#L17-L24`; Source: `.github/workflows/main.yml#L30-L33`)
 - **ODBC driver** — CI installs `unixodbc-dev` and builds `pyodbc` from source. On Windows, install the Microsoft ODBC Driver for SQL Server. (Source: `.github/workflows/main.yml#L34-L37`)
+- **uv** — manages the project environment and locked dependencies.
 - **Dependencies**:
   ```
-  pip install -r requirements.txt
-  pip install -r dev-requirements.txt
+  uv sync --extra server
   ```
-  Runtime and development dependencies are split between these two files. (Source: `requirements.txt#L3-L35`; Source: `dev-requirements.txt#L6-L16`)
+  This installs the server extra and the default `dev` dependency group from `pyproject.toml` and `uv.lock`.
 
 ---
 
@@ -20,7 +20,7 @@ Creation Date: March 1, 2026
 ### Start a single service
 
 ```
-python run.py api <app_type> <idp_mode> <repo_mode>
+uv run python run.py api <app_type> <idp_mode> <repo_mode>
 ```
 
 | Argument | Choices | Description |
@@ -34,7 +34,7 @@ python run.py api <app_type> <idp_mode> <repo_mode>
 **Recommended first run** — start COMMONDB with mock auth and in-memory demo data:
 
 ```
-python run.py api commondb mock dict_demo
+uv run python run.py api commondb mock dict_demo
 ```
 
 ### Default ports
@@ -69,7 +69,7 @@ Expected response: `HEALTHY`. (Source: `gen_epix/commondb/api/system.py#L60-L73`
 ## Run Tests
 
 ```
-python run.py test_all
+uv run python run.py test_all
 ```
 
 This runs the curated test suite and writes coverage reports to `test/output/`. (Source: `run.py#L163-L200`; Source: `.github/workflows/main.yml#L167-L170`)

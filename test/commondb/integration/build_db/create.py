@@ -1,12 +1,12 @@
 import datetime
-from test.commondb.integration.build_db.base import (
-    SKIP_RAISE,
-)
 
 import pytest
 
 from gen_epix.commondb.domain import exc, model
 from gen_epix.commondb.test.test_client import TestClient as Env
+from test.commondb.integration.build_db.base import (
+    SKIP_RAISE,
+)
 
 
 @pytest.mark.scenario_ids(
@@ -292,15 +292,15 @@ class TestCreate:
             print(dc1.modified_at)
             print(dc1.modified_by)
 
-        assert (
-            dc1.created_at == created_at
-        ), "created_at should be set to the fixed value provided in the command for root user"
-        assert (
-            dc1.modified_at == modified_at
-        ), "modified_at should be set to the fixed value provided in the command for root user"
-        assert (
-            dc1.modified_by == modified_by
-        ), "modified_by should be set to the user specified in the command for root user"
+        assert dc1.created_at == created_at, (
+            "created_at should be set to the fixed value provided in the command for root user"
+        )
+        assert dc1.modified_at == modified_at, (
+            "modified_at should be set to the fixed value provided in the command for root user"
+        )
+        assert dc1.modified_by == modified_by, (
+            "modified_by should be set to the user specified in the command for root user"
+        )
 
         dc2 = env.create_data_collection("app_admin1_2", "data_collection2")
 
@@ -310,15 +310,15 @@ class TestCreate:
             print(dc2.modified_by)
 
         # app_admin1_2 should not bypass the policy
-        assert (
-            dc2.created_at is not None and dc2.created_at != DEFAULT_CREATED_AT
-        ), "created_at should be set to the fixed value provided in the command for app_admin user since app_admin should bypass the policy and keep the values provided in the command"
-        assert (
-            dc2.modified_at is not None and dc2.modified_at != DEFAULT_CREATED_AT
-        ), "modified_at should be set to the fixed value provided in the command for app_admin user since app_admin should bypass the policy and keep the values provided in the command"
-        assert (
-            dc2.modified_by == app_admin_user.id
-        ), "modified_by should be set to the user specified in the command for app_admin"
+        assert dc2.created_at is not None and dc2.created_at != DEFAULT_CREATED_AT, (
+            "created_at should be set to the fixed value provided in the command for app_admin user since app_admin should bypass the policy and keep the values provided in the command"
+        )
+        assert dc2.modified_at is not None and dc2.modified_at != DEFAULT_CREATED_AT, (
+            "modified_at should be set to the fixed value provided in the command for app_admin user since app_admin should bypass the policy and keep the values provided in the command"
+        )
+        assert dc2.modified_by == app_admin_user.id, (
+            "modified_by should be set to the user specified in the command for app_admin"
+        )
 
         if env.verbose:
             env.print_data_collections()

@@ -1,13 +1,13 @@
 """Unit tests for ExistsFilter."""
 
 import uuid
-from test.filter.unit import util
 
 import numpy as np
 import pytest
 from pydantic import BaseModel
 
 from gen_epix.filter import ExistsFilter
+from test.filter.unit import util
 
 
 def test_exists_match() -> None:

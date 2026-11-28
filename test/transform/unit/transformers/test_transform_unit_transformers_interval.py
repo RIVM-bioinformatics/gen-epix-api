@@ -42,9 +42,9 @@ class TestIntervalTransformer:
         for input_value, expected in test_cases:
             adapter = ObjectAdapter({"age": input_value})
             result = transformer.transform(adapter)
-            assert (
-                result.get("age") == expected
-            ), f"Input {input_value} should map to {expected}"
+            assert result.get("age") == expected, (
+                f"Input {input_value} should map to {expected}"
+            )
 
     def test_none_values(self) -> None:
         """Test handling of None values."""
@@ -163,9 +163,9 @@ class TestIntervalToIntervalTransformer:
         for input_interval, expected in test_cases:
             adapter = ObjectAdapter({"detailed_age": input_interval})
             result = transformer.transform(adapter)
-            assert (
-                result.get("detailed_age") == expected
-            ), f"Input {input_interval} should map to {expected}"
+            assert result.get("detailed_age") == expected, (
+                f"Input {input_interval} should map to {expected}"
+            )
 
     def test_skip_strategy(self) -> None:
         """Test exact fit strategy - only maps if completely contained."""
@@ -362,6 +362,6 @@ class TestIntervalToIntervalTransformer:
         for input_interval, expected in test_cases:
             adapter = ObjectAdapter({"age_detailed": input_interval})
             result = transformer.transform(adapter)
-            assert (
-                result.get("age_detailed") == expected
-            ), f"Input {input_interval} should map to {expected}"
+            assert result.get("age_detailed") == expected, (
+                f"Input {input_interval} should map to {expected}"
+            )

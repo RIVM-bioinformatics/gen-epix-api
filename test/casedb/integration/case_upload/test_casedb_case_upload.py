@@ -1,14 +1,6 @@
 import logging
 from collections.abc import Hashable
 from pathlib import Path
-from test.casedb.casedb_test_client import CasedbTestClient as Env
-from test.casedb.integration.case_upload.base import (
-    DEV_REPOSITORY_CONFIG,
-    SKIP_ENDPOINTS,
-    TEST_TYPE,
-    VERBOSE,
-)
-from test.commondb.util import retrieve_db_data_from_file
 from typing import Any, cast
 from uuid import UUID
 
@@ -28,6 +20,14 @@ from gen_epix.seqdb.domain import enum as seqdb_enum
 from gen_epix.seqdb.domain import model as seqdb_model
 from gen_epix.seqdb.domain.service.seq import BaseSeqService
 from gen_epix.util import map_paired_elements
+from test.casedb.casedb_test_client import CasedbTestClient as Env
+from test.casedb.integration.case_upload.base import (
+    DEV_REPOSITORY_CONFIG,
+    SKIP_ENDPOINTS,
+    TEST_TYPE,
+    VERBOSE,
+)
+from test.commondb.util import retrieve_db_data_from_file
 
 SEQDB_APP_CFGS = get_app_cfgs(
     AppType.SEQDB,
@@ -126,7 +126,9 @@ class CaseUploadSetup:
         seqdb_organization_service: BaseOrganizationService = seqdb_app.impl.services[
             seqdb_enum.ServiceType.ORGANIZATION
         ]
-        seqdb_seq_service: BaseSeqService = seqdb_app.impl.services[seqdb_enum.ServiceType.SEQ]  # type: ignore[assignment]
+        seqdb_seq_service: BaseSeqService = seqdb_app.impl.services[
+            seqdb_enum.ServiceType.SEQ
+        ]  # type: ignore[assignment]
         # Get identifier issuers
         with casedb_organization_service.repository.uow() as uow:
             identifier_issuers: list[model.IdentifierIssuer] = (
@@ -228,9 +230,21 @@ class TestCaseUpload(CaseUploadSetup):
                 operation=CrudOperation.READ_ALL,
             )
         )
-        sample_id_col_ids: set[UUID] = {x.id for x in cols if ref_col_map[x.ref_col_id].col_type == enum.ColType.ID_SAMPLE}  # type: ignore[misc]
-        read_set_col_ids: set[UUID] = {x.id for x in cols if ref_col_map[x.ref_col_id].col_type == enum.ColType.GENETIC_READS}  # type: ignore[misc]
-        seq_col_ids: set[UUID] = {x.id for x in cols if ref_col_map[x.ref_col_id].col_type == enum.ColType.GENETIC_SEQUENCE}  # type: ignore[misc]
+        sample_id_col_ids: set[UUID] = {
+            x.id
+            for x in cols
+            if ref_col_map[x.ref_col_id].col_type == enum.ColType.ID_SAMPLE
+        }  # type: ignore[misc]
+        read_set_col_ids: set[UUID] = {
+            x.id
+            for x in cols
+            if ref_col_map[x.ref_col_id].col_type == enum.ColType.GENETIC_READS
+        }  # type: ignore[misc]
+        seq_col_ids: set[UUID] = {
+            x.id
+            for x in cols
+            if ref_col_map[x.ref_col_id].col_type == enum.ColType.GENETIC_SEQUENCE
+        }  # type: ignore[misc]
 
         # Create and execute each command
         for row in rows:
@@ -438,9 +452,9 @@ class TestCaseUpload(CaseUploadSetup):
             created_in_data_collection_id = UUID(row["created_in_data_collection_id"])
             is_update = bool(row["is_update"])
             case_ids = [
-                UUID(row[f"case_id{i+1}"])
+                UUID(row[f"case_id{i + 1}"])
                 for i in range(n_cases)
-                if row[f"case_id{i+1}"] is not None
+                if row[f"case_id{i + 1}"] is not None
             ]
             if command_idx_to_test is not None and index not in command_idx_to_test:  # type: ignore[unreachable]
                 # For debugging, skip any commands not in the list

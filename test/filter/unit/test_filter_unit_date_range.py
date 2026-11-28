@@ -1,9 +1,9 @@
 """Tests for DateRangeFilter matching."""
 
 import datetime
-from test.filter.unit import util
 
 from gen_epix.filter.date_range import DateRangeFilter
+from test.filter.unit import util
 
 
 def test_date_range_match() -> None:

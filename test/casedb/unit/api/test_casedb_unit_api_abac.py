@@ -1,11 +1,10 @@
 """Unit tests for the casedb ABAC endpoint registration adapter."""
 
-from test.util.mock_compat import Mock, patch
-
 import pytest
 
 from gen_epix.casedb.api import abac as casedb_abac
 from gen_epix.casedb.domain import enum
+from test.util.mock_compat import Mock, patch
 
 
 @pytest.fixture(name="common_factory")

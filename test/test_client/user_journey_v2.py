@@ -2,12 +2,12 @@ from __future__ import annotations
 
 from collections.abc import Iterable
 from enum import Enum
-from test.test_client.user_journey import UserJourney
 from typing import Any, Self
 
 import pandas as pd
 
 from gen_epix.casedb.domain import DOMAIN, command
+from test.test_client.user_journey import UserJourney
 
 
 class UserJourneyColumn(Enum):
@@ -20,7 +20,6 @@ class UserJourneyColumn(Enum):
 
 
 class V2UserJourney(UserJourney):
-
     def __init__(self, records: pd.DataFrame | Iterable[dict[UserJourneyColumn, Any]]):
         if isinstance(records, pd.DataFrame):
             self.df = records

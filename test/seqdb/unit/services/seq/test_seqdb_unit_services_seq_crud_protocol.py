@@ -1,6 +1,5 @@
 """Tests for protocol CRUD validation rules."""
 
-from test.util.mock_compat import MagicMock
 from uuid import uuid4
 
 import pytest
@@ -11,6 +10,7 @@ from gen_epix.seqdb.services.seq.crud_protocol import (
     _validate_protocol_creation,
     _validate_protocol_updates,
 )
+from test.util.mock_compat import MagicMock
 
 _COMMIT_HASH = "0123456789abcdef0123456789abcdef01234567"
 

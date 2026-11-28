@@ -124,11 +124,11 @@ def import_chart(parsed: dict, path: Path) -> None:
         y = 55 + i * 27
         elements += [
             _text(10, y, record["module"]),
-            f'<rect x="350" y="{y-12}" width="{300*record["self_us"]/maximum}" height="15" fill="steelblue"/>',
+            f'<rect x="350" y="{y - 12}" width="{300 * record["self_us"] / maximum}" height="15" fill="steelblue"/>',
             _text(
                 660,
                 y,
-                f'{record["self_us"]/1000:.2f} / {record["cumulative_us"]/1000:.2f}',
+                f"{record['self_us'] / 1000:.2f} / {record['cumulative_us'] / 1000:.2f}",
             ),
             _text(790, y, " → ".join(record["chain"])),
         ]
@@ -162,9 +162,9 @@ def phase_chart(analysis: dict, path: Path) -> None:
             _text(
                 10,
                 y,
-                f'{span["id"]} parent={span["parent"]} {span["label"] or ""} {span["name"]}',
+                f"{span['id']} parent={span['parent']} {span['label'] or ''} {span['name']}",
             ),
-            f'<rect x="{x}" y="{y-11}" width="{max(2,width)}" height="13" fill="{"steelblue" if "end_ns" in span else "red"}"><title>{html.escape(str(span))}</title></rect>',
+            f'<rect x="{x}" y="{y - 11}" width="{max(2, width)}" height="13" fill="{"steelblue" if "end_ns" in span else "red"}"><title>{html.escape(str(span))}</title></rect>',
         ]
     _svg(path, 80 + 23 * len(spans), elements)
 
@@ -191,12 +191,12 @@ def generate(data: dict, output: Path, diagnostics: dict | None = None) -> str:
     )
     data["statistics"] = stats
     save_json(output / "results.json", data)
-    summary = f'{data["application"]} {data["options"]["idp_mode"]}/{data["options"]["repository_mode"]}: {stats["successes"]}/{stats["requested"]} successful, {stats["failures"]} failed, {stats["unattempted"]} not attempted; p95={stats["p95"]}; margin={stats["margin"]}; evidence={stats["evidence_valid"]}; target_pass={stats["target_pass"]}'
-    summary += f'; attempted={stats["attempted"]}; mean={stats["mean"]}; median={stats["median"]}; min={stats["minimum"]}; max={stats["maximum"]}; p90={stats["p90"]}; target<15s; above_target={stats["above_target"]} ({stats["above_target_percent"]}%)'
+    summary = f"{data['application']} {data['options']['idp_mode']}/{data['options']['repository_mode']}: {stats['successes']}/{stats['requested']} successful, {stats['failures']} failed, {stats['unattempted']} not attempted; p95={stats['p95']}; margin={stats['margin']}; evidence={stats['evidence_valid']}; target_pass={stats['target_pass']}"
+    summary += f"; attempted={stats['attempted']}; mean={stats['mean']}; median={stats['median']}; min={stats['minimum']}; max={stats['maximum']}; p90={stats['p90']}; target<15s; above_target={stats['above_target']} ({stats['above_target_percent']}%)"
     if data["command"] == "diagnose":
         successes = sum(r["status"] == "success" for r in data["records"])
         attempted = sum(r["status"] != "not_attempted" for r in data["records"])
-        summary = f'{data["application"]} diagnostics {data["options"]["idp_mode"]}/{data["options"]["repository_mode"]}: {successes}/{len(data["records"])} successful, {attempted-successes} failed, {len(data["records"])-attempted} not attempted. Diagnostic durations are excluded from normal statistics.'
+        summary = f"{data['application']} diagnostics {data['options']['idp_mode']}/{data['options']['repository_mode']}: {successes}/{len(data['records'])} successful, {attempted - successes} failed, {len(data['records']) - attempted} not attempted. Diagnostic durations are excluded from normal statistics."
     lines = [
         "# Startup benchmark",
         "",
@@ -219,7 +219,7 @@ def generate(data: dict, output: Path, diagnostics: dict | None = None) -> str:
     ]
     for r in data["records"]:
         lines.append(
-            f'| {r["index"]} | {_cell(r["kind"])} | {_cell(r["status"])} | {r["seconds"]} | {_cell(r["cleanup"])} | {_cell(r["stderr"])} |'
+            f"| {r['index']} | {_cell(r['kind'])} | {_cell(r['status'])} | {r['seconds']} | {_cell(r['cleanup'])} | {_cell(r['stderr'])} |"
         )
     startup_chart(data["records"], stats, output / "startup.svg")
     lines += [
@@ -236,11 +236,11 @@ def generate(data: dict, output: Path, diagnostics: dict | None = None) -> str:
         for i, detail in enumerate(attached.get("diagnostics", [])):
             lines += [
                 "",
-                f'## Diagnostic {i + 1}: {_cell(detail["kind"])}',
+                f"## Diagnostic {i + 1}: {_cell(detail['kind'])}",
                 "",
                 _cell(detail["analysis"]["interpretation"]),
             ]
-            chart = f"diagnostic-{i+1}.svg"
+            chart = f"diagnostic-{i + 1}.svg"
             if detail["kind"] == "imports":
                 import_chart(detail["analysis"], output / chart)
                 lines += [
@@ -249,12 +249,12 @@ def generate(data: dict, output: Path, diagnostics: dict | None = None) -> str:
                     "| --- | --- | --- | --- |",
                 ]
                 lines += [
-                    f'| {_cell(r["module"])} | {r["self_us"]/1000:.3f} | {r["cumulative_us"]/1000:.3f} | {_cell(" → ".join(r["chain"]))} |'
+                    f"| {_cell(r['module'])} | {r['self_us'] / 1000:.3f} | {r['cumulative_us'] / 1000:.3f} | {_cell(' → '.join(r['chain']))} |"
                     for r in detail["analysis"]["top_self"]
                 ]
                 lines += ["", "Expensive cumulative subtrees (do not sum):", ""]
                 lines += [
-                    f'- {_cell(r["module"])}: {r["cumulative_us"]/1000:.3f} ms'
+                    f"- {_cell(r['module'])}: {r['cumulative_us'] / 1000:.3f} ms"
                     for r in detail["analysis"]["top_cumulative"]
                 ]
                 lines += ["", *[_cell(w) for w in detail["analysis"]["warnings"]]]
@@ -266,12 +266,12 @@ def generate(data: dict, output: Path, diagnostics: dict | None = None) -> str:
                     "| --- | --- | --- | --- |",
                 ]
                 lines += [
-                    f'| {_cell(s["name"])} | {s["inclusive_seconds"]} | {s["exclusive_seconds"]} | {_cell(s.get("state", "incomplete"))} |'
+                    f"| {_cell(s['name'])} | {s['inclusive_seconds']} | {s['exclusive_seconds']} | {_cell(s.get('state', 'incomplete'))} |"
                     for s in detail["analysis"]["spans"]
                 ]
                 lines += [
                     "",
-                    f'Incomplete spans: {detail["analysis"]["incomplete"]}. Unattributed intervals: {_cell(detail["analysis"]["unattributed_intervals"])}',
+                    f"Incomplete spans: {detail['analysis']['incomplete']}. Unattributed intervals: {_cell(detail['analysis']['unattributed_intervals'])}",
                 ]
             lines += ["", f"![Diagnostic]({chart})"]
     (output / "report.md").write_text("\n".join(lines) + "\n")

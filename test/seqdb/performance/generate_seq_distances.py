@@ -1,11 +1,6 @@
 import base64
 import hashlib
 import uuid
-from test.seqdb.seqdb_test_client import (
-    DistanceMatrix,
-    SeqdbTestClient,
-    SeqGenerationSettings,
-)
 from typing import Any
 from uuid import UUID
 
@@ -13,6 +8,11 @@ import pandas as pd
 
 from gen_epix.commondb.domain.literal import NULL_ID
 from gen_epix.seqdb.domain import enum, model
+from test.seqdb.seqdb_test_client import (
+    DistanceMatrix,
+    SeqdbTestClient,
+    SeqGenerationSettings,
+)
 
 
 def create_seq_distance_database(
@@ -158,7 +158,8 @@ def get_allele_profiles(
     for sample_for_upload in samples_for_upload:
         for allele_profile_for_upload in sample_for_upload.allele_profiles:  # type: ignore[union-attr]
             sorted_allele_ids = sorted(
-                allele_profile_for_upload.allele_ids, key=lambda x: x or NULL_ID  # type: ignore[arg-type]
+                allele_profile_for_upload.allele_ids,
+                key=lambda x: x or NULL_ID,  # type: ignore[arg-type]
             )
             allele_bytes_list: list[bytes] = [
                 (allele_id.bytes if allele_id else NULL_ID.bytes)

@@ -248,7 +248,7 @@ def _has_receiver(fn: Callable[..., Any]) -> bool:
     """Return whether the first parameter of `fn` is `self` or `cls`."""
     try:
         parameters = list(inspect.signature(fn).parameters)
-    except (TypeError, ValueError):
+    except TypeError, ValueError:
         return False
     return bool(parameters) and parameters[0] in SELF_PARAMETER_NAMES
 

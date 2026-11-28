@@ -1,5 +1,18 @@
 import logging
 from pathlib import Path
+from time import perf_counter
+from typing import Any
+from uuid import UUID
+
+import pyinstrument as pyinstrument
+import pytest
+
+from gen_epix.commondb.domain.enum import AppType
+from gen_epix.commondb.domain.util import get_app_cfgs
+from gen_epix.etl.enum import EtlStatus
+from gen_epix.seqdb.domain import command, enum, model
+from gen_epix.seqdb.repositories.seq_dict import SeqDictRepository
+from gen_epix.seqdb.repositories.seq_sa import SeqSARepository
 from test.seqdb.performance.calculate_seq_distances.base import (
     DEV_REPOSITORY_CONFIG,
     SKIP_ENDPOINTS,
@@ -21,19 +34,6 @@ from test.seqdb.performance.common import (
 )
 from test.seqdb.seqdb_test_client import SeqdbTestClient as Env
 from test.seqdb.seqdb_test_client import SeqGenerationSettings
-from time import perf_counter
-from typing import Any
-from uuid import UUID
-
-import pyinstrument as pyinstrument
-import pytest
-
-from gen_epix.commondb.domain.enum import AppType
-from gen_epix.commondb.domain.util import get_app_cfgs
-from gen_epix.etl.enum import EtlStatus
-from gen_epix.seqdb.domain import command, enum, model
-from gen_epix.seqdb.repositories.seq_dict import SeqDictRepository
-from gen_epix.seqdb.repositories.seq_sa import SeqSARepository
 
 # Set this env var to a full mssql+pyodbc SQLAlchemy URL to run the SQL Server
 # performance tests.  If unset, TestCalculateSeqDistancesScaleMssql is skipped.
@@ -186,7 +186,6 @@ def _build_snp_upload_command(
 @pytest.mark.performance
 @pytest.mark.scenario_ids("TC-PERF-10-01")
 class TestSampleBatchUploader:
-
     dbs: list[dict[type, dict[UUID, Any]]]
     repositories: list[SeqDictRepository]
 
@@ -312,7 +311,7 @@ class TestSampleBatchUploader:
         total = sum(durations)
         avg = total / len(durations) if durations else 0.0
 
-        print(f"\nSNP UploadSamplesCommands=" f"{len(commands_to_upload)}")
+        print(f"\nSNP UploadSamplesCommands={len(commands_to_upload)}")
         print(f"n_seqs_per_batch={N_SEQS_PER_BATCH}")
         print(f"snp_seq_length={SNP_SEQ_LENGTH}")
         print(f"total_time={total:.4f}s")
@@ -400,7 +399,10 @@ class TestCalculateSeqDistancesScale:
             )
             if not reuse:
                 fill_empty_sqlite_repository(
-                    dict_repo, sa_repo, entities, env.get_root_user().id  # type: ignore[arg-type]
+                    dict_repo,
+                    sa_repo,
+                    entities,
+                    env.get_root_user().id,  # type: ignore[arg-type]
                 )
             type(self).sqlite_repositories.append(sa_repo)
 
@@ -542,7 +544,10 @@ class TestCalculateSeqDistancesScaleMssql:
                     f"(first run) — this may take several minutes."
                 )
                 fill_empty_sqlite_repository(
-                    dict_repo, mssql_repo, entities, env.get_root_user().id  # type: ignore[arg-type]
+                    dict_repo,
+                    mssql_repo,
+                    entities,
+                    env.get_root_user().id,  # type: ignore[arg-type]
                 )
             else:
                 print(

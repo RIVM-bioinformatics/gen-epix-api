@@ -1,5 +1,3 @@
-from test.casedb.unit.services.case.base import BaseCrudTestCase
-from test.util.mock_compat import Mock
 from uuid import uuid4
 
 import pytest
@@ -8,6 +6,8 @@ from gen_epix.casedb.domain import exc, model
 from gen_epix.casedb.services.case import crud_case_set_data_collection_link
 from gen_epix.fastapp import CrudOperation
 from gen_epix.filter import CompositeFilter, LogicalOperator, UuidSetFilter
+from test.casedb.unit.services.case.base import BaseCrudTestCase
+from test.util.mock_compat import Mock
 
 
 class TestCaseSetDataCollectionLinkCrud(BaseCrudTestCase):

@@ -59,37 +59,35 @@ client versus server" in `docs/06-Development-Guide.md`.
 - A new runtime dependency goes in `server`, unless client-facing code imports
       it. Import a package that only a service or repository needs there, not in
       a model; if a model method needs one, import it inside that method.
-- Development tools and type stubs go in `dev-requirements.txt`.
-- `requirements.txt` is the base dependencies plus `server`, and must follow
-      `pyproject.toml`; `test/general/code/test_general_dependency_list.py` checks
-      this.
+- Development tools and type stubs go in the `dev` dependency group in
+      `pyproject.toml`; `uv.lock` is the lockfile.
+- Keep `uv.lock` synchronized with `pyproject.toml`; CI runs `uv sync --locked`
+      to reject stale lockfiles.
 
 ## Commands
 
-Use Python 3.14 or newer, preferably in the project virtual environment.
-Install runtime and development dependencies with:
+Use Python 3.14 or newer and uv. Install the server and development dependencies with:
 
 ```bash
-pip install -r requirements.txt
-pip install -r dev-requirements.txt
+uv sync --extra server
 ```
 
 Useful verified commands:
 
 | Purpose | Command |
 | --- | --- |
-| Curated suite with coverage | `python run.py test_all --include_e2e=False` |
-| Curated suite including E2E | `python run.py test_all` |
+| Curated suite with coverage | `uv run python run.py test_all --include_e2e=False` |
+| Curated suite including E2E | `uv run python run.py test_all` |
 | Fast pytest discovery | `make test` |
-| Specific test folder | `python run.py run_test "test/casedb/unit"` |
-| Format check | `isort --check-only --diff --profile black --float-to-top --line-length=88 .` and `black -l 88 --check --diff .` |
-| Autoformat | `isort --profile black .` and `black .` |
-| Pylint | `pylint ./gen_epix --disable=C0301` |
-| Type checking | `mypy --config-file mypy.ini ./` |
-| One test file or test | `pytest -W ignore::DeprecationWarning -W ignore::pytest.PytestAssertRewriteWarning -W ignore::sqlalchemy.exc.SAWarning test/casedb/unit/services/case/test_casedb_unit_services_case_crud_case_set.py` (add `::test_name` or `-k EXPR`; the `-W` filters are the ones `run.py` uses) |
-| Docstring lint (blocking in CI) | `ruff check --select D --ignore D212,D417 <paths>` |
+| Specific test folder | `uv run python run.py run_test "test/casedb/unit"` |
+| Format check | `uv run ruff check --select I .` and `uv run ruff format --check --diff .` |
+| Autoformat | `uv run ruff check --select I --fix .` and `uv run ruff format .` |
+| Pylint | `uv run pylint ./gen_epix --disable=C0301` |
+| Type checking | `uv run mypy --config-file mypy.ini ./` |
+| One test file or test | `uv run pytest -W ignore::DeprecationWarning -W ignore::pytest.PytestAssertRewriteWarning -W ignore::sqlalchemy.exc.SAWarning test/casedb/unit/services/case/test_casedb_unit_services_case_crud_case_set.py` (add `::test_name` or `-k EXPR`; the `-W` filters are the ones `run.py` uses) |
+| Docstring lint (blocking in CI) | `uv run ruff check --select D --ignore D212,D417 <paths>` |
 
-Before calling work done, run `python run.py test_all --include_e2e=False`.
+Before calling work done, run `uv run python run.py test_all --include_e2e=False`.
 
 `run.py test_all` is the CI-style curated suite and writes reports below
 `test/output/`; it excludes performance tests and, when requested, E2E tests.
@@ -118,7 +116,7 @@ and an installed SQL Server ODBC driver.
 The main entrypoint is:
 
 ```bash
-python run.py api <app> <idp_mode> <repository_mode>
+uv run python run.py api <app> <idp_mode> <repository_mode>
 ```
 
 Apps and default ports are `casedb:8000`, `seqdb:8001`, `omopdb:8002`, and
@@ -178,11 +176,12 @@ and request policy failures.
 - Jira project `LSP` (keys such as `LSP-1234`), reached through the Atlassian MCP
   server in `.vscode/mcp.json`. Branch names start with the key. After the draft
   pull request exists, move the issue to `In Test`.
-- Review gates (required, as in CI): `black -l 88 --check --diff .`,
-  `ruff check --select D --ignore D212,D417 gen_epix` and
-  `python run.py test_all --include_e2e=False`.
-- Advisory (reported, not blocking): `isort --check-only --diff .` (disabled in CI),
-  `pylint ./gen_epix --disable=C0301`, `mypy --config-file mypy.ini ./`.
+- Review gates (required, as in CI): `uv run ruff check --select I .`,
+      `uv run ruff format --check --diff .`,
+      `uv run ruff check --select D --ignore D212,D417 gen_epix` and
+      `uv run python run.py test_all --include_e2e=False`.
+- Advisory (reported, not blocking): `uv run pylint ./gen_epix --disable=C0301`,
+      `uv run mypy --config-file mypy.ini ./`.
 
 ## Documentation Map
 

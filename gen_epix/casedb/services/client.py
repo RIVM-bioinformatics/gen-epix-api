@@ -446,7 +446,9 @@ class CasedbClient(CommondbClient):
             )
         else:
             route = base_route
-        request_body: list[dict[str, Any]] = self.request(cmd, HttpMethod.GET, route=route)  # type: ignore[assignment]
+        request_body: list[dict[str, Any]] = self.request(
+            cmd, HttpMethod.GET, route=route
+        )  # type: ignore[assignment]
         return [seqdb_model.Protocol(**x) for x in request_body]
 
     def retrieve_is_own_cases(

@@ -1,9 +1,8 @@
-from test.util.mock_compat import Mock
-
 from gen_epix.casedb.domain import command
 from gen_epix.casedb.services.case.crud_tree_algorithm_class import (
     case_service_crud_tree_algorithm_class,
 )
+from test.util.mock_compat import Mock
 
 
 def test_case_service_crud_tree_algorithm_class_delegates_to_crud() -> None:

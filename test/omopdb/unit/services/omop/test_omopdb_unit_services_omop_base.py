@@ -1,11 +1,11 @@
 """Test OMOP service implementation setup."""
 
 from datetime import datetime
-from test.util.mock_compat import Mock
 from types import SimpleNamespace
 from typing import Any
 
 from gen_epix.omopdb.services.omop.base import BaseOmopService
+from test.util.mock_compat import Mock
 
 
 class _ConcreteOmopService(BaseOmopService):

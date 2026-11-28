@@ -1,18 +1,16 @@
+import pytest
+
+from gen_epix.commondb.test.test_client import TestClient as Env
+from gen_epix.seqdb.domain import exc, model
 from test.seqdb.integration.build_db.base import (
     BELOW_ROOT_USERS,
     SKIP_RAISE,
     USER_NAME_ROOTS,
 )
 
-import pytest
-
-from gen_epix.commondb.test.test_client import TestClient as Env
-from gen_epix.seqdb.domain import exc, model
-
 
 @pytest.mark.scenario_ids("TC-11-09-03")
 class TestDelete:
-
     def test_delete_organization(self, env: Env) -> None:
         # Root: delete any organization except own is allowed
         env.create_organization("root1_1", "org99")

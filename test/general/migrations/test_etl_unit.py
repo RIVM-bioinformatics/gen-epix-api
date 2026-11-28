@@ -12,7 +12,6 @@ import importlib
 import os
 from collections.abc import Iterator
 from dataclasses import dataclass
-from test.util.mock_compat import Mock, patch
 from types import ModuleType, SimpleNamespace
 from typing import Any
 
@@ -23,6 +22,7 @@ import etl
 from gen_epix.commondb.domain.enum import AppType, DevIdpConfig, DevRepositoryConfig
 from gen_epix.commondb.domain.util import set_env_variables
 from gen_epix.fastapp.repositories.sa.repository import SARepository
+from test.util.mock_compat import Mock, patch
 
 MODULE_ROOT = "gen_epix.seqdb"
 ENVVAR_PREFIX = "SEQDB_"

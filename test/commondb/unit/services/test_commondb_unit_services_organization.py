@@ -6,7 +6,6 @@ preserving a deterministic, organization-scoped user key.
 """
 
 from datetime import datetime, timedelta, timezone
-from test.util.mock_compat import Mock
 from uuid import UUID, uuid4
 
 import pytest
@@ -16,6 +15,7 @@ from gen_epix.commondb.domain.service.organization import BaseOrganizationServic
 from gen_epix.commondb.services.organization import OrganizationService
 from gen_epix.fastapp import CrudOperation
 from gen_epix.fastapp.unit_of_work import BaseUnitOfWork
+from test.util.mock_compat import Mock
 
 _ORGANIZATION_ID = UUID("550e8400-e29b-41d4-a716-446655440003")
 _USER_ID = UUID("550e8400-e29b-41d4-a716-446655440000")

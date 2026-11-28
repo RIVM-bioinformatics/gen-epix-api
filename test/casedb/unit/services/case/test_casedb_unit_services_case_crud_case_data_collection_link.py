@@ -1,5 +1,3 @@
-from test.casedb.unit.services.case.base import BaseCrudTestCase
-from test.util.mock_compat import Mock
 from uuid import uuid4
 
 import pytest
@@ -10,6 +8,8 @@ from gen_epix.casedb.domain.policy.abac import BaseCaseAbacPolicy
 from gen_epix.casedb.services.case import crud_case_data_collection_link
 from gen_epix.fastapp import CrudOperation
 from gen_epix.filter import CompositeFilter, LogicalOperator, UuidSetFilter
+from test.casedb.unit.services.case.base import BaseCrudTestCase
+from test.util.mock_compat import Mock
 
 
 class TestCaseDataCollectionLinkCrud(BaseCrudTestCase):
@@ -386,11 +386,12 @@ class TestCaseDataCollectionLinkCrud(BaseCrudTestCase):
         self.service._retrieve_case_data_collections_map.return_value = {}
         self.service.crud.return_value = [link]
         if allowed:
-            assert crud_case_data_collection_link.case_service_crud_case_data_collection_link(
-                self.service, cmd
-            ) == [
-                link
-            ]
+            assert (
+                crud_case_data_collection_link.case_service_crud_case_data_collection_link(
+                    self.service, cmd
+                )
+                == [link]
+            )
             self.service.crud.assert_called_once_with(cmd)
             assert abac.is_allowed.call_count == 1
             assert abac.is_allowed.call_args.args[2] == CaseRight.ADD_CASE
@@ -454,11 +455,12 @@ class TestCaseDataCollectionLinkCrud(BaseCrudTestCase):
         self.service._retrieve_case_data_collections_map.return_value = {}
         self.service.crud.return_value = [link]
         if target_add:
-            assert crud_case_data_collection_link.case_service_crud_case_data_collection_link(
-                self.service, cmd
-            ) == [
-                link
-            ]
+            assert (
+                crud_case_data_collection_link.case_service_crud_case_data_collection_link(
+                    self.service, cmd
+                )
+                == [link]
+            )
         else:
             with pytest.raises(exc.UnauthorizedAuthError):
                 crud_case_data_collection_link.case_service_crud_case_data_collection_link(

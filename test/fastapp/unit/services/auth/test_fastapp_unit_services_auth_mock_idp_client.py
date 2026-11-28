@@ -9,7 +9,6 @@ Tests cover all public methods and branches, including:
 """
 
 import asyncio
-from test.util.mock_compat import Mock, patch
 from typing import Any, Dict, Tuple
 from uuid import UUID, uuid4
 
@@ -18,6 +17,7 @@ import pytest
 from gen_epix.fastapp import exc
 from gen_epix.fastapp.services.auth.mock_idp_client import MockIDPClient
 from gen_epix.fastapp.services.auth.model import Claims
+from test.util.mock_compat import Mock, patch
 
 
 class DummyRequest:

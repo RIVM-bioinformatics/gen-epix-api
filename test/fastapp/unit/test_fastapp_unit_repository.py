@@ -11,7 +11,6 @@ invoking the base definitions when appropriate to ensure coverage.
 """
 
 from collections.abc import Hashable, Iterable
-from test.util.mock_compat import Mock
 from typing import Any, Callable, ClassVar, cast
 from uuid import uuid4
 
@@ -23,6 +22,7 @@ from gen_epix.fastapp.enum import CrudOperation
 from gen_epix.fastapp.model import Model
 from gen_epix.fastapp.repository import BaseRepository
 from gen_epix.fastapp.unit_of_work import BaseUnitOfWork
+from test.util.mock_compat import Mock
 
 
 class AssocModel(Model):
@@ -128,9 +128,9 @@ class BaseRepositoryTestCase:
             assert calls, f"Expected at least one {operation} call"
             call = calls[-1]
         else:
-            assert (
-                len(calls) > call_index
-            ), f"Expected {operation} call at index {call_index}"
+            assert len(calls) > call_index, (
+                f"Expected {operation} call at index {call_index}"
+            )
             call = calls[call_index]
         if assert_args:
             assert_args(*call.args, **call.kwargs)
@@ -543,7 +543,10 @@ def test_verify_crud_args_errors() -> None:
     # _verify_one_obj wrong type
     with pytest.raises(exc.InvalidArgumentsError):
         BaseRepository.verify_crud_args(
-            model_class, object(), None, CrudOperation.CREATE_ONE  # type: ignore[arg-type]
+            model_class,
+            object(),
+            None,
+            CrudOperation.CREATE_ONE,  # type: ignore[arg-type]
         )
     # _verify_one_id wrong shape (non-iterable hashable expected)
     with pytest.raises(exc.InvalidArgumentsError):

@@ -290,7 +290,6 @@ class AppComposer(BaseAppComposer):
                 )
 
         except Exception as e:
-
             # Print error for deployment log, in regular log is not shown there
             traceback.print_exc()
             if self._log_setup and setup_logger:
@@ -311,7 +310,9 @@ class AppComposer(BaseAppComposer):
             "idp_user_dependency": app_impl.idp_user_dependency,
         }
 
-    def _get_services(self, app_impl: AppImplDetails) -> tuple[
+    def _get_services(
+        self, app_impl: AppImplDetails
+    ) -> tuple[
         BaseSystemService,
         BaseAuthService,
         BaseRbacService,
@@ -675,7 +676,6 @@ class NoAppComposer(AppComposer):
                 )
 
         except Exception as e:
-
             # Print error for deployment log, in regular log is not shown there
             traceback.print_exc()
             if self._log_setup and setup_logger:

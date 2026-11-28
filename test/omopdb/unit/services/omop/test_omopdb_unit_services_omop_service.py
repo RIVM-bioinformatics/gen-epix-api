@@ -1,10 +1,9 @@
 """Verify the OMOP service forwards commands to its workflow functions."""
 
-from test.util.mock_compat import Mock
-
 import pytest
 
 from gen_epix.omopdb.services.omop import service as service_module
+from test.util.mock_compat import Mock
 
 
 @pytest.mark.parametrize(

@@ -41,10 +41,10 @@ Quality enforcement is split into focused checks:
 
 | Gate | Tool | Source |
 |------|------|--------|
-| Formatting | `isort --check-only --diff --profile black .` + `black --check --diff .` | `.github/workflows/main.yml#L73-L77` |
-| Linting | Advisory `pylint` score output plus blocking Ruff docstring check for `gen_epix/transform` | `.github/workflows/main.yml#L102-L113` |
+| Formatting | `ruff check --select I .` + `ruff format --check --diff .` | `.github/workflows/main.yml` |
+| Linting | Advisory `pylint` score output plus blocking Ruff docstring check for `gen_epix` | `.github/workflows/main.yml` |
 | Type checking | `mypy --config-file mypy.ini ./` | `.github/workflows/main.yml#L136-L140` |
-| Tests | `python run.py test_all` | `.github/workflows/main.yml#L167-L170` |
+| Tests | `uv run python run.py test_all` | `.github/workflows/main.yml` |
 | Coverage | XML uploaded as artifact, consumed by SonarCloud | `.github/workflows/main.yml#L171-L197` |
 
 Developer Note: CI test scope is exactly what `run.py test_all` includes; performance/code test folders are intentionally commented out there by default. (Source: `run.py#L180-L187`)
@@ -53,12 +53,12 @@ Developer Note: CI test scope is exactly what `run.py test_all` includes; perfor
 
 | CI gate | Local equivalent |
 |---------|-----------------|
-| Tests | `python run.py test_all` |
-| Formatting check | `isort --check-only --diff --profile black .` then `black --check --diff .` |
-| Type checking | `python run.py other_general_run_mypy` or `mypy --config-file mypy.ini ./` |
-| Linting | `python run.py other_general_run_pylint` and `python run.py other_general_run_ruff` |
+| Tests | `uv run python run.py test_all` |
+| Formatting check | `uv run ruff check --select I .` then `uv run ruff format --check --diff .` |
+| Type checking | `uv run python run.py other_general_run_mypy` or `uv run mypy --config-file mypy.ini ./` |
+| Linting | `uv run python run.py other_general_run_pylint` and `uv run python run.py other_general_run_ruff` |
 
-Tooling is present in `dev-requirements.txt` (`pytest`, `isort`, `black`, `ruff`, `pylint`, `mypy`, `coverage`). (Source: `dev-requirements.txt#L6-L16`)
+Tooling is declared in the `dev` dependency group in `pyproject.toml` and locked in `uv.lock`.
 
 ---
 
@@ -103,7 +103,7 @@ The root `Dockerfile` builds the image for the local and public compose stacks (
 Key steps in the image:
 1. Starts from `python:3.14.x-slim` on Debian 13, the Debian release of the deployed image.
 2. Installs `msodbcsql18` from Microsoft's Debian 13 feed, which the `SA_SQL` repository backend needs (SQL Server via pyodbc), and sets `SECLEVEL=0` for the ODBC driver.
-3. Installs Python dependencies from `requirements.txt` with layer caching.
+3. Installs the locked server extra from `pyproject.toml` and `uv.lock` with layer caching.
 4. Copies the source tree into `/app`, without `cert/` (excluded by `.dockerignore`), so `run.py` serves plain HTTP.
 5. Runs as the non-root user `1001:1001`, which owns `/app` and the writable `/app/tmp`, `/app/cache` and `/app/logs`.
 6. Adds a health check (`curl /v1/health` on port 8000); the compose files set one per service.
@@ -169,6 +169,7 @@ That phase model maps directly to workflow structure and is the fastest incident
 - `.release-please-manifest.json#L1-L3`
 - `pyproject.toml#L5-L7`
 - `run.py#L163-L200`
-- `dev-requirements.txt#L6-L16`
+- `pyproject.toml` (`[dependency-groups].dev`)
+- `uv.lock`
 - `sonar-project.properties`
 - `Dockerfile`

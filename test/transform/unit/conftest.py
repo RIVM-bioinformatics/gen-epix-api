@@ -1,13 +1,13 @@
 """Shared fixtures for transform unit tests."""
 
 from collections.abc import Iterator
-from test.util.mock_compat import Mock
 from typing import cast
 
 import pytest
 
 from gen_epix.transform.pipeline import Pipeline
 from gen_epix.transform.transform_result import TransformResult
+from test.util.mock_compat import Mock
 
 
 @pytest.fixture

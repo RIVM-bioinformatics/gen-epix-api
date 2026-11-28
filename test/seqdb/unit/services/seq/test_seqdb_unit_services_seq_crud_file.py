@@ -2,12 +2,12 @@
 
 # pylint: disable=duplicate-code
 
-from test.util.mock_compat import Mock
 from types import SimpleNamespace
 
 import pytest
 
 from gen_epix.seqdb.services.seq.crud_file import file_service_crud_file
+from test.util.mock_compat import Mock
 
 
 @pytest.mark.parametrize(

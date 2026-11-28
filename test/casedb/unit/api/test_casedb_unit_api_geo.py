@@ -1,11 +1,10 @@
 """Unit tests for the casedb geography endpoint registration."""
 
-from test.util.mock_compat import Mock, patch
-
 import pytest
 
 from gen_epix.casedb.api import geo as geo_module
 from gen_epix.casedb.domain import enum
+from test.util.mock_compat import Mock, patch
 
 
 @pytest.fixture(name="app")

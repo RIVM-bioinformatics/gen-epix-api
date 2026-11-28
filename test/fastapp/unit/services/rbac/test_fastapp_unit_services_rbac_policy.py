@@ -2,16 +2,6 @@ import logging
 import uuid
 from collections.abc import Hashable
 from enum import Enum
-from test.fastapp.command import (
-    Model1_1CrudCommand,
-    Model1_2CrudCommand,
-    Model2_1CrudCommand,
-    Model2_2CrudCommand,
-)
-from test.fastapp.enum import ServiceType
-from test.fastapp.model import DOMAIN, Model1_1, Model1_2, Model2_1, Model2_2
-from test.fastapp.service_test_client import ServiceTestClient
-from test.fastapp.user_manager import UserManager
 from typing import Any
 
 import pytest
@@ -22,6 +12,16 @@ from gen_epix.fastapp.model import User as ServiceUser
 from gen_epix.fastapp.repositories.dict.repository import DictRepository
 from gen_epix.fastapp.repository import BaseRepository
 from gen_epix.fastapp.services.rbac import BaseRbacService
+from test.fastapp.command import (
+    Model1_1CrudCommand,
+    Model1_2CrudCommand,
+    Model2_1CrudCommand,
+    Model2_2CrudCommand,
+)
+from test.fastapp.enum import ServiceType
+from test.fastapp.model import DOMAIN, Model1_1, Model1_2, Model2_1, Model2_2
+from test.fastapp.service_test_client import ServiceTestClient
+from test.fastapp.user_manager import UserManager
 
 
 class Role(Enum):
@@ -51,7 +51,6 @@ class BaseRbacService(BaseRbacService):
 
 
 class RBACTestClient(ServiceTestClient):
-
     def __init__(
         self,
         repository_class: type[BaseRepository],
@@ -184,7 +183,6 @@ def get_test_client() -> RBACTestClient:
 
 @pytest.mark.scenario_ids("TC-SEC-28-05")
 class TestRBAC:
-
     def test_get_user_roles(self, env: RBACTestClient) -> None:
         for role in Role:
             for user in env.users_by_role[role]:

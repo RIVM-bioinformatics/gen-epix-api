@@ -1064,9 +1064,7 @@ class AuthService(BaseAuthService):
             self._idp_clients.append(idp_client)
             self._idp_client_by_id[idp_client.id] = idp_client
             self._idp_client_by_name[idp_name] = idp_client
-            is_public: bool = idp_cfg.get(
-                "is_exposed", self.DEFAULT_IS_PUBLIC_IDP
-            )  # type: ignore[assignment]
+            is_public: bool = idp_cfg.get("is_exposed", self.DEFAULT_IS_PUBLIC_IDP)  # type: ignore[assignment]
             if is_public:
                 self._exposed_idp_clients.append(idp_client)
             # Remove lock

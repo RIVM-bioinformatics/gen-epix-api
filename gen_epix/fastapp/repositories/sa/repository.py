@@ -621,11 +621,21 @@ class SARepository(BaseRepository):
         match operation:
             case CrudOperation.CREATE_ONE:
                 return self.create_one(
-                    model_class, user_id, objs, session=session, return_id=return_id, **kwargs  # type: ignore[arg-type]
+                    model_class,
+                    user_id,
+                    objs,
+                    session=session,
+                    return_id=return_id,
+                    **kwargs,  # type: ignore[arg-type]
                 )
             case CrudOperation.CREATE_SOME:
                 return self.create_some(
-                    model_class, user_id, objs, session=session, return_id=return_id, **kwargs  # type: ignore[arg-type]
+                    model_class,
+                    user_id,
+                    objs,
+                    session=session,
+                    return_id=return_id,
+                    **kwargs,  # type: ignore[arg-type]
                 )
             case CrudOperation.READ_ONE:
                 return self.read_one(model_class, obj_ids, session=session, **kwargs)  # type: ignore[arg-type]
@@ -643,27 +653,55 @@ class SARepository(BaseRepository):
                 )
             case CrudOperation.UPDATE_ONE:
                 return self.update_one(
-                    model_class, user_id, objs, session=session, return_id=return_id, **kwargs  # type: ignore[arg-type]
+                    model_class,
+                    user_id,
+                    objs,
+                    session=session,
+                    return_id=return_id,
+                    **kwargs,  # type: ignore[arg-type]
                 )
             case CrudOperation.UPDATE_SOME:
                 return self.update_some(
-                    model_class, user_id, objs, session=session, return_id=return_id, **kwargs  # type: ignore[arg-type]
+                    model_class,
+                    user_id,
+                    objs,
+                    session=session,
+                    return_id=return_id,
+                    **kwargs,  # type: ignore[arg-type]
                 )
             case CrudOperation.UPSERT_ONE:
                 return self.upsert_one(
-                    model_class, user_id, objs, session=session, return_id=return_id, **kwargs  # type: ignore[arg-type]
+                    model_class,
+                    user_id,
+                    objs,
+                    session=session,
+                    return_id=return_id,
+                    **kwargs,  # type: ignore[arg-type]
                 )
             case CrudOperation.UPSERT_SOME:
                 return self.upsert_some(
-                    model_class, user_id, objs, session=session, return_id=return_id, **kwargs  # type: ignore[arg-type]
+                    model_class,
+                    user_id,
+                    objs,
+                    session=session,
+                    return_id=return_id,
+                    **kwargs,  # type: ignore[arg-type]
                 )
             case CrudOperation.DELETE_ONE:
                 return self.delete_one(
-                    model_class, user_id, obj_ids, session=session, **kwargs  # type: ignore[arg-type]
+                    model_class,
+                    user_id,
+                    obj_ids,
+                    session=session,
+                    **kwargs,  # type: ignore[arg-type]
                 )
             case CrudOperation.DELETE_SOME:
                 return self.delete_some(
-                    model_class, user_id, obj_ids, session=session, **kwargs  # type: ignore[arg-type]
+                    model_class,
+                    user_id,
+                    obj_ids,
+                    session=session,
+                    **kwargs,  # type: ignore[arg-type]
                 )
             case CrudOperation.DELETE_ALL:
                 return self.delete_all(
@@ -1570,7 +1608,9 @@ class SARepository(BaseRepository):
         if verify_duplicate and len(obj_ids) != len(obj_ids_set):
             seen = set()
             duplicate_obj_ids = [
-                x for x in obj_ids if x in seen or seen.add(x)  # type: ignore[func-returns-value]
+                x
+                for x in obj_ids
+                if x in seen or seen.add(x)  # type: ignore[func-returns-value]
             ]
             raise exc.DuplicateIdsError(
                 "aac3e2af", "obj_ids is not unique", ids=duplicate_obj_ids
@@ -1669,7 +1709,9 @@ class SARepository(BaseRepository):
         # we might think to introspect after CREATE TABLE, but that opens us up to session/database sync and lock issues...
         # which we did experience in testing
         temp_table_obj = sa.Table(
-            temp_table_name, row_class.metadata, sa.Column(id_col_name, id_datatype)  # type: ignore[attr-defined]
+            temp_table_name,
+            row_class.metadata,
+            sa.Column(id_col_name, id_datatype),  # type: ignore[attr-defined]
         )
         session.execute(
             sa.text(f"CREATE TABLE {temp_table_name} ({id_col_name} {id_datatype_sql})")
@@ -1785,7 +1827,9 @@ class SARepository(BaseRepository):
             obj_ids = list(obj_ids)
         seen = set()
         duplicate_ids = [
-            x for x in obj_ids if x in seen or seen.add(x)  # type: ignore[func-returns-value]
+            x
+            for x in obj_ids
+            if x in seen or seen.add(x)  # type: ignore[func-returns-value]
         ]
         if not duplicate_ids:
             return

@@ -2,7 +2,6 @@
 
 import json
 from datetime import datetime
-from test.util.mock_compat import MagicMock, Mock, patch
 from types import SimpleNamespace
 from typing import Any
 from uuid import uuid4
@@ -18,6 +17,7 @@ from gen_epix.seqdb.domain import command as seqdb_command
 from gen_epix.seqdb.domain import enum as seqdb_enum
 from gen_epix.seqdb.domain import model as seqdb_model
 from gen_epix.seqdb.services.client import SeqdbClient
+from test.util.mock_compat import MagicMock, Mock, patch
 
 
 @pytest.mark.scenario_ids("TC-SEC-28-06")

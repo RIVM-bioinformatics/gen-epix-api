@@ -9,7 +9,7 @@
 #                           test/fastapp/integration/.../test_fastapp_sa_schema_mssql
 #                           and the batch-size test skip themselves.
 #   stop-db                 Stop SQL Server (data kept in the Docker volume).
-#   test                    Run the full pytest suite.
+#   test                    Run the full pytest suite through uv.
 #   generate-schema-migration-docs
 #                           Generate the committed-friendly Alembic history
 #                           pages under docs/schema_migration/.
@@ -54,20 +54,20 @@ stop-db:
 	docker compose -f $(SQL_COMPOSE_FILE) stop lsp_sql
 
 test:
-	pytest --capture=fd -q --tb=short
+	uv run pytest --capture=fd -q --tb=short
 
 generate-schema-migration-docs:
 	mkdir -p docs/schema_migration
 	for service in commondb casedb seqdb omopdb; do \
 		printf '# %s Alembic migration history\n\n```text\n' "$$service" > "docs/schema_migration/$$service.md"; \
-		alembic -c "gen_epix/$$service/repositories/alembic.ini" history --verbose | sed -e 's/[[:space:]]*$$//' -e 's|Path: .*/gen_epix/|Path: gen_epix/|' >> "docs/schema_migration/$$service.md"; \
+		uv run alembic -c "gen_epix/$$service/repositories/alembic.ini" history --verbose | sed -e 's/[[:space:]]*$$//' -e 's|Path: .*/gen_epix/|Path: gen_epix/|' >> "docs/schema_migration/$$service.md"; \
 		printf '```\n' >> "docs/schema_migration/$$service.md"; \
 	done
 
 calculate-distances-performance-mssql:
 	docker compose -f $(COMPOSE_FILE) down -v
 	docker compose -f $(COMPOSE_FILE) up -d lsp_sql
-	python scripts/wait_for_mssql.py
+	uv run python scripts/wait_for_mssql.py
 	SEQDB_MSSQL_TEST_URL="$(MSSQL_URL)" \
-	pytest test/seqdb/performance/calculate_seq_distances/test_seqdb_distance_optimization_benchmark.py \
+	uv run pytest test/seqdb/performance/calculate_seq_distances/test_seqdb_distance_optimization_benchmark.py \
 	    -m "performance and mssql" -v -s

@@ -1,7 +1,6 @@
 """Test the SQLAlchemy commondb organization repository."""
 
 from collections.abc import Iterator
-from test.util.mock_compat import MagicMock
 from uuid import uuid4
 
 import pytest
@@ -11,6 +10,7 @@ from gen_epix.commondb.domain import model
 from gen_epix.commondb.repositories.organization_sa import OrganizationSARepository
 from gen_epix.fastapp import exc
 from gen_epix.fastapp.repositories.sa.unit_of_work import SAUnitOfWork
+from test.util.mock_compat import MagicMock
 
 
 @pytest.fixture(name="repository")

@@ -1,11 +1,10 @@
+import pytest
+
+from gen_epix.casedb.domain import model
 from test.casedb.casedb_test_client import CasedbTestClient as Env
 from test.casedb.integration.data_access.setup.define_edge_cases_reference import (
     EDGE_CASES,
 )
-
-import pytest
-
-from gen_epix.casedb.domain import model
 
 VERBOSE = False  # Set to True to enable detailed print statements during setup for debugging purposes;
 

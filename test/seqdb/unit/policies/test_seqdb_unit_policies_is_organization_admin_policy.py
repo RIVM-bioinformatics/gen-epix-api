@@ -1,12 +1,11 @@
 """Validate seqdb organization-admin policy construction."""
 
-from test.util.mock_compat import Mock
-
 from gen_epix.commondb.domain import model as common_model
 from gen_epix.commondb.domain.policy import BaseIsOrganizationAdminPolicy
 from gen_epix.seqdb.policies.is_organization_admin_policy import (
     IsOrganizationAdminPolicy,
 )
+from test.util.mock_compat import Mock
 
 
 def test_policy_forwards_abac_service_and_configuration() -> None:

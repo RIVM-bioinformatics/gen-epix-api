@@ -1,13 +1,12 @@
 """Unit tests for the casedb geographic service base class."""
 
-from test.util.mock_compat import Mock, call
-
 import pytest
 
 from gen_epix.casedb.domain import command
 from gen_epix.casedb.domain.enum import ServiceType
 from gen_epix.casedb.domain.service import geo
 from gen_epix.casedb.domain.service.geo import BaseGeoService
+from test.util.mock_compat import Mock, call
 
 
 class _GeoService(BaseGeoService):

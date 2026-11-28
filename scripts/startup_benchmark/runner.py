@@ -146,7 +146,7 @@ def cleanup(process: subprocess.Popen, grace: float = 10) -> bool:
                 fields = entry.read_text().rsplit(")", 1)[1].split()
                 if int(fields[3]) == process.pid and fields[0] != "Z":
                     members.append(int(entry.parent.name))
-            except (OSError, ValueError, IndexError):
+            except OSError, ValueError, IndexError:
                 continue
         return members
 

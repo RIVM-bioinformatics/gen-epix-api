@@ -1,6 +1,5 @@
 """Test the commondb ABAC endpoint factory contract."""
 
-from test.util.mock_compat import Mock, patch
 from types import SimpleNamespace
 from typing import Annotated, Callable
 from uuid import uuid4
@@ -12,6 +11,7 @@ from fastapi.routing import APIRoute
 from gen_epix.commondb.api.abac import create_abac_endpoints
 from gen_epix.commondb.domain import command, enum, model
 from gen_epix.fastapp.api import CrudEndpointGenerator
+from test.util.mock_compat import Mock, patch
 
 
 def _get_registered_user() -> None:

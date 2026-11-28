@@ -1,13 +1,12 @@
 """Unit tests for genetic-distance protocol CRUD service behavior."""
 
-from test.casedb.unit.services.case.base import BaseCrudTestCase
-
 import pytest
 
 from gen_epix.casedb.services.case.crud_genetic_distance_protocol import (
     case_service_crud_genetic_distance_protocol,
 )
 from gen_epix.fastapp import CrudOperation
+from test.casedb.unit.services.case.base import BaseCrudTestCase
 
 
 class TestGeneticDistanceProtocolCrud(BaseCrudTestCase):
