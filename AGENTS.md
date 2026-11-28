@@ -165,8 +165,7 @@ and request policy failures.
 - Example: `gen_epix/casedb/services/case/crud_case_set.py` maps to
   `test/casedb/unit/services/case/test_casedb_unit_services_case_crud_case_set.py`.
 - Inventory script mapping (create-unit-test): `--map "gen_epix={package}/unit/{subdirs}"`.
-- For each new test folder (including new parents), add a folder entry to
-  `.vscode/launch.json`: `"name": "test.<folder path with dots>"`,
+- Test entries in `.vscode/launch.json` use this repository format, starting with `"name": "test.<folder path with dots>"`,
   `"type": "debugpy"`, `"request": "launch"`, `"program": "run.py"`,
   `"args": ["run_test", "<folder>"]`, `"console": "integratedTerminal"`,
   `"justMyCode": true`. Insert it in folder-path order after the API,
