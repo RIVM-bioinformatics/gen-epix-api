@@ -32,4 +32,4 @@ types-setuptools==84.2.*
 types-python-dateutil==2.9.*
 
 # TODO: remove if run.py no longer uses it
-uvicorn==0.54.0
+uvicorn==0.55.0
