@@ -1,4 +1,6 @@
 import logging
+from collections.abc import Callable
+from uuid import UUID, uuid4
 
 import pytest
 from rich import print as rich_print
@@ -6,12 +8,16 @@ from rich import print as rich_print
 from gen_epix.casedb.domain import enum, exc, model
 from gen_epix.casedb.domain.command import CaseCrudCommand
 from gen_epix.casedb.domain.command.case import (
+    CaseSetCrudCommand,
+    CaseSetMemberCrudCommand,
+    CreateCaseSetCommand,
     RetrieveCaseRightsCommand,
     RetrieveCasesByIdCommand,
 )
 from gen_epix.commondb.domain.enum import AppType
 from gen_epix.commondb.domain.util import get_app_cfgs
 from gen_epix.fastapp import CrudOperation
+from gen_epix.filter import UuidSetFilter
 from gen_epix.seqdb.domain import enum as seqdb_enum
 from test.casedb.casedb_test_client import CasedbTestClient as Env
 from test.casedb.integration.data_access.base_opsdata import (
@@ -21,6 +27,7 @@ from test.casedb.integration.data_access.base_opsdata import (
     VERBOSE,
 )
 from test.casedb.integration.data_access.setup.define_edge_cases_operational import (
+    DATA_COLLECTIONS_OP,
     EDGE_CASES_OP,
     EDGE_CASES_OP_BY_USER,
 )
@@ -45,6 +52,60 @@ CASEDB_APP_CFGS = get_app_cfgs(
 )
 
 
+def _assert_access(expected_access: bool, action: Callable[[], object]) -> object | None:
+    if expected_access:
+        return action()
+    with pytest.raises(exc.UnauthorizedAuthError):
+        action()
+    return None
+
+
+def _create_operational_case_set(
+    env: Env,
+    user: model.User,
+    case: model.Case,
+    code: str,
+    case_ids: set[UUID],
+) -> model.CaseSet:
+    assert case.id is not None
+    case_set_category = env.get_obj(
+        model.CaseSetCategory, "operational_case_set_category"
+    )
+    case_set_status = env.get_obj(model.CaseSetStatus, "operational_case_set_status")
+    assert case_set_category.id is not None
+    assert case_set_status.id is not None
+
+    data_collection_names = [
+        f"data_collection{data_collection_code.removeprefix('dc')}"
+        for data_collection_code, case_codes in DATA_COLLECTIONS_OP.items()
+        if case.code in case_codes
+    ]
+    data_collection_ids = []
+    for data_collection_name in data_collection_names:
+        data_collection = env.get_obj(model.DataCollection, data_collection_name)
+        assert data_collection.id is not None
+        data_collection_ids.append(data_collection.id)
+
+    case_set = env.app.handle(
+        CreateCaseSetCommand(
+            user=user,
+            case_set=model.CaseSet(
+                case_type_id=case.case_type_id,
+                created_in_data_collection_id=data_collection_ids[0],
+                case_set_category_id=case_set_category.id,
+                case_set_status_id=case_set_status.id,
+                name=code,
+                code=code,
+                description=f"Operational access test for {case.code}",
+            ),
+            data_collection_ids=set(data_collection_ids),
+            case_ids=case_ids,
+        )
+    )
+    assert isinstance(case_set, model.CaseSet)
+    return case_set
+
+
 @pytest.fixture(scope="module", name="env")
 def get_test_client() -> Env:
     """
@@ -61,6 +122,67 @@ def get_test_client() -> Env:
         log_level=logging.ERROR,
         use_endpoints=not SKIP_ENDPOINTS,
     )
+
+
+@pytest.fixture(scope="module")
+def setup_case_sets_operational(
+    env: Env,
+    setup_case_data_operational: None,
+) -> dict[str, tuple[model.Case, model.CaseSet]]:
+    """Create one case set and member for each operational edge-case Case."""
+    root_user = env.get_root_user()
+    case_set_category = env.create_case_set_category(
+        root_user, "operational_case_set_category"
+    )
+    case_set_status = env.create_case_set_status(
+        root_user, "operational_case_set_status"
+    )
+    cases: list[model.Case] = env.app.handle(
+        CaseCrudCommand(user=root_user, operation=CrudOperation.READ_ALL)
+    )
+    operational_case_codes = {
+        case_code
+        for case_codes in DATA_COLLECTIONS_OP.values()
+        for case_code in case_codes
+    }
+
+    case_sets_by_code: dict[str, tuple[model.Case, model.CaseSet]] = {}
+    for case in cases:
+        if case.code not in operational_case_codes:
+            continue
+        assert case.id is not None
+        data_collection_names = [
+            f"data_collection{data_collection_code.removeprefix('dc')}"
+            for data_collection_code, case_codes in DATA_COLLECTIONS_OP.items()
+            if case.code in case_codes
+        ]
+        assert data_collection_names
+        data_collection_ids = []
+        for data_collection_name in data_collection_names:
+            data_collection = env.get_obj(model.DataCollection, data_collection_name)
+            assert data_collection.id is not None
+            data_collection_ids.append(data_collection.id)
+
+        case_set = env.app.handle(
+            CreateCaseSetCommand(
+                user=root_user,
+                case_set=model.CaseSet(
+                    case_type_id=case.case_type_id,
+                    created_in_data_collection_id=data_collection_ids[0],
+                    case_set_category_id=case_set_category.id,
+                    case_set_status_id=case_set_status.id,
+                    name=f"set_{case.code}",
+                    code=case.code,
+                    description=f"Operational access test for {case.code}",
+                ),
+                data_collection_ids=set(data_collection_ids[1:]),
+                case_ids={case.id},
+            )
+        )
+        assert isinstance(case_set, model.CaseSet)
+        case_sets_by_code[case.code] = (case, case_set)
+
+    return case_sets_by_code
 
 
 @pytest.mark.scenario_ids(
@@ -307,3 +429,408 @@ class TestCasedbEdgeCasesAccess:
                 f"\n  Expected cols: {sorted(expected_col_codes)}"
                 f"\n  Actual right col ids: {sorted(str(c) for c in rights_col_ids)}"
             )
+
+    @pytest.mark.parametrize(
+        "spec",
+        EDGE_CASES_OP,
+        ids=[x.user_name for x in EDGE_CASES_OP],
+    )
+    def test_case_sets_and_members_access_matches_expected(
+        self,
+        spec: EdgeCaseSpec,
+        setup_case_sets_operational: dict[str, tuple[model.Case, model.CaseSet]],
+    ) -> None:
+        user = self.get_user(spec.user_name)
+        case_sets_by_code = setup_case_sets_operational
+        case_set_ids = {
+            case_set.id
+            for _, case_set in case_sets_by_code.values()
+            if case_set.id is not None
+        }
+
+        accessible_case_sets: list[model.CaseSet] = self.env.app.handle(
+            CaseSetCrudCommand(
+                user=user,
+                operation=CrudOperation.READ_ALL,
+                query_filter=UuidSetFilter(key="id", members=frozenset(case_set_ids)),
+            )
+        )
+        actual_case_set_codes = {case_set.code for case_set in accessible_case_sets}
+        expected_case_codes = set(spec.expected_cases)
+        assert actual_case_set_codes == expected_case_codes, (
+            f"\n{spec.description}"
+            f"\n  Expected accessible CaseSets: {sorted(expected_case_codes)}"
+            f"\n  Actual accessible CaseSets: {sorted(actual_case_set_codes)}"
+        )
+
+        accessible_members: list[model.CaseSetMember] = self.env.app.handle(
+            CaseSetMemberCrudCommand(
+                user=user,
+                operation=CrudOperation.READ_ALL,
+                query_filter=UuidSetFilter(
+                    key="case_set_id", members=frozenset(case_set_ids)
+                ),
+            )
+        )
+        actual_member_pairs = {
+            (member.case_id, member.case_set_id) for member in accessible_members
+        }
+        expected_member_pairs = {
+            (case.id, case_set.id)
+            for case_code in expected_case_codes
+            for case, case_set in [case_sets_by_code[case_code]]
+            if case.id is not None and case_set.id is not None
+        }
+        assert actual_member_pairs == expected_member_pairs, (
+            f"\n{spec.description}"
+            f"\n  Expected accessible CaseSetMembers: {expected_member_pairs}"
+            f"\n  Actual accessible CaseSetMembers: {actual_member_pairs}"
+        )
+
+    @pytest.mark.parametrize(
+        "spec",
+        EDGE_CASES_OP,
+        ids=[x.user_name for x in EDGE_CASES_OP],
+    )
+    def test_case_set_and_member_crud_operations_match_expected(
+        self,
+        spec: EdgeCaseSpec,
+        setup_case_sets_operational: dict[str, tuple[model.Case, model.CaseSet]],
+    ) -> None:
+        user = self.get_user(spec.user_name)
+        root_user = self.env.get_root_user()
+        case_sets_by_code = setup_case_sets_operational
+        expected_case_codes = set(spec.expected_cases)
+        existing_case_codes = list(case_sets_by_code)
+        case_set_ids = {
+            case_code: case_set.id
+            for case_code, (_, case_set) in case_sets_by_code.items()
+            if case_set.id is not None
+        }
+        assert len(case_set_ids) == len(case_sets_by_code)
+        existing_case_set_ids = [case_set_ids[code] for code in existing_case_codes]
+        root_members: list[model.CaseSetMember] = self.env.app.handle(
+            CaseSetMemberCrudCommand(
+                user=root_user,
+                operation=CrudOperation.READ_ALL,
+                query_filter=UuidSetFilter(
+                    key="case_set_id", members=frozenset(existing_case_set_ids)
+                ),
+            )
+        )
+        members_by_case_set_id = {member.case_set_id: member for member in root_members}
+        member_ids_by_case_code = {
+            case_code: members_by_case_set_id[case_set_ids[case_code]].id
+            for case_code in existing_case_codes
+            if case_set_ids[case_code] in members_by_case_set_id
+        }
+
+        target_case_code = next(iter(expected_case_codes), "case5_1")
+        target_case, _ = case_sets_by_code[target_case_code]
+        target_set_id = case_set_ids[target_case_code]
+        has_access = target_case_code in expected_case_codes
+        member_target_case_code = (
+            target_case_code
+            if target_case_code in member_ids_by_case_code
+            else next(iter(member_ids_by_case_code))
+        )
+        target_member_id = member_ids_by_case_code[member_target_case_code]
+        has_member_access = member_target_case_code in expected_case_codes
+
+        # Explicit and plural reads use the same policy-visible records.
+        read_one_set = _assert_access(
+            has_access,
+            lambda: self.env.app.handle(
+                CaseSetCrudCommand(
+                    user=user,
+                    operation=CrudOperation.READ_ONE,
+                    obj_ids=target_set_id,
+                )
+            ),
+        )
+        if has_access:
+            assert isinstance(read_one_set, model.CaseSet)
+            assert read_one_set.id == target_set_id
+
+        read_some_case_codes = sorted(expected_case_codes) or ["case5_1"]
+        read_some_sets = _assert_access(
+            has_access,
+            lambda: self.env.app.handle(
+                CaseSetCrudCommand(
+                    user=user,
+                    operation=CrudOperation.READ_SOME,
+                    obj_ids=[case_set_ids[code] for code in read_some_case_codes],
+                )
+            ),
+        )
+        if has_access:
+            assert {case_set.code for case_set in read_some_sets} == expected_case_codes
+
+        exists_one_set = _assert_access(
+            has_access,
+            lambda: self.env.app.handle(
+                CaseSetCrudCommand(
+                    user=user,
+                    operation=CrudOperation.EXISTS_ONE,
+                    obj_ids=target_set_id,
+                )
+            ),
+        )
+        if has_access:
+            assert isinstance(exists_one_set, model.CaseSet)
+            assert exists_one_set.id == target_set_id
+        exists_some_sets = _assert_access(
+            has_access,
+            lambda: self.env.app.handle(
+                CaseSetCrudCommand(
+                    user=user,
+                    operation=CrudOperation.EXISTS_SOME,
+                    obj_ids=[case_set_ids[code] for code in read_some_case_codes],
+                )
+            ),
+        )
+        if has_access:
+            assert {case_set.id for case_set in exists_some_sets} == {
+                case_set_ids[code] for code in read_some_case_codes
+            }
+
+        read_one_member = self.env.app.handle(
+            CaseSetMemberCrudCommand(
+                user=user,
+                operation=CrudOperation.READ_ONE,
+                obj_ids=target_member_id,
+            )
+        )
+        if has_member_access:
+            assert isinstance(read_one_member, model.CaseSetMember)
+            assert read_one_member.id == target_member_id
+        else:
+            assert read_one_member is None
+
+        read_some_members: list[model.CaseSetMember] = self.env.app.handle(
+            CaseSetMemberCrudCommand(
+                user=user,
+                operation=CrudOperation.READ_SOME,
+                obj_ids=list(member_ids_by_case_code.values()),
+            ),
+        )
+        assert {member.case_set_id for member in read_some_members} == {
+            case_set_ids[code]
+            for code in expected_case_codes
+            if code in member_ids_by_case_code
+        }
+        exists_one_member = self.env.app.handle(
+            CaseSetMemberCrudCommand(
+                user=user,
+                operation=CrudOperation.EXISTS_ONE,
+                obj_ids=target_member_id,
+            ),
+        )
+        assert exists_one_member is has_member_access
+        exists_some_members: list[bool] = self.env.app.handle(
+            CaseSetMemberCrudCommand(
+                user=user,
+                operation=CrudOperation.EXISTS_SOME,
+                obj_ids=list(member_ids_by_case_code.values()),
+            ),
+        )
+        assert exists_some_members == [
+            case_code in expected_case_codes for case_code in member_ids_by_case_code
+        ]
+
+        # Root-seeded empty sets isolate the member create and set mutation operations.
+        work_case_sets = [
+            _create_operational_case_set(
+                self.env,
+                root_user,
+                target_case,
+                f"crud_{uuid4().hex}",
+                set(),
+            )
+            for _ in range(5)
+        ]
+        work_case_set_ids = [case_set.id for case_set in work_case_sets]
+        assert all(case_set_id is not None for case_set_id in work_case_set_ids)
+
+        member_one = model.CaseSetMember(
+            case_id=target_case.id,
+            case_set_id=work_case_set_ids[0],
+        )
+        created_member_one = _assert_access(
+            has_access,
+            lambda: self.env.app.handle(
+                CaseSetMemberCrudCommand(
+                    user=user,
+                    operation=CrudOperation.CREATE_ONE,
+                    objs=member_one,
+                )
+            ),
+        )
+        if has_access:
+            assert isinstance(created_member_one, model.CaseSetMember)
+
+        member_some = [
+            model.CaseSetMember(
+                case_id=target_case.id,
+                case_set_id=case_set_id,
+            )
+            for case_set_id in work_case_set_ids[1:3]
+        ]
+        created_members_some = _assert_access(
+            has_access,
+            lambda: self.env.app.handle(
+                CaseSetMemberCrudCommand(
+                    user=user,
+                    operation=CrudOperation.CREATE_SOME,
+                    objs=member_some,
+                )
+            ),
+        )
+        if has_access:
+            assert len(created_members_some) == 2
+
+        members_for_delete_all = [
+            model.CaseSetMember(
+                case_id=target_case.id,
+                case_set_id=case_set_id,
+            )
+            for case_set_id in work_case_set_ids[3:5]
+        ]
+        _assert_access(
+            has_access,
+            lambda: self.env.app.handle(
+                CaseSetMemberCrudCommand(
+                    user=user,
+                    operation=CrudOperation.CREATE_SOME,
+                    objs=members_for_delete_all,
+                )
+            ),
+        )
+
+        # CaseSet updates operate on one object or a list of objects.
+        updated_case_set = work_case_sets[0].model_copy(
+            update={"description": f"updated_{uuid4().hex}"}
+        )
+        _assert_access(
+            has_access,
+            lambda: self.env.app.handle(
+                CaseSetCrudCommand(
+                    user=user,
+                    operation=CrudOperation.UPDATE_ONE,
+                    objs=updated_case_set,
+                )
+            ),
+        )
+        updated_case_sets = [
+            case_set.model_copy(update={"description": f"updated_{uuid4().hex}"})
+            for case_set in work_case_sets[1:3]
+        ]
+        _assert_access(
+            has_access,
+            lambda: self.env.app.handle(
+                CaseSetCrudCommand(
+                    user=user,
+                    operation=CrudOperation.UPDATE_SOME,
+                    objs=updated_case_sets,
+                )
+            ),
+        )
+
+        # CaseSet DELETE_ALL is intentionally blocked; keep its filter bounded regardless.
+        _assert_access(
+            False,
+            lambda: self.env.app.handle(
+                CaseSetCrudCommand(
+                    user=user,
+                    operation=CrudOperation.DELETE_ALL,
+                    query_filter=UuidSetFilter(
+                        key="id", members=frozenset(work_case_set_ids)
+                    ),
+                )
+            ),
+        )
+
+        member_one_id = (
+            created_member_one.id if has_access else target_member_id
+        )
+        _assert_access(
+            has_access,
+            lambda: self.env.app.handle(
+                CaseSetMemberCrudCommand(
+                    user=user,
+                    operation=CrudOperation.DELETE_ONE,
+                    obj_ids=member_one_id,
+                )
+            ),
+        )
+        member_some_ids = (
+            [member.id for member in created_members_some]
+            if has_access
+            else [
+                member_id
+                for case_code, member_id in member_ids_by_case_code.items()
+                if case_code not in expected_case_codes
+            ][:2]
+        )
+        _assert_access(
+            has_access,
+            lambda: self.env.app.handle(
+                CaseSetMemberCrudCommand(
+                    user=user,
+                    operation=CrudOperation.DELETE_SOME,
+                    obj_ids=member_some_ids,
+                )
+            ),
+        )
+
+        if has_access:
+            self.env.app.handle(
+                CaseSetMemberCrudCommand(
+                    user=user,
+                    operation=CrudOperation.DELETE_ALL,
+                    query_filter=UuidSetFilter(
+                        key="case_set_id",
+                        members=frozenset(work_case_set_ids[3:5]),
+                    ),
+                )
+            )
+            remaining_members: list[model.CaseSetMember] = self.env.app.handle(
+                CaseSetMemberCrudCommand(
+                    user=root_user,
+                    operation=CrudOperation.READ_ALL,
+                    query_filter=UuidSetFilter(
+                        key="case_set_id",
+                        members=frozenset(work_case_set_ids[3:5]),
+                    ),
+                )
+            )
+            assert remaining_members == []
+
+        case_set_one_id = (
+            work_case_set_ids[0] if has_access else case_set_ids["case5_1"]
+        )
+        _assert_access(
+            has_access,
+            lambda: self.env.app.handle(
+                CaseSetCrudCommand(
+                    user=user,
+                    operation=CrudOperation.DELETE_ONE,
+                    obj_ids=case_set_one_id,
+                )
+            ),
+        )
+        case_set_some_ids = (
+            work_case_set_ids[1:3]
+            if has_access
+            else [case_set_ids["case5_1"], case_set_ids["case6_1"]]
+        )
+        _assert_access(
+            has_access,
+            lambda: self.env.app.handle(
+                CaseSetCrudCommand(
+                    user=user,
+                    operation=CrudOperation.DELETE_SOME,
+                    obj_ids=case_set_some_ids,
+                )
+            ),
+        )
