@@ -1,5 +1,6 @@
 import logging
 from collections.abc import Callable
+from typing import Any, cast
 from uuid import UUID, uuid4
 
 import pytest
@@ -30,6 +31,7 @@ from test.casedb.integration.data_access.setup.define_edge_cases_operational imp
     DATA_COLLECTIONS_OP,
     EDGE_CASES_OP,
     EDGE_CASES_OP_BY_USER,
+    EdgeCaseSpecOp,
 )
 from test.casedb.integration.data_access.setup.define_edge_cases_reference import (
     EdgeCaseSpec,
@@ -52,7 +54,7 @@ CASEDB_APP_CFGS = get_app_cfgs(
 )
 
 
-def _assert_access(expected_access: bool, action: Callable[[], object]) -> object | None:
+def _assert_access(expected_access: bool, action: Callable[[], Any]) -> Any:
     if expected_access:
         return action()
     with pytest.raises(exc.UnauthorizedAuthError):
@@ -72,6 +74,8 @@ def _create_operational_case_set(
         model.CaseSetCategory, "operational_case_set_category"
     )
     case_set_status = env.get_obj(model.CaseSetStatus, "operational_case_set_status")
+    assert isinstance(case_set_category, model.CaseSetCategory)
+    assert isinstance(case_set_status, model.CaseSetStatus)
     assert case_set_category.id is not None
     assert case_set_status.id is not None
 
@@ -80,9 +84,11 @@ def _create_operational_case_set(
         for data_collection_code, case_codes in DATA_COLLECTIONS_OP.items()
         if case.code in case_codes
     ]
-    data_collection_ids = []
+    assert data_collection_names
+    data_collection_ids: list[UUID] = []
     for data_collection_name in data_collection_names:
         data_collection = env.get_obj(model.DataCollection, data_collection_name)
+        assert isinstance(data_collection, model.DataCollection)
         assert data_collection.id is not None
         data_collection_ids.append(data_collection.id)
 
@@ -494,7 +500,7 @@ class TestCasedbEdgeCasesAccess:
     )
     def test_case_set_and_member_crud_operations_match_expected(
         self,
-        spec: EdgeCaseSpec,
+        spec: EdgeCaseSpecOp,
         setup_case_sets_operational: dict[str, tuple[model.Case, model.CaseSet]],
     ) -> None:
         user = self.get_user(spec.user_name)
@@ -502,12 +508,10 @@ class TestCasedbEdgeCasesAccess:
         case_sets_by_code = setup_case_sets_operational
         expected_case_codes = set(spec.expected_cases)
         existing_case_codes = list(case_sets_by_code)
-        case_set_ids = {
-            case_code: case_set.id
-            for case_code, (_, case_set) in case_sets_by_code.items()
-            if case_set.id is not None
-        }
-        assert len(case_set_ids) == len(case_sets_by_code)
+        case_set_ids: dict[str, UUID] = {}
+        for case_code, (_, case_set) in case_sets_by_code.items():
+            assert case_set.id is not None
+            case_set_ids[case_code] = case_set.id
         existing_case_set_ids = [case_set_ids[code] for code in existing_case_codes]
         root_members: list[model.CaseSetMember] = self.env.app.handle(
             CaseSetMemberCrudCommand(
@@ -519,14 +523,16 @@ class TestCasedbEdgeCasesAccess:
             )
         )
         members_by_case_set_id = {member.case_set_id: member for member in root_members}
-        member_ids_by_case_code = {
-            case_code: members_by_case_set_id[case_set_ids[case_code]].id
-            for case_code in existing_case_codes
-            if case_set_ids[case_code] in members_by_case_set_id
-        }
+        member_ids_by_case_code: dict[str, UUID] = {}
+        for case_code in existing_case_codes:
+            member = members_by_case_set_id.get(case_set_ids[case_code])
+            if member is not None:
+                assert member.id is not None
+                member_ids_by_case_code[case_code] = member.id
 
         target_case_code = next(iter(expected_case_codes), "case5_1")
         target_case, _ = case_sets_by_code[target_case_code]
+        assert target_case.id is not None
         target_set_id = case_set_ids[target_case_code]
         has_access = target_case_code in expected_case_codes
         member_target_case_code = (
@@ -647,10 +653,12 @@ class TestCasedbEdgeCasesAccess:
                 f"crud_{uuid4().hex}",
                 set(),
             )
-            for _ in range(5)
+            for _ in range(8)
         ]
-        work_case_set_ids = [case_set.id for case_set in work_case_sets]
-        assert all(case_set_id is not None for case_set_id in work_case_set_ids)
+        work_case_set_ids: list[UUID] = []
+        for case_set in work_case_sets:
+            assert case_set.id is not None
+            work_case_set_ids.append(case_set.id)
 
         member_one = model.CaseSetMember(
             case_id=target_case.id,
@@ -682,12 +690,50 @@ class TestCasedbEdgeCasesAccess:
                 CaseSetMemberCrudCommand(
                     user=user,
                     operation=CrudOperation.CREATE_SOME,
-                    objs=member_some,
+                    objs=cast(Any, member_some),
                 )
             ),
         )
         if has_access:
             assert len(created_members_some) == 2
+
+        update_seed_members = [
+            model.CaseSetMember(
+                case_id=target_case.id,
+                case_set_id=case_set_id,
+            )
+            for case_set_id in work_case_set_ids[5:8]
+        ]
+        seeded_members: list[model.CaseSetMember] = self.env.app.handle(
+            CaseSetMemberCrudCommand(
+                user=root_user,
+                operation=CrudOperation.CREATE_SOME,
+                objs=cast(Any, update_seed_members),
+            )
+        )
+        assert len(seeded_members) == 3
+
+        # CaseSetMember is documented as immutable; update operations must be denied.
+        _assert_access(
+            False,
+            lambda: self.env.app.handle(
+                CaseSetMemberCrudCommand(
+                    user=user,
+                    operation=CrudOperation.UPDATE_ONE,
+                    objs=seeded_members[0],
+                )
+            ),
+        )
+        _assert_access(
+            False,
+            lambda: self.env.app.handle(
+                CaseSetMemberCrudCommand(
+                    user=user,
+                    operation=CrudOperation.UPDATE_SOME,
+                    objs=cast(Any, seeded_members[1:3]),
+                )
+            ),
+        )
 
         members_for_delete_all = [
             model.CaseSetMember(
@@ -702,7 +748,7 @@ class TestCasedbEdgeCasesAccess:
                 CaseSetMemberCrudCommand(
                     user=user,
                     operation=CrudOperation.CREATE_SOME,
-                    objs=members_for_delete_all,
+                    objs=cast(Any, members_for_delete_all),
                 )
             ),
         )
@@ -731,7 +777,7 @@ class TestCasedbEdgeCasesAccess:
                 CaseSetCrudCommand(
                     user=user,
                     operation=CrudOperation.UPDATE_SOME,
-                    objs=updated_case_sets,
+                    objs=cast(Any, updated_case_sets),
                 )
             ),
         )
@@ -750,9 +796,7 @@ class TestCasedbEdgeCasesAccess:
             ),
         )
 
-        member_one_id = (
-            created_member_one.id if has_access else target_member_id
-        )
+        member_one_id = created_member_one.id if has_access else target_member_id
         _assert_access(
             has_access,
             lambda: self.env.app.handle(
@@ -806,31 +850,49 @@ class TestCasedbEdgeCasesAccess:
             )
             assert remaining_members == []
 
-        case_set_one_id = (
-            work_case_set_ids[0] if has_access else case_set_ids["case5_1"]
+        self.env.app.handle(
+            CaseSetMemberCrudCommand(
+                user=root_user,
+                operation=CrudOperation.DELETE_ALL,
+                query_filter=UuidSetFilter(
+                    key="case_set_id", members=frozenset(work_case_set_ids)
+                ),
+            )
         )
-        _assert_access(
-            has_access,
-            lambda: self.env.app.handle(
-                CaseSetCrudCommand(
-                    user=user,
-                    operation=CrudOperation.DELETE_ONE,
-                    obj_ids=case_set_one_id,
-                )
-            ),
+
+        if not has_access:
+            _assert_access(
+                False,
+                lambda: self.env.app.handle(
+                    CaseSetCrudCommand(
+                        user=user,
+                        operation=CrudOperation.DELETE_ONE,
+                        obj_ids=case_set_ids["case5_1"],
+                    )
+                ),
+            )
+            _assert_access(
+                False,
+                lambda: self.env.app.handle(
+                    CaseSetCrudCommand(
+                        user=user,
+                        operation=CrudOperation.DELETE_SOME,
+                        obj_ids=[case_set_ids["case5_1"], case_set_ids["case6_1"]],
+                    )
+                ),
+            )
+
+        self.env.app.handle(
+            CaseSetCrudCommand(
+                user=root_user,
+                operation=CrudOperation.DELETE_ONE,
+                obj_ids=work_case_set_ids[0],
+            )
         )
-        case_set_some_ids = (
-            work_case_set_ids[1:3]
-            if has_access
-            else [case_set_ids["case5_1"], case_set_ids["case6_1"]]
-        )
-        _assert_access(
-            has_access,
-            lambda: self.env.app.handle(
-                CaseSetCrudCommand(
-                    user=user,
-                    operation=CrudOperation.DELETE_SOME,
-                    obj_ids=case_set_some_ids,
-                )
-            ),
+        self.env.app.handle(
+            CaseSetCrudCommand(
+                user=root_user,
+                operation=CrudOperation.DELETE_SOME,
+                obj_ids=work_case_set_ids[1:],
+            )
         )

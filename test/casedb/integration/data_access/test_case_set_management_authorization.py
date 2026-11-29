@@ -11,7 +11,7 @@ from fastapi import FastAPI, Request
 
 from gen_epix.casedb.api.router import create_routers
 from gen_epix.casedb.config import CasedbAppCfg
-from gen_epix.casedb.domain import command, enum, model
+from gen_epix.casedb.domain import command, enum, exc, model
 from gen_epix.commondb.app_setup import create_fast_api
 from gen_epix.commondb.domain.enum import AppType, DevIdpConfig, DevRepositoryConfig
 from gen_epix.commondb.domain.util import set_env_variables
@@ -191,6 +191,137 @@ def test_http_sharing_and_membership_lifecycle(authorization_env):
 
 def test_http_case_set_access_through_created_in_collection(authorization_env):
     asyncio.run(_case_set_access_through_created_in_collection(authorization_env))
+
+
+@pytest.mark.parametrize(
+    ("case_readable", "case_set_readable", "case_set_writable"),
+    [
+        pytest.param(
+            False, False, False, id="case-unreadable-set-unreadable-unwritable"
+        ),
+        pytest.param(False, False, True, id="case-unreadable-set-unreadable-writable"),
+        pytest.param(False, True, False, id="case-unreadable-set-readable-unwritable"),
+        pytest.param(False, True, True, id="case-unreadable-set-readable-writable"),
+        pytest.param(True, False, False, id="case-readable-set-unreadable-unwritable"),
+        pytest.param(True, False, True, id="case-readable-set-unreadable-writable"),
+        pytest.param(True, True, False, id="case-readable-set-readable-unwritable"),
+        pytest.param(True, True, True, id="case-readable-set-readable-writable"),
+    ],
+)
+def test_org_user_case_set_member_independent_parent_access(
+    authorization_env,
+    case_readable: bool,
+    case_set_readable: bool,
+    case_set_writable: bool,
+) -> None:
+    env = authorization_env
+    root = env.get_root_user()
+    organization = env.get_obj(model.Organization, "org3")
+    user_name = (
+        f"matrix_{int(case_readable)}_{int(case_set_readable)}_{int(case_set_writable)}"
+    )
+    user = env.app.handle(
+        command.UserCrudCommand(
+            user=root,
+            operation=CrudOperation.CREATE_ONE,
+            objs=model.User(
+                key=f"{user_name}@example.invalid",
+                name=user_name,
+                organization_id=organization.id,
+                roles={enum.Role.ORG_USER.value},
+                is_active=True,
+            ),
+        )
+    )
+    assert isinstance(user, model.User)
+    env.set_obj(user)
+    env.create_user_access_case_policy(
+        root,
+        user,
+        "data_collection3",
+        "case_types",
+        read_col_set_or_str="columns" if case_readable else None,
+        read_case_set=case_set_readable,
+        write_case_set=case_set_writable,
+    )
+
+    case = _create_case(env)
+    assert case.id is not None
+    data_collection = env.get_obj(model.DataCollection, "data_collection3")
+    case_set_category = env.get_obj(model.CaseSetCategory, "Outbreak")
+    case_set_status = env.get_obj(model.CaseSetStatus, "Open")
+    assert isinstance(data_collection, model.DataCollection)
+    assert isinstance(case_set_category, model.CaseSetCategory)
+    assert isinstance(case_set_status, model.CaseSetStatus)
+    assert data_collection.id is not None
+    assert case_set_category.id is not None
+    assert case_set_status.id is not None
+
+    env.app.handle(
+        command.CaseDataCollectionLinkCrudCommand(
+            user=root,
+            operation=CrudOperation.CREATE_ONE,
+            objs=model.CaseDataCollectionLink(
+                case_id=case.id,
+                data_collection_id=data_collection.id,
+            ),
+        )
+    )
+    case_set = env.app.handle(
+        command.CreateCaseSetCommand(
+            user=root,
+            case_set=model.CaseSet(
+                case_type_id=case.case_type_id,
+                created_in_data_collection_id=data_collection.id,
+                case_set_category_id=case_set_category.id,
+                case_set_status_id=case_set_status.id,
+                name=f"{user_name}_set",
+                code=f"{user_name}_set",
+                description="Independent CaseSetMember parent-rights test",
+            ),
+            case_ids=set(),
+        )
+    )
+    assert isinstance(case_set, model.CaseSet)
+    assert case_set.id is not None
+
+    member = env.app.handle(
+        command.CaseSetMemberCrudCommand(
+            user=root,
+            operation=CrudOperation.CREATE_ONE,
+            objs=model.CaseSetMember(case_id=case.id, case_set_id=case_set.id),
+        )
+    )
+    assert isinstance(member, model.CaseSetMember)
+    assert member.id is not None
+
+    read_member = env.app.handle(
+        command.CaseSetMemberCrudCommand(
+            user=user,
+            operation=CrudOperation.READ_ONE,
+            obj_ids=member.id,
+        )
+    )
+    assert (read_member is not None) is (case_readable and case_set_readable)
+
+    env.app.handle(
+        command.CaseSetMemberCrudCommand(
+            user=root,
+            operation=CrudOperation.DELETE_ONE,
+            obj_ids=member.id,
+        )
+    )
+    create_command = command.CaseSetMemberCrudCommand(
+        user=user,
+        operation=CrudOperation.CREATE_ONE,
+        objs=model.CaseSetMember(case_id=case.id, case_set_id=case_set.id),
+    )
+    if case_readable and case_set_writable:
+        created_member = env.app.handle(create_command)
+        assert isinstance(created_member, model.CaseSetMember)
+    else:
+        with pytest.raises(exc.UnauthorizedAuthError):
+            env.app.handle(create_command)
 
 
 async def _case_set_access_through_created_in_collection(env):
