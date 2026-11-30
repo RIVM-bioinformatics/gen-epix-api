@@ -68,7 +68,7 @@ server = [
 dev = [
     "pandas==3.1.1",
     "polars==2.2.0",
-    "xlsxwriter==3.3.4",
+    "xlsxwriter==3.3.5",
     "pytest",
     "pytest-asyncio",
     "pytest-gremlins==1.15.0",
