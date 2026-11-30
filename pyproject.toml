@@ -78,7 +78,7 @@ dev = [
     "ruff==0.17.*",
     "pylint==4.1.*",
     "mypy==2.4.*",
-    "coverage==7.17.5",
+    "coverage==7.18.0",
     "pyinstrument==5.1.*",
     "Jinja2>=3.1.6,<4",
     "plotly>=6,<8",
