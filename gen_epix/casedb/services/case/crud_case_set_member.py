@@ -206,7 +206,7 @@ def _crud_case_set_member_with_abac(
         if cmd.limit or cmd.offset:
             raise exc.InvalidArgumentsError(
                 "d62b3eb6",
-                f"Pagination is not supported for case-set member bulk {cmd.operation.value.lower()}s with case access filtering.",
+                f"Pagination is not supported for case-set member bulk {'reads' if cmd.is_read_all() else 'deletes'} with case access filtering.",
             )
 
     user_id = cmd.user.id
