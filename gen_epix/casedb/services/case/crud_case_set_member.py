@@ -507,14 +507,13 @@ def _check_bounded_query_filter(cmd: command.CaseSetMemberCrudCommand) -> None:
         )
     if not isinstance(query_filter, CompositeFilter):
         return
-    if (
-        query_filter.invert
-        or query_filter.operator not in (LogicalOperator.AND, LogicalOperator.OR)
-        or len(query_filter.filters) != 2
+    if query_filter.invert or query_filter.operator not in (
+        LogicalOperator.AND,
+        LogicalOperator.OR,
     ):
         raise exc.InvalidArgumentsError(
             "8161be6b",
-            f"{cmd.operation.value} composite query_filter must be an AND or OR of at least two subfilters",
+            f"{cmd.operation.value} composite query_filter must be an AND or OR",
         )
 
     subfilters = query_filter.filters
