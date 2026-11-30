@@ -131,6 +131,10 @@ line-length = 88
 target-version = "py314"
 extend-exclude = ["**/*.md"]
 
+[tool.ruff.per-file-target-version]
+# Keep package syntax compatible with the Airflow Python 3.13 worker.
+"gen_epix/**/*.py" = "py313"
+
 [tool.ruff.lint]
 extend-select = ["D205"]
 ignore = [
