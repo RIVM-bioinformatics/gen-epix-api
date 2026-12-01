@@ -12,6 +12,9 @@ from gen_epix.seqdb.services.seq.upload_verify_batch import (
     _verify_sample_children,
     _verify_sample_refdata,
 )
+from gen_epix.seqdb.services.seq.upload_verify_batch_protocols import (
+    _verify_batch_protocols,
+)
 
 
 class SampleBatchUploader(BatchUploader):
@@ -40,6 +43,9 @@ class SampleBatchUploader(BatchUploader):
         """Check existence of parent model and child models."""
         success = True
 
+        # Verify the batch's own protocols first: the verifications below resolve
+        # links to the accepted ones as pending objects
+        success &= _verify_batch_protocols(self, cmd, batch_result, uow)
         success &= self.verify_parents_identifiers(cmd, batch_result, uow)
         success &= self.verify_children_identifiers(cmd, batch_result, uow)
         success &= self.verify_parents(cmd, batch_result, uow)

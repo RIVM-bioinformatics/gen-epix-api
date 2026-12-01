@@ -1,11 +1,14 @@
 """Implement seqdb sequence service behavior for services.seq.upload_upsert_batch."""
 
+from typing import cast
+
 from gen_epix.commondb.domain.enum import UploadAction
 from gen_epix.commondb.services import BatchUploader
 from gen_epix.etl.enum import EtlStatus
 from gen_epix.fastapp.enum import CrudOperation
 from gen_epix.fastapp.exc import ConcurrentModificationError
 from gen_epix.fastapp.unit_of_work import BaseUnitOfWork
+from gen_epix.filter import UuidSetFilter
 from gen_epix.seqdb.domain import command, model
 
 
@@ -18,6 +21,9 @@ def _create_sample_refdata(
     """Upsert reference data as part of creating or updating the sample data."""
     user_id = cmd.user.id if cmd.user else None
     success = True
+
+    # Add any new protocols first: they are reference data of the sample data
+    _create_batch_protocols(self, cmd, batch_result, uow)
 
     # Add any new alleles. Alleles are content-addressed and immutable, so
     # UPSERT_SOME is safe for both UPDATE and SKIP (re-writing identical data is
@@ -37,6 +43,54 @@ def _create_sample_refdata(
             objs=alleles,
         )
     return success
+
+
+def _create_batch_protocols(
+    self: BatchUploader,
+    cmd: command.UploadSamplesCommand,
+    batch_result: model.SampleBatchUploadResult,
+    uow: BaseUnitOfWork,
+) -> None:
+    """Create the batch protocols that verification accepted as new.
+
+    A parallel upload may have created some of them since verification; those are
+    skipped. Protocols are only ever created, never upserted: an upsert would overwrite
+    fields that reference data has filled in since, such as the description.
+    """
+    pending_protocols = cast(
+        list[model.ProtocolForUpload], self.pending_link_objs.get(model.Protocol, [])
+    )
+    if not pending_protocols:
+        return
+    user_id = cmd.user.id if cmd.user else None
+    stored_protocols: list[model.Protocol] = self.service.repository.crud(  # type: ignore[assignment]
+        uow,
+        user_id,
+        model.Protocol,
+        CrudOperation.READ_ALL,
+        filter=UuidSetFilter(
+            key="id",
+            members=frozenset(x.id for x in pending_protocols),
+        ),
+    )
+    stored_ids = {x.id for x in stored_protocols}
+    new_protocols = [
+        model.Protocol.model_validate(x.model_dump())
+        for x in pending_protocols
+        if x.id not in stored_ids
+    ]
+    if new_protocols:
+        self.service.repository.crud(
+            uow,
+            user_id,
+            model.Protocol,
+            CrudOperation.CREATE_SOME,
+            objs=new_protocols,
+        )
+    batch_result.add_info(
+        code="a04e0236",
+        message=f"{len(new_protocols)} protocol(s) created",
+    )
 
 
 def _update_profile_distances(
