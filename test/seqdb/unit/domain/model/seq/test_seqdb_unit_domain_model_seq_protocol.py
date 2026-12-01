@@ -8,6 +8,7 @@ Tests cover:
 - _validate_props
 - _validate_protocol_type_dependencies
 - Serializers (_serialize_protocol_type, _serialize_ref_seq_id)
+- derive_id and PROTOCOL_ID_NAMESPACE (reproducible protocol ids)
 
 Note: is_integer_distance and max_stored_distance have no default value in the
 Protocol model, so they must be passed explicitly even when None (for non-
@@ -22,13 +23,14 @@ from uuid import UUID, uuid4
 import pytest
 from pydantic import ValidationError
 
+from gen_epix.seqdb.domain import model
 from gen_epix.seqdb.domain.enum import (
     ProtocolType,
     ProtocolTypeSet,
     SeqDistanceType,
     SeqProfileType,
 )
-from gen_epix.seqdb.domain.model.seq.protocol import Protocol
+from gen_epix.seqdb.domain.model.seq.protocol import PROTOCOL_ID_NAMESPACE, Protocol
 
 # ---------------------------------------------------------------------------
 # Module-level sample values
@@ -367,3 +369,45 @@ class TestProtocolSerializers:
         protocol = _make_protocol()
         dumped = protocol.model_dump(mode="json")
         assert dumped["locus_set_id"] is None
+
+
+# ---------------------------------------------------------------------------
+# derive_id
+# ---------------------------------------------------------------------------
+
+
+@pytest.mark.scenario_ids("TC-SEC-29-03")
+class TestProtocolDeriveId:
+    """Tests for the reproducible protocol id, Protocol.derive_id."""
+
+    def test_namespace_is_pinned(self) -> None:
+        assert PROTOCOL_ID_NAMESPACE == UUID("d77819e2-1cdd-499d-b268-41fd06ecbc5a")
+
+    def test_pinned_example(self) -> None:
+        assert Protocol.derive_id("JUNO_ASSEMBLY.FALLBACK_DEFAULT") == UUID(
+            "fad40725-134a-5f82-9f77-1b86080ceb1d"
+        )
+
+    def test_is_reproducible(self) -> None:
+        assert Protocol.derive_id("SEQUENCING.ILLUMINA") == Protocol.derive_id(
+            "SEQUENCING.ILLUMINA"
+        )
+
+    @pytest.mark.parametrize(
+        "code_a, code_b",
+        [
+            ("JUNO_ASSEMBLY.FALLBACK_DEFAULT", "JUNO_ASSEMBLY.FALLBACK_DEFAULT2"),
+            ("SEQUENCING.ILLUMINA", "sequencing.illumina"),
+            ("SEQUENCING.ILLUMINA", " SEQUENCING.ILLUMINA"),
+        ],
+    )
+    def test_different_codes_give_different_ids(self, code_a: str, code_b: str) -> None:
+        assert Protocol.derive_id(code_a) != Protocol.derive_id(code_b)
+
+    def test_exported_from_model_package(self) -> None:
+        assert model.PROTOCOL_ID_NAMESPACE is PROTOCOL_ID_NAMESPACE
+        assert model.Protocol.derive_id is Protocol.derive_id
+
+    def test_not_enforced_on_protocol(self) -> None:
+        protocol = _make_protocol(id=uuid4())
+        assert protocol.id != Protocol.derive_id(protocol.code)
