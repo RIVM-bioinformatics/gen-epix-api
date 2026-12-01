@@ -29,7 +29,7 @@ The default runtime bootstrap points to `logging.yaml`, not `logging.debug.yaml`
 
 (Source: `gen_epix/casedb/config/logging.yaml#L1-L78`; Source: `gen_epix/seqdb/config/logging.yaml#L1-L78`; Source: `gen_epix/omopdb/config/logging.yaml#L1-L78`; Source: `gen_epix/commondb/config/logging.yaml#L1-L78`; Source: `gen_epix/commondb/domain/util.py#L167-L169`)
 
-In each app `settings.toml`, the baseline setting is:
+In `AppCfg.DEFAULT_SETTINGS`, the baseline setting is (the app `settings.toml` files do not override it):
 
 ```toml
 [log]
@@ -44,7 +44,7 @@ enabled = true
 max_list_items = 3
 ```
 
-(Source: `gen_epix/casedb/config/settings.toml#L46-L52`; Source: `gen_epix/seqdb/config/settings.toml#L46-L52`; Source: `gen_epix/omopdb/config/settings.toml#L46-L52`; Source: `gen_epix/commondb/config/settings.toml#L46-L52`)
+(Source: `gen_epix/commondb/config/cfg.py#L265-L272`; Source: `gen_epix/casedb/config/settings.toml#L1-L3`; Source: `gen_epix/seqdb/config/settings.toml#L1-L3`; Source: `gen_epix/omopdb/config/settings.toml#L1-L3`; Source: `gen_epix/commondb/config/settings.toml#L1-L3`)
 
 ---
 
@@ -250,9 +250,10 @@ When observed log levels do not match expectation, verify in this order:
 - `gen_epix/seqdb/config/logging.debug.yaml#L1-L39`
 - `gen_epix/omopdb/config/logging.debug.yaml#L1-L39`
 - `gen_epix/commondb/config/logging.debug.yaml#L1-L39`
-- `gen_epix/casedb/config/settings.toml#L46-L52`
-- `gen_epix/seqdb/config/settings.toml#L46-L52`
-- `gen_epix/omopdb/config/settings.toml#L46-L52`
-- `gen_epix/commondb/config/settings.toml#L46-L52`
+- `gen_epix/commondb/config/cfg.py#L265-L272`
+- `gen_epix/casedb/config/settings.toml#L1-L3`
+- `gen_epix/seqdb/config/settings.toml#L1-L3`
+- `gen_epix/omopdb/config/settings.toml#L1-L3`
+- `gen_epix/commondb/config/settings.toml#L1-L3`
 - `test/commondb/unit/config/test_commondb_unit_config_json_logging.py#L897-L972`
 - `test/commondb/unit/config/test_commondb_unit_config_cfg.py#L336-L371`

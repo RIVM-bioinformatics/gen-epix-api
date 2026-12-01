@@ -71,20 +71,18 @@ Imports a single app's `env` module, which wires up its DI container. Useful for
 
 ### test — run test suites
 
-Aggregate commands that span multiple apps:
-
 | Subcommand | Description |
 |------------|-------------|
-| `test_all` | Full suite with coverage HTML/XML reports. CI entry point. Performance and code tests excluded. |
-| `test_all_incl_performance` | Full suite including performance tests. |
+| `test_all` | Unit and integration tests of every app, plus the docs, migration, end-to-end and selected code tests, with coverage HTML/XML reports in `test/output/`. CI entry point (`test_all --include_e2e=False` skips `test/end_to_end`). Performance tests and most of `test/general/code` are excluded. |
+| `test_all_incl_performance` | All tests from the repository root, including performance tests. No coverage report. |
 | `test_all_unit` | All unit tests across every app; writes HTML/XML coverage reports to `test/output/`. |
 | `test_all_integration` | All integration tests across every app. |
-| `test_all_performance` | All performance tests. |
-| `test_end_to_end` | All end-to-end tests. |
+| `test_all_performance` | Performance tests in `test/performance` and `test/casedb/performance`. |
+| `run_test` | Tests in one or more folders or test files: `run_test <path> [<path> ...]`, or one JSON-encoded list of paths. |
 
-Per-app commands follow the pattern `test_{app}_{scope}` and optionally `test_{app}_{scope}_{detail}`, where scope is `unit`, `integration`, or `performance`. Each targets the corresponding path under `test/`. Available apps: `fastapp`, `commondb`, `casedb`, `seqdb`, `omopdb`. Shared-module tests use `test_filter_unit`, `test_transform_unit`, `test_general_docs`, and `test_general_code`.
+There are no per-app test subcommands. To run one app or scope, give its path to `run_test`, for example `run_test test/casedb/unit`.
 
-(Source: `run.py#L163-L887`)
+(Source: `run.py#L183-L350`)
 
 ### other — utilities and tooling
 
@@ -155,20 +153,20 @@ Both `api()` and `etl_load_demo_data()` call `set_env_variables()` as their firs
 
 This keeps warning suppression and verbosity consistent without repeating it in each method.
 
-### Hierarchical test method naming
+### Test selection by path
 
-Test methods follow `test_{app}_{scope}_{detail}`, directly mirroring the `test/` directory tree. Examples:
+Runs of one app, scope or folder go through `run_test` with a path under `test/`, which mirrors the package tree. Examples:
 
 ```
-test_casedb_unit_services_case   →  test/casedb/unit/services/case
-test_seqdb_integration_build_db  →  test/seqdb/integration/build_db
+run_test test/casedb/unit/services/case
+run_test test/seqdb/integration
 ```
 
-Fire exposes these as flat subcommands, but the naming convention makes them browsable and discoverable, acting as a manual command hierarchy.
+The VS Code launch configurations call `run_test` in the same way.
 
 ### Performance and code-quality tests are opt-out
 
-In `test_all`, performance and `general/code` test paths are commented out with a note. Each has its own standalone method for on-demand execution. This keeps the default full-suite run fast while still providing easy access to the heavier checks when needed.
+In `test_all`, performance and most `general/code` test paths are commented out with a note. Performance tests run with `test_all_performance`, and code-quality tests run with `run_test test/general/code`. This keeps the default full-suite run fast while still providing easy access to the heavier checks when needed.
 
 ### `ALL` fan-out pattern in ETL
 
@@ -182,5 +180,5 @@ Methods are partitioned under `## api`, `## env`, `## etl`, `## test`, and `## O
 
 ## Evidence Sources
 
-- `run.py#L15-L887`
+- `run.py#L17-L499`
 - `gen_epix/commondb/domain/util.py#L80-L169`
