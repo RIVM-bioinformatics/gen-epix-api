@@ -20,6 +20,17 @@ class RetrievePersonsByIdsRequestBody(PydanticBaseModel):
     )
 
 
+class RetrieveCohortIdsBySpecimenIdsRequestBody(PydanticBaseModel):
+    """Represents specimen identifiers for a specimen-to-cohort retrieval request."""
+
+    specimen_ids: list[UUID] = copy_model_field(
+        command.RetrieveCohortIdsBySpecimenIdsCommand, "specimen_ids"
+    )
+    cohort_definition_id: UUID | None = copy_model_field(
+        command.RetrieveCohortIdsBySpecimenIdsCommand, "cohort_definition_id"
+    )
+
+
 class RetrieveSpecimenIdsByCohortIdsRequestBody(PydanticBaseModel):
     """Represents cohort identifiers for a cohort-to-specimen retrieval request."""
 

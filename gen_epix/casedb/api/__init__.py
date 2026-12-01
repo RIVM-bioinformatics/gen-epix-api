@@ -26,7 +26,7 @@ from gen_epix.casedb.api.case_schema import (
     RefColValidationRulesResponseBody as RefColValidationRulesResponseBody,
 )
 from gen_epix.casedb.api.case_schema import (
-    RetrieveCaseCohortLinksByCaseTypeRequestBody as RetrieveCaseCohortLinksByCaseTypeRequestBody,
+    RetrieveCaseOmopdbCohortTracesByCaseTypeRequestBody as RetrieveCaseOmopdbCohortTracesByCaseTypeRequestBody,
 )
 from gen_epix.casedb.api.case_schema import (
     RetrieveCaseRightsRequestBody as RetrieveCaseRightsRequestBody,

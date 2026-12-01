@@ -413,6 +413,7 @@ class CaseBatchUploader(BatchUploader):
                 seqdb_model.ReadSetForUpload,
                 "read_sets",
                 sample_result.read_sets,
+                sample_id=sample_result.id,
             )
             # Map seqs back to cases
             self._map_one_child_result_collection(
@@ -423,6 +424,7 @@ class CaseBatchUploader(BatchUploader):
                 seqdb_model.SeqForUpload,
                 "seqs",
                 sample_result.seqs,
+                sample_id=sample_result.id,
             )
 
         return success
@@ -436,8 +438,13 @@ class CaseBatchUploader(BatchUploader):
         child_model_class: type[Any],
         child_field_name: str,
         seqdb_results: list[Any] | None,
+        sample_id: UUID | None = None,
     ) -> None:
-        """Map one seqdb result collection to its corresponding CASEDB children."""
+        """Map one seqdb result collection to its corresponding CASEDB children.
+
+        A case with a stored child also gets the child's sample in
+        Case.seqdb_sample_trace, as {sample_id: None}.
+        """
         for result_index, seqdb_result in enumerate(seqdb_results or []):
             case_index, child_index = sample_case_index_map[child_model_class][
                 (sample_index, result_index)
@@ -455,6 +462,8 @@ class CaseBatchUploader(BatchUploader):
             # causing a data validation issue in the case upload
             if seqdb_result.id is not None:
                 case.case.content[children[child_index].col_id] = str(seqdb_result.id)
+                if sample_id is not None and sample_id != NULL_ID:
+                    case.case.seqdb_sample_trace.setdefault(sample_id, None)
 
     def _set_default_created_in_data_collection_id(
         self,
@@ -1043,6 +1052,23 @@ class CaseBatchUploader(BatchUploader):
         sample_case_index_map[sample_index] = case_index
         return sample_index
 
+    def _trace_sample_to_case(
+        self,
+        sample_for_upload: seqdb_model.SampleForUpload,
+        case: model.Case | None,
+    ) -> None:
+        """Add the case to Sample.casedb_case_trace, as {case_id: case_type_id}.
+
+        A sample shared by several cases of the batch gets each of them. A case
+        without an ID yet (a new case during verification) is not traced; the
+        upload that follows the case upsert traces it.
+        """
+        sample = sample_for_upload.sample
+        if case is None or sample is None or self.is_null(case.id):
+            return
+        assert case.id is not None
+        sample.casedb_case_trace[case.id] = case.case_type_id
+
     def _append_read_sets_for_sample_upload(
         self,
         cmd: command.UploadCasesCommand,
@@ -1076,6 +1102,7 @@ class CaseBatchUploader(BatchUploader):
             if sample_index is None:
                 return False
             sample_for_upload = samples_for_upload[sample_index]
+            self._trace_sample_to_case(sample_for_upload, case_for_upload.case)
             assert sample_for_upload.read_sets is not None
             # Add read set
             sample_for_upload.read_sets.append(
@@ -1131,6 +1158,7 @@ class CaseBatchUploader(BatchUploader):
             if sample_index is None:
                 return False
             sample_for_upload = samples_for_upload[sample_index]
+            self._trace_sample_to_case(sample_for_upload, case_for_upload.case)
             assert sample_for_upload.seqs is not None
             # Add sequence
             sample_for_upload.seqs.append(

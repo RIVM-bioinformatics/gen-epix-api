@@ -72,8 +72,8 @@ def test_build_sample_batch_rejects_conflicting_ids_across_child_groups(
         protocol_id=uuid4(),
     )
     cases = [
-        Mock(case=object(), read_sets=[read_set], seqs=[]),
-        Mock(case=object(), read_sets=[], seqs=[seq]),
+        Mock(case=Mock(id=None), read_sets=[read_set], seqs=[]),
+        Mock(case=Mock(id=None), read_sets=[], seqs=[seq]),
     ]
     cmd = Mock()
     cmd.case_batch.cases = cases
@@ -996,3 +996,72 @@ def test_case_service_upload_cases_returns_uploader_result(
     assert case_upload.case_service_upload_cases(service, Mock()) is result
 
     uploader.upload_batch.assert_called_once()
+
+
+def test_get_upload_samples_command_traces_sample_to_case(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    uploader = _make_uploader(monkeypatch)
+    cmd, batch_result, _, _ = _make_sample_upload_cmd_and_result()
+    case = cmd.case_batch.cases[0].case
+    assert case is not None
+    case.id = uuid4()
+
+    _, samples_cmd, _ = uploader._get_upload_samples_command(cmd, batch_result)
+
+    assert samples_cmd is not None
+    sample = samples_cmd.sample_batch.samples[0].sample
+    assert sample is not None
+    assert sample.casedb_case_trace == {case.id: case.case_type_id}
+
+
+def test_get_upload_samples_command_does_not_trace_case_without_id(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    uploader = _make_uploader(monkeypatch)
+    cmd, batch_result, _, _ = _make_sample_upload_cmd_and_result()
+
+    _, samples_cmd, _ = uploader._get_upload_samples_command(cmd, batch_result)
+
+    assert samples_cmd is not None
+    sample = samples_cmd.sample_batch.samples[0].sample
+    assert sample is not None
+    assert sample.casedb_case_trace == {}
+
+
+def test_map_one_child_result_collection_traces_case_to_sample(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    uploader = _make_uploader(monkeypatch)
+    cmd, batch_result, _, _ = _make_sample_upload_cmd_and_result()
+    sample_id = uuid4()
+    seqdb_result = Mock(id=uuid4(), status=case_upload.EtlStatus.CREATED, logs=[])
+    failed_result = Mock(id=None, status=case_upload.EtlStatus.FAILED, logs=[])
+
+    uploader._map_one_child_result_collection(
+        cmd,
+        batch_result,
+        {case_upload.seqdb_model.ReadSetForUpload: {(0, 0): (0, 0)}},
+        0,
+        case_upload.seqdb_model.ReadSetForUpload,
+        "read_sets",
+        [seqdb_result],
+        sample_id=sample_id,
+    )
+    other_cmd, other_batch_result, _, _ = _make_sample_upload_cmd_and_result()
+    uploader._map_one_child_result_collection(
+        other_cmd,
+        other_batch_result,
+        {case_upload.seqdb_model.ReadSetForUpload: {(0, 0): (0, 0)}},
+        0,
+        case_upload.seqdb_model.ReadSetForUpload,
+        "read_sets",
+        [failed_result],
+        sample_id=uuid4(),
+    )
+
+    case = cmd.case_batch.cases[0].case
+    other_case = other_cmd.case_batch.cases[0].case
+    assert case is not None and other_case is not None
+    assert case.seqdb_sample_trace == {sample_id: None}
+    assert other_case.seqdb_sample_trace == {}

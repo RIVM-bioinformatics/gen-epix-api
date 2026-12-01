@@ -29,7 +29,7 @@ from gen_epix.casedb.api.case_schema import (
     RefColValidationRulesResponseBody as RefColValidationRulesResponseBody,
 )
 from gen_epix.casedb.api.case_schema import (
-    RetrieveCaseCohortLinksByCaseTypeRequestBody as RetrieveCaseCohortLinksByCaseTypeRequestBody,
+    RetrieveCaseOmopdbCohortTracesByCaseTypeRequestBody as RetrieveCaseOmopdbCohortTracesByCaseTypeRequestBody,
 )
 from gen_epix.casedb.api.case_schema import (
     RetrieveCaseRightsRequestBody as RetrieveCaseRightsRequestBody,
@@ -308,24 +308,24 @@ def create_case_endpoints(
         )
 
     @router.post(
-        "/retrieve/case_cohort_links_by_case_type",
-        operation_id="retrieve__case_cohort_links_by_case_type",
-        name="Retrieve case cohort IDs by case type",
-        description=command.RetrieveCaseCohortLinksByCaseTypeCommand.__doc__,
+        "/retrieve/case_omopdb_cohort_traces_by_case_type",
+        operation_id="retrieve__case_omopdb_cohort_traces_by_case_type",
+        name="Retrieve case omopdb cohort traces by case type",
+        description=command.RetrieveCaseOmopdbCohortTracesByCaseTypeCommand.__doc__,
     )
-    async def retrieve__case_cohort_links_by_case_type(
+    async def retrieve__case_omopdb_cohort_traces_by_case_type(
         user: registered_user_dependency,  # type: ignore[valid-type]
-        request_body: RetrieveCaseCohortLinksByCaseTypeRequestBody,
-    ) -> list[model.CaseCohortLink]:
+        request_body: RetrieveCaseOmopdbCohortTracesByCaseTypeRequestBody,
+    ) -> list[model.CaseOmopdbCohortTrace]:
         """See router description."""
         return cast(
-            list[model.CaseCohortLink],
+            list[model.CaseOmopdbCohortTrace],
             handle_command(
                 app=app,
                 user=user,
                 exception_code="b3c912d7",
                 input_handle_exception=handle_exception,
-                input_command=command.RetrieveCaseCohortLinksByCaseTypeCommand(
+                input_command=command.RetrieveCaseOmopdbCohortTracesByCaseTypeCommand(
                     user=user,
                     case_type_id=request_body.case_type_id,
                     include_missing=request_body.include_missing,

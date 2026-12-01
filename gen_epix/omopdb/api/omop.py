@@ -6,12 +6,16 @@ from typing import Any, NoReturn, cast
 from fastapi import APIRouter, FastAPI
 
 from gen_epix.commondb.api.exc import handle_command
+from gen_epix.commondb.api.trace_schema import AddTracesRequestBody
 from gen_epix.commondb.app_impl_details import AppImplDetails
 from gen_epix.fastapp import App
 from gen_epix.fastapp.api.crud_endpoint_generator import CrudEndpointGenerator
 
 # The request and response models stay importable from this module
 # pylint: disable=useless-import-alias, unused-import
+from gen_epix.omopdb.api.omop_schema import (
+    RetrieveCohortIdsBySpecimenIdsRequestBody as RetrieveCohortIdsBySpecimenIdsRequestBody,
+)
 from gen_epix.omopdb.api.omop_schema import (
     RetrievePersonsByIdsRequestBody as RetrievePersonsByIdsRequestBody,
 )
@@ -127,6 +131,80 @@ def create_omop_endpoints(
                     user=user,
                     cohort_definition_id=request_body.cohort_definition_id,
                     cohort_ids=request_body.cohort_ids,
+                ),
+            ),
+        )
+
+    @router.post(
+        "/retrieve/cohort_ids_by_specimen_ids",
+        operation_id="retrieve__cohort_ids_by_specimen_ids",
+        name="Retrieve cohort IDs by specimen IDs",
+        description=command.RetrieveCohortIdsBySpecimenIdsCommand.__doc__,
+    )
+    async def retrieve__cohort_ids_by_specimen_ids(
+        user: registered_user_dependency,  # type: ignore
+        request_body: RetrieveCohortIdsBySpecimenIdsRequestBody,
+    ) -> model.CohortIdsBySpecimenResult:
+        """Delegate a specimen cohort-ID retrieval command for the user."""
+        return cast(
+            model.CohortIdsBySpecimenResult,
+            handle_command(
+                app=app,
+                user=user,
+                exception_code="5d3a8c1e",
+                input_handle_exception=handle_exception,
+                input_command=command.RetrieveCohortIdsBySpecimenIdsCommand(
+                    user=user,
+                    specimen_ids=request_body.specimen_ids,
+                    cohort_definition_id=request_body.cohort_definition_id,
+                ),
+            ),
+        )
+
+    @router.post(
+        "/add/cohort_traces",
+        operation_id="add__cohort_traces",
+        name="Add cohort traces",
+        description=command.AddCohortTracesCommand.__doc__,
+    )
+    async def add__cohort_traces(
+        user: registered_user_dependency,  # type: ignore
+        request_body: AddTracesRequestBody,
+    ) -> model.TraceUpdateResult:
+        """Delegate an add-cohort-traces command for the user."""
+        return cast(
+            model.TraceUpdateResult,
+            handle_command(
+                app=app,
+                user=user,
+                exception_code="9b41e6f2",
+                input_handle_exception=handle_exception,
+                input_command=command.AddCohortTracesCommand(
+                    user=user, traces=request_body.traces
+                ),
+            ),
+        )
+
+    @router.post(
+        "/add/specimen_traces",
+        operation_id="add__specimen_traces",
+        name="Add specimen traces",
+        description=command.AddSpecimenTracesCommand.__doc__,
+    )
+    async def add__specimen_traces(
+        user: registered_user_dependency,  # type: ignore
+        request_body: AddTracesRequestBody,
+    ) -> model.TraceUpdateResult:
+        """Delegate an add-specimen-traces command for the user."""
+        return cast(
+            model.TraceUpdateResult,
+            handle_command(
+                app=app,
+                user=user,
+                exception_code="c7e2045a",
+                input_handle_exception=handle_exception,
+                input_command=command.AddSpecimenTracesCommand(
+                    user=user, traces=request_body.traces
                 ),
             ),
         )

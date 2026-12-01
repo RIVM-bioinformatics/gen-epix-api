@@ -7,6 +7,7 @@ from typing import Any
 from uuid import UUID
 
 from gen_epix.commondb.app_impl_details import AppImplDetails
+from gen_epix.commondb.services.trace import add_traces
 from gen_epix.fastapp import BaseService
 from gen_epix.seqdb.domain import command, model
 from gen_epix.seqdb.domain.enum import ServiceType
@@ -23,6 +24,19 @@ class BaseSeqService(BaseService):
         app_impl: AppImplDetails = self.app.impl
         self.role_set_map = app_impl.role_set_map
 
+    def add_sample_traces(
+        self, cmd: command.AddSampleTracesCommand
+    ) -> model.TraceUpdateResult:
+        """Add trace entries to samples.
+
+        Args:
+            cmd: Command containing the trace entries per sample ID.
+
+        Returns:
+            The requested IDs, split into updated, unchanged and missing.
+        """
+        return add_traces(self, cmd)
+
     def register_handlers(self) -> None:
         """Register default CRUD and seqdb-specific sequence command handlers."""
         f = self.app.register_handler
@@ -37,6 +51,7 @@ class BaseSeqService(BaseService):
             command.RetrieveSampleIdentifiersByIdCommand,
             self.retrieve_sample_identifiers_by_id,
         )
+        f(command.AddSampleTracesCommand, self.add_sample_traces)
         f(
             command.RetrieveSeqDistancesBySeqProfilesCommand,
             self.retrieve_seq_distances_by_seq_profiles,

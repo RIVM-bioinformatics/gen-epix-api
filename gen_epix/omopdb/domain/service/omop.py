@@ -1,11 +1,13 @@
 """Define the OmopDB service contract and its repository boundary.
 
-`BaseOmopService` registers person upload and retrieval handlers and delegates
-specimen lookup to `BaseOmopRepository`.
+`BaseOmopService` registers person upload and retrieval handlers, delegates
+cohort and specimen lookups to `BaseOmopRepository`, and adds trace entries to
+cohorts and specimens.
 """
 
 from abc import abstractmethod
 
+from gen_epix.commondb.services.trace import add_traces
 from gen_epix.fastapp import BaseService
 from gen_epix.omopdb.domain import command, model
 from gen_epix.omopdb.domain.enum import ServiceType
@@ -28,6 +30,12 @@ class BaseOmopService(BaseService[BaseOmopRepository]):
             command.RetrieveSpecimenIdsByCohortIdsCommand,
             self.retrieve_specimen_ids_by_cohort_ids,
         )
+        f(
+            command.RetrieveCohortIdsBySpecimenIdsCommand,
+            self.retrieve_cohort_ids_by_specimen_ids,
+        )
+        f(command.AddCohortTracesCommand, self.add_traces)
+        f(command.AddSpecimenTracesCommand, self.add_traces)
 
     @abstractmethod
     def upload_persons(
@@ -98,3 +106,36 @@ class BaseOmopService(BaseService[BaseOmopRepository]):
         return model.SpecimenIdsByCohortResult(
             specimen_ids_by_cohort_id=specimen_ids_by_cohort_id
         )
+
+    def retrieve_cohort_ids_by_specimen_ids(
+        self, cmd: command.RetrieveCohortIdsBySpecimenIdsCommand
+    ) -> model.CohortIdsBySpecimenResult:
+        """Retrieve cohort IDs grouped by specimen ID.
+
+        Args:
+            cmd: Command containing the specimen IDs and optional cohort definition.
+
+        Returns:
+            Cohort IDs grouped by specimen ID.
+        """
+        cohort_ids_by_specimen_id = self.repository.get_cohort_ids_by_specimen_ids(
+            specimen_ids=cmd.specimen_ids,
+            cohort_definition_id=cmd.cohort_definition_id,
+        )
+        return model.CohortIdsBySpecimenResult(
+            cohort_ids_by_specimen_id=cohort_ids_by_specimen_id
+        )
+
+    def add_traces(
+        self,
+        cmd: command.AddCohortTracesCommand | command.AddSpecimenTracesCommand,
+    ) -> model.TraceUpdateResult:
+        """Add trace entries to cohorts or specimens.
+
+        Args:
+            cmd: Command containing the trace entries per object ID.
+
+        Returns:
+            The requested IDs, split into updated, unchanged and missing.
+        """
+        return add_traces(self, cmd)

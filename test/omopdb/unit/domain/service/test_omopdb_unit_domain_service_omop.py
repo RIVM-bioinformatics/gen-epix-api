@@ -20,7 +20,9 @@ def test_register_handlers_registers_omop_commands() -> None:
         command.RetrievePersonsByIdCommand: object(),
         command.RetrievePersonsByQueryCommand: object(),
         command.RetrieveSpecimenIdsByCohortIdsCommand: object(),
+        command.RetrieveCohortIdsBySpecimenIdsCommand: object(),
     }
+    add_traces = object()
     service = SimpleNamespace(
         app=app,
         register_default_crud_handlers=lambda: default_crud_registrations.append(True),
@@ -30,12 +32,19 @@ def test_register_handlers_registers_omop_commands() -> None:
         retrieve_specimen_ids_by_cohort_ids=handlers[
             command.RetrieveSpecimenIdsByCohortIdsCommand
         ],
+        retrieve_cohort_ids_by_specimen_ids=handlers[
+            command.RetrieveCohortIdsBySpecimenIdsCommand
+        ],
+        add_traces=add_traces,
     )
 
     BaseOmopService.register_handlers(service)
 
     assert default_crud_registrations == [True]
-    assert registrations == handlers
+    assert registrations == handlers | {
+        command.AddCohortTracesCommand: add_traces,
+        command.AddSpecimenTracesCommand: add_traces,
+    }
 
 
 @pytest.mark.parametrize("cohort_count", [0, 2], ids=["empty", "multiple"])

@@ -61,6 +61,21 @@ class SpecimenIdsByCohortResult(Model):
     )
 
 
+class CohortIdsBySpecimenResult(Model):
+    """Represents a mapping from each requested specimen identifier to the cohorts it belongs to."""
+
+    ENTITY: ClassVar = Entity(
+        snake_case_plural_name="cohort_ids_by_specimen_results",
+        persistable=False,
+    )
+    cohort_ids_by_specimen_id: dict[UUID, list[UUID]] = Field(
+        description=(
+            "Map from specimen_id to the cohort_ids whose subject and date window "
+            "contain the specimen. Specimens without a cohort are left out."
+        )
+    )
+
+
 class PersonQuery(Model):
     """Represents a query for retrieving persons by demographic criteria.
 

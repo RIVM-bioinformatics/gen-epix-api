@@ -5,7 +5,7 @@ from uuid import UUID
 
 from pydantic import Field, field_validator
 
-from gen_epix.commondb.domain.command import Command, CrudCommand
+from gen_epix.commondb.domain.command import AddTracesCommand, Command, CrudCommand
 from gen_epix.commondb.domain.command.base import UploadBatchCommandMixin
 from gen_epix.omopdb.domain import model
 
@@ -61,8 +61,11 @@ class RetrievePersonsByIdCommand(Command):
 class RetrieveSpecimenIdsByCohortIdsCommand(Command):
     """Represents a request to retrieve specimen IDs for a set of cohorts.
 
-    Specimen IDs are equivalent to SEQDB sample IDs. Cohort IDs are equivalent
-    to CASEDB case IDs, and the query is scoped by a cohort definition ID.
+    A specimen belongs to a cohort when it is of the cohort's subject and was
+    collected within the cohort's date window. The query is scoped by a cohort
+    definition ID. The SEQDB samples and CASEDB cases of specimens and cohorts are
+    found through their trace fields (Specimen.seqdb_sample_trace,
+    Cohort.casedb_case_trace).
     """
 
     cohort_definition_id: UUID = Field(description="The cohort definition ID.")
@@ -75,6 +78,51 @@ class RetrieveSpecimenIdsByCohortIdsCommand(Command):
         if len(set(cohort_ids)) != len(cohort_ids):
             raise ValueError("cohort_ids must be unique")
         return cohort_ids
+
+
+class RetrieveCohortIdsBySpecimenIdsCommand(Command):
+    """Represents a request to retrieve cohort IDs for a set of specimens.
+
+    The reverse of RetrieveSpecimenIdsByCohortIdsCommand: a specimen belongs to a
+    cohort when it is of the cohort's subject and was collected within the
+    cohort's date window. Optionally scoped by a cohort definition ID.
+    """
+
+    specimen_ids: list[UUID] = Field(description="The specimen IDs to look up. UNIQUE")
+    cohort_definition_id: UUID | None = Field(
+        default=None,
+        description="The cohort definition ID to limit the cohorts to, or None for all cohort definitions.",
+    )
+
+    @field_validator("specimen_ids", mode="after")
+    @classmethod
+    def _validate_specimen_ids(cls, specimen_ids: list[UUID]) -> list[UUID]:
+        """Validate that requested specimen identifiers are unique."""
+        if len(set(specimen_ids)) != len(specimen_ids):
+            raise ValueError("specimen_ids must be unique")
+        return specimen_ids
+
+
+class AddCohortTracesCommand(AddTracesCommand):
+    """Represents a request to add entries to the trace fields of cohorts.
+
+    Cohort.casedb_case_trace holds the CASEDB cases derived from the cohort, as
+    {case_id: case_type_id}. Entries are only added, see AddTracesCommand.
+    """
+
+    MODEL_CLASS: ClassVar = model.Cohort
+    TRACE_FIELD_NAMES: ClassVar = frozenset({"casedb_case_trace"})
+
+
+class AddSpecimenTracesCommand(AddTracesCommand):
+    """Represents a request to add entries to the trace fields of specimens.
+
+    Specimen.seqdb_sample_trace holds the SEQDB samples that are the same physical
+    sample, as {sample_id: None}. Entries are only added, see AddTracesCommand.
+    """
+
+    MODEL_CLASS: ClassVar = model.Specimen
+    TRACE_FIELD_NAMES: ClassVar = frozenset({"seqdb_sample_trace"})
 
 
 # CRUD commands

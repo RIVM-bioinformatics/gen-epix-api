@@ -235,23 +235,23 @@ class CaseQueryResult(Model):
     )
 
 
-class CaseCohortLink(Model):
-    """Represents a non-persistable link from a case to an OMOP cohort."""
+class CaseOmopdbCohortTrace(Model):
+    """Represents one entry of Case.omopdb_cohort_trace: a case and an omopdb cohort it was derived from."""
 
     ENTITY: ClassVar = Entity(
-        snake_case_plural_name="case_cohort_links",
+        snake_case_plural_name="case_omopdb_cohort_traces",
         persistable=False,
     )
     case_id: UUID = Field(description="The ID of the case.")
     cohort_id: UUID = Field(
         description="The ID of the omopdb cohort linked to this case.",
     )
-    cohort_definition_id: UUID = Field(
-        description="The ID of the omopdb cohort definition linked to this case.",
+    cohort_definition_id: UUID | None = Field(
+        description="The ID of the omopdb cohort definition of the cohort, the scope of the trace entry. None if the trace entry has no scope.",
     )
 
     def is_null(self) -> bool:
-        """Return whether the case has no linked cohort.
+        """Return whether this is the placeholder for a case without a cohort trace.
 
         A null link is indicated by NULL_ID as the cohort_id and
         cohort_definition_id.

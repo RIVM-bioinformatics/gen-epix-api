@@ -4,7 +4,7 @@ from datetime import date, datetime
 from typing import Any, ClassVar
 from uuid import UUID
 
-from pydantic import Field, field_validator
+from pydantic import Field, field_serializer, field_validator
 
 from gen_epix.commondb.domain.model import BaseIdentifier
 from gen_epix.commondb.domain.model import ModelNoId as Model
@@ -990,6 +990,21 @@ class Specimen(Model, DataLineageMixin):
         default=None,
         description="User guidance:\nNot part of OMOP CDM. The id of the Organization that provided the data for this Specimen.\nETL conventions:\nNone",
     )
+    seqdb_sample_trace: dict[UUID, UUID | None] = Field(
+        default_factory=dict,
+        description=r"User guidance:\nNot part of OMOP CDM. The seqdb sample(s) that are the same physical sample as this specimen, as {sample_id: None}. Used to trace the specimen forward to seqdb; the samples trace back through Sample.omopdb_specimen_trace. The value is reserved for a scope and is currently None. UUID keys and non-null values are serialized as strings.\nETL conventions:\nNone",
+    )
+
+    @field_validator("seqdb_sample_trace", mode="before")
+    @classmethod
+    def _validate_trace(cls, value: Any) -> Any:
+        """Read a missing (NULL) trace as an empty one."""
+        return {} if value is None else value
+
+    @field_serializer("seqdb_sample_trace", mode="plain")
+    def _serialize_trace(self, value: dict[UUID, UUID | None]) -> dict[str, str | None]:
+        """Serialize trace UUID keys and non-null values as strings."""
+        return {str(x): None if y is None else str(y) for x, y in value.items()}
 
     @field_validator(
         "specimen_concept_id",

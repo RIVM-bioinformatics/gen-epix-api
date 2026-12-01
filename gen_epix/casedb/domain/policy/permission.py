@@ -65,7 +65,7 @@ class RoleGenerator(CommonRoleGenerator):
             ),
             # retrieve
             (
-                command.RetrieveCaseCohortLinksByCaseTypeCommand,
+                command.RetrieveCaseOmopdbCohortTracesByCaseTypeCommand,
                 PermissionTypeSet.E,
             ),
             # abac

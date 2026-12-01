@@ -72,6 +72,44 @@ class OmopSARepository(SARepository, BaseOmopRepository):
                 result.setdefault(cohort_id, []).append(specimen_id)
             return result
 
+    def get_cohort_ids_by_specimen_ids(
+        self,
+        specimen_ids: list[UUID],
+        cohort_definition_id: UUID | None = None,
+    ) -> dict[UUID, list[UUID]]:
+        """See parent class method."""
+        if not specimen_ids:
+            return {}
+        with self.uow() as uow:
+            assert isinstance(uow, SAUnitOfWork)
+            conditions: list[sa.ColumnElement[bool]] = [
+                sa_model.Specimen.specimen_id.in_(specimen_ids)
+            ]
+            if cohort_definition_id is not None:
+                conditions.append(
+                    sa_model.Cohort.cohort_definition_id == cohort_definition_id
+                )
+            stmt = (
+                sa.select(sa_model.Specimen.specimen_id, sa_model.Cohort.cohort_id)
+                .join(
+                    sa_model.Cohort,
+                    sa.and_(
+                        sa_model.Cohort.subject_id == sa_model.Specimen.person_id,
+                        sa_model.Specimen.specimen_date
+                        >= sa_model.Cohort.cohort_start_date,
+                        sa_model.Specimen.specimen_date
+                        <= sa_model.Cohort.cohort_end_date,
+                    ),
+                )
+                .where(*conditions)
+            )
+            result: dict[UUID, list[UUID]] = {}
+            for specimen_id, cohort_id in uow.session.execute(stmt):
+                if specimen_id is None or cohort_id is None:
+                    continue
+                result.setdefault(specimen_id, []).append(cohort_id)
+            return result
+
     def get_full_persons_by_person_ids(
         self,
         person_ids: list[UUID],

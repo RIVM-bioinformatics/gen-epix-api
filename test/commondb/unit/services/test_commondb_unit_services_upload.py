@@ -3104,6 +3104,39 @@ class TestUploadEdgeCases(BaseUploadTestCase):
         assert content == expected
         assert is_updated is expected_updated
 
+    @pytest.mark.parametrize(
+        "content,updates,expected,expected_updated",
+        [
+            ({"a": "x"}, None, {"a": "x"}, False),
+            ({"a": "x"}, {"a": "x"}, {"a": "x"}, False),
+            ({}, {"a": None}, {"a": None}, True),
+            ({"a": "x"}, {"b": "y"}, {"a": "x", "b": "y"}, True),
+            ({"a": "x"}, {"a": None}, {"a": "x"}, False),
+            ({"a": None}, {"a": "x"}, {"a": "x"}, True),
+            ({"a": "x"}, {"a": "y"}, {"a": "y"}, True),
+        ],
+        ids=[
+            "none-updates",
+            "same-value",
+            "add-key-with-none",
+            "add-key",
+            "none-keeps-existing-scope",
+            "scope-fills-none",
+            "scope-replaced",
+        ],
+    )
+    def test_add_to_sub_field_dict_never_removes_keys(
+        self,
+        content: dict[str, str | None],
+        updates: dict[str, str | None] | None,
+        expected: dict[str, str | None],
+        expected_updated: bool,
+    ) -> None:
+        is_updated = self.batch_uploader.add_to_sub_field_dict(content, updates)
+
+        assert content == expected
+        assert is_updated is expected_updated
+
 
 @pytest.mark.parametrize(
     "parent_exists,on_exists,on_new,expected_status,info_code",

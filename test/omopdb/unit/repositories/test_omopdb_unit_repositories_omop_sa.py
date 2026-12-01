@@ -194,3 +194,23 @@ def test_specimen_ids_are_grouped_into_distinct_cohort_date_windows(
     assert set(result[_COHORT1_ID]) == set(_SPECIMEN_IDS[:2])
     assert set(result[_COHORT2_ID]) == set(_SPECIMEN_IDS[2:])
     assert not set(result[_COHORT1_ID]) & set(result[_COHORT2_ID])
+
+
+def test_cohort_ids_by_specimen_ids_follow_cohort_date_windows(
+    _omop_session: Session,
+) -> None:
+    repo = _make_query_repo(_omop_session)
+
+    result = repo.get_cohort_ids_by_specimen_ids(_SPECIMEN_IDS)
+    scoped = repo.get_cohort_ids_by_specimen_ids(
+        _SPECIMEN_IDS[:1], cohort_definition_id=UUID(int=0)
+    )
+
+    assert result == {
+        _SPECIMEN_IDS[0]: [_COHORT1_ID],
+        _SPECIMEN_IDS[1]: [_COHORT1_ID],
+        _SPECIMEN_IDS[2]: [_COHORT2_ID],
+        _SPECIMEN_IDS[3]: [_COHORT2_ID],
+    }
+    assert scoped == {}
+    assert repo.get_cohort_ids_by_specimen_ids([]) == {}

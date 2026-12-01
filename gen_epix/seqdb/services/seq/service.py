@@ -4,6 +4,7 @@ import datetime
 from collections.abc import Iterable
 from uuid import UUID
 
+from gen_epix.commondb.services.trace import AddOnlyFieldsCrudMixin
 from gen_epix.seqdb.domain import command, model
 from gen_epix.seqdb.domain.repository import BaseSeqRepository
 from gen_epix.seqdb.domain.service import BaseSeqService
@@ -97,8 +98,13 @@ from gen_epix.seqdb.services.seq.retrieve_seq_distances_by_seq_profiles import (
 from gen_epix.seqdb.services.seq.upload import seq_service_upload_samples
 
 
-class SeqService(BaseSeqService):
-    """Encapsulates seqdb commands through specialized service operations."""
+class SeqService(AddOnlyFieldsCrudMixin, BaseSeqService):
+    """Encapsulates seqdb commands through specialized service operations.
+
+    CRUD updates keep the stored trace fields of samples.
+    """
+
+    STORED_MODEL_FIELD_PROPS = model.STORED_MODEL_FIELD_PROPS
 
     def upload_samples(
         self,

@@ -37,6 +37,12 @@ class Sample(Base, RowMetadataMixin):
     )
     code: Mapped[str] = create_mapped_column(DOMAIN, model.Sample, "code")
     props: Mapped[dict[str, str]] = create_mapped_column(DOMAIN, model.Sample, "props")
+    omopdb_specimen_trace: Mapped[dict[UUID, UUID | None]] = create_mapped_column(
+        DOMAIN, model.Sample, "omopdb_specimen_trace"
+    )
+    casedb_case_trace: Mapped[dict[UUID, UUID | None]] = create_mapped_column(
+        DOMAIN, model.Sample, "casedb_case_trace"
+    )
 
 
 class SampleDataCollectionLink(Base, RowMetadataMixin):

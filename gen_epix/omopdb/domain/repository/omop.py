@@ -75,3 +75,29 @@ class BaseOmopRepository(BaseRepository):
             NotImplementedError: Always, until a repository implements the query.
         """
         raise NotImplementedError()
+
+    @abc.abstractmethod
+    def get_cohort_ids_by_specimen_ids(
+        self,
+        specimen_ids: list[UUID],
+        cohort_definition_id: UUID | None = None,
+    ) -> dict[UUID, list[UUID]]:
+        """Return cohort IDs grouped by specimen ID.
+
+        The reverse of `get_specimen_ids_by_cohort_ids`: a specimen belongs to a
+        cohort when the cohort's subject is the specimen's person and the
+        specimen date lies within the cohort's start and end date (inclusive).
+
+        Args:
+            specimen_ids: Specimen identifiers to include.
+            cohort_definition_id: Cohort definition to limit the cohorts to, or
+                None for all cohort definitions.
+
+        Returns:
+            Cohort identifiers grouped by specimen identifier. Specimens without a
+            cohort are left out.
+
+        Raises:
+            NotImplementedError: Always, until a repository implements the query.
+        """
+        raise NotImplementedError()

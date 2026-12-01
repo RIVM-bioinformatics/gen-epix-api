@@ -7,7 +7,7 @@ from pydantic import ValidationError
 
 from gen_epix.casedb.domain.model.case.non_persistable import (
     BaseCaseRights,
-    CaseCohortLink,
+    CaseOmopdbCohortTrace,
     CaseQuery,
     CaseQueryResult,
     CaseRights,
@@ -381,7 +381,7 @@ class TestCaseQueryResult:
             CaseQueryResult(case_query=CaseQuery(case_type_id=uuid4()), case_ids=[])  # type: ignore[call-arg]
 
 
-class TestCaseCohortLink:
+class TestCaseOmopdbCohortTrace:
     @pytest.mark.parametrize(
         "cohort_id, cohort_definition_id, expected",
         [
@@ -392,7 +392,7 @@ class TestCaseCohortLink:
         ],
     )
     def test_is_null(self, cohort_id, cohort_definition_id, expected: bool) -> None:
-        link = CaseCohortLink(
+        link = CaseOmopdbCohortTrace(
             case_id=uuid4(),
             cohort_id=cohort_id,
             cohort_definition_id=cohort_definition_id,
@@ -401,7 +401,7 @@ class TestCaseCohortLink:
 
     def test_requires_ids(self) -> None:
         with pytest.raises(ValidationError):
-            CaseCohortLink(case_id=uuid4())  # type: ignore[call-arg]
+            CaseOmopdbCohortTrace(case_id=uuid4())  # type: ignore[call-arg]
 
 
 class TestRefDataAccess:

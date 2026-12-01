@@ -92,6 +92,12 @@ from gen_epix.commondb.domain.command.rbac import (
 )
 from gen_epix.omopdb.domain import enum
 from gen_epix.omopdb.domain.command.omop import (
+    AddCohortTracesCommand as AddCohortTracesCommand,
+)
+from gen_epix.omopdb.domain.command.omop import (
+    AddSpecimenTracesCommand as AddSpecimenTracesCommand,
+)
+from gen_epix.omopdb.domain.command.omop import (
     CareSiteCrudCommand as CareSiteCrudCommand,
 )
 from gen_epix.omopdb.domain.command.omop import (
@@ -211,6 +217,9 @@ from gen_epix.omopdb.domain.command.omop import (
     RelationshipCrudCommand as RelationshipCrudCommand,
 )
 from gen_epix.omopdb.domain.command.omop import (
+    RetrieveCohortIdsBySpecimenIdsCommand as RetrieveCohortIdsBySpecimenIdsCommand,
+)
+from gen_epix.omopdb.domain.command.omop import (
     RetrievePersonsByIdCommand as RetrievePersonsByIdCommand,
 )
 from gen_epix.omopdb.domain.command.omop import (
@@ -315,6 +324,9 @@ COMMANDS_BY_SERVICE_TYPE: dict[enum.ServiceType, set[type[fastapp.Command]]] = {
         RetrievePersonsByIdCommand,
         RetrievePersonsByQueryCommand,
         RetrieveSpecimenIdsByCohortIdsCommand,
+        RetrieveCohortIdsBySpecimenIdsCommand,
+        AddCohortTracesCommand,
+        AddSpecimenTracesCommand,
         VisitDetailCrudCommand,
         VisitDetailIdentifierCrudCommand,
         VisitOccurrenceCrudCommand,

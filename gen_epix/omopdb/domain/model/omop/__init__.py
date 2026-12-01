@@ -112,6 +112,9 @@ from gen_epix.omopdb.domain.model.omop.health_system import Provider as Provider
 # Metadata domain imports
 from gen_epix.omopdb.domain.model.omop.metadata import CdmSource as CdmSource
 from gen_epix.omopdb.domain.model.omop.metadata import Metadata as Metadata
+from gen_epix.omopdb.domain.model.omop.non_persistable import (
+    CohortIdsBySpecimenResult as CohortIdsBySpecimenResult,
+)
 from gen_epix.omopdb.domain.model.omop.non_persistable import FullPerson as FullPerson
 from gen_epix.omopdb.domain.model.omop.non_persistable import PersonQuery as PersonQuery
 from gen_epix.omopdb.domain.model.omop.non_persistable import (
