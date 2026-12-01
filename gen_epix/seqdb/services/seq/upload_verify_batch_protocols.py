@@ -58,7 +58,8 @@ def _verify_batch_protocols(
     A batch protocol that is already stored as the same protocol is skipped. Any other
     match with a stored protocol, by id, by code or by protocol type and git commit
     hash, is a conflict. A new protocol needs a stored anchor of the same pipeline.
-    Conflicts and missing anchors are batch-level errors.
+    Conflicts and missing anchors are batch-level errors. See
+    docs/02b-Batch-Upload.md for where the pending protocols are used.
 
     Args:
         self: Batch uploader whose pending link objects receive the accepted protocols.

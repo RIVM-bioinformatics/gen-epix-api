@@ -51,7 +51,7 @@ class BatchUploader:
         self._stored_objs: dict[type[Model], dict[UUID, Model]] = {}
         # Linked objects that the batch itself provides and that verification accepted,
         # by model class. They are not stored until the upsert, but verify_link_id
-        # resolves links to them as if they were.
+        # resolves links to them as if they were. See docs/02b-Batch-Upload.md.
         self.pending_link_objs: dict[type[Model], list[Model]] = {}
 
         # Derive some constants for convenience
