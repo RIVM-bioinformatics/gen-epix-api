@@ -303,7 +303,7 @@ If no extractable file changed, the run exits without rewriting the graph.
 **Workflow automation:**
 
 - **Post-merge to `dev`**: Graph updates are committed automatically after each successful merge
-- **On-demand**: Manually trigger via [Actions tab](../../actions/workflows/update-graphify.yml)
+- **On-demand**: Manually trigger via [Actions tab](https://github.com/RIVM-bioinformatics/gen-epix-api/actions/workflows/update-graphify.yml)
 - **Caching**: Graphify uses `.graphify_cache/` to speed up incremental runs on large corpora
 
 **Community labelling is a manual step**
