@@ -341,11 +341,11 @@ Source: `.github/copilot-instructions.md#L29-L32`)
 
 When local startup breaks, reason in stages:
 
-1. **Env stack construction** — `set_env_variables()` builds the settings file list. Invalid mode names raise `ValueError`. (Source: `gen_epix/commondb/util.py#L74-L119`)
+1. **Env stack construction** — `set_env_variables()` builds the settings file list. Unknown IDP or repository mode names raise `KeyError`. (Source: `gen_epix/commondb/domain/util.py#L80-L169`)
 2. **Settings file load** — `SettingsManager` reads and validates. Missing files raise `FileNotFoundError`. (Source: `gen_epix/commondb/config/settings_manager.py#L43-L67`)
 3. **App startup** — `uvicorn.run()` starts the ASGI server. Composition failures are logged and re-raised. (Source: `gen_epix/commondb/env.py#L185-L197`)
 
-Operator Note: `CASEDB` env setup also sets `SEQDB` env variables, so multi-app sessions can be affected by launching casedb first. (Source: `gen_epix/commondb/util.py#L61-L64`)
+Operator Note: `CASEDB` env setup also sets `SEQDB` env variables, so multi-app sessions can be affected by launching casedb first. (Source: `gen_epix/commondb/domain/util.py#L125-L128`)
 
 ---
 
@@ -355,7 +355,7 @@ Operator Note: `CASEDB` env setup also sets `SEQDB` env variables, so multi-app 
 - `.github/workflows/main.yml#L73-L197`
 - `mypy.ini#L1-L80`
 - `test/test_client/linter.py#L50-L58`
-- `gen_epix/commondb/util.py#L61-L119`
+- `gen_epix/commondb/domain/util.py#L35-L169`
 - `gen_epix/commondb/config/settings_manager.py#L43-L67`
 - `gen_epix/commondb/env.py#L185-L197`
 - `pyproject.toml` and `uv.lock`
