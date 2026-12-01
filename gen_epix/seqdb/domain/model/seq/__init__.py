@@ -63,6 +63,9 @@ from gen_epix.seqdb.domain.model.seq.tree import (
     TreeAlgorithmClass as TreeAlgorithmClass,
 )
 from gen_epix.seqdb.domain.model.seq.upload import AlleleForUpload as AlleleForUpload
+from gen_epix.seqdb.domain.model.seq.upload import (
+    ProtocolForUpload as ProtocolForUpload,
+)
 from gen_epix.seqdb.domain.model.seq.upload import ReadSetForUpload as ReadSetForUpload
 from gen_epix.seqdb.domain.model.seq.upload import (
     SampleBatchForUpload as SampleBatchForUpload,

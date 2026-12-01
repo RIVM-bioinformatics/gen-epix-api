@@ -63,6 +63,7 @@ from gen_epix.seqdb.domain.model.seq import LocusSet as LocusSet
 from gen_epix.seqdb.domain.model.seq import PcrMeasurement as PcrMeasurement
 from gen_epix.seqdb.domain.model.seq import PhylogeneticTree as PhylogeneticTree
 from gen_epix.seqdb.domain.model.seq import Protocol as Protocol
+from gen_epix.seqdb.domain.model.seq import ProtocolForUpload as ProtocolForUpload
 from gen_epix.seqdb.domain.model.seq import ProtocolSet as ProtocolSet
 from gen_epix.seqdb.domain.model.seq import ProtocolSetMember as ProtocolSetMember
 from gen_epix.seqdb.domain.model.seq import QualityMixin as QualityMixin
@@ -164,6 +165,7 @@ SORTED_MODELS_BY_SERVICE_TYPE: dict[enum.ServiceType, list[type[fastapp.Model]]]
         ReadSetForUpload,
         SeqForUpload,
         AlleleForUpload,
+        ProtocolForUpload,
         SeqProfileForUpload,
         SampleForUpload,
         FullSample,

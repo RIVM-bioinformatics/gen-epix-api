@@ -452,6 +452,16 @@ class ProtocolTypeSet(Enum):
         }
     )
     IS_SEQ_DISTANCE = frozenset({ProtocolType.SEQ_DISTANCE})
+    # Types of commit-derived protocols that a sample upload may register (see
+    # ProtocolForUpload)
+    REGISTRABLE_IN_UPLOAD = frozenset(
+        {
+            ProtocolType.ASSEMBLY,
+            ProtocolType.SEQ_CLASSIFICATION,
+            ProtocolType.SEQ_PROFILE,
+            ProtocolType.AST_PREDICTION,
+        }
+    )
 
 
 class SeqProfileType(IntEnumWithJsonSchemaMixin, IntEnum):

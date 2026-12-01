@@ -32,6 +32,7 @@ from gen_epix.seqdb.domain.model.seq.distance import (
 from gen_epix.seqdb.domain.model.seq.locus import Allele
 from gen_epix.seqdb.domain.model.seq.pheno import AstMeasurement, PcrMeasurement
 from gen_epix.seqdb.domain.model.seq.profile import SeqProfile, SeqProfileIdentifier
+from gen_epix.seqdb.domain.model.seq.protocol import Protocol
 from gen_epix.seqdb.domain.model.seq.reads import ReadSet, ReadSetIdentifier
 from gen_epix.seqdb.domain.model.seq.sample import Sample, SampleIdentifier
 from gen_epix.seqdb.domain.model.seq.seq import (
@@ -476,6 +477,58 @@ class AlleleForUpload(Allele):
     )
 
 
+class ProtocolForUpload(Protocol):
+    """Represents a new commit-derived protocol of a known pipeline, for upload.
+
+    A sample upload registers it in the same unit of work as its samples. Whether the
+    upload accepts it, given the protocols already stored, is decided by the upload
+    itself (see UploadSamplesCommand); this model only checks the protocol on its own.
+
+    Model validation: git_repository_uri and git_commit_hash are required, the
+    protocol type must be in ProtocolTypeSet.REGISTRABLE_IN_UPLOAD, and the code must
+    be ``<prefix>.<git_commit_hash>`` with a non-empty prefix. The id must equal
+    Protocol.derive_id(code); a null id is replaced by it.
+    """
+
+    ENTITY: ClassVar = Protocol.model_entity().clone(update={"persistable": False})
+    NAME: ClassVar = "ProtocolForUpload"
+
+    id: UUID = Field(
+        default=NULL_ID,
+        description="The UUID of the protocol. Must equal Protocol.derive_id(code). If "
+        "the null ID is put, it is derived from the code.",
+    )
+
+    @model_validator(mode="after")
+    def _validate_registrable(self) -> Self:
+        """Require a commit-derived protocol of a registrable type and derive its id."""
+        if self.git_repository_uri is None or self.git_commit_hash is None:
+            raise ValueError(
+                "git_repository_uri and git_commit_hash must be filled for a protocol "
+                "for upload."
+            )
+        if self.protocol_type not in enum.ProtocolTypeSet.REGISTRABLE_IN_UPLOAD.value:
+            raise ValueError(
+                f"Protocols of type {self.protocol_type.name} cannot be registered by "
+                "an upload."
+            )
+        prefix, _, suffix = self.code.rpartition(".")
+        if not prefix or suffix != self.git_commit_hash:
+            raise ValueError(
+                f"Protocol code {self.code} must be <prefix>.<git_commit_hash>, with "
+                f"git_commit_hash {self.git_commit_hash}."
+            )
+        derived_id = self.derive_id(self.code)
+        if self.id == NULL_ID:
+            self.id = derived_id
+        elif self.id != derived_id:
+            raise ValueError(
+                f"Protocol id {self.id} must equal {derived_id}, derived from code "
+                f"{self.code}."
+            )
+        return self
+
+
 class SeqClassificationForUpload(SeqClassification, ValidateRefDataIdCodeMixin):
     """Represents a sequence classification intended for upload.
 
@@ -687,8 +740,10 @@ def _extend_upload_result_errors(
 class SampleBatchForUpload(BaseBatchForUpload):
     """Represents a batch of samples intended for upload.
 
-    The batch can include new reference data and alleles required to store its
-    samples.
+    The batch can include new reference data required to store its samples: alleles
+    and commit-derived protocols.
+
+    Model validation: Batch protocol codes must be unique.
     """
 
     ENTITY: ClassVar = SampleForUpload.model_entity().clone()
@@ -706,6 +761,26 @@ class SampleBatchForUpload(BaseBatchForUpload):
         default=None,
         description="All unique allele_ids present in any of the sample allele profiles and that are not yet stored. Their locus_id must be set either to the correct locus ID or to the NULL_ID. In the latter case the locus_id will be derived from the allele profiles, where this information is implicitly or explicitly stored. Providing the new alleles separately allows to provide them only once instead of repeatedly for each allele profile that contains them. In addition, it avoids having to have two separate calls, first to store the new alleles and then the new profiles. Any additional alleles that were already stored, or are not known to be stored, may be included as well.",
     )
+
+    protocols: list[ProtocolForUpload] | None = Field(
+        default=None,
+        description="New commit-derived protocols of known pipelines that children in "
+        "this batch reference and that may not be stored yet. They are created in the "
+        "same unit of work as the samples. A protocol that is already stored "
+        "identically is skipped; see UploadSamplesCommand for the rules a new one must "
+        "meet. Codes must be unique within the batch.",
+    )
+
+    @model_validator(mode="after")
+    def _validate_unique_protocol_codes(self) -> Self:
+        """Require each batch protocol code to occur only once."""
+        codes = [x.code for x in self.protocols or []]
+        duplicates = sorted({x for x in codes if codes.count(x) > 1})
+        if duplicates:
+            raise ValueError(
+                f"Batch protocols must have unique codes, duplicated: {duplicates}."
+            )
+        return self
 
     # Computed fields
     @computed_field  # type: ignore[prop-decorator]
@@ -813,6 +888,54 @@ class SampleBatchForUpload(BaseBatchForUpload):
         ]
         self.alleles = trimmed or None
 
+    def _get_children_with_protocol(self) -> list[Any]:
+        """Return every child of every sample, all of which reference a protocol."""
+        return [
+            child
+            for sample in self.samples
+            for field_name in SampleForUpload.CHILDREN_FIELD_NAME_MAP.values()
+            for child in getattr(sample, field_name) or []
+        ]
+
+    def get_referenced_protocol_ids(self) -> set[UUID]:
+        """Return every protocol id referenced by any child of any sample.
+
+        Children that reference their protocol by code only (protocol_id is the null
+        ID) are not included; see get_referenced_protocol_codes.
+        """
+        return {
+            x.protocol_id
+            for x in self._get_children_with_protocol()
+            if x.protocol_id != NULL_ID
+        }
+
+    def get_referenced_protocol_codes(self) -> set[str]:
+        """Return every protocol code referenced by any child of any sample."""
+        return {
+            x.protocol_code
+            for x in self._get_children_with_protocol()
+            if getattr(x, "protocol_code", None)
+        }
+
+    def get_unreferenced_protocols(self) -> list[ProtocolForUpload]:
+        """Return the batch protocols that no child references, by id or by code."""
+        referenced_ids = self.get_referenced_protocol_ids()
+        referenced_codes = self.get_referenced_protocol_codes()
+        return [
+            x
+            for x in self.protocols or []
+            if x.id not in referenced_ids and x.code not in referenced_codes
+        ]
+
+    def trim_protocols(self) -> None:
+        """Drop protocols from self.protocols that no child references, in place."""
+        if not self.protocols:
+            return
+        unreferenced_ids = {x.id for x in self.get_unreferenced_protocols()}
+        self.protocols = [
+            x for x in self.protocols if x.id not in unreferenced_ids
+        ] or None
+
     def _rebuild_with_parents(
         self,
         parents: list[ParentForUpload],
@@ -820,9 +943,10 @@ class SampleBatchForUpload(BaseBatchForUpload):
         id: UUID | None = None,
         created_at: datetime.datetime | None = None,
     ) -> Self:
-        """Rebuild with a new parent list, then re-trim alleles to match it."""
+        """Rebuild with a new parent list, then re-trim alleles and protocols to match it."""
         result = super()._rebuild_with_parents(parents, id=id, created_at=created_at)
         result.trim_alleles()
+        result.trim_protocols()
         return result
 
     @classmethod
@@ -833,14 +957,15 @@ class SampleBatchForUpload(BaseBatchForUpload):
         id: UUID | None = None,
         created_at: datetime.datetime | None = None,
     ) -> Self:
-        """Merge batches, unioning alleles by id (first occurrence wins) before pruning.
+        """Merge batches, unioning alleles and protocols by id (first wins) before pruning.
 
         Union rather than the base class's plain "copy batches[0]" behavior:
         result.alleles must cover every source's alleles or the merged batch
         can reference alleles present in neither source (a hard error
         server-side). Stays None only when every source's alleles is None -
         a non-None result here can manufacture a spurious "missing allele"
-        requirement out of nothing.
+        requirement out of nothing. Protocols are unioned the same way, since
+        a child may reference a protocol that only another source carries.
         """
         cls._check_mergeable(batches)
         allele_map: dict[UUID, AlleleForUpload] = {}
@@ -852,7 +977,16 @@ class SampleBatchForUpload(BaseBatchForUpload):
                     assert allele.id is not None
                     allele_map.setdefault(allele.id, allele)
         merged_alleles = list(allele_map.values()) if any_alleles_present else None
-        seed = batches[0].model_copy(update={"alleles": merged_alleles})
+        protocol_map: dict[UUID, ProtocolForUpload] = {}
+        for batch in batches:
+            for protocol in batch.protocols or []:
+                protocol_map.setdefault(protocol.id, protocol)
+        seed = batches[0].model_copy(
+            update={
+                "alleles": merged_alleles,
+                "protocols": list(protocol_map.values()) or None,
+            }
+        )
         parents = [
             parent for batch in batches for parent in batch.get_parents_for_upload()
         ]
