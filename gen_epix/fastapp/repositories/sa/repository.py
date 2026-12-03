@@ -13,7 +13,8 @@ from sqlalchemy.engine import make_url
 from sqlalchemy.exc import ArgumentError, SAWarning
 from sqlalchemy.orm import Session, sessionmaker
 
-import gen_epix.fastapp.exc as exc
+from gen_epix.fastapp import exc
+from gen_epix.fastapp._thread_state import ThreadStack
 from gen_epix.fastapp.domain.entity import Entity
 from gen_epix.fastapp.enum import CrudOperation, IsolationLevel, IsolationLevelSet
 from gen_epix.fastapp.model import Model
@@ -398,7 +399,7 @@ class SARepository(BaseRepository):
         # Initialize remaining properties
         self._mapper_by_model: dict[type[Any], BaseSAMapper] = {}
         self._mapper_by_row: dict[type[Any], BaseSAMapper] = {}
-        self._uow_context_stack: list[BaseUnitOfWork] = []
+        self._uow_state = ThreadStack[BaseUnitOfWork]()
 
         # Register mappers if necessary
         if register_mappers:
@@ -440,17 +441,18 @@ class SARepository(BaseRepository):
 
         Nests within the active UoW when already inside a context.
         """
-        if self._uow_context_stack:
+        stack = self._uow_state.stack
+        if stack:
             # Nested within another context -> reuse the session of that context
             if kwargs:
                 raise exc.RepositoryServiceError(
                     "b78b8c87",
                     "Cannot pass arguments when creating a nested UnitOfWork",
                 )
-            last_uow: SAUnitOfWork = self._uow_context_stack[-1]  # type: ignore[assignment]
+            last_uow = cast(SAUnitOfWork, stack[-1])
             return SAUnitOfWork(
                 last_uow.session,
-                context_stack=self._uow_context_stack,
+                context_stack=stack,
             )
         isolation_level: IsolationLevel = kwargs.pop(
             "isolation_level", self._default_isolation_level
@@ -462,7 +464,7 @@ class SARepository(BaseRepository):
                 expire_on_commit=expire_on_commit,
                 **kwargs,
             ),
-            context_stack=self._uow_context_stack,
+            context_stack=stack,
         )
 
     def get_session(

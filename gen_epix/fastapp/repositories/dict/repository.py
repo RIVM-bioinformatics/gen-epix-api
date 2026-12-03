@@ -6,9 +6,10 @@ import json
 import pickle
 import zipfile
 from collections.abc import Callable, Hashable, Iterable
-from functools import partial
+from functools import partial, wraps
 from pathlib import Path
-from typing import Any, Literal, cast
+from threading import RLock
+from typing import Any, Concatenate, Literal, cast
 
 from gen_epix.fastapp import exc
 from gen_epix.fastapp.domain.entity import Entity
@@ -19,6 +20,22 @@ from gen_epix.fastapp.repositories.dict.unit_of_work import DictUnitOfWork
 from gen_epix.fastapp.repository import BaseRepository
 from gen_epix.fastapp.unit_of_work import BaseUnitOfWork
 from gen_epix.filter import CompositeFilter, Filter, LogicalOperator
+
+
+def _synchronized[**Params, Result](
+    method: Callable[Concatenate["DictRepository", Params], Result],
+) -> Callable[Concatenate["DictRepository", Params], Result]:
+    """Decorator to synchronize access to repository methods using a reentrant lock."""
+
+    @wraps(method)
+    def locked(
+        repository: "DictRepository", /, *args: Params.args, **kwargs: Params.kwargs
+    ) -> Result:
+        """Acquire the repository's lock before executing the method."""
+        with repository._store_lock:
+            return method(repository, *args, **kwargs)
+
+    return locked
 
 
 class DictRepository(BaseRepository):
@@ -163,6 +180,7 @@ class DictRepository(BaseRepository):
         # Initialize properties
         entities = list(entities)
         self._db = dict(db.items())
+        self._store_lock = RLock()
         self._timestamp_factory = timestamp_factory
         self._entities = set(entities)
         self._links: dict[
@@ -387,6 +405,7 @@ class DictRepository(BaseRepository):
             case _:
                 raise NotImplementedError(f"Operation {operation} not implemented")
 
+    @_synchronized
     def read_fields(
         self,
         uow: BaseUnitOfWork,
@@ -396,14 +415,13 @@ class DictRepository(BaseRepository):
         filter: Filter | None = None,
         **kwargs: Any,
     ) -> Iterable[tuple]:
-        """Yield tuples of the requested field values for each matching object."""
-        all_objs_iterable = self._db[model_class].values()
+        """Return a snapshot of the requested fields without retaining the store lock."""
+        objects: Iterable[Model] = self._db[model_class].values()
         if filter:
-            for obj in filter.filter_rows(all_objs_iterable, is_model=True):
-                yield tuple(getattr(obj, x) for x in field_names)
-        else:
-            for obj in all_objs_iterable:
-                yield tuple(getattr(obj, x) for x in field_names)
+            objects = filter.filter_rows(objects, is_model=True)
+        return iter(
+            [tuple(getattr(obj, name) for name in field_names) for obj in objects]
+        )
 
     def uow(self, **kwargs: Any) -> BaseUnitOfWork:
         """Return a no-op unit of work for the in-memory backend."""
@@ -417,6 +435,7 @@ class DictRepository(BaseRepository):
         # domain models
         return filter, None
 
+    @_synchronized
     def verify_valid_ids(
         self,
         uow: BaseUnitOfWork,
@@ -436,6 +455,7 @@ class DictRepository(BaseRepository):
         if verify_duplicate:
             DictRepository._verify_duplicate_ids(model_class, obj_ids)
 
+    @_synchronized
     def read_all(
         self,
         model_class: type[Model],
@@ -516,6 +536,7 @@ class DictRepository(BaseRepository):
             **kwargs,
         )[0]
 
+    @_synchronized
     def read_some(
         self,
         model_class: type[Model],
@@ -564,6 +585,7 @@ class DictRepository(BaseRepository):
             **kwargs,
         )[0]
 
+    @_synchronized
     def upsert_some(
         self,
         user_id: Hashable,
@@ -782,6 +804,7 @@ class DictRepository(BaseRepository):
         """Delete the object with the given id and return its id."""
         return self.delete_some(model_class, [obj_id], **kwargs)[0]
 
+    @_synchronized
     def delete_some(
         self,
         model_class: type[Model],
@@ -824,6 +847,7 @@ class DictRepository(BaseRepository):
             df.pop(obj_id)
         return obj_ids
 
+    @_synchronized
     def delete_all(
         self,
         model_class: type[Model],
@@ -870,11 +894,13 @@ class DictRepository(BaseRepository):
             return len(obj_ids)
         return obj_ids if return_id else None
 
+    @_synchronized
     def exists_one(self, model_class: type[Model], obj_id: Hashable) -> bool:
         """Return True if an object with obj_id exists in the store."""
         df = self._db[model_class]
         return obj_id in df
 
+    @_synchronized
     def exists_some(
         self, model_class: type[Model], obj_ids: Iterable[Hashable]
     ) -> list[bool]:

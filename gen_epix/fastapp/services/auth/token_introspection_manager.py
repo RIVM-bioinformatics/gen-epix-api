@@ -5,6 +5,7 @@ import datetime
 import logging
 import ssl
 import urllib.parse
+from threading import Lock
 from typing import Any, TypedDict
 
 import httpx
@@ -77,6 +78,9 @@ class TokenIntrospectionManager:
             last_checked: int
 
         self._introspection_cache: dict[str, IntrospectionCacheEntry] = {}
+        self._cache_lock = Lock()
+        self._endpoint_lock = Lock()
+        self._token_locks = tuple(Lock() for _ in range(64))
         self._introspection_endpoint_cache: IntrospectionEndpointRetrievalCacheEntry = {
             "endpoint": None,
             "last_checked": 0,
@@ -121,6 +125,10 @@ class TokenIntrospectionManager:
 
     def _get_cached_introspection_endpoint(self) -> str:
         """Return cached introspection endpoint."""
+        with self._endpoint_lock:
+            return self._resolve_introspection_endpoint()
+
+    def _resolve_introspection_endpoint(self) -> str:
         now = self._now()
         endpoint = self._introspection_endpoint_cache.get("endpoint")
         last_checked = self._introspection_endpoint_cache.get("last_checked", 0)
@@ -136,7 +144,16 @@ class TokenIntrospectionManager:
 
     def introspect_token(self, jwt_token: str, claims: dict[str, Any]) -> None:
         """Introspect token."""
+        with self._token_locks[hash(jwt_token) % len(self._token_locks)]:
+            self._check_token(jwt_token, claims)
+
+    def _check_token(self, jwt_token: str, claims: dict[str, Any]) -> None:
+        """Check the validity of the given token using introspection."""
         now = self._now()
+        # TODO: Benchmark warm-cache hits for distinct tokens across cache sizes and
+        # worker counts. If pruning is a bottleneck, sweep periodically instead,
+        # but check the requested entry's expiry on every lookup and keep refreshes
+        # for the same token serialized.
         self._prune_expired_introspection_cache(now)
         if self._is_cached_introspection_token_inactive(jwt_token):
             if self.logger:
@@ -180,11 +197,14 @@ class TokenIntrospectionManager:
     def _prune_expired_introspection_cache(self, now: int | None = None) -> None:
         """Prune expired introspection cache."""
         time_stamp = now or self._now()
-        expired_keys = [
-            x for x, y in self._introspection_cache.items() if y["exp"] <= time_stamp
-        ]
-        for x in expired_keys:
-            self._introspection_cache.pop(x, None)
+        with self._cache_lock:
+            expired_keys = [
+                x
+                for x, y in self._introspection_cache.items()
+                if y["exp"] <= time_stamp
+            ]
+            for x in expired_keys:
+                self._introspection_cache.pop(x, None)
 
     def _is_cached_introspection_token_inactive(self, jwt_token: str) -> bool:
         """Return whether cached introspection token inactive."""
@@ -204,11 +224,12 @@ class TokenIntrospectionManager:
         self, jwt_token: str, active: bool | None, exp: int, now: int | None = None
     ) -> None:
         """Update introspection cache."""
-        self._introspection_cache[jwt_token] = {
-            "active": active,
-            "last_checked": now or self._now(),
-            "exp": exp,
-        }
+        with self._cache_lock:
+            self._introspection_cache[jwt_token] = {
+                "active": active,
+                "last_checked": now or self._now(),
+                "exp": exp,
+            }
 
     def _introspect_token_with_server(self, jwt_token: str) -> bool | None:
         """Introspect token with server."""
