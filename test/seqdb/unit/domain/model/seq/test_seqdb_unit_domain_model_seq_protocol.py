@@ -18,7 +18,7 @@ SEQ_DISTANCE types). The _minimal_protocol_data helper handles this convention.
 import json
 from datetime import datetime, timezone
 from typing import Any
-from uuid import UUID, uuid4
+from uuid import UUID, uuid4, uuid5
 
 import pytest
 from pydantic import ValidationError
@@ -388,10 +388,9 @@ class TestProtocolDeriveId:
             "fad40725-134a-5f82-9f77-1b86080ceb1d"
         )
 
-    def test_is_reproducible(self) -> None:
-        assert Protocol.derive_id("SEQUENCING.ILLUMINA") == Protocol.derive_id(
-            "SEQUENCING.ILLUMINA"
-        )
+    def test_is_uuid5_of_namespace_and_code(self) -> None:
+        code = "SEQUENCING.ILLUMINA"
+        assert Protocol.derive_id(code) == uuid5(PROTOCOL_ID_NAMESPACE, code)
 
     @pytest.mark.parametrize(
         "code_a, code_b",

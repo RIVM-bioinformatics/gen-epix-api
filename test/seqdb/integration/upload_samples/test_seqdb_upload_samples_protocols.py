@@ -362,7 +362,8 @@ class TestRejectedProtocolStoresNothing:
         assert batch_result.has_log_code(code)
         assert len(_protocols_by_code(env, protocol.code)) == n_stored_before
         stored_codes = _stored_sample_codes(env)
-        assert good_sample.sample is not None and sample.sample is not None
+        assert good_sample.sample is not None
+        assert sample.sample is not None
         assert good_sample.sample.code not in stored_codes
         assert sample.sample.code not in stored_codes
 
