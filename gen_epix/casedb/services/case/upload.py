@@ -427,7 +427,57 @@ class CaseBatchUploader(BatchUploader):
                 sample_id=sample_result.id,
             )
 
+        if not verify_only:
+            self._add_traces_to_skipped_samples(
+                cmd, batch_result, upload_samples_cmd, seqdb_retval
+            )
         return success
+
+    def _add_traces_to_skipped_samples(
+        self,
+        cmd: command.UploadCasesCommand,
+        batch_result: model.CaseBatchUploadResult,
+        upload_samples_cmd: seqdb_command.UploadSamplesCommand,
+        seqdb_retval: seqdb_model.SampleBatchUploadResult,
+    ) -> None:
+        """Add the case traces of existing samples that the upload skipped.
+
+        With `on_exists=SKIP`, an existing sample is not written, so the
+        Sample.casedb_case_trace entries built for it are lost, while its new
+        read sets and seqs are still stored and their cases get the sample in
+        Case.seqdb_sample_trace. Without this step, the case would point to the
+        sample but the sample not back to the case. The entries are added with
+        `AddSampleTracesCommand`, which changes only the trace field, so the rest
+        of the skipped sample stays untouched as `on_exists=SKIP` demands.
+        """
+        traces: dict[UUID, dict[str, dict[UUID, UUID | None]]] = {}
+        for sample_for_upload, sample_result in zip(
+            upload_samples_cmd.sample_batch.samples, seqdb_retval.samples
+        ):
+            sample = sample_for_upload.sample
+            if (
+                sample is None
+                or not sample.casedb_case_trace
+                or sample_result.status != EtlStatus.SKIPPED
+                or sample_result.is_new
+                or self.is_null(sample_result.id)
+            ):
+                continue
+            assert sample_result.id is not None
+            traces[sample_result.id] = {
+                "casedb_case_trace": dict(sample.casedb_case_trace)
+            }
+        if not traces:
+            return
+        trace_result: seqdb_model.TraceUpdateResult = self.service.app.handle(
+            seqdb_command.AddSampleTracesCommand(user=cmd.user, traces=traces)
+        )
+        if trace_result.missing_ids:
+            batch_result.add_warning(
+                "3f9b6d20",
+                f"Skipped samples not found when adding their case traces: "
+                f"{sorted(str(x) for x in trace_result.missing_ids)}",
+            )
 
     @staticmethod
     def _map_one_child_result_collection(
@@ -1056,15 +1106,23 @@ class CaseBatchUploader(BatchUploader):
         self,
         sample_for_upload: seqdb_model.SampleForUpload,
         case: model.Case | None,
+        case_result: model.CaseUploadResult,
     ) -> None:
         """Add the case to Sample.casedb_case_trace, as {case_id: case_type_id}.
 
         A sample shared by several cases of the batch gets each of them. A case
         without an ID yet (a new case during verification) is not traced; the
-        upload that follows the case upsert traces it.
+        upload that follows the case upsert traces it. A case that is not stored
+        is not traced either: a failed case, or a new case left out by
+        `on_new=SKIP`, which can come with its own ID. The trace is add-only, so
+        an entry for a case that does not exist could never be removed.
         """
         sample = sample_for_upload.sample
         if case is None or sample is None or self.is_null(case.id):
+            return
+        if case_result.status == EtlStatus.FAILED or (
+            case_result.is_new and case_result.status == EtlStatus.SKIPPED
+        ):
             return
         assert case.id is not None
         sample.casedb_case_trace[case.id] = case.case_type_id
@@ -1102,7 +1160,9 @@ class CaseBatchUploader(BatchUploader):
             if sample_index is None:
                 return False
             sample_for_upload = samples_for_upload[sample_index]
-            self._trace_sample_to_case(sample_for_upload, case_for_upload.case)
+            self._trace_sample_to_case(
+                sample_for_upload, case_for_upload.case, case_result
+            )
             assert sample_for_upload.read_sets is not None
             # Add read set
             sample_for_upload.read_sets.append(
@@ -1158,7 +1218,9 @@ class CaseBatchUploader(BatchUploader):
             if sample_index is None:
                 return False
             sample_for_upload = samples_for_upload[sample_index]
-            self._trace_sample_to_case(sample_for_upload, case_for_upload.case)
+            self._trace_sample_to_case(
+                sample_for_upload, case_for_upload.case, case_result
+            )
             assert sample_for_upload.seqs is not None
             # Add sequence
             sample_for_upload.seqs.append(

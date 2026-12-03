@@ -1,4 +1,4 @@
-from uuid import uuid4
+from uuid import UUID, uuid4
 
 import pytest
 
@@ -1065,3 +1065,134 @@ def test_map_one_child_result_collection_traces_case_to_sample(
     assert case is not None and other_case is not None
     assert case.seqdb_sample_trace == {sample_id: None}
     assert other_case.seqdb_sample_trace == {}
+
+
+@pytest.mark.parametrize(
+    "is_new, status",
+    [
+        (True, case_upload.EtlStatus.SKIPPED),
+        (False, case_upload.EtlStatus.FAILED),
+        (True, case_upload.EtlStatus.FAILED),
+    ],
+)
+def test_get_upload_samples_command_does_not_trace_case_that_is_not_stored(
+    monkeypatch: pytest.MonkeyPatch, is_new: bool, status: case_upload.EtlStatus
+) -> None:
+    uploader = _make_uploader(monkeypatch)
+    cmd, batch_result, _, _ = _make_sample_upload_cmd_and_result()
+    case = cmd.case_batch.cases[0].case
+    assert case is not None
+    case.id = uuid4()
+    batch_result.cases[0].is_new = is_new
+    batch_result.cases[0].status = status
+
+    _, samples_cmd, _ = uploader._get_upload_samples_command(cmd, batch_result)
+
+    assert samples_cmd is not None
+    sample = samples_cmd.sample_batch.samples[0].sample
+    assert sample is not None
+    assert sample.casedb_case_trace == {}
+
+
+def test_get_upload_samples_command_traces_existing_skipped_case(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    uploader = _make_uploader(monkeypatch)
+    cmd, batch_result, _, _ = _make_sample_upload_cmd_and_result()
+    case = cmd.case_batch.cases[0].case
+    assert case is not None
+    case.id = uuid4()
+    batch_result.cases[0].is_new = False
+    batch_result.cases[0].status = case_upload.EtlStatus.SKIPPED
+
+    _, samples_cmd, _ = uploader._get_upload_samples_command(cmd, batch_result)
+
+    assert samples_cmd is not None
+    sample = samples_cmd.sample_batch.samples[0].sample
+    assert sample is not None
+    assert sample.casedb_case_trace == {case.id: case.case_type_id}
+
+
+def _make_samples_cmd_and_retval(
+    case_trace: dict, status: case_upload.EtlStatus, is_new: bool
+) -> tuple[Mock, Mock, UUID]:
+    sample_id = uuid4()
+    upload_samples_cmd = Mock()
+    upload_samples_cmd.sample_batch.samples = [
+        Mock(sample=Mock(casedb_case_trace=case_trace))
+    ]
+    seqdb_retval = Mock(samples=[Mock(id=sample_id, status=status, is_new=is_new)])
+    return upload_samples_cmd, seqdb_retval, sample_id
+
+
+def test_add_traces_to_skipped_samples_adds_case_trace_of_existing_skipped_sample(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    uploader = _make_uploader(monkeypatch)
+    uploader.service = Mock()
+    uploader.service.app.handle.return_value = (
+        case_upload.seqdb_model.TraceUpdateResult()
+    )
+    case_trace = {uuid4(): uuid4()}
+    upload_samples_cmd, seqdb_retval, sample_id = _make_samples_cmd_and_retval(
+        case_trace, case_upload.EtlStatus.SKIPPED, False
+    )
+    cmd = Mock(user=None)
+    batch_result = Mock()
+
+    uploader._add_traces_to_skipped_samples(
+        cmd, batch_result, upload_samples_cmd, seqdb_retval
+    )
+
+    trace_cmd = uploader.service.app.handle.call_args.args[0]
+    assert isinstance(trace_cmd, case_upload.seqdb_command.AddSampleTracesCommand)
+    assert trace_cmd.traces == {sample_id: {"casedb_case_trace": case_trace}}
+    batch_result.add_warning.assert_not_called()
+
+
+@pytest.mark.parametrize(
+    "case_trace, status, is_new",
+    [
+        ({uuid4(): uuid4()}, case_upload.EtlStatus.UPDATED, False),
+        ({uuid4(): uuid4()}, case_upload.EtlStatus.CREATED, True),
+        ({uuid4(): uuid4()}, case_upload.EtlStatus.SKIPPED, True),
+        ({}, case_upload.EtlStatus.SKIPPED, False),
+    ],
+)
+def test_add_traces_to_skipped_samples_leaves_other_samples(
+    monkeypatch: pytest.MonkeyPatch,
+    case_trace: dict,
+    status: case_upload.EtlStatus,
+    is_new: bool,
+) -> None:
+    uploader = _make_uploader(monkeypatch)
+    uploader.service = Mock()
+    upload_samples_cmd, seqdb_retval, _ = _make_samples_cmd_and_retval(
+        case_trace, status, is_new
+    )
+
+    uploader._add_traces_to_skipped_samples(
+        Mock(user=None), Mock(), upload_samples_cmd, seqdb_retval
+    )
+
+    uploader.service.app.handle.assert_not_called()
+
+
+def test_add_traces_to_skipped_samples_warns_about_missing_samples(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    uploader = _make_uploader(monkeypatch)
+    uploader.service = Mock()
+    upload_samples_cmd, seqdb_retval, sample_id = _make_samples_cmd_and_retval(
+        {uuid4(): uuid4()}, case_upload.EtlStatus.SKIPPED, False
+    )
+    uploader.service.app.handle.return_value = (
+        case_upload.seqdb_model.TraceUpdateResult(missing_ids=[sample_id])
+    )
+    batch_result = Mock()
+
+    uploader._add_traces_to_skipped_samples(
+        Mock(user=None), batch_result, upload_samples_cmd, seqdb_retval
+    )
+
+    assert batch_result.add_warning.call_args.args[0] == "3f9b6d20"
