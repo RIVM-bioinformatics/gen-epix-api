@@ -30,10 +30,6 @@ class BaseOmopService(BaseService[BaseOmopRepository]):
             command.RetrieveSpecimenIdsByCohortIdsCommand,
             self.retrieve_specimen_ids_by_cohort_ids,
         )
-        f(
-            command.RetrieveCohortIdsBySpecimenIdsCommand,
-            self.retrieve_cohort_ids_by_specimen_ids,
-        )
         f(command.AddCohortTracesCommand, self.add_traces)
         f(command.AddSpecimenTracesCommand, self.add_traces)
 
@@ -105,25 +101,6 @@ class BaseOmopService(BaseService[BaseOmopRepository]):
         )
         return model.SpecimenIdsByCohortResult(
             specimen_ids_by_cohort_id=specimen_ids_by_cohort_id
-        )
-
-    def retrieve_cohort_ids_by_specimen_ids(
-        self, cmd: command.RetrieveCohortIdsBySpecimenIdsCommand
-    ) -> model.CohortIdsBySpecimenResult:
-        """Retrieve cohort IDs grouped by specimen ID.
-
-        Args:
-            cmd: Command containing the specimen IDs and optional cohort definition.
-
-        Returns:
-            Cohort IDs grouped by specimen ID.
-        """
-        cohort_ids_by_specimen_id = self.repository.get_cohort_ids_by_specimen_ids(
-            specimen_ids=cmd.specimen_ids,
-            cohort_definition_id=cmd.cohort_definition_id,
-        )
-        return model.CohortIdsBySpecimenResult(
-            cohort_ids_by_specimen_id=cohort_ids_by_specimen_id
         )
 
     def add_traces(

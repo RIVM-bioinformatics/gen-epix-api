@@ -81,47 +81,6 @@ class OmopDictRepository(DictRepository, BaseOmopRepository):
         )
         return self._get_specimen_ids_in_cohort_ranges(person_id_to_cohorts)
 
-    def get_cohort_ids_by_specimen_ids(
-        self,
-        specimen_ids: list[UUID],
-        cohort_definition_id: UUID | None = None,
-    ) -> dict[UUID, list[UUID]]:
-        """See parent class method."""
-        specimen_id_set = frozenset(specimen_ids)
-        specimens = [
-            x
-            for x in self.db[model.Specimen].values()
-            if isinstance(x, model.Specimen)
-            and x.specimen_id in specimen_id_set
-            and x.specimen_date is not None
-        ]
-        if not specimens:
-            return {}
-        person_id_set = {x.person_id for x in specimens}
-        person_id_to_cohorts: dict[UUID, list[model.Cohort]] = {}
-        for cohort in self.db[model.Cohort].values():
-            assert isinstance(cohort, model.Cohort)
-            if cohort.cohort_id is None or cohort.subject_id not in person_id_set:
-                continue
-            if (
-                cohort_definition_id is not None
-                and cohort.cohort_definition_id != cohort_definition_id
-            ):
-                continue
-            person_id_to_cohorts.setdefault(cohort.subject_id, []).append(cohort)
-        result: dict[UUID, list[UUID]] = {}
-        for specimen in specimens:
-            for cohort in person_id_to_cohorts.get(specimen.person_id, []):
-                if (
-                    cohort.cohort_start_date
-                    <= specimen.specimen_date
-                    <= cohort.cohort_end_date
-                ):
-                    result.setdefault(specimen.specimen_id, []).append(  # type: ignore[arg-type]
-                        cohort.cohort_id  # type: ignore[arg-type]
-                    )
-        return result
-
     def get_full_persons_by_person_ids(
         self,
         person_ids: list[UUID],

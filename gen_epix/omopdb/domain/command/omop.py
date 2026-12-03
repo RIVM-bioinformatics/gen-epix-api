@@ -80,29 +80,6 @@ class RetrieveSpecimenIdsByCohortIdsCommand(Command):
         return cohort_ids
 
 
-class RetrieveCohortIdsBySpecimenIdsCommand(Command):
-    """Represents a request to retrieve cohort IDs for a set of specimens.
-
-    The reverse of RetrieveSpecimenIdsByCohortIdsCommand: a specimen belongs to a
-    cohort when it is of the cohort's subject and was collected within the
-    cohort's date window. Optionally scoped by a cohort definition ID.
-    """
-
-    specimen_ids: list[UUID] = Field(description="The specimen IDs to look up. UNIQUE")
-    cohort_definition_id: UUID | None = Field(
-        default=None,
-        description="The cohort definition ID to limit the cohorts to, or None for all cohort definitions.",
-    )
-
-    @field_validator("specimen_ids", mode="after")
-    @classmethod
-    def _validate_specimen_ids(cls, specimen_ids: list[UUID]) -> list[UUID]:
-        """Validate that requested specimen identifiers are unique."""
-        if len(set(specimen_ids)) != len(specimen_ids):
-            raise ValueError("specimen_ids must be unique")
-        return specimen_ids
-
-
 class AddCohortTracesCommand(AddTracesCommand):
     """Represents a request to add entries to the trace fields of cohorts.
 

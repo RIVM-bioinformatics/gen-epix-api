@@ -54,9 +54,6 @@ from gen_epix.omopdb.domain.model.omop import CareSite as CareSite
 from gen_epix.omopdb.domain.model.omop import CdmSource as CdmSource
 from gen_epix.omopdb.domain.model.omop import Cohort as Cohort
 from gen_epix.omopdb.domain.model.omop import CohortDefinition as CohortDefinition
-from gen_epix.omopdb.domain.model.omop import (
-    CohortIdsBySpecimenResult as CohortIdsBySpecimenResult,
-)
 from gen_epix.omopdb.domain.model.omop import Concept as Concept
 from gen_epix.omopdb.domain.model.omop import ConceptAncestor as ConceptAncestor
 from gen_epix.omopdb.domain.model.omop import ConceptClass as ConceptClass
@@ -252,7 +249,6 @@ SORTED_MODELS_BY_SERVICE_TYPE: dict[enum.ServiceType, list[type[fastapp.Model]]]
         PersonBatchForUpload,
         PersonBatchUploadResult,
         SpecimenIdsByCohortResult,
-        CohortIdsBySpecimenResult,
         TraceUpdateResult,
     ],
 }

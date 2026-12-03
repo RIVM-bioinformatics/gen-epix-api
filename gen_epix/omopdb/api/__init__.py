@@ -12,9 +12,6 @@ from gen_epix.commondb.api.trace_schema import (
     AddTracesRequestBody as AddTracesRequestBody,
 )
 from gen_epix.omopdb.api.omop_schema import (
-    RetrieveCohortIdsBySpecimenIdsRequestBody as RetrieveCohortIdsBySpecimenIdsRequestBody,
-)
-from gen_epix.omopdb.api.omop_schema import (
     RetrievePersonsByIdsRequestBody as RetrievePersonsByIdsRequestBody,
 )
 from gen_epix.omopdb.api.omop_schema import (

@@ -14,9 +14,6 @@ from gen_epix.fastapp.api.crud_endpoint_generator import CrudEndpointGenerator
 # The request and response models stay importable from this module
 # pylint: disable=useless-import-alias, unused-import
 from gen_epix.omopdb.api.omop_schema import (
-    RetrieveCohortIdsBySpecimenIdsRequestBody as RetrieveCohortIdsBySpecimenIdsRequestBody,
-)
-from gen_epix.omopdb.api.omop_schema import (
     RetrievePersonsByIdsRequestBody as RetrievePersonsByIdsRequestBody,
 )
 from gen_epix.omopdb.api.omop_schema import (
@@ -131,32 +128,6 @@ def create_omop_endpoints(
                     user=user,
                     cohort_definition_id=request_body.cohort_definition_id,
                     cohort_ids=request_body.cohort_ids,
-                ),
-            ),
-        )
-
-    @router.post(
-        "/retrieve/cohort_ids_by_specimen_ids",
-        operation_id="retrieve__cohort_ids_by_specimen_ids",
-        name="Retrieve cohort IDs by specimen IDs",
-        description=command.RetrieveCohortIdsBySpecimenIdsCommand.__doc__,
-    )
-    async def retrieve__cohort_ids_by_specimen_ids(
-        user: registered_user_dependency,  # type: ignore
-        request_body: RetrieveCohortIdsBySpecimenIdsRequestBody,
-    ) -> model.CohortIdsBySpecimenResult:
-        """Delegate a specimen cohort-ID retrieval command for the user."""
-        return cast(
-            model.CohortIdsBySpecimenResult,
-            handle_command(
-                app=app,
-                user=user,
-                exception_code="5d3a8c1e",
-                input_handle_exception=handle_exception,
-                input_command=command.RetrieveCohortIdsBySpecimenIdsCommand(
-                    user=user,
-                    specimen_ids=request_body.specimen_ids,
-                    cohort_definition_id=request_body.cohort_definition_id,
                 ),
             ),
         )

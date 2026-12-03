@@ -20,7 +20,6 @@ def test_register_handlers_registers_omop_commands() -> None:
         command.RetrievePersonsByIdCommand: object(),
         command.RetrievePersonsByQueryCommand: object(),
         command.RetrieveSpecimenIdsByCohortIdsCommand: object(),
-        command.RetrieveCohortIdsBySpecimenIdsCommand: object(),
     }
     add_traces = object()
     service = SimpleNamespace(
@@ -31,9 +30,6 @@ def test_register_handlers_registers_omop_commands() -> None:
         retrieve_persons_by_query=handlers[command.RetrievePersonsByQueryCommand],
         retrieve_specimen_ids_by_cohort_ids=handlers[
             command.RetrieveSpecimenIdsByCohortIdsCommand
-        ],
-        retrieve_cohort_ids_by_specimen_ids=handlers[
-            command.RetrieveCohortIdsBySpecimenIdsCommand
         ],
         add_traces=add_traces,
     )

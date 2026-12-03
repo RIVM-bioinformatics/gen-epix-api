@@ -25,9 +25,6 @@ class OmopdbClient(CommondbClient):
         command.RetrieveSpecimenIdsByCohortIdsCommand: (
             "/retrieve/specimen_ids_by_cohort_ids"
         ),
-        command.RetrieveCohortIdsBySpecimenIdsCommand: (
-            "/retrieve/cohort_ids_by_specimen_ids"
-        ),
         command.AddCohortTracesCommand: "/add/cohort_traces",
         command.AddSpecimenTracesCommand: "/add/specimen_traces",
     }
@@ -39,7 +36,6 @@ class OmopdbClient(CommondbClient):
         command.RetrievePersonsByIdCommand: 45.0,
         command.RetrievePersonsByQueryCommand: 45.0,
         command.RetrieveSpecimenIdsByCohortIdsCommand: 45.0,
-        command.RetrieveCohortIdsBySpecimenIdsCommand: 45.0,
         command.AddCohortTracesCommand: 45.0,
         command.AddSpecimenTracesCommand: 45.0,
     }
@@ -67,10 +63,6 @@ class OmopdbClient(CommondbClient):
         self.register_handler(
             command.RetrieveSpecimenIdsByCohortIdsCommand,
             self.retrieve_specimen_ids_by_cohort_ids,
-        )
-        self.register_handler(
-            command.RetrieveCohortIdsBySpecimenIdsCommand,
-            self.retrieve_cohort_ids_by_specimen_ids,
         )
         self.register_handler(command.AddCohortTracesCommand, self.add_traces)
         self.register_handler(command.AddSpecimenTracesCommand, self.add_traces)
@@ -130,22 +122,6 @@ class OmopdbClient(CommondbClient):
             model=request_body,
         )
         return model.SpecimenIdsByCohortResult(**response_body)
-
-    def retrieve_cohort_ids_by_specimen_ids(
-        self,
-        cmd: command.RetrieveCohortIdsBySpecimenIdsCommand,
-    ) -> model.CohortIdsBySpecimenResult:
-        """Retrieve cohort IDs for the given specimen IDs."""
-        request_body = api.RetrieveCohortIdsBySpecimenIdsRequestBody(
-            specimen_ids=cmd.specimen_ids,
-            cohort_definition_id=cmd.cohort_definition_id,
-        )
-        response_body: dict[str, Any] = self.request(  # type: ignore[assignment]
-            cmd,
-            HttpMethod.POST,
-            model=request_body,
-        )
-        return model.CohortIdsBySpecimenResult(**response_body)
 
     def add_traces(
         self,
