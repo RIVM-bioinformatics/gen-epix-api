@@ -5,6 +5,7 @@ calls `add_traces` with its service, and mixes `AddOnlyFieldsCrudMixin` into the
 services that hold models with trace fields, so that CRUD updates keep them.
 """
 
+from collections.abc import Iterable
 from typing import Any, ClassVar
 from uuid import UUID
 
@@ -18,6 +19,52 @@ from gen_epix.fastapp.unit_of_work import BaseUnitOfWork
 from gen_epix.filter import UuidSetFilter
 
 _UPSERT_OPERATIONS = frozenset({CrudOperation.UPSERT_ONE, CrudOperation.UPSERT_SOME})
+
+# The number of IDs per read. A read by ID filter is one IN over all its IDs, and
+# SQL Server refuses a statement with more than 2100 parameters. Equal to the SQL
+# repository's default for its own reads by ID.
+MAX_IDS_PER_READ = 1000
+
+
+def read_by_ids(
+    service: BaseService,
+    uow: BaseUnitOfWork,
+    user_id: UUID | None,
+    model_class: type[Model],
+    obj_ids: Iterable[UUID],
+) -> list[Model]:
+    """Read the objects with the given IDs that exist, in chunks of IDs.
+
+    Every chunk is read in the given unit of work, so in one transaction. Unlike a
+    READ_SOME, an ID that does not exist is not an error: it is left out.
+
+    Args:
+        service: The service of the app that holds `model_class`.
+        uow: The unit of work to read in.
+        user_id: The ID of the user reading, if any.
+        model_class: The model to read.
+        obj_ids: The IDs to read.
+
+    Returns:
+        The objects that exist, in no particular order.
+    """
+    assert model_class.ENTITY is not None
+    id_field_name = model_class.ENTITY.id_field_name
+    assert id_field_name is not None
+    unique_ids = list(dict.fromkeys(obj_ids))
+    objs: list[Model] = []
+    for chunk_start in range(0, len(unique_ids), MAX_IDS_PER_READ):
+        chunk_ids = unique_ids[chunk_start : chunk_start + MAX_IDS_PER_READ]
+        objs.extend(
+            service.repository.crud(
+                uow,
+                user_id,
+                model_class,
+                CrudOperation.READ_ALL,
+                filter=UuidSetFilter(key=id_field_name, members=frozenset(chunk_ids)),
+            )
+        )
+    return objs
 
 
 def add_traces(service: BaseService, cmd: AddTracesCommand) -> TraceUpdateResult:
@@ -46,13 +93,7 @@ def add_traces(service: BaseService, cmd: AddTracesCommand) -> TraceUpdateResult
     user_id = cmd.user.id if cmd.user else None
     repository = service.repository
     with repository.uow() as uow:
-        existing_objs = repository.crud(
-            uow,
-            user_id,
-            model_class,
-            CrudOperation.READ_ALL,
-            filter=UuidSetFilter(key=id_field_name, members=frozenset(requested_ids)),
-        )
+        existing_objs = read_by_ids(service, uow, user_id, model_class, requested_ids)
         existing_obj_by_id = {getattr(x, id_field_name): x for x in existing_objs}
         updated_objs = []
         for obj_id in requested_ids:
@@ -140,12 +181,8 @@ class AddOnlyFieldsCrudMixin:
         if not obj_ids:
             return
         service: BaseService = self  # type: ignore[assignment]
-        stored_objs = service.repository.crud(
-            uow,
-            cmd.user.id if cmd.user else None,
-            model_class,
-            CrudOperation.READ_ALL,
-            filter=UuidSetFilter(key=id_field_name, members=frozenset(obj_ids)),
+        stored_objs = read_by_ids(
+            service, uow, cmd.user.id if cmd.user else None, model_class, obj_ids
         )
         stored_obj_by_id = {getattr(x, id_field_name): x for x in stored_objs}
         for obj in objs:

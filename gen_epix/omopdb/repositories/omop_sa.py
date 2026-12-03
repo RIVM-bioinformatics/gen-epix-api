@@ -80,35 +80,49 @@ class OmopSARepository(SARepository, BaseOmopRepository):
         """See parent class method."""
         if not specimen_ids:
             return {}
+        result: dict[UUID, list[UUID]] = {}
+        # One query per chunk of specimen IDs, in one unit of work: SQL Server
+        # refuses a statement with more than 2100 parameters
+        chunk_size = self._max_parameters_in_clause
         with self.uow() as uow:
             assert isinstance(uow, SAUnitOfWork)
-            conditions: list[sa.ColumnElement[bool]] = [
-                sa_model.Specimen.specimen_id.in_(specimen_ids)
-            ]
-            if cohort_definition_id is not None:
-                conditions.append(
-                    sa_model.Cohort.cohort_definition_id == cohort_definition_id
+            for chunk_start in range(0, len(specimen_ids), chunk_size):
+                chunk_ids = specimen_ids[chunk_start : chunk_start + chunk_size]
+                stmt = self._get_cohort_ids_by_specimen_ids_stmt(
+                    chunk_ids, cohort_definition_id
                 )
-            stmt = (
-                sa.select(sa_model.Specimen.specimen_id, sa_model.Cohort.cohort_id)
-                .join(
-                    sa_model.Cohort,
-                    sa.and_(
-                        sa_model.Cohort.subject_id == sa_model.Specimen.person_id,
-                        sa_model.Specimen.specimen_date
-                        >= sa_model.Cohort.cohort_start_date,
-                        sa_model.Specimen.specimen_date
-                        <= sa_model.Cohort.cohort_end_date,
-                    ),
-                )
-                .where(*conditions)
+                for specimen_id, cohort_id in uow.session.execute(stmt):
+                    if specimen_id is None or cohort_id is None:
+                        continue
+                    result.setdefault(specimen_id, []).append(cohort_id)
+        return result
+
+    @staticmethod
+    def _get_cohort_ids_by_specimen_ids_stmt(
+        specimen_ids: list[UUID],
+        cohort_definition_id: UUID | None,
+    ) -> sa.Select:
+        """Select (specimen_id, cohort_id) pairs whose cohort window holds the specimen."""
+        conditions: list[sa.ColumnElement[bool]] = [
+            sa_model.Specimen.specimen_id.in_(specimen_ids)
+        ]
+        if cohort_definition_id is not None:
+            conditions.append(
+                sa_model.Cohort.cohort_definition_id == cohort_definition_id
             )
-            result: dict[UUID, list[UUID]] = {}
-            for specimen_id, cohort_id in uow.session.execute(stmt):
-                if specimen_id is None or cohort_id is None:
-                    continue
-                result.setdefault(specimen_id, []).append(cohort_id)
-            return result
+        return (
+            sa.select(sa_model.Specimen.specimen_id, sa_model.Cohort.cohort_id)
+            .join(
+                sa_model.Cohort,
+                sa.and_(
+                    sa_model.Cohort.subject_id == sa_model.Specimen.person_id,
+                    sa_model.Specimen.specimen_date
+                    >= sa_model.Cohort.cohort_start_date,
+                    sa_model.Specimen.specimen_date <= sa_model.Cohort.cohort_end_date,
+                ),
+            )
+            .where(*conditions)
+        )
 
     def get_full_persons_by_person_ids(
         self,
