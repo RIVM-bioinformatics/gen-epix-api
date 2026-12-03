@@ -133,6 +133,12 @@ class BatchUploader:
     ) -> BaseBatchUploadResult:
         """Verify and upload a batch through the configured upload workflow.
 
+        The batch is written in one unit of work. If any write fails, the whole unit
+        of work is rolled back, the batch gets error ``05358e8a``, and every result
+        that was CREATED, UPDATED or DELETED before the failure is marked FAILED with
+        error ``70eb9e8b`` (see `mark_rolled_back`), so that no result reports an
+        object that was not stored.
+
         Args:
             cmd: Upload command carrying the batch and requesting user context.
 
@@ -220,6 +226,7 @@ class BatchUploader:
                     message="Upload had errors",
                 )
                 uow.rollback()
+                self.mark_rolled_back(batch_result)
                 batch_result.add_info(
                     code="7729440d",
                     message="Upload had errors, changes have been rolled back",
@@ -233,6 +240,19 @@ class BatchUploader:
         batch_result.resolve_status()
 
         return batch_result
+
+    def mark_rolled_back(self, batch_result: BaseBatchUploadResult) -> None:
+        """Mark the results of everything the rolled-back unit of work wrote.
+
+        Without this, a parent written before another item failed would still
+        report CREATED or UPDATED. Override when part of the batch is stored in
+        another transaction that the rollback does not undo.
+
+        Args:
+            batch_result: The batch result, after the rollback.
+        """
+        for parent_result in batch_result.get_parent_results():
+            parent_result.mark_rolled_back()
 
     def _handle_verification_failure(
         self,

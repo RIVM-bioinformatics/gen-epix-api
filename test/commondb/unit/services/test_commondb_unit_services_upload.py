@@ -2490,8 +2490,42 @@ class TestUploadEdgeCases(BaseUploadTestCase):
         identifier_results = batch_result.parents[0].identifiers
         assert identifier_results is not None
         assert identifier_results[0].has_log_code("d3ac4368")
-        assert identifier_results[1].status == EtlStatus.CREATED
+        # Created before the rollback, so marked as rolled back
+        assert identifier_results[1].status == EtlStatus.FAILED
+        assert identifier_results[1].has_log_code("70eb9e8b")
         assert self.uow.rollback.called
+
+    def test_failed_upsert_marks_parents_written_before_it_as_rolled_back(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """A parent written before another one failed must not report CREATED."""
+        cmd = self.create_command_for_parents(
+            [self.create_parent_for_upload(), self.create_parent_for_upload()]
+        )
+        monkeypatch.setattr(
+            self.batch_uploader, "verify_batch", lambda *args, **kwargs: True
+        )
+
+        def upsert_one_then_fail(
+            command: UploadParentsCommand,
+            batch_result: ParentBatchUploadResult,
+            uow: BaseUnitOfWork,
+        ) -> bool:
+            del command, uow
+            batch_result.parents[0].status = EtlStatus.CREATED
+            batch_result.parents[1].add_error("test0001", "write failed")
+            return False
+
+        monkeypatch.setattr(self.batch_uploader, "upsert_batch", upsert_one_then_fail)
+
+        batch_result = self.batch_uploader.upload_batch(cmd)
+
+        self.expectBatchFailed(batch_result)
+        assert batch_result.has_log_code("05358e8a")
+        assert self.uow.rollback.called
+        assert batch_result.parents[0].status == EtlStatus.FAILED
+        assert batch_result.parents[0].has_log_code("70eb9e8b")
+        assert not batch_result.parents[1].has_log_code("70eb9e8b")
 
     def test_upload_batch_requires_command_id(self) -> None:
         cmd = self.create_command_for_parents(

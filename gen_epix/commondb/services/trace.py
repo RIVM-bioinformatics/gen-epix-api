@@ -27,7 +27,7 @@ MAX_IDS_PER_READ = 1000
 
 
 def read_by_ids(
-    service: BaseService,
+    service: BaseService[Any],
     uow: BaseUnitOfWork,
     user_id: UUID | None,
     model_class: type[Model],
@@ -67,13 +67,11 @@ def read_by_ids(
     return objs
 
 
-def add_traces(service: BaseService, cmd: AddTracesCommand) -> TraceUpdateResult:
+def add_traces(service: BaseService[Any], cmd: AddTracesCommand) -> TraceUpdateResult:
     """Add the trace entries of the command to the objects that exist.
 
     The objects are read and the changed ones written back in one unit of work,
-    so entries added concurrently by another request are not lost within it. The
-    entries are merged with `BatchUploader.add_to_sub_field_dict`, the same
-    add-only merge a batch upload applies to trace fields.
+    so entries added concurrently by another request are not lost within it.
 
     Args:
         service: The service of the app that holds `cmd.MODEL_CLASS`.
@@ -82,45 +80,76 @@ def add_traces(service: BaseService, cmd: AddTracesCommand) -> TraceUpdateResult
     Returns:
         The requested object IDs, split into updated, unchanged and missing.
     """
-    model_class = cmd.MODEL_CLASS
+    if not cmd.traces:
+        return TraceUpdateResult()
+    with service.repository.uow() as uow:
+        return add_traces_in_uow(
+            service,
+            uow,
+            cmd.user.id if cmd.user else None,
+            cmd.MODEL_CLASS,
+            cmd.traces,
+        )
+
+
+def add_traces_in_uow(
+    service: BaseService[Any],
+    uow: BaseUnitOfWork,
+    user_id: UUID | None,
+    model_class: type[Model],
+    traces: dict[UUID, dict[str, dict[UUID, UUID | None]]],
+) -> TraceUpdateResult:
+    """Add trace entries to the objects that exist, in a given unit of work.
+
+    Only the trace fields change. The entries are merged with
+    `BatchUploader.add_to_sub_field_dict`, the same add-only merge a batch upload
+    applies to trace fields.
+
+    Args:
+        service: The service of the app that holds `model_class`.
+        uow: The unit of work to read and write in.
+        user_id: The ID of the user adding the traces, if any.
+        model_class: The model that holds the trace fields.
+        traces: The entries to add, per object ID and trace field.
+
+    Returns:
+        The requested object IDs, split into updated, unchanged and missing.
+    """
     assert model_class.ENTITY is not None
     id_field_name = model_class.ENTITY.id_field_name
     assert id_field_name is not None
-    requested_ids: list[UUID] = list(cmd.traces)
+    requested_ids: list[UUID] = list(traces)
     result = TraceUpdateResult()
     if not requested_ids:
         return result
-    user_id = cmd.user.id if cmd.user else None
-    repository = service.repository
-    with repository.uow() as uow:
-        existing_objs = read_by_ids(service, uow, user_id, model_class, requested_ids)
-        existing_obj_by_id = {getattr(x, id_field_name): x for x in existing_objs}
-        updated_objs = []
-        for obj_id in requested_ids:
-            obj = existing_obj_by_id.get(obj_id)
-            if obj is None:
-                result.missing_ids.append(obj_id)
-                continue
-            is_updated = False
-            for field_name, entries in cmd.traces[obj_id].items():
-                trace = getattr(obj, field_name)
-                if trace is None:
-                    trace = {}
-                    setattr(obj, field_name, trace)
-                is_updated |= BatchUploader.add_to_sub_field_dict(trace, entries)
-            if is_updated:
-                updated_objs.append(obj)
-                result.updated_ids.append(obj_id)
-            else:
-                result.unchanged_ids.append(obj_id)
-        if updated_objs:
-            repository.crud(
-                uow,
-                user_id,
-                model_class,
-                CrudOperation.UPDATE_SOME,
-                objs=updated_objs,
-            )
+    existing_objs = read_by_ids(service, uow, user_id, model_class, requested_ids)
+    existing_obj_by_id = {getattr(x, id_field_name): x for x in existing_objs}
+    updated_objs = []
+    for obj_id in requested_ids:
+        obj = existing_obj_by_id.get(obj_id)
+        if obj is None:
+            result.missing_ids.append(obj_id)
+            continue
+        is_updated = False
+        for field_name, entries in traces[obj_id].items():
+            trace = getattr(obj, field_name)
+            if trace is None:
+                trace = {}
+                setattr(obj, field_name, trace)
+            is_updated |= BatchUploader.add_to_sub_field_dict(trace, entries)
+        if is_updated:
+            updated_objs.append(obj)
+            result.updated_ids.append(obj_id)
+        else:
+            result.unchanged_ids.append(obj_id)
+    if updated_objs:
+        service.repository.crud(
+            uow,
+            user_id,
+            model_class,
+            CrudOperation.UPDATE_SOME,
+            objs=updated_objs,
+        )
     return result
 
 

@@ -69,3 +69,26 @@ def test_add_traces_reads_in_chunks(monkeypatch: pytest.MonkeyPatch) -> None:
     assert len(_read_filters(service)) == 2
     assert result.updated_ids == ids[:2]
     assert result.missing_ids == ids[2:]
+
+
+def test_add_traces_in_uow_uses_given_uow_and_writes_only_changed_objects() -> None:
+    ids = [uuid4() for _ in range(3)]
+    service = _make_service(set(ids[:2]))
+    case_id = uuid4()
+    uow = Mock()
+
+    result = trace.add_traces_in_uow(
+        service,
+        uow,
+        None,
+        omopdb_model.Cohort,
+        {x: {"casedb_case_trace": {case_id: None}} for x in ids},
+    )
+
+    service.repository.uow.assert_not_called()
+    assert all(call.args[0] is uow for call in service.repository.crud.call_args_list)
+    update_call = service.repository.crud.call_args_list[-1]
+    assert update_call.args[3] == CrudOperation.UPDATE_SOME
+    assert [x.cohort_id for x in update_call.kwargs["objs"]] == ids[:2]
+    assert result.updated_ids == ids[:2]
+    assert result.missing_ids == ids[2:]

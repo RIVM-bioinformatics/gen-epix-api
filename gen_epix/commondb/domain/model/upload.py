@@ -730,6 +730,36 @@ class ParentUploadResult(UploadResultWithIdentifiers):
             if identifier_result.status == from_status:
                 identifier_result.status = to_status
 
+    def mark_rolled_back(self, include_children: bool = True) -> None:
+        """Mark the results of objects that were written and then rolled back.
+
+        Every CREATED, UPDATED or DELETED result in this result's tree gets an
+        error, which makes it FAILED, so that no result claims a change that was
+        not stored.
+
+        Args:
+            include_children: Whether to mark the child results and their
+                identifiers too. False when the children were stored in another
+                transaction that the rollback did not undo.
+        """
+        results: list[UploadResult] = [self, *(self.identifiers or [])]
+        if include_children:
+            for field_name in self.get_child_results_field_names():
+                for child_result in getattr(self, field_name) or []:
+                    results.append(child_result)
+                    results.extend(child_result.get_identifier_upload_results() or [])
+        for result in results:
+            if result.status in (
+                EtlStatus.CREATED,
+                EtlStatus.UPDATED,
+                EtlStatus.DELETED,
+            ):
+                result.add_error(
+                    "70eb9e8b",
+                    f"Rolled back after another item in the batch failed; "
+                    f"was {result.status.value}",
+                )
+
     def get_error_data_issues(self) -> list[DataIssue]:
         """Get all data issues that are errors."""
         return [
