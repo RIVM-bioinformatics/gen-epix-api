@@ -611,8 +611,16 @@ class CaseService(BaseCaseService):
             )
         if case_abac.is_full_access:
             return case_sets
+        case_set_ids_for_map = case_set_ids
+        if (
+            case_set_ids_for_map is None
+            and isinstance(filter, UuidSetFilter)
+            and filter.key == "id"
+            and not filter.invert
+        ):
+            case_set_ids_for_map = list(filter.members)
         case_set_data_collections = self._retrieve_case_set_data_collections_map(
-            uow, user_id
+            uow, user_id, case_set_ids=case_set_ids_for_map
         )
         has_access = case_abac.get_combinations_with_access_right(right)
         filtered_case_sets: list[model.CaseSet] = []
@@ -892,7 +900,9 @@ class CaseService(BaseCaseService):
                 configured.
             AssertionError: If an accessible case has no permitted content columns.
         """
-        case_data_collections = self._retrieve_case_data_collections_map(uow, user_id)
+        case_data_collections = self._retrieve_case_data_collections_map(
+            uow, user_id, case_ids=case_ids
+        )
         filtered_cases: list[model.Case] = []
         count = 0
         is_max_results_exceeded = False

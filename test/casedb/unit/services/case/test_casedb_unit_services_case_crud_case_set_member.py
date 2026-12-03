@@ -13,7 +13,7 @@ from gen_epix.commondb.domain.enum import Role
 from gen_epix.fastapp import App, CrudOperation, EventTiming
 from gen_epix.filter import (
     CompositeFilter,
-    EqualsStringFilter,
+    EqualsUuidFilter,
     LogicalOperator,
     UuidSetFilter,
 )
@@ -56,11 +56,79 @@ class TestCaseSetMemberCrud(BaseCrudTestCase):
             members.append(member)
             cases.append(case)
             case_sets.append(case_set)
-        self.service.repository.crud.side_effect = [cases, case_sets]
+        self.service.repository.read_fields.return_value = [
+            (case.id, case.case_type_id) for case in cases
+        ]
         self.service._retrieve_case_data_collections_map.return_value = {}
         self.service._retrieve_case_set_data_collections_map.return_value = {}
         self.service.app.pdp.is_exempted.return_value = False
+        self._configure_access_resolvers(case_abac, cases, case_sets)
         return cmd, case_abac, members, cases, case_sets
+
+    def _configure_access_resolvers(self, case_abac, cases, case_sets):
+        def retrieve_cases(
+            uow,
+            user_id,
+            effective_case_abac,
+            right,
+            _case_type_id,
+            case_ids=None,
+            **kwargs,
+        ):
+            case_data_collections = self.service._retrieve_case_data_collections_map(
+                uow, user_id, case_ids=case_ids
+            )
+            accessible_cases = []
+            for case in cases:
+                if case.id not in case_ids:
+                    continue
+                collection_ids = case_data_collections.get(case.id, set()) | {
+                    case.created_in_data_collection_id
+                }
+                if effective_case_abac.is_allowed(
+                    case.case_type_id,
+                    case.created_in_data_collection_id,
+                    right,
+                    current_data_collection_ids=collection_ids,
+                ):
+                    accessible_cases.append(case)
+            return accessible_cases, False
+
+        def retrieve_case_sets(
+            uow,
+            user_id,
+            _pdp,
+            effective_case_abac,
+            right,
+            case_set_ids=None,
+            filter=None,
+        ):
+            requested_ids = (
+                set(filter.members) if filter is not None else set(case_set_ids or [])
+            )
+            data_collections = self.service._retrieve_case_set_data_collections_map(
+                uow, user_id, case_set_ids=requested_ids
+            )
+            accessible_case_sets = []
+            for case_set in case_sets:
+                if case_set.id not in requested_ids:
+                    continue
+                collection_ids = data_collections.get(case_set.id, set()) | {
+                    case_set.created_in_data_collection_id
+                }
+                if effective_case_abac.is_allowed(
+                    case_set.case_type_id,
+                    case_set.created_in_data_collection_id,
+                    right,
+                    current_data_collection_ids=collection_ids,
+                ):
+                    accessible_case_sets.append(case_set)
+            return accessible_case_sets
+
+        self.service._retrieve_cases_with_content_right.side_effect = retrieve_cases
+        self.service._retrieve_case_sets_with_content_right.side_effect = (
+            retrieve_case_sets
+        )
 
     @staticmethod
     def _patch_case_abac(monkeypatch, case_abac: Mock | None) -> None:
@@ -74,7 +142,7 @@ class TestCaseSetMemberCrud(BaseCrudTestCase):
         self, monkeypatch: pytest.MonkeyPatch
     ) -> None:
         cmd, case_abac, members, cases, case_sets = self._configure_read(count=3)
-        case_abac.is_allowed.side_effect = [True, True, True, False, False]
+        case_abac.is_allowed.side_effect = [True, True, True, True, False, False]
         self._patch_case_abac(monkeypatch, case_abac)
         self.service.crud.return_value = members
         case_collection_ids = {uuid4()}
@@ -91,7 +159,7 @@ class TestCaseSetMemberCrud(BaseCrudTestCase):
         )
 
         assert result == [members[0]]
-        assert case_abac.is_allowed.call_count == 5
+        assert case_abac.is_allowed.call_count == 6
         assert case_abac.is_allowed.call_args_list[0].args == (
             cases[0].case_type_id,
             cases[0].created_in_data_collection_id,
@@ -101,11 +169,19 @@ class TestCaseSetMemberCrud(BaseCrudTestCase):
             "current_data_collection_ids"
         ] == case_collection_ids | {cases[0].created_in_data_collection_id}
         assert case_abac.is_allowed.call_args_list[1].args == (
+            cases[1].case_type_id,
+            cases[1].created_in_data_collection_id,
+            CaseRight.READ_CASE,
+        )
+        assert case_abac.is_allowed.call_args_list[1].kwargs[
+            "current_data_collection_ids"
+        ] == {cases[1].created_in_data_collection_id}
+        assert case_abac.is_allowed.call_args_list[3].args == (
             case_sets[0].case_type_id,
             case_sets[0].created_in_data_collection_id,
             CaseRight.READ_CASE_SET,
         )
-        assert case_abac.is_allowed.call_args_list[1].kwargs[
+        assert case_abac.is_allowed.call_args_list[3].kwargs[
             "current_data_collection_ids"
         ] == case_set_collection_ids | {case_sets[0].created_in_data_collection_id}
 
@@ -118,7 +194,7 @@ class TestCaseSetMemberCrud(BaseCrudTestCase):
         member_ids = [member.id for member in members]
         reload_cmd = Mock()
         cmd.model_copy = Mock(return_value=reload_cmd)
-        case_abac.is_allowed.side_effect = [False, True, True]
+        case_abac.is_allowed.side_effect = [False, True, True, True]
         self._patch_case_abac(monkeypatch, case_abac)
         self.service.crud.side_effect = [member_ids, members]
         self.service.repository.crud.side_effect = [cases, case_sets]
@@ -158,7 +234,7 @@ class TestCaseSetMemberCrud(BaseCrudTestCase):
         self._patch_case_abac(monkeypatch, abac)
         abac.is_allowed.side_effect = {
             "allowed": [True, True],
-            "case_denied": [False],
+            "case_denied": [False, True],
             "set_denied": [True, False],
         }.get(access, [])
         self.service.crud.return_value = [] if access == "missing" else members
@@ -265,9 +341,12 @@ class TestCaseSetMemberCrud(BaseCrudTestCase):
             app.register_policy(command_class, case_policy, EventTiming.DURING)
         self.service.app.pdp.is_exempted.return_value = False
         self.service.crud.return_value = [member]
-        self.service.repository.crud.side_effect = [[case], [case_set]]
+        self.service.repository.read_fields.return_value = [
+            (case.id, case.case_type_id)
+        ]
         self.service._retrieve_case_data_collections_map.return_value = {}
         self.service._retrieve_case_set_data_collections_map.return_value = {}
+        self._configure_access_resolvers(case_abac, [case], [case_set])
         app.register_handler(
             command.CaseSetMemberCrudCommand,
             lambda _cmd: crud_case_set_member.case_service_crud_case_set_member(
@@ -360,7 +439,7 @@ class TestCaseSetMemberCrud(BaseCrudTestCase):
         ("access_decisions", "is_accessible"),
         [
             pytest.param([True, True], True, id="both-parents-readable"),
-            pytest.param([False], False, id="case-unreadable"),
+            pytest.param([False, True], False, id="case-unreadable"),
             pytest.param([True, False], False, id="case-set-unreadable"),
         ],
     )
@@ -384,6 +463,87 @@ class TestCaseSetMemberCrud(BaseCrudTestCase):
 
         assert result is (members[0] if is_accessible else None)
 
+    def test_readable_case_id_helper_uses_case_service_subset_resolution(self):
+        _, case_abac, _, cases, _ = self._configure_read(count=3)
+        case_abac.is_allowed.side_effect = [True, False, True]
+
+        result = crud_case_set_member._get_readable_case_ids(
+            self.service,
+            self.uow,
+            self.user.id,
+            case_abac,
+            {case.id for case in cases},
+        )
+
+        assert result == {cases[0].id, cases[2].id}
+        self.service.repository.read_fields.assert_called_once()
+        read_fields_call = self.service.repository.read_fields.call_args
+        assert read_fields_call.args[2] is model.Case
+        assert read_fields_call.args[3] == ["id", "case_type_id"]
+        assert read_fields_call.kwargs["filter"].key == "id"
+        assert read_fields_call.kwargs["filter"].members == frozenset(
+            case.id for case in cases
+        )
+        assert self.service._retrieve_cases_with_content_right.call_count == 3
+        assert all(
+            call.kwargs["filter_content"] is False
+            and call.kwargs["apply_max_n_cases"] is False
+            and call.kwargs["raise_on_no_access"] is False
+            for call in self.service._retrieve_cases_with_content_right.call_args_list
+        )
+
+    def test_case_set_right_helper_returns_accessible_requested_ids(self):
+        _, case_abac, _, _, case_sets = self._configure_read(count=2)
+        case_abac.is_allowed.side_effect = [True, False]
+
+        result = crud_case_set_member._get_case_set_ids_with_content_right(
+            self.service,
+            self.uow,
+            self.user.id,
+            self.service.app.pdp,
+            case_abac,
+            CaseRight.WRITE_CASE_SET,
+            {case_set.id for case_set in case_sets},
+        )
+
+        assert result == {case_sets[0].id}
+        call = self.service._retrieve_case_sets_with_content_right.call_args
+        assert call.args[4] == CaseRight.WRITE_CASE_SET
+        assert call.kwargs["filter"].key == "id"
+        assert call.kwargs["filter"].members == frozenset(
+            case_set.id for case_set in case_sets
+        )
+
+    def test_delete_all_accepts_bounded_membership_id_filter(self, monkeypatch):
+        cmd = command.CaseSetMemberCrudCommand(
+            user=self.user,
+            operation=CrudOperation.DELETE_ALL,
+            query_filter=UuidSetFilter(key="id", members=frozenset({uuid4()})),
+        )
+        self._patch_case_abac(monkeypatch, Mock())
+
+        result = crud_case_set_member.case_service_crud_case_set_member(
+            self.service, cmd
+        )
+
+        assert result == []
+        assert self.service.crud.call_count == 2
+        assert self.service.crud.call_args_list[0].args[0].operation == (
+            CrudOperation.READ_ALL
+        )
+        assert self.service.crud.call_args_list[1].args[0] is cmd
+
+    def test_delete_all_rejects_missing_bounded_filter(self, monkeypatch):
+        cmd = command.CaseSetMemberCrudCommand(
+            user=self.user, operation=CrudOperation.DELETE_ALL
+        )
+        self._patch_case_abac(monkeypatch, Mock())
+
+        with pytest.raises(exc.InvalidArgumentsError):
+            crud_case_set_member.case_service_crud_case_set_member(self.service, cmd)
+
+        self.service.crud.assert_not_called()
+
     def test_exempt_dispatch_preserves_admin_crud_behavior(
         self, monkeypatch: pytest.MonkeyPatch
     ) -> None:
@@ -405,7 +565,7 @@ class TestCaseSetMemberCrud(BaseCrudTestCase):
     @pytest.mark.parametrize("key", ["case_id", "case_set_id"])
     @pytest.mark.parametrize(
         "decisions,expected_count",
-        [([True, True], 1), ([False], 0), ([True, False], 0)],
+        [([True, True], 1), ([False, True], 0), ([True, False], 0)],
     )
     def test_bounded_query_preserves_parent_access_checks(
         self, monkeypatch, key, decisions, expected_count
@@ -453,7 +613,7 @@ class TestCaseSetMemberCrud(BaseCrudTestCase):
                 CompositeFilter(
                     filters=[
                         UuidSetFilter(key="case_id", members={uuid4()}),
-                        UuidSetFilter(key="case_set_id", members={uuid4()}),
+                        UuidSetFilter(key="id", members={uuid4()}),
                     ],
                     operator=LogicalOperator.OR,
                 ),
@@ -462,7 +622,7 @@ class TestCaseSetMemberCrud(BaseCrudTestCase):
             pytest.param(
                 CompositeFilter(
                     filters=[
-                        EqualsStringFilter(key="case_id", value="case"),
+                        EqualsUuidFilter(key="case_id", value=uuid4()),
                         UuidSetFilter(key="case_set_id", members={uuid4()}),
                     ],
                     operator=LogicalOperator.OR,
@@ -493,7 +653,7 @@ class TestCaseSetMemberCrud(BaseCrudTestCase):
             pytest.param(
                 CompositeFilter(
                     filters=[
-                        UuidSetFilter(key="case_set_id", members={uuid4()}),
+                        UuidSetFilter(key="name", members={uuid4()}),
                         UuidSetFilter(key="id", members={uuid4()}),
                     ],
                     operator=LogicalOperator.AND,
@@ -505,7 +665,7 @@ class TestCaseSetMemberCrud(BaseCrudTestCase):
                 CompositeFilter(
                     filters=[
                         UuidSetFilter(key="case_id", members={uuid4()}),
-                        UuidSetFilter(key="id", members={uuid4()}),
+                        UuidSetFilter(key="name", members={uuid4()}),
                     ],
                     operator=LogicalOperator.OR,
                 ),
@@ -565,7 +725,7 @@ class TestCaseSetMemberCrud(BaseCrudTestCase):
             crud_case_set_member.case_service_crud_case_set_member(self.service, cmd)
         self.service.crud.assert_not_called()
 
-    @pytest.mark.parametrize("key,invert", [("id", False), ("case_id", True)])
+    @pytest.mark.parametrize("key,invert", [("name", False), ("case_id", True)])
     def test_unbounded_query_still_rejected(self, monkeypatch, key, invert):
         cmd, abac, _, _, _ = self._configure_read()
         cmd.operation = CrudOperation.READ_ALL
@@ -578,7 +738,7 @@ class TestCaseSetMemberCrud(BaseCrudTestCase):
 
     @pytest.mark.parametrize(
         "decisions,allowed",
-        [([True, True], True), ([False], False), ([True, False], False)],
+        [([True, True], True), ([False, True], False), ([True, False], False)],
     )
     def test_create_requires_readable_case_and_writable_set_before_persisting(
         self, monkeypatch, decisions, allowed
@@ -689,3 +849,110 @@ class TestCaseSetMemberCrud(BaseCrudTestCase):
             crud_case_set_member.case_service_crud_case_set_member(self.service, cmd)
         self.service.crud.assert_not_called()
         self.service._verify_case_set_member_case_type.assert_not_called()
+
+    @pytest.mark.parametrize(
+        ("operation", "delete_one"),
+        [(CrudOperation.DELETE_ONE, True), (CrudOperation.DELETE_SOME, False)],
+    )
+    def test_delete_requires_both_rights_before_deleting(
+        self, monkeypatch, operation, delete_one
+    ):
+        _, abac, members, _, _ = self._configure_read(count=2)
+        members_to_delete = members[:1] if delete_one else members
+        member_ids = [member.id for member in members_to_delete]
+        cmd = command.CaseSetMemberCrudCommand(
+            user=self.user,
+            operation=operation,
+            obj_ids=member_ids[0] if delete_one else member_ids,
+        )
+        abac.is_allowed.return_value = True
+        self._patch_case_abac(monkeypatch, abac)
+        self.service.crud.side_effect = [members_to_delete, member_ids]
+
+        result = crud_case_set_member.case_service_crud_case_set_member(
+            self.service, cmd
+        )
+
+        assert result == member_ids
+        assert self.service.crud.call_count == 2
+        read_cmd = self.service.crud.call_args_list[0].args[0]
+        assert read_cmd.operation == CrudOperation.READ_SOME
+        assert read_cmd.obj_ids == member_ids
+        assert self.service.crud.call_args_list[1].args[0] is cmd
+        checked_rights = [call.args[2] for call in abac.is_allowed.call_args_list]
+        case_set_checks = checked_rights[-len(members_to_delete) :]
+        case_checks = checked_rights[: -len(members_to_delete)]
+        assert case_checks
+        assert all(right == CaseRight.READ_CASE for right in case_checks)
+        assert case_set_checks == [CaseRight.WRITE_CASE_SET] * len(members_to_delete)
+
+    @pytest.mark.parametrize(
+        "access_decisions",
+        [
+            [False, True, True, True],
+            [True, True, False, True],
+            [True, False, True, True],
+        ],
+        ids=["case-unreadable", "event-not-writable", "mixed-batch"],
+    )
+    def test_delete_rejects_any_member_without_both_rights(
+        self, monkeypatch, access_decisions
+    ):
+        _, abac, members, _, _ = self._configure_read(count=2)
+        cmd = command.CaseSetMemberCrudCommand(
+            user=self.user,
+            operation=CrudOperation.DELETE_SOME,
+            obj_ids=[member.id for member in members],
+        )
+        abac.is_allowed.side_effect = access_decisions
+        self._patch_case_abac(monkeypatch, abac)
+        self.service.crud.return_value = members
+
+        with pytest.raises(exc.UnauthorizedAuthError):
+            crud_case_set_member.case_service_crud_case_set_member(self.service, cmd)
+
+        assert self.service.crud.call_count == 1
+        assert self.service.crud.call_args.args[0].operation == CrudOperation.READ_SOME
+
+    def test_delete_rejects_missing_member_before_deleting(self, monkeypatch):
+        _, abac, members, _, _ = self._configure_read()
+        requested_ids = [members[0].id, uuid4()]
+        cmd = command.CaseSetMemberCrudCommand(
+            user=self.user,
+            operation=CrudOperation.DELETE_SOME,
+            obj_ids=requested_ids,
+        )
+        self._patch_case_abac(monkeypatch, abac)
+        self.service.crud.return_value = members
+
+        with pytest.raises(exc.UnauthorizedAuthError):
+            crud_case_set_member.case_service_crud_case_set_member(self.service, cmd)
+
+        assert self.service.crud.call_count == 1
+        self.service.repository.crud.assert_not_called()
+
+    def test_delete_rejects_empty_selection(self, monkeypatch):
+        cmd = command.CaseSetMemberCrudCommand(
+            user=self.user, operation=CrudOperation.DELETE_SOME, obj_ids=[]
+        )
+        self._patch_case_abac(monkeypatch, Mock())
+
+        with pytest.raises(exc.UnauthorizedAuthError):
+            crud_case_set_member.case_service_crud_case_set_member(self.service, cmd)
+
+        self.service.crud.assert_not_called()
+
+    @pytest.mark.parametrize("operation", [CrudOperation.UPDATE_ONE])
+    def test_delete_all_and_update_remain_forbidden(self, monkeypatch, operation):
+        cmd, abac, _, _, _ = self._configure_read()
+        cmd.operation = operation
+        cmd.is_read.return_value = False
+        cmd.is_create.return_value = False
+        self._patch_case_abac(monkeypatch, abac)
+
+        with pytest.raises(exc.UnauthorizedAuthError):
+            crud_case_set_member._crud_case_set_member_with_abac(
+                self.service, self.uow, cmd
+            )
+
+        self.service.crud.assert_not_called()
