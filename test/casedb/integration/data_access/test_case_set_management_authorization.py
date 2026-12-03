@@ -209,7 +209,7 @@ def test_http_case_set_access_through_created_in_collection(authorization_env):
     ],
 )
 def test_org_user_case_set_member_independent_parent_access(
-    authorization_env,
+    authorization_env: AuthorizationEnv,
     case_readable: bool,
     case_set_readable: bool,
     case_set_writable: bool,
@@ -668,7 +668,7 @@ async def _sharing_and_membership_lifecycle(env):
 
         mixed_response = await client.delete(
             "/v1/case_set_members/batch",
-            params={"ids": [str(second_member.id), str(private_member.id)]},
+            params={"ids": f"{second_member.id},{private_member.id}"},
             headers={"x-test-user": "consumer"},
         )
         assert mixed_response.status_code == 403, mixed_response.text
