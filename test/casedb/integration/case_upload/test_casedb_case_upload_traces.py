@@ -128,12 +128,14 @@ def _upload(
     ref_data: RefData,
     case_for_upload: model.CaseForUpload,
     on_exists: UploadAction,
+    on_new: UploadAction = UploadAction.CREATE,
 ) -> model.CaseBatchUploadResult:
     return env.handle(  # type: ignore[no-any-return]
         command.UploadCasesCommand(
             user=ref_data.root_user,
             case_type_id=ref_data.case_type_id,
             on_exists=on_exists.value,  # type: ignore[call-arg]
+            on_new=on_new.value,  # type: ignore[call-arg]
             case_batch=model.CaseBatchForUpload(cases=[case_for_upload]),
         )
     )
@@ -155,6 +157,72 @@ def _read_sample(env: Env, sample_id: UUID) -> seqdb_model.Sample:
         return seq_service.repository.crud(  # type: ignore[no-any-return]
             uow, None, seqdb_model.Sample, CrudOperation.READ_ONE, obj_ids=sample_id
         )
+
+
+def _case(ref_data: RefData, case_id: UUID | None = None) -> model.Case:
+    return model.Case(
+        id=case_id,
+        case_type_id=ref_data.case_type_id,
+        created_in_data_collection_id=ref_data.data_collection_id,
+        content={ref_data.text_col_id: f"value_{uuid4().hex[:8]}"},
+    )
+
+
+def _read_set(ref_data: RefData, sample_id: UUID) -> model.ReadSetForUpload:
+    return model.ReadSetForUpload(  # type: ignore[call-arg]
+        col_id=ref_data.read_set_col_id,
+        sample_id=sample_id,
+        protocol_id=ref_data.sequencing_protocol_id,
+    )
+
+
+class TestSkippedChildTraces:
+    """A case whose new child is left out by on_new=SKIP still traces its sample."""
+
+    def test_existing_case_and_sample_trace_each_other(
+        self, env: Env, ref_data: RefData
+    ) -> None:
+        # A first case creates the sample
+        sample_id = uuid4()
+        first_result = _upload(
+            env,
+            ref_data,
+            model.CaseForUpload(
+                case=_case(ref_data), read_sets=[_read_set(ref_data, sample_id)]
+            ),
+            UploadAction.UPDATE,
+        )
+        first_case_id = first_result.cases[0].id
+        assert first_case_id is not None
+        # A second case exists, without a link to the sample yet
+        case = _case(ref_data)
+        create_result = _upload(
+            env, ref_data, model.CaseForUpload(case=case), UploadAction.UPDATE
+        )
+        case_id = create_result.cases[0].id
+        assert case_id is not None
+        case.id = case_id
+
+        batch_result = _upload(
+            env,
+            ref_data,
+            model.CaseForUpload(case=case, read_sets=[_read_set(ref_data, sample_id)]),
+            UploadAction.UPDATE,
+            on_new=UploadAction.SKIP,
+        )
+
+        read_set_results = batch_result.cases[0].read_sets
+        assert read_set_results is not None
+        assert read_set_results[0].status == EtlStatus.SKIPPED
+        assert read_set_results[0].id is None
+        sample = _read_sample(env, sample_id)
+        assert sample.casedb_case_trace == {
+            first_case_id: ref_data.case_type_id,
+            case_id: ref_data.case_type_id,
+        }
+        assert _read_case(env, ref_data, case_id).seqdb_sample_trace == {
+            sample_id: None
+        }
 
 
 class TestSkippedCaseTraces:

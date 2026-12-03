@@ -137,7 +137,9 @@ class BatchUploader:
         of work is rolled back, the batch gets error ``05358e8a``, and every result
         that was CREATED, UPDATED or DELETED before the failure is marked FAILED with
         error ``70eb9e8b`` (see `mark_rolled_back`), so that no result reports an
-        object that was not stored.
+        object that was not stored. A unit of work that cannot undo its writes
+        (``UNDOES_WRITES_ON_ROLLBACK`` False, the DICT repository) keeps them, so
+        then the results stay as they are and the batch gets warning ``b3e81f5a``.
 
         Args:
             cmd: Upload command carrying the batch and requesting user context.
@@ -226,11 +228,22 @@ class BatchUploader:
                     message="Upload had errors",
                 )
                 uow.rollback()
-                self.mark_rolled_back(batch_result)
-                batch_result.add_info(
-                    code="7729440d",
-                    message="Upload had errors, changes have been rolled back",
-                )
+                if uow.UNDOES_WRITES_ON_ROLLBACK:
+                    self.mark_rolled_back(batch_result)
+                    batch_result.add_info(
+                        code="7729440d",
+                        message="Upload had errors, changes have been rolled back",
+                    )
+                else:
+                    # E.g. the DICT repository: what was written stays stored, so
+                    # the results of those writes stay as they are
+                    batch_result.add_warning(
+                        code="b3e81f5a",
+                        message=(
+                            "Upload had errors; this repository cannot roll back, "
+                            "so the items written before the error stay stored"
+                        ),
+                    )
         batch_result.add_info(
             code="7b9e4a2f",
             message="Upload ended",

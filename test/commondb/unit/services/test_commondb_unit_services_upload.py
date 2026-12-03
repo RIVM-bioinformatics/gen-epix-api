@@ -2499,6 +2499,7 @@ class TestUploadEdgeCases(BaseUploadTestCase):
         self, monkeypatch: pytest.MonkeyPatch
     ) -> None:
         """A parent written before another one failed must not report CREATED."""
+        self.uow.UNDOES_WRITES_ON_ROLLBACK = True
         cmd = self.create_command_for_parents(
             [self.create_parent_for_upload(), self.create_parent_for_upload()]
         )
@@ -2526,6 +2527,38 @@ class TestUploadEdgeCases(BaseUploadTestCase):
         assert batch_result.parents[0].status == EtlStatus.FAILED
         assert batch_result.parents[0].has_log_code("70eb9e8b")
         assert not batch_result.parents[1].has_log_code("70eb9e8b")
+
+    def test_failed_upsert_keeps_results_when_uow_cannot_roll_back(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """A DICT write is not undone, so its result must keep reporting it."""
+        self.uow.UNDOES_WRITES_ON_ROLLBACK = False
+        cmd = self.create_command_for_parents(
+            [self.create_parent_for_upload(), self.create_parent_for_upload()]
+        )
+        monkeypatch.setattr(
+            self.batch_uploader, "verify_batch", lambda *args, **kwargs: True
+        )
+
+        def upsert_one_then_fail(
+            command: UploadParentsCommand,
+            batch_result: ParentBatchUploadResult,
+            uow: BaseUnitOfWork,
+        ) -> bool:
+            del command, uow
+            batch_result.parents[0].status = EtlStatus.CREATED
+            batch_result.parents[1].add_error("test0001", "write failed")
+            return False
+
+        monkeypatch.setattr(self.batch_uploader, "upsert_batch", upsert_one_then_fail)
+
+        batch_result = self.batch_uploader.upload_batch(cmd)
+
+        assert batch_result.has_log_code("05358e8a")
+        assert batch_result.has_log_code("b3e81f5a")
+        assert not batch_result.has_log_code("7729440d")
+        assert batch_result.parents[0].status == EtlStatus.CREATED
+        assert not batch_result.parents[0].has_log_code("70eb9e8b")
 
     def test_upload_batch_requires_command_id(self) -> None:
         cmd = self.create_command_for_parents(
