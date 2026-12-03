@@ -10,7 +10,7 @@ This chapter covers the end-to-end security architecture: authentication pipelin
 
 The system treats security as a pipeline with a clear handoff: external identity is established first, then internal authority is applied to commands. **Authentication establishes who the caller is**, while **authorization decides what that caller can do**. These are intentionally separate layers tied together in app composition and command handling. (Source: `gen_epix/commondb/env.py#L154-L177`; Source: `gen_epix/fastapp/services/auth/service.py#L84-L91`; Source: `gen_epix/fastapp/app.py#L314-L360`)
 
-Trust enters through FastAPI security dependencies that parse bearer tokens and delegate claim validation to IDP clients. After claims are accepted, the system resolves them into a local user model (existing user, root user, or automatic new user path) and only then executes commands under policy control. (Source: `gen_epix/fastapp/services/auth/oauth_idp_client.py#L621-L648`; Source: `gen_epix/fastapp/services/auth/service.py#L532-L595`)
+Trust enters through FastAPI security dependencies that parse bearer tokens and delegate claim validation to IDP clients. After claims are accepted, the system resolves them into a local user model (existing user, root user, or automatic new user path) and only then executes commands under policy control. (Source: `gen_epix/fastapp/services/auth/oauth_idp_client.py#L493-L519`; Source: `gen_epix/fastapp/services/auth/service.py#L532-L595`)
 
 Policy enforcement physically occurs in the app command lifecycle, not directly in endpoint code:
 
@@ -65,7 +65,7 @@ IDP configuration is loaded from runtime settings files and validated as OIDC se
 3. Enforce issuer and required claims.
 4. Optionally introspect token when enabled.
 
-(Source: `gen_epix/fastapp/services/auth/oauth_idp_client.py#L621-L648`; Source: `gen_epix/fastapp/services/auth/oauth_idp_client.py#L279-L388`)
+(Source: `gen_epix/fastapp/services/auth/oauth_idp_client.py#L493-L519`; Source: `gen_epix/fastapp/services/auth/oauth_idp_client.py#L247-L368`)
 
 ### Claim Mapping
 
@@ -158,7 +158,7 @@ Developer Note: if requests return `401`, first distinguish middleware-auth exce
 ## Evidence Sources
 
 - `gen_epix/fastapp/services/auth/service.py#L84-L825`
-- `gen_epix/fastapp/services/auth/oauth_idp_client.py#L143-L648`
+- `gen_epix/fastapp/services/auth/oauth_idp_client.py#L30-L519`
 - `gen_epix/fastapp/services/auth/model.py#L100-L317`
 - `gen_epix/fastapp/services/rbac/service.py#L327-L375`
 - `gen_epix/fastapp/services/rbac/policy.py#L51-L66`
