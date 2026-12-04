@@ -38,20 +38,23 @@ class TestModelCaseOpsData:
         cohort_id = uuid4()
         cohort_id2 = uuid4()
         cohort_definition_id = uuid4()
+        sample_id = uuid4()
         col_id = uuid4()
         col_id2 = uuid4()
         case = Case(
             case_type_id=uuid4(),
             created_in_data_collection_id=uuid4(),
-            cohort={cohort_id: cohort_definition_id, cohort_id2: None},
+            omopdb_cohort_trace={cohort_id: cohort_definition_id, cohort_id2: None},
+            seqdb_sample_trace={sample_id: None},
             content={col_id: "value", col_id2: None},
         )
 
         dumped = case.model_dump()
-        assert dumped["cohort"] == {
+        assert dumped["omopdb_cohort_trace"] == {
             str(cohort_id): str(cohort_definition_id),
             str(cohort_id2): None,
         }
+        assert dumped["seqdb_sample_trace"] == {str(sample_id): None}
         assert dumped["content"] == {str(col_id): "value", str(col_id2): None}
 
     def test_case_identifier_instantiation(self) -> None:

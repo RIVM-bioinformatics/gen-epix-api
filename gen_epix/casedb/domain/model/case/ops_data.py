@@ -7,10 +7,10 @@ to data collections for use by the case domain and persistence layer.
 """
 
 from datetime import datetime, timezone
-from typing import ClassVar
+from typing import Any, ClassVar
 from uuid import UUID
 
-from pydantic import Field, field_serializer
+from pydantic import Field, field_serializer, field_validator
 
 from gen_epix.casedb.domain import enum
 from gen_epix.casedb.domain.model.case.ref_data import (
@@ -63,9 +63,13 @@ class Case(Model):
     created_in_data_collection: DataCollection | None = Field(
         default=None, description="The data collection where the case was created"
     )
-    cohort: dict[UUID, UUID | None] = Field(
+    omopdb_cohort_trace: dict[UUID, UUID | None] = Field(
         default_factory=dict,
-        description=r"The cohort(s) that this case belongs to, as {cohort_id: cohort_definition_id}. This is used for traceability of the case to any omopdb cohorts (typically one) that it was derived from. None values are retained as null, and UUID keys and values are serialized as strings.",
+        description=r"The omopdb cohort(s) that this case was derived from, as {cohort_id: cohort_definition_id}. Used to trace the case back to its omopdb cohorts (typically one); the cohorts trace forward to the case through Cohort.casedb_case_trace. None values are retained as null, and UUID keys and values are serialized as strings.",
+    )
+    seqdb_sample_trace: dict[UUID, UUID | None] = Field(
+        default_factory=dict,
+        description=r"The seqdb sample(s) that this case was derived from, as {sample_id: None}. Used to trace the case back to its seqdb samples; the samples trace forward to the case through Sample.casedb_case_trace. The value is reserved for a scope and is currently None. UUID keys and non-null values are serialized as strings.",
     )
     count: int = Field(
         default=1,
@@ -80,11 +84,15 @@ class Case(Model):
         description=r"The data content of the case as {col_id: str_value | None}. Only columns defined for the CaseType of the case should be present here, and if no value is present, the key should be omitted. None content values are allowed to support deletion of keys."
     )
 
-    @field_serializer("cohort", mode="plain")
-    def _serialize_cohort(
-        self, value: dict[UUID, UUID | None]
-    ) -> dict[str, str | None]:
-        """Serialize cohort UUID keys and non-null values as strings."""
+    @field_validator("omopdb_cohort_trace", "seqdb_sample_trace", mode="before")
+    @classmethod
+    def _validate_trace(cls, value: Any) -> Any:
+        """Read a missing (NULL) trace as an empty one."""
+        return {} if value is None else value
+
+    @field_serializer("omopdb_cohort_trace", "seqdb_sample_trace", mode="plain")
+    def _serialize_trace(self, value: dict[UUID, UUID | None]) -> dict[str, str | None]:
+        """Serialize trace UUID keys and non-null values as strings."""
         return {str(x): None if y is None else str(y) for x, y in value.items()}
 
     @field_serializer("content", mode="plain")

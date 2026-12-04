@@ -154,14 +154,14 @@ def case_service_retrieve_cases_by_query(
     )
 
 
-def case_service_retrieve_case_cohort_links_by_case_type(
+def case_service_retrieve_case_omopdb_cohort_traces_by_case_type(
     self: BaseCaseService,
-    cmd: command.RetrieveCaseCohortLinksByCaseTypeCommand,
-) -> list[model.CaseCohortLink]:
-    """Return case-to-cohort links for all cases of one case type.
+    cmd: command.RetrieveCaseOmopdbCohortTracesByCaseTypeCommand,
+) -> list[model.CaseOmopdbCohortTrace]:
+    """Return the omopdb cohort traces of all cases of one case type.
 
-    When include_missing is true, cases without cohort metadata are mapped to
-    the NULL_ID placeholder pair.
+    When include_missing is true, cases without an omopdb cohort trace are
+    mapped to the NULL_ID placeholder pair.
     """
     user, repository = self._get_user_and_repository(cmd)
     assert isinstance(user, model.User) and user.id is not None
@@ -169,34 +169,34 @@ def case_service_retrieve_case_cohort_links_by_case_type(
     case_type_filter = UuidSetFilter(
         key="case_type_id", members=frozenset({cmd.case_type_id})
     )
-    case_cohort_links: list[model.CaseCohortLink] = []
+    case_omopdb_cohort_traces: list[model.CaseOmopdbCohortTrace] = []
     with repository.uow() as uow:
         row_iter = list(
             self.repository.read_fields(
                 uow=uow,
                 user_id=user.id,
                 model_class=model.Case,
-                field_names=["id", "cohort"],
+                field_names=["id", "omopdb_cohort_trace"],
                 filter=case_type_filter,
             )
         )
         for row in row_iter:
-            cohort_dict = row[1]
-            if not cohort_dict:
+            cohort_trace = row[1]
+            if not cohort_trace:
                 if cmd.include_missing:
-                    cohort_dict = {NULL_ID: NULL_ID}
+                    cohort_trace = {NULL_ID: NULL_ID}
                 else:
                     continue
-            case_cohort_links.extend(
+            case_omopdb_cohort_traces.extend(
                 [
-                    model.CaseCohortLink(
+                    model.CaseOmopdbCohortTrace(
                         case_id=row[0], cohort_id=x, cohort_definition_id=y
                     )
-                    for x, y in cohort_dict.items()
+                    for x, y in cohort_trace.items()
                 ]
             )
 
-    return case_cohort_links
+    return case_omopdb_cohort_traces
 
 
 def _verify_filter_validity(

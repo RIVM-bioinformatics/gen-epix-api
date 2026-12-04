@@ -624,6 +624,7 @@ class ModelFieldProps(BaseModel):
 
     Model validation:
     - is_mutable_always cannot be True if is_mutable_if_empty is False.
+    - is_sub_field_dict_add_only requires is_sub_field_dict.
     """
 
     is_mutable_if_empty: bool = Field(
@@ -638,13 +639,21 @@ class ModelFieldProps(BaseModel):
         default=False,
         description="Whether the field content is a dict with sub fields (key/value pairs) rather than a single value.",
     )
+    is_sub_field_dict_add_only: bool = Field(
+        default=False,
+        description="Whether an update of the sub field dict only adds to it: new keys are added, also with a None value, and an existing key gets a new value only if that value is not None. Keys are never removed. Used for trace fields, where None is a value (no scope) rather than a deletion. Requires is_sub_field_dict.",
+    )
 
     @model_validator(mode="after")
     def _validate_model(self) -> Self:
-        """Validate compatible mutability settings."""
+        """Validate compatible mutability and sub field dict settings."""
         if not self.is_mutable_if_empty and self.is_mutable_always:
             raise ValueError(
                 "is_mutable_always cannot be True if is_mutable_if_empty is False."
+            )
+        if self.is_sub_field_dict_add_only and not self.is_sub_field_dict:
+            raise ValueError(
+                "is_sub_field_dict_add_only requires is_sub_field_dict to be True."
             )
         return self
 

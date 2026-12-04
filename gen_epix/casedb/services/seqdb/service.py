@@ -205,6 +205,26 @@ class SeqdbService(BaseSeqdbService):
         cmd.user = user
         return result
 
+    def add_sample_traces(
+        self,
+        cmd: seqdb_command.AddSampleTracesCommand,
+    ) -> seqdb_model.TraceUpdateResult:
+        """Add sample trace entries in seqdb under the configured functional user.
+
+        The command's original user is restored after successful dispatch.
+
+        Args:
+            cmd: Seqdb add-sample-traces command to forward.
+
+        Returns:
+            Seqdb's per-sample trace update result.
+        """
+        user = cmd.user
+        cmd.user = self.seqdb_user
+        result: seqdb_model.TraceUpdateResult = self.seqdb_app.handle(cmd)
+        cmd.user = user
+        return result
+
     def crud(self, cmd: command.CrudCommand) -> Any:
         """Forward a CRUD command to seqdb under the configured functional user.
 

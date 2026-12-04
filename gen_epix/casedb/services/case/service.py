@@ -75,7 +75,7 @@ from gen_epix.casedb.services.case.read_association_with_valid_ids import (
     case_service_read_association_with_valid_ids,
 )
 from gen_epix.casedb.services.case.retrieve_case import (
-    case_service_retrieve_case_cohort_links_by_case_type,
+    case_service_retrieve_case_omopdb_cohort_traces_by_case_type,
     case_service_retrieve_cases_by_id,
     case_service_retrieve_cases_by_query,
 )
@@ -103,6 +103,7 @@ from gen_epix.casedb.services.case.update_case_created_in_data_collection import
     case_service_update_case_created_in_data_collection,
 )
 from gen_epix.casedb.services.case.upload import case_service_upload_cases
+from gen_epix.commondb.services.trace import AddOnlyFieldsCrudMixin
 from gen_epix.fastapp import BaseUnitOfWork, CrudOperation
 from gen_epix.filter import Filter, LogicalOperator, UuidSetFilter
 from gen_epix.filter.composite import CompositeFilter
@@ -113,7 +114,7 @@ from gen_epix.seqdb.domain import model as seqdb_model
 from gen_epix.util import map_paired_elements
 
 
-class CaseService(BaseCaseService):
+class CaseService(AddOnlyFieldsCrudMixin, BaseCaseService):
     """Encapsulates case command handling and cross-service orchestration.
 
     The service delegates public commands to focused handlers while supplying the
@@ -125,6 +126,7 @@ class CaseService(BaseCaseService):
     seqdb collaboration is performed through application commands. Those remote
     operations are not atomic with casedb repository units of work. Complete case
     types are cached by case type and user for the inherited cache lifetime.
+    CRUD updates keep the stored trace fields of cases.
 
     Attributes:
         role_map: Mapping of application roles by identifier.
@@ -134,6 +136,8 @@ class CaseService(BaseCaseService):
     _RETRIEVE_COMPLETE_CASE_TYPE_CACHE = (
         BaseCaseService._RETRIEVE_COMPLETE_CASE_TYPE_CACHE
     )
+
+    STORED_MODEL_FIELD_PROPS = model.STORED_MODEL_FIELD_PROPS
 
     def upload_cases(
         self, cmd: command.UploadCasesCommand
@@ -295,19 +299,19 @@ class CaseService(BaseCaseService):
         """
         return case_service_retrieve_cases_by_query(self, cmd)
 
-    def retrieve_case_cohort_links_by_case_type(
-        self, cmd: command.RetrieveCaseCohortLinksByCaseTypeCommand
-    ) -> list[model.CaseCohortLink]:
-        """Retrieve cohort links for every case of one case type.
+    def retrieve_case_omopdb_cohort_traces_by_case_type(
+        self, cmd: command.RetrieveCaseOmopdbCohortTracesByCaseTypeCommand
+    ) -> list[model.CaseOmopdbCohortTrace]:
+        """Retrieve the omopdb cohort traces of every case of one case type.
 
         Args:
-            cmd: Case type and whether cases without cohort metadata are included.
+            cmd: Case type and whether cases without a cohort trace are included.
 
         Returns:
-            Case-to-cohort links, with null placeholders for missing links when
-            requested.
+            One item per cohort trace entry, with null placeholders for cases
+            without a trace when requested.
         """
-        return case_service_retrieve_case_cohort_links_by_case_type(self, cmd)
+        return case_service_retrieve_case_omopdb_cohort_traces_by_case_type(self, cmd)
 
     def retrieve_cases_by_id(
         self, cmd: command.RetrieveCasesByIdCommand

@@ -368,8 +368,8 @@ def test_validate_case_access_args_rejects_invalid_right_and_incompatible_date()
         ("retrieve_case_stats", "case_service_retrieve_case_stats"),
         ("retrieve_cases_by_query", "case_service_retrieve_cases_by_query"),
         (
-            "retrieve_case_cohort_links_by_case_type",
-            "case_service_retrieve_case_cohort_links_by_case_type",
+            "retrieve_case_omopdb_cohort_traces_by_case_type",
+            "case_service_retrieve_case_omopdb_cohort_traces_by_case_type",
         ),
         ("retrieve_cases_by_id", "case_service_retrieve_cases_by_id"),
         ("retrieve_phylogenetic_tree", "case_service_retrieve_phylogenetic_tree"),

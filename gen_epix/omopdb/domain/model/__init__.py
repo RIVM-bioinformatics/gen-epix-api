@@ -41,6 +41,9 @@ from gen_epix.commondb.domain.model import (
     UserInvitationConstraints as UserInvitationConstraints,
 )
 from gen_epix.commondb.domain.model import UserNameEmail as UserNameEmail
+from gen_epix.commondb.domain.model.trace import (
+    TraceUpdateResult as TraceUpdateResult,
+)
 from gen_epix.commondb.domain.model.upload import UploadResult as UploadResult
 from gen_epix.commondb.domain.util import complete_stored_model_field_props
 from gen_epix.fastapp.model import ModelFieldProps
@@ -246,6 +249,7 @@ SORTED_MODELS_BY_SERVICE_TYPE: dict[enum.ServiceType, list[type[fastapp.Model]]]
         PersonBatchForUpload,
         PersonBatchUploadResult,
         SpecimenIdsByCohortResult,
+        TraceUpdateResult,
     ],
 }
 
@@ -262,6 +266,20 @@ STORED_MODEL_FIELD_PROPS: dict[type[fastapp.Model], dict[str, ModelFieldProps]] 
         field_name: ModelFieldProps(is_mutable_always=True)
         for field_name in Person.model_fields
         if field_name != "person_id"
+    },
+    Specimen: {
+        "seqdb_sample_trace": ModelFieldProps(
+            is_mutable_always=True,
+            is_sub_field_dict=True,
+            is_sub_field_dict_add_only=True,
+        ),
+    },
+    Cohort: {
+        "casedb_case_trace": ModelFieldProps(
+            is_mutable_always=True,
+            is_sub_field_dict=True,
+            is_sub_field_dict_add_only=True,
+        ),
     },
 }
 complete_stored_model_field_props(

@@ -300,6 +300,13 @@ def test_model_field_props_mutability(
     assert ModelFieldProps(**props).is_mutable_value(stored_value) is expected
 
 
+def test_model_field_props_add_only_requires_sub_field_dict() -> None:
+    with pytest.raises(ValueError, match="is_sub_field_dict_add_only requires"):
+        ModelFieldProps(is_sub_field_dict_add_only=True)
+    props = ModelFieldProps(is_sub_field_dict=True, is_sub_field_dict_add_only=True)
+    assert props.is_sub_field_dict_add_only is True
+
+
 def test_model_field_props_rejects_conflicting_mutability_flags() -> None:
     with pytest.raises(ValueError, match="is_mutable_always cannot be True"):
         ModelFieldProps(is_mutable_if_empty=False, is_mutable_always=True)

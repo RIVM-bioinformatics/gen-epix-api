@@ -133,6 +133,14 @@ class BatchUploader:
     ) -> BaseBatchUploadResult:
         """Verify and upload a batch through the configured upload workflow.
 
+        The batch is written in one unit of work. If any write fails, the whole unit
+        of work is rolled back, the batch gets error ``05358e8a``, and every result
+        that was CREATED, UPDATED or DELETED before the failure is marked FAILED with
+        error ``70eb9e8b`` (see `mark_rolled_back`), so that no result reports an
+        object that was not stored. A unit of work that cannot undo its writes
+        (``UNDOES_WRITES_ON_ROLLBACK`` False, the DICT repository) keeps them, so
+        then the results stay as they are and the batch gets warning ``b3e81f5a``.
+
         Args:
             cmd: Upload command carrying the batch and requesting user context.
 
@@ -220,10 +228,22 @@ class BatchUploader:
                     message="Upload had errors",
                 )
                 uow.rollback()
-                batch_result.add_info(
-                    code="7729440d",
-                    message="Upload had errors, changes have been rolled back",
-                )
+                if uow.UNDOES_WRITES_ON_ROLLBACK:
+                    self.mark_rolled_back(batch_result)
+                    batch_result.add_info(
+                        code="7729440d",
+                        message="Upload had errors, changes have been rolled back",
+                    )
+                else:
+                    # E.g. the DICT repository: what was written stays stored, so
+                    # the results of those writes stay as they are
+                    batch_result.add_warning(
+                        code="b3e81f5a",
+                        message=(
+                            "Upload had errors; this repository cannot roll back, "
+                            "so the items written before the error stay stored"
+                        ),
+                    )
         batch_result.add_info(
             code="7b9e4a2f",
             message="Upload ended",
@@ -233,6 +253,19 @@ class BatchUploader:
         batch_result.resolve_status()
 
         return batch_result
+
+    def mark_rolled_back(self, batch_result: BaseBatchUploadResult) -> None:
+        """Mark the results of everything the rolled-back unit of work wrote.
+
+        Without this, a parent written before another item failed would still
+        report CREATED or UPDATED. Override when part of the batch is stored in
+        another transaction that the rollback does not undo.
+
+        Args:
+            batch_result: The batch result, after the rollback.
+        """
+        for parent_result in batch_result.get_parent_results():
+            parent_result.mark_rolled_back()
 
     def _handle_verification_failure(
         self,
@@ -2457,6 +2490,12 @@ class BatchUploader:
                     if new_value:
                         is_updated = True
                         setattr(existing_obj, field_name, new_value)
+                elif field_props.is_sub_field_dict_add_only:
+                    # Field content is an add-only dict (e.g. a trace): add keys
+                    if existing_value != new_value:
+                        is_updated |= BatchUploader.add_to_sub_field_dict(
+                            existing_value, new_value
+                        )
                 elif field_props.is_sub_field_dict:
                     # Field content is a dict: update keys individually
                     if existing_value != new_value:
@@ -2593,6 +2632,33 @@ class BatchUploader:
                 else:
                     # New value is the same, do nothing
                     pass
+        return is_updated
+
+    @staticmethod
+    def add_to_sub_field_dict(content: dict, updates: dict | None) -> bool:
+        """Add the entries of updates to a dictionary in place, never removing any.
+
+        Used for add-only sub field dicts such as trace fields, where None is a
+        value rather than a deletion. A key from updates that is not in content
+        is added, whatever its value. A key that is in content gets the new
+        value only if that value is not None and differs, so that an entry
+        without a scope does not erase a known scope.
+
+        Args:
+            content: The dictionary to update in place.
+            updates: The entries to add, or None for no change.
+
+        Returns:
+            Whether content was changed.
+        """
+        is_updated = False
+        if not updates:
+            return is_updated
+        for key, value in updates.items():
+            is_new_key = key not in content
+            if is_new_key or (value is not None and content[key] != value):
+                is_updated = True
+                content[key] = value
         return is_updated
 
     @staticmethod

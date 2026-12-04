@@ -1,10 +1,10 @@
 """Define seqdb domain models for domain.model.seq.sample."""
 
 import json
-from typing import Annotated, ClassVar
+from typing import Annotated, Any, ClassVar
 from uuid import UUID
 
-from pydantic import Field, model_validator
+from pydantic import Field, field_serializer, field_validator, model_validator
 
 from gen_epix.commondb.domain.model.base import Model
 from gen_epix.commondb.domain.model.organization import BaseIdentifier, DataCollection
@@ -51,6 +51,25 @@ class Sample(Model):
     props: dict[str, str | int | float | None] = Field(
         default_factory=dict, description="The properties of the sample."
     )
+    omopdb_specimen_trace: dict[UUID, UUID | None] = Field(
+        default_factory=dict,
+        description=r"The omopdb specimen(s) that are the same physical sample as this sample, as {specimen_id: person_id}. Used to trace the sample back to omopdb; the specimens trace forward through Specimen.seqdb_sample_trace. None values are retained as null, and UUID keys and values are serialized as strings.",
+    )
+    casedb_case_trace: dict[UUID, UUID | None] = Field(
+        default_factory=dict,
+        description=r"The casedb case(s) derived from this sample, as {case_id: case_type_id}. Used to trace the sample forward to casedb; the cases trace back through Case.seqdb_sample_trace. None values are retained as null, and UUID keys and values are serialized as strings.",
+    )
+
+    @field_validator("omopdb_specimen_trace", "casedb_case_trace", mode="before")
+    @classmethod
+    def _validate_trace(cls, value: Any) -> Any:
+        """Read a missing (NULL) trace as an empty one."""
+        return {} if value is None else value
+
+    @field_serializer("omopdb_specimen_trace", "casedb_case_trace", mode="plain")
+    def _serialize_trace(self, value: dict[UUID, UUID | None]) -> dict[str, str | None]:
+        """Serialize trace UUID keys and non-null values as strings."""
+        return {str(x): None if y is None else str(y) for x, y in value.items()}
 
     @model_validator(mode="before")
     def _validate_model(cls, values: dict) -> dict:
