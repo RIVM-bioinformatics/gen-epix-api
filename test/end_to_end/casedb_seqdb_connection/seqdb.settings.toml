@@ -68,7 +68,6 @@ class_name = "OrganizationService"
 [service.rbac]
 module = "gen_epix.seqdb.services"
 class_name = "RbacService"
-props.user_invitation_time_to_live = 604800 # One week in seconds: 60 * 60 * 24 * 7
 
 [service.system]
 module = "gen_epix.seqdb.services"
