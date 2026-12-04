@@ -1,5 +1,27 @@
 # CHANGELOG
 
+## [11.2.0](https://github.com/RIVM-bioinformatics/gen-epix-api/compare/v11.1.0...v11.2.0) (2026-12-04)
+
+
+### Features
+
+* release 7 ([#924](https://github.com/RIVM-bioinformatics/gen-epix-api/issues/924)) ([da34e6d](https://github.com/RIVM-bioinformatics/gen-epix-api/commit/da34e6d8fdf8bed91794e9f0e817a152d1f11a20))
+
+
+### Bug Fixes
+
+* **casedb:** keep user case policies on reference data reset ([574a48c](https://github.com/RIVM-bioinformatics/gen-epix-api/commit/574a48cc23c7b7a39e5c86ef94462de9034f2aa6))
+* **casedb:** keep user case policies on reference data reset (LSP-4329) ([#904](https://github.com/RIVM-bioinformatics/gen-epix-api/issues/904)) ([bf10914](https://github.com/RIVM-bioinformatics/gen-epix-api/commit/bf109143262fa7263d351a8c71434651ebc05303))
+* **deps:** update dependency cachetools to v8.0.2 ([#893](https://github.com/RIVM-bioinformatics/gen-epix-api/issues/893)) ([f39ae91](https://github.com/RIVM-bioinformatics/gen-epix-api/commit/f39ae913cb55296c8f76bd12900b3c347f353cb6))
+* **deps:** update dependency httpx to v0.29.0 ([#911](https://github.com/RIVM-bioinformatics/gen-epix-api/issues/911)) ([1b424dd](https://github.com/RIVM-bioinformatics/gen-epix-api/commit/1b424dd07141b0efb8cb0d41cc8bb2f55cbc74b5))
+* **deps:** update dependency pydantic to v2.14.4 ([#897](https://github.com/RIVM-bioinformatics/gen-epix-api/issues/897)) ([d748362](https://github.com/RIVM-bioinformatics/gen-epix-api/commit/d748362c04391638f323b2a0a7461ba52f1704d1))
+* **deps:** update dependency pyodbc to ==5.5.* ([#919](https://github.com/RIVM-bioinformatics/gen-epix-api/issues/919)) ([3ec6109](https://github.com/RIVM-bioinformatics/gen-epix-api/commit/3ec61094b4f21603b0b0b7ea0b07b8dcb11b185b))
+* **deps:** update dependency pyyaml to v6.0.4 ([#901](https://github.com/RIVM-bioinformatics/gen-epix-api/issues/901)) ([6c93106](https://github.com/RIVM-bioinformatics/gen-epix-api/commit/6c931069c4e36a5ace6a0a8904d1f9007c0bae70))
+* Lsp 4094 create remaining unit tests and fix corresponding logic findings ([#891](https://github.com/RIVM-bioinformatics/gen-epix-api/issues/891)) ([07d5f11](https://github.com/RIVM-bioinformatics/gen-epix-api/commit/07d5f117beb0317de463486e81f8f9ccdc0df297))
+* make code python 3.13 safe for Airflow ([fcd0644](https://github.com/RIVM-bioinformatics/gen-epix-api/commit/fcd0644f922c5792fb052d13f6d2ebde168c8362))
+* make code python 3.13 safe for Airflow ([1dcc810](https://github.com/RIVM-bioinformatics/gen-epix-api/commit/1dcc8107d71954d76bc366a0db984f0504f3777a))
+* Resolved FastApp transaction isolation levels ([#905](https://github.com/RIVM-bioinformatics/gen-epix-api/issues/905)) ([37b2aae](https://github.com/RIVM-bioinformatics/gen-epix-api/commit/37b2aaeef816d22a7eb850ecdd6600c6a3a068a9))
+
 ## [11.1.0](https://github.com/RIVM-bioinformatics/gen-epix-api/compare/v11.0.0...v11.1.0) (2026-11-19)
 
 

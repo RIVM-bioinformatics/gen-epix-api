@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "Gen-EpiX"
-version = "11.1.0"
+version = "11.2.0"
 authors = [
     { name="RIVM-bioinformatics", email="ids-bioinformatics@rivm.nl" },
 ]
@@ -130,6 +130,10 @@ disable = [
 line-length = 88
 target-version = "py314"
 extend-exclude = ["**/*.md"]
+
+[tool.ruff.per-file-target-version]
+# Keep package syntax compatible with the Airflow Python 3.13 worker.
+"gen_epix/**/*.py" = "py313"
 
 [tool.ruff.lint]
 extend-select = ["D205"]
