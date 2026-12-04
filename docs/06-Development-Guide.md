@@ -81,7 +81,7 @@ configurations automatically call `run_test` with the appropriate folder path.
 ### End-to-end tests
 
 ```
-uv run python run.py test_end_to_end
+uv run python run.py run_test "test/end_to_end"
 ```
 
 ### Live tests
@@ -201,7 +201,7 @@ Guidelines:
 - Prefer explicit domain types (`BaseModel`, `TypedDict`, dataclasses).
 - Use `# type: ignore[...]` only when necessary, and keep ignores minimal.
 
-CI runs the same `mypy.ini`-driven policy as a required quality gate. (Source: `.github/workflows/main.yml#L136-L140`; Source: `mypy.ini#L1-L80`; Source: `run.py#L855-L871`; Source: `test/test_client/linter.py#L50-L58`)
+CI runs the same `mypy.ini`-driven policy as a required quality gate. (Source: `.github/workflows/main.yml#L136-L140`; Source: `mypy.ini#L1-L79`; Source: `run.py#L418-L436`; Source: `test/test_client/linter.py#L50-L58`)
 
 ### All linters at once
 
@@ -303,7 +303,7 @@ If no extractable file changed, the run exits without rewriting the graph.
 **Workflow automation:**
 
 - **Post-merge to `dev`**: Graph updates are committed automatically after each successful merge
-- **On-demand**: Manually trigger via [Actions tab](../../actions/workflows/update-graphify.yml)
+- **On-demand**: Manually trigger via [Actions tab](https://github.com/RIVM-bioinformatics/gen-epix-api/actions/workflows/update-graphify.yml)
 - **Caching**: Graphify uses `.graphify_cache/` to speed up incremental runs on large corpora
 
 **Community labelling is a manual step**
@@ -333,7 +333,7 @@ Copilot-specific `/graphify` invocation through
 `.github/copilot-instructions.md`. Other clients can reuse the generated
 artifacts when they support these conventions, but this repository does not
 configure a separate Cursor integration. (Source: `AGENTS.md#L146-L161`;
-Source: `.github/copilot-instructions.md#L29-L32`)
+Source: `.github/copilot-instructions.md#L29-L30`)
 
 ---
 
@@ -341,21 +341,21 @@ Source: `.github/copilot-instructions.md#L29-L32`)
 
 When local startup breaks, reason in stages:
 
-1. **Env stack construction** — `set_env_variables()` builds the settings file list. Invalid mode names raise `ValueError`. (Source: `gen_epix/commondb/util.py#L74-L119`)
+1. **Env stack construction** — `set_env_variables()` builds the settings file list. Unknown IDP or repository mode names raise `KeyError`. (Source: `gen_epix/commondb/domain/util.py#L80-L169`)
 2. **Settings file load** — `SettingsManager` reads and validates. Missing files raise `FileNotFoundError`. (Source: `gen_epix/commondb/config/settings_manager.py#L43-L67`)
 3. **App startup** — `uvicorn.run()` starts the ASGI server. Composition failures are logged and re-raised. (Source: `gen_epix/commondb/env.py#L185-L197`)
 
-Operator Note: `CASEDB` env setup also sets `SEQDB` env variables, so multi-app sessions can be affected by launching casedb first. (Source: `gen_epix/commondb/util.py#L61-L64`)
+Operator Note: `CASEDB` env setup also sets `SEQDB` env variables, so multi-app sessions can be affected by launching casedb first. (Source: `gen_epix/commondb/domain/util.py#L125-L128`)
 
 ---
 
 ## Evidence Sources
 
-- `run.py#L15-L887`
+- `run.py#L17-L499`
 - `.github/workflows/main.yml#L73-L197`
-- `mypy.ini#L1-L80`
+- `mypy.ini#L1-L79`
 - `test/test_client/linter.py#L50-L58`
-- `gen_epix/commondb/util.py#L61-L119`
+- `gen_epix/commondb/domain/util.py#L35-L169`
 - `gen_epix/commondb/config/settings_manager.py#L43-L67`
 - `gen_epix/commondb/env.py#L185-L197`
 - `pyproject.toml` and `uv.lock`

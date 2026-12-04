@@ -90,7 +90,7 @@ If a release is created:
 3. Uploads zip to GitHub Release.
 4. Publishes package files from `dist` to PyPI.
 
-(Source: `.github/workflows/release.yaml#L62-L93`)
+(Source: `.github/workflows/release.yaml#L64-L83`)
 
 Security Note: Publishing is configured with `id-token: write` and a named `PyPI` environment, so release permissions and secrets posture are tied to GitHub environment governance. (Source: `.github/workflows/release.yaml#L11-L23`)
 
