@@ -163,6 +163,13 @@ and request policy failures.
       stored (values a service computes and saves, defaults that reach the
       database, migrations), test or justify parity across `DICT`, `SA_SQLITE`,
       and `SA_SQL`.
+- The `SA_SQLITE_*` modes use the SQLite files tracked under `data/` directly.
+      A test, script or app run that stores data through them changes those
+      tracked files, which can break later tests. Copy the files first with
+      `app_cfg.copy_repository_files(<temporary dir>)`. For casedb, also copy
+      the embedded seqdb config's files, as
+      `test/casedb/integration/data_access/test_case_set_management_authorization.py`
+      does.
 - Avoid broad formatting or generated-report changes in focused patches.
 
 ### Verification checklist
