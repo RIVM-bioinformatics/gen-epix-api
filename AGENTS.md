@@ -94,6 +94,9 @@ Before calling work done, run `uv run python run.py test_all --include_e2e=False
 `run.py run_test` targets specific test folders via the `test/` directory tree.
 `make test` is a separate raw pytest invocation. Performance tests require the
 `performance` marker, and E2E tests require their external services/configuration.
+`test/end_to_end/casedb_seqdb_connection` also needs `cert/cert.pem` and
+`cert/key.pem`. They are gitignored, so a fresh clone or worktree lacks them;
+create them with `mkcert` as in the README's Installation section.
 
 CI currently runs pylint and mypy with `|| true`, so their output is reported
 but does not fail the workflow. Formatting and tests do fail their CI steps.
@@ -121,6 +124,13 @@ database, and migrate it with
 Point the app at it with `<APP>_REPOSITORY__DEFAULTS__PROPS__DATABASE`, and set
 the `UID`/`PWD` variables for every app prefix as `test/conftest.py` does. Run
 the check, then drop the database and run `make stop-db`.
+
+- Connect to `127.0.0.1`, not `localhost`: Docker binds only to IPv4 (see the
+  `Makefile` header), and with `localhost` the ODBC driver can try named pipes.
+- Without `make` (for example on Windows), run the targets' commands directly:
+  `docker compose -f docker-compose.sql.yml up -d --wait lsp_sql`, then
+  `docker compose -f docker-compose.sql.yml run --rm init-db`; stop with
+  `docker compose -f docker-compose.sql.yml stop lsp_sql`.
 
 ## Running An App
 
