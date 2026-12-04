@@ -21,12 +21,10 @@ class OrganizationService(BaseOrganizationService):
     DEFAULT_USER_INVITATION_TIME_TO_LIVE: ClassVar[int] = 7 * 24 * 3600  # 7 days
     DEFAULT_OPEN_USER_INVITATION_TIME_TO_LIVE: ClassVar[int] = 3 * 24 * 3600  # 3 days
 
-    # Technical upper bound for an invitation lifetime, in seconds: 1000 years.
-    # It is not a policy cap. invite_user adds the lifetime to the current time
-    # for every invitation, and the result must stay below datetime.max (year
-    # 9999, also the limit of the DateTime database column). A fixed bound that
-    # does not depend on the startup time guarantees that every accepted value
-    # works for each invitation issued before the year 8999.
+    # Technical limit, not a policy cap: invite_user adds the lifetime to the
+    # current time, and the result must stay below datetime.max (year 9999).
+    # A fixed bound, not one checked at startup, keeps every accepted value
+    # safe for invitations issued until about the year 9000.
     MAX_TIME_TO_LIVE: ClassVar[int] = 1000 * 365 * 24 * 3600
 
     CACHE_INVALIDATION_COMMANDS: tuple[type[Command], ...] = (
