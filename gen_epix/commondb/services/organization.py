@@ -16,7 +16,15 @@ from gen_epix.fastapp.model import CrudCommand
 
 
 class OrganizationService(BaseOrganizationService):
-    """Encapsulates handling of organization records, invitations, user updates, and anonymization."""
+    """Encapsulates handling of organization records, invitations, user updates, and anonymization.
+
+    Attributes:
+        DEFAULT_USER_INVITATION_TIME_TO_LIVE: Lifetime in seconds of a keyed
+            invitation when service.organization.props does not set one.
+        DEFAULT_OPEN_USER_INVITATION_TIME_TO_LIVE: Lifetime in seconds of an
+            open invitation when service.organization.props does not set one.
+        MAX_TIME_TO_LIVE: Largest lifetime in seconds that the service accepts.
+    """
 
     DEFAULT_USER_INVITATION_TIME_TO_LIVE: ClassVar[int] = 7 * 24 * 3600  # 7 days
     DEFAULT_OPEN_USER_INVITATION_TIME_TO_LIVE: ClassVar[int] = 3 * 24 * 3600  # 3 days
