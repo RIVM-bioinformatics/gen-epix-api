@@ -5,6 +5,7 @@ import os
 import tempfile
 import textwrap
 import tomllib
+from datetime import datetime, timedelta, timezone
 from enum import Enum
 from pathlib import Path
 from typing import Any, Iterator, cast
@@ -14,6 +15,8 @@ from dynaconf.validator import ValidationError
 
 from gen_epix.commondb.config import cfg as cfg_module
 from gen_epix.commondb.config.cfg import AppCfg, BaseAppCfg
+from gen_epix.commondb.domain import command as commondb_command
+from gen_epix.commondb.domain import model as commondb_model
 from gen_epix.commondb.domain.enum import (
     AppType,
     DevIdpConfig,
@@ -25,7 +28,8 @@ from gen_epix.commondb.domain.enum import FeatureFlag as CommonFeatureFlag
 from gen_epix.commondb.domain.service import BaseAuthService
 from gen_epix.commondb.domain.util import get_app_cfg_class, set_env_variables
 from gen_epix.commondb.env import AppComposer
-from gen_epix.fastapp import exc
+from gen_epix.commondb.services.organization import OrganizationService
+from gen_epix.fastapp import CrudOperation, exc
 from gen_epix.fastapp.enum import FeatureFlag as FastappFeatureFlag
 
 _REPO_ROOT = Path(__file__).parents[4]
@@ -40,12 +44,19 @@ _TEST_CFG_FILES = {
 }
 
 
-def _read_config(
+def _get_service_type_enum(app_name: str) -> Any:
+    """Return the app-specific ServiceType enum."""
+    return importlib.import_module(
+        f"gen_epix.{app_name.lower()}.domain.enum"
+    ).ServiceType
+
+
+def _compose_app(
     app_name: str,
     extra_settings_files: list[Path] | None = None,
     settings_files: list[Path] | None = None,
-) -> dict:
-    """Construct and compose an app config, returning key config/auth values."""
+) -> tuple[BaseAppCfg, AppComposer]:
+    """Construct an app config with the DICT_EMPTY repository and compose the app."""
     if settings_files is None:
         set_env_variables(
             AppType[app_name],
@@ -68,16 +79,41 @@ def _read_config(
         log_any=False,
     )
     app_composer: AppComposer = app_composer_module.AppComposer(app_cfg)
+    return app_cfg, app_composer
 
+
+def _read_config(
+    app_name: str,
+    extra_settings_files: list[Path] | None = None,
+    settings_files: list[Path] | None = None,
+) -> dict:
+    """Construct and compose an app config, returning key config/service values."""
+    app_cfg, app_composer = _compose_app(
+        app_name,
+        extra_settings_files=extra_settings_files,
+        settings_files=settings_files,
+    )
+
+    service_type_enum = _get_service_type_enum(app_name)
     app = app_composer.app
     auth_service: BaseAuthService = app_composer.services[  # type: ignore[assignment]
-        enum_module.ServiceType.AUTH
+        service_type_enum.AUTH
     ]
+    organization_service_any = cast(
+        Any, app_composer.services[service_type_enum.ORGANIZATION]
+    )
     cfg = cast(dict[str, Any], app_cfg.cfg)
     auth_props = cast(dict[str, Any], cfg["service"]["auth"]["props"])
     auth_service_any = cast(Any, auth_service)
 
     return {
+        "cfg_organization_props": cfg["service"]["organization"].get("props"),
+        "service_user_invitation_time_to_live": (
+            organization_service_any._user_invitation_time_to_live
+        ),
+        "service_open_user_invitation_time_to_live": (
+            organization_service_any._open_user_invitation_time_to_live
+        ),
         "app_cfg_type": type(app_cfg).__name__,
         "app_composer_type": type(app_composer).__name__,
         "cfg_auto_create_new_users": auth_props["auto_create_new_users"],
@@ -117,7 +153,22 @@ def _write_string_auth_override_file(override_tmp_dir: Path, app_name: str) -> P
     return override_path
 
 
-def _assert_default_import_payload(payload: dict, app_name: str) -> None:
+def _assert_default_import_payload(
+    payload: dict, app_name: str, *, defaults_applied: bool = True
+) -> None:
+    """Assert the default payload values.
+
+    Set defaults_applied to False for explicit settings_files mode, where the
+    built-in defaults are not loaded; the organization invitation lifetimes are
+    then not in the config and are checked by the caller.
+    """
+    if defaults_applied:
+        assert payload["cfg_organization_props"] == {
+            "user_invitation_time_to_live": 604800,
+            "open_user_invitation_time_to_live": 259200,
+        }
+        assert payload["service_user_invitation_time_to_live"] == 604800
+        assert payload["service_open_user_invitation_time_to_live"] == 259200
     spec = _APP_IMPORT_SPECS[app_name]
     assert payload["app_cfg_type"] == get_app_cfg_class(app_name).__name__
     assert payload["app_composer_type"] == "AppComposer"
@@ -546,7 +597,19 @@ def test_commondb_read_config_with_constructor_settings_files(
     payload = _read_config(
         "COMMONDB", settings_files=_TEST_CFG_FILES[settings_file_key]
     )
-    _assert_default_import_payload(payload, "COMMONDB")
+    _assert_default_import_payload(payload, "COMMONDB", defaults_applied=False)
+    # The settings file has no organization props, so the constructor fallback applies
+    organization_props = payload["cfg_organization_props"] or {}
+    assert "user_invitation_time_to_live" not in organization_props
+    assert "open_user_invitation_time_to_live" not in organization_props
+    assert (
+        payload["service_user_invitation_time_to_live"]
+        == OrganizationService.DEFAULT_USER_INVITATION_TIME_TO_LIVE
+    )
+    assert (
+        payload["service_open_user_invitation_time_to_live"]
+        == OrganizationService.DEFAULT_OPEN_USER_INVITATION_TIME_TO_LIVE
+    )
 
 
 @pytest.mark.scenario_ids("TC-CFG-01-01")
@@ -581,6 +644,145 @@ def test_omopdb_read_config_string_auth_overrides(override_tmp_dir: Path) -> Non
     _assert_string_override_payload(
         _read_config("OMOPDB", extra_settings_files=[override_file]), "OMOPDB"
     )
+
+
+def _issue_invitation_expiry(
+    app_composer: AppComposer, app_name: str, key: str | None
+) -> tuple[datetime, datetime, datetime]:
+    """Issue an invitation through the composed organization service.
+
+    Creates an organization and an inviting admin in the repository, invites a
+    user with the given key, and reads the stored invitation back.
+
+    Returns:
+        The time before the call, the time after the call, and the stored
+        expires_at as a timezone-aware datetime.
+    """
+    organization_service = cast(
+        Any, app_composer.services[_get_service_type_enum(app_name).ORGANIZATION]
+    )
+    app_impl = app_composer.app.impl
+    organization_class = app_impl.get_mapped_class(commondb_model.Organization)
+    invite_user_command_class = app_impl.get_mapped_class(
+        commondb_command.InviteUserCommand
+    )
+    repository = organization_service.repository
+
+    # Create the organization and the inviting admin
+    organization_id = organization_service.generate_id()
+    organization = organization_class(
+        id=organization_id,
+        code=f"INVORG-{organization_id}",
+        name=f"Invitation org {organization_id}",
+    )
+    with repository.uow() as uow:
+        repository.crud(
+            uow, None, organization_class, CrudOperation.CREATE_ONE, objs=organization
+        )
+    inviter = organization_service.user_class(
+        id=organization_service.generate_id(),
+        key=f"inviter-{organization.id}@example.org",
+        roles={f"{app_name}_ORG_ADMIN"},
+        organization_id=organization.id,
+    )
+    with repository.uow() as uow:
+        repository.crud(
+            uow,
+            None,
+            organization_service.user_class,
+            CrudOperation.CREATE_ONE,
+            objs=inviter,
+        )
+
+    # Invite and read the stored invitation back
+    before = datetime.now(timezone.utc)
+    invitation = organization_service.invite_user(
+        invite_user_command_class(
+            user=inviter,
+            key=key,
+            roles={f"{app_name}_ORG_USER"},
+            organization_id=organization.id,
+        )
+    )
+    after = datetime.now(timezone.utc)
+    with repository.uow() as uow:
+        stored_invitation = repository.crud(
+            uow,
+            None,
+            organization_service.user_invitation_class,
+            CrudOperation.READ_ONE,
+            obj_ids=invitation.id,
+        )
+    expires_at = stored_invitation.expires_at
+    if expires_at.tzinfo is None:
+        expires_at = expires_at.replace(tzinfo=timezone.utc)
+    return before, after, expires_at
+
+
+def _assert_stored_invitation_lifetimes(
+    app_composer: AppComposer, app_name: str, keyed_ttl: int, open_ttl: int
+) -> None:
+    """Assert the stored expires_at of a keyed and an open invitation."""
+    for key, ttl in (("invitee@example.org", keyed_ttl), (None, open_ttl)):
+        before, after, expires_at = _issue_invitation_expiry(
+            app_composer, app_name, key
+        )
+        lifetime = timedelta(seconds=ttl)
+        assert before + lifetime <= expires_at <= after + lifetime, key
+
+
+@pytest.mark.scenario_ids("TC-CFG-01-01")
+def test_casedb_organization_invitation_lifetimes_from_settings_file(
+    override_tmp_dir: Path,
+) -> None:
+    override_file = _write_override_file(
+        override_tmp_dir,
+        "invitation_lifetimes.toml",
+        """\
+        [service.organization.props]
+        user_invitation_time_to_live = "172800"
+        open_user_invitation_time_to_live = "129600"
+        """,
+    )
+    _, app_composer = _compose_app("CASEDB", extra_settings_files=[override_file])
+
+    _assert_stored_invitation_lifetimes(app_composer, "CASEDB", 172800, 129600)
+
+
+@pytest.mark.scenario_ids("TC-CFG-01-01")
+def test_casedb_organization_invitation_lifetimes_from_env_vars(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setenv(
+        "CASEDB_SERVICE__ORGANIZATION__PROPS__USER_INVITATION_TIME_TO_LIVE", "216000"
+    )
+    monkeypatch.setenv(
+        "CASEDB_SERVICE__ORGANIZATION__PROPS__OPEN_USER_INVITATION_TIME_TO_LIVE",
+        "64800",
+    )
+    _, app_composer = _compose_app("CASEDB")
+    organization_service = cast(
+        Any, app_composer.services[_get_service_type_enum("CASEDB").ORGANIZATION]
+    )
+
+    assert organization_service._user_invitation_time_to_live == 216000
+    assert organization_service._open_user_invitation_time_to_live == 64800
+    _assert_stored_invitation_lifetimes(app_composer, "CASEDB", 216000, 64800)
+
+
+@pytest.mark.scenario_ids("TC-CFG-01-01")
+@pytest.mark.parametrize("raw_value", ["1.5", "abc", "0", "true"])
+def test_casedb_organization_invitation_lifetime_env_var_rejects_invalid_value(
+    monkeypatch: pytest.MonkeyPatch, raw_value: str
+) -> None:
+    monkeypatch.setenv(
+        "CASEDB_SERVICE__ORGANIZATION__PROPS__OPEN_USER_INVITATION_TIME_TO_LIVE",
+        raw_value,
+    )
+    with pytest.raises(
+        exc.InitializationServiceError, match="open_user_invitation_time_to_live"
+    ):
+        _compose_app("CASEDB")
 
 
 @pytest.mark.scenario_ids("TC-CFG-01-01")
