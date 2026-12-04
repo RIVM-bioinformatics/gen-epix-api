@@ -24,7 +24,7 @@ payload classes and an uploader subclass with app-specific checks. (Source:
 The endpoints are thin: they build the command and call `app.handle`, like every other
 route. (Source: `gen_epix/seqdb/api/seq.py#L346`; Source: `gen_epix/casedb/api/case.py#L188`;
 Source: `gen_epix/omopdb/api/omop.py#L36`; Source:
-`gen_epix/seqdb/services/seq/upload.py#L20-L96`; Source:
+`gen_epix/seqdb/services/seq/upload.py#L20-L97`; Source:
 `gen_epix/casedb/services/case/upload.py#L37-L64`; Source:
 `gen_epix/omopdb/services/omop/upload.py#L21-L40`)
 
@@ -244,7 +244,7 @@ Both are created at the start of the upsert, before the samples. `merge` combine
 across batches and `subset` drops the ones no remaining child references. (Source:
 `gen_epix/seqdb/domain/model/seq/upload.py#L740-L784`; Source:
 `gen_epix/seqdb/domain/model/seq/upload.py#L920-L993`; Source:
-`gen_epix/seqdb/services/seq/upload_upsert_batch.py#L15-L93`)
+`gen_epix/seqdb/services/seq/upload_upsert_batch.py#L15-L116`)
 
 ### Pending Link Objects
 
@@ -341,10 +341,14 @@ made pending, and the batch error stops the whole batch. (Source:
 `gen_epix/seqdb/services/seq/upload_verify_batch_protocols.py#L187-L272`)
 
 **Upsert, `_create_batch_protocols`.** The pending ids are read again: a parallel upload may
-have created some since verification, and those are skipped. The rest are created with
-`CREATE_SOME`, and info `a04e0236` gives the count. If a parallel upload still creates one
-in between, the create fails, the batch rolls back, and a retry skips it. (Source:
-`gen_epix/seqdb/services/seq/upload_upsert_batch.py#L48-L93`)
+have created some since verification. Those are skipped if they are the same protocol, by
+the same fields as in verification. Otherwise they conflict (`963202a5`), since the sample
+data was verified against the pending protocol: the upsert stops before any sample data is
+written and the batch rolls back. The rest are created with `CREATE_SOME`, and info
+`a04e0236` gives the count. If a parallel upload still creates one in between, the create
+fails, the batch rolls back, and a retry skips it. (Source:
+`gen_epix/seqdb/services/seq/upload_upsert_batch.py#L52-L116`; Source:
+`gen_epix/seqdb/services/seq/upload.py#L60-L84`)
 
 **Distances.** The distance calculation at the end of the upsert opens its own
 `repository.uow()`. With an SA repository a nested unit of work reuses the session of the
@@ -360,10 +364,10 @@ active one, so it reads the protocols created earlier in the same upload. (Sourc
 - `gen_epix/commondb/domain/model/upload.py#L42-L1238`
 - `gen_epix/commondb/services/upload.py#L30-L2500`
 - `gen_epix/fastapp/model.py#L619-L640`
-- `gen_epix/seqdb/services/seq/upload.py#L20-L96`
+- `gen_epix/seqdb/services/seq/upload.py#L20-L97`
 - `gen_epix/seqdb/domain/model/seq/upload.py#L55-L993`
 - `gen_epix/seqdb/services/seq/upload_verify_batch_protocols.py#L1-L287`
-- `gen_epix/seqdb/services/seq/upload_upsert_batch.py#L15-L93`
+- `gen_epix/seqdb/services/seq/upload_upsert_batch.py#L15-L116`
 - `gen_epix/casedb/services/case/upload.py#L37-L613`
 - `gen_epix/omopdb/services/omop/upload.py#L21-L130`
 - `gen_epix/fastapp/repositories/sa/repository.py#L434-L454`

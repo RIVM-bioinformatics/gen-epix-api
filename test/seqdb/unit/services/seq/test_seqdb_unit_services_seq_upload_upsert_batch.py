@@ -141,10 +141,31 @@ class TestCreateBatchProtocols(BaseUploadTestCase):
             [new.id],
         ]
 
-        _create_batch_protocols(self.batch_uploader, cmd, batch_result, self.uow)
+        assert _create_batch_protocols(self.batch_uploader, cmd, batch_result, self.uow)
 
         created = self._crud_calls()[1][1]["objs"]
         assert [x.id for x in created] == [new.id]
+
+    def test_different_protocol_created_meanwhile_fails_the_batch(self) -> None:
+        pending = _protocol_for_upload("a" * 40)
+        stored = model.Protocol.model_validate(
+            pending.model_dump()
+            | {"git_repository_uri": "https://github.com/example/fork"}
+        )
+        new = _protocol_for_upload("b" * 40)
+        sample = self.create_sample_for_upload(sample_id=self.sample_id)
+        cmd, batch_result = self.create_command_and_result_for_samples(sample)
+        self.batch_uploader.pending_link_objs = {model.Protocol: [pending, new]}
+        self.service.repository.crud.side_effect = [[stored]]
+
+        assert not _create_batch_protocols(
+            self.batch_uploader, cmd, batch_result, self.uow
+        )
+
+        operations = [x[0] for x in self._crud_calls()]
+        assert operations == [CrudOperation.READ_ALL]
+        self.assertHasLogCode(batch_result, "963202a5")
+        assert not batch_result.has_log_code("a04e0236")
 
     def test_all_created_meanwhile_creates_nothing(self) -> None:
         stored = _protocol_for_upload("a" * 40)
@@ -171,7 +192,28 @@ class TestCreateBatchProtocols(BaseUploadTestCase):
         self.batch_uploader.pending_link_objs = {model.Protocol: [protocol]}
         self.service.repository.crud.side_effect = [[], [protocol.id], [allele.id]]
 
-        _create_sample_refdata(self.batch_uploader, cmd, batch_result, self.uow)
+        assert _create_sample_refdata(self.batch_uploader, cmd, batch_result, self.uow)
 
         model_classes = [x.args[2] for x in self.service.repository.crud.call_args_list]
         assert model_classes == [model.Protocol, model.Protocol, model.Allele]
+
+    def test_protocol_conflict_creates_no_alleles(self) -> None:
+        pending = _protocol_for_upload("a" * 40)
+        stored = model.Protocol.model_validate(
+            pending.model_dump()
+            | {"git_repository_uri": "https://github.com/example/fork"}
+        )
+        allele = model.AlleleForUpload(locus_id=uuid4(), seq="ACGT")
+        sample = self.create_sample_for_upload(sample_id=self.sample_id)
+        cmd, batch_result = self.create_command_and_result_for_samples(
+            sample, alleles=[allele]
+        )
+        self.batch_uploader.pending_link_objs = {model.Protocol: [pending]}
+        self.service.repository.crud.side_effect = [[stored]]
+
+        assert not _create_sample_refdata(
+            self.batch_uploader, cmd, batch_result, self.uow
+        )
+
+        model_classes = [x.args[2] for x in self.service.repository.crud.call_args_list]
+        assert model_classes == [model.Protocol]

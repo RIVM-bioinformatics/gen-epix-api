@@ -67,8 +67,9 @@ class SampleBatchUploader(BatchUploader):
         """Create or update the sample and any reference data."""
         success = True
 
-        # Add any new reference data
-        success &= _create_sample_refdata(self, cmd, batch_result, uow)
+        # Add any new reference data. Without it the sample data cannot be written.
+        if not _create_sample_refdata(self, cmd, batch_result, uow):
+            return False
         # Upsert sample data
         success &= self.create_parents(cmd, batch_result, uow)
         success &= self.update_parents(cmd, batch_result, uow)
