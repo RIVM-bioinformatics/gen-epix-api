@@ -71,7 +71,7 @@ dev = [
     "xlsxwriter==3.3.5",
     "pytest",
     "pytest-asyncio",
-    "pytest-gremlins==1.15.0",
+    "pytest-gremlins==1.15.1",
     "pytest-xdist",
     "pytest-mock==3.17.*",
     "pytest-dependency==0.6.*",
