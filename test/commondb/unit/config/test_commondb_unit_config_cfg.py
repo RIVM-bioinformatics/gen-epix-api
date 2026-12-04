@@ -51,25 +51,12 @@ def _get_service_type_enum(app_name: str) -> Any:
     ).ServiceType
 
 
-def _compose_app(
-    app_name: str,
-    extra_settings_files: list[Path] | None = None,
-    settings_files: list[Path] | None = None,
-) -> tuple[BaseAppCfg, AppComposer]:
-    """Construct an app config with the DICT_EMPTY repository and compose the app."""
-    if settings_files is None:
-        set_env_variables(
-            AppType[app_name],
-            DevIdpConfig.NONE,
-            DevRepositoryConfig.DICT_EMPTY,
-            extra_settings_files=extra_settings_files,
-        )
-    for log_app in AppType:
-        os.environ[f"{log_app.name}_LOG_LEVEL"] = "WARNING"
-
+def _build_app_cfg_for(
+    app_name: str, settings_files: list[Path] | None = None
+) -> BaseAppCfg:
+    """Construct the app-specific config from the current environment variables."""
     enum_module = importlib.import_module(f"gen_epix.{app_name.lower()}.domain.enum")
-    app_composer_module = importlib.import_module(f"gen_epix.{app_name.lower()}.env")
-    app_cfg = get_app_cfg_class(app_name)(
+    return get_app_cfg_class(app_name)(
         app_name,
         enum_module.ServiceType,
         enum_module.RepositoryType,
@@ -78,6 +65,42 @@ def _compose_app(
         ),
         log_any=False,
     )
+
+
+def _compose_app(
+    app_name: str,
+    extra_settings_files: list[Path] | None = None,
+    settings_files: list[Path] | None = None,
+    repository_config: DevRepositoryConfig = DevRepositoryConfig.DICT_EMPTY,
+    repository_dir: Path | None = None,
+) -> tuple[BaseAppCfg, AppComposer]:
+    """Construct an app config and compose the app.
+
+    For a file-based repository such as SA_SQLITE_EMPTY, pass repository_dir:
+    the repository files are copied there first, so the tracked files under
+    data/ are never written. For CASEDB, the embedded seqdb app's files are
+    copied as well.
+    """
+    if settings_files is None:
+        set_env_variables(
+            AppType[app_name],
+            DevIdpConfig.NONE,
+            repository_config,
+            extra_settings_files=extra_settings_files,
+        )
+    for log_app in AppType:
+        os.environ[f"{log_app.name}_LOG_LEVEL"] = "WARNING"
+
+    app_cfg = _build_app_cfg_for(app_name, settings_files)
+    if repository_dir is not None:
+        if app_name == "CASEDB":
+            seqdb_cfg = _build_app_cfg_for("SEQDB")
+            app_cfg.cfg["service"]["seqdb"]["props"]["local_client"]["app_cfg"] = (
+                seqdb_cfg
+            )
+            seqdb_cfg.copy_repository_files(repository_dir)
+        app_cfg.copy_repository_files(repository_dir)
+    app_composer_module = importlib.import_module(f"gen_epix.{app_name.lower()}.env")
     app_composer: AppComposer = app_composer_module.AppComposer(app_cfg)
     return app_cfg, app_composer
 
@@ -731,9 +754,39 @@ def _assert_stored_invitation_lifetimes(
         assert before + lifetime <= expires_at <= after + lifetime, key
 
 
+_STORAGE_REPOSITORY_CONFIGS = pytest.mark.parametrize(
+    "repository_config",
+    [DevRepositoryConfig.DICT_EMPTY, DevRepositoryConfig.SA_SQLITE_EMPTY],
+    ids=lambda x: x.value,
+)
+
+
+def _get_repository_dir(
+    repository_config: DevRepositoryConfig, tmp_path: Path
+) -> Path | None:
+    """Return a copy target for file-based repositories, None for DICT."""
+    if repository_config == DevRepositoryConfig.DICT_EMPTY:
+        return None
+    return tmp_path
+
+
+def _assert_organization_repository_backend(
+    app_composer: AppComposer, repository_config: DevRepositoryConfig
+) -> None:
+    """Assert that the organization service uses the requested repository backend."""
+    repository = cast(
+        Any, app_composer.services[_get_service_type_enum("CASEDB").ORGANIZATION]
+    ).repository
+    expected = (
+        "SA" if repository_config == DevRepositoryConfig.SA_SQLITE_EMPTY else "Dict"
+    )
+    assert f"Organization{expected}Repository" == type(repository).__name__
+
+
 @pytest.mark.scenario_ids("TC-CFG-01-01")
+@_STORAGE_REPOSITORY_CONFIGS
 def test_casedb_organization_invitation_lifetimes_from_settings_file(
-    override_tmp_dir: Path,
+    override_tmp_dir: Path, tmp_path: Path, repository_config: DevRepositoryConfig
 ) -> None:
     override_file = _write_override_file(
         override_tmp_dir,
@@ -744,14 +797,23 @@ def test_casedb_organization_invitation_lifetimes_from_settings_file(
         open_user_invitation_time_to_live = "129600"
         """,
     )
-    _, app_composer = _compose_app("CASEDB", extra_settings_files=[override_file])
+    _, app_composer = _compose_app(
+        "CASEDB",
+        extra_settings_files=[override_file],
+        repository_config=repository_config,
+        repository_dir=_get_repository_dir(repository_config, tmp_path),
+    )
 
+    _assert_organization_repository_backend(app_composer, repository_config)
     _assert_stored_invitation_lifetimes(app_composer, "CASEDB", 172800, 129600)
 
 
 @pytest.mark.scenario_ids("TC-CFG-01-01")
+@_STORAGE_REPOSITORY_CONFIGS
 def test_casedb_organization_invitation_lifetimes_from_env_vars(
     monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+    repository_config: DevRepositoryConfig,
 ) -> None:
     monkeypatch.setenv(
         "CASEDB_SERVICE__ORGANIZATION__PROPS__USER_INVITATION_TIME_TO_LIVE", "216000"
@@ -760,7 +822,12 @@ def test_casedb_organization_invitation_lifetimes_from_env_vars(
         "CASEDB_SERVICE__ORGANIZATION__PROPS__OPEN_USER_INVITATION_TIME_TO_LIVE",
         "64800",
     )
-    _, app_composer = _compose_app("CASEDB")
+    _, app_composer = _compose_app(
+        "CASEDB",
+        repository_config=repository_config,
+        repository_dir=_get_repository_dir(repository_config, tmp_path),
+    )
+    _assert_organization_repository_backend(app_composer, repository_config)
     organization_service = cast(
         Any, app_composer.services[_get_service_type_enum("CASEDB").ORGANIZATION]
     )
