@@ -114,6 +114,10 @@ RBAC is registered once at startup and applied broadly at `BEFORE` timing for co
 
 Root can satisfy authorization even when regular role intersection would fail. This is structural in RBAC. (Source: `gen_epix/fastapp/services/rbac/policy.py#L51-L66`; Source: `gen_epix/commondb/services/rbac.py#L48-L49`)
 
+### Reference Data Registered by an Upload
+
+An upload writes through the repository, so only the upload command's own permission is checked, not the CRUD permissions of the models it stores. A SEQDB sample upload by an `ORG_USER` can therefore create protocols, which `ProtocolCrudCommand` reserves for `REFDATA_ADMIN`; the check in verification, `_verify_batch_protocols`, limits this to new commits of pipelines that `REFDATA_ADMIN` registered (see [Batch Upload](./02b-Batch-Upload.md)). (Source: `gen_epix/seqdb/domain/policy/permission.py#L40-L102`; Source: `gen_epix/seqdb/services/seq/upload_verify_batch_protocols.py#L50-L114`)
+
 ---
 
 ## 5. Security Risk Modes
@@ -168,6 +172,7 @@ Developer Note: if requests return `401`, first distinguish middleware-auth exce
 - `gen_epix/commondb/env.py#L154-L177`
 - `gen_epix/commondb/services/user_manager.py#L46-L178`
 - `gen_epix/commondb/services/rbac.py#L41-L49`
+- `gen_epix/seqdb/services/seq/upload_verify_batch_protocols.py#L50-L114`
 - `gen_epix/commondb/domain/policy/permission.py#L10-L121`
 - `gen_epix/commondb/app_setup.py#L75-L109`
 - `config/identity_providers.toml#L1-L34`

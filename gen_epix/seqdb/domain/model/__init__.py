@@ -43,6 +43,9 @@ from gen_epix.fastapp.services.auth import IdentityProvider as IdentityProvider
 from gen_epix.fastapp.services.auth import IDPUser as IDPUser
 from gen_epix.seqdb.domain import enum
 from gen_epix.seqdb.domain.model.file import File as File
+from gen_epix.seqdb.domain.model.seq import (
+    PROTOCOL_ID_NAMESPACE as PROTOCOL_ID_NAMESPACE,
+)
 from gen_epix.seqdb.domain.model.seq import Allele as Allele
 from gen_epix.seqdb.domain.model.seq import AlleleForUpload as AlleleForUpload
 from gen_epix.seqdb.domain.model.seq import AstMeasurement as AstMeasurement
@@ -60,6 +63,7 @@ from gen_epix.seqdb.domain.model.seq import LocusSet as LocusSet
 from gen_epix.seqdb.domain.model.seq import PcrMeasurement as PcrMeasurement
 from gen_epix.seqdb.domain.model.seq import PhylogeneticTree as PhylogeneticTree
 from gen_epix.seqdb.domain.model.seq import Protocol as Protocol
+from gen_epix.seqdb.domain.model.seq import ProtocolForUpload as ProtocolForUpload
 from gen_epix.seqdb.domain.model.seq import ProtocolSet as ProtocolSet
 from gen_epix.seqdb.domain.model.seq import ProtocolSetMember as ProtocolSetMember
 from gen_epix.seqdb.domain.model.seq import QualityMixin as QualityMixin
@@ -161,6 +165,7 @@ SORTED_MODELS_BY_SERVICE_TYPE: dict[enum.ServiceType, list[type[fastapp.Model]]]
         ReadSetForUpload,
         SeqForUpload,
         AlleleForUpload,
+        ProtocolForUpload,
         SeqProfileForUpload,
         SampleForUpload,
         FullSample,

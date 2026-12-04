@@ -35,6 +35,9 @@ from gen_epix.seqdb.domain.model.seq.profile import SeqProfile as SeqProfile
 from gen_epix.seqdb.domain.model.seq.profile import (
     SeqProfileIdentifier as SeqProfileIdentifier,
 )
+from gen_epix.seqdb.domain.model.seq.protocol import (
+    PROTOCOL_ID_NAMESPACE as PROTOCOL_ID_NAMESPACE,
+)
 from gen_epix.seqdb.domain.model.seq.protocol import Protocol as Protocol
 from gen_epix.seqdb.domain.model.seq.protocol import ProtocolSet as ProtocolSet
 from gen_epix.seqdb.domain.model.seq.protocol import (
@@ -60,6 +63,9 @@ from gen_epix.seqdb.domain.model.seq.tree import (
     TreeAlgorithmClass as TreeAlgorithmClass,
 )
 from gen_epix.seqdb.domain.model.seq.upload import AlleleForUpload as AlleleForUpload
+from gen_epix.seqdb.domain.model.seq.upload import (
+    ProtocolForUpload as ProtocolForUpload,
+)
 from gen_epix.seqdb.domain.model.seq.upload import ReadSetForUpload as ReadSetForUpload
 from gen_epix.seqdb.domain.model.seq.upload import (
     SampleBatchForUpload as SampleBatchForUpload,

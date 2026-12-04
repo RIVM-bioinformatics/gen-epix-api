@@ -9,9 +9,9 @@ from gen_epix import fastapp
 from gen_epix.commondb.domain.literal import NULL_ID
 from gen_epix.commondb.services import BatchUploader
 from gen_epix.etl.enum import EtlStatus
-from gen_epix.fastapp.enum import CrudOperation
 from gen_epix.filter.uuid_set import UuidSetFilter
 from gen_epix.seqdb.domain import command, enum, model
+from gen_epix.seqdb.services.seq.upload_verify_batch_protocols import _read_protocols
 from gen_epix.seqdb.services.seq.upload_verify_batch_refdata import (
     _verify_batch_refdata_allele_profiles,
     _verify_batch_refdata_kmer_profiles,
@@ -100,12 +100,8 @@ def _verify_protocol(
 
     # Get the provided protocols and check if their types are valid for this child model class
     valid_protocol_types = _get_valid_protocol_types(child_model_class)
-    protocols: list[model.Protocol] = self.service.repository.crud(  # type: ignore[assignment]
-        uow,
-        cmd.user.id if cmd.user else None,
-        model.Protocol,
-        CrudOperation.READ_SOME,
-        obj_ids=list(protocol_ids),
+    protocols = _read_protocols(
+        self, uow, cmd.user.id if cmd.user else None, protocol_ids
     )
     protocol_map = {cast(UUID, x.id): x for x in protocols}
     invalid_protocol_ids: set[UUID] = {

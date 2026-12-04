@@ -4,9 +4,9 @@ import json
 import string
 from datetime import datetime, timezone
 from enum import IntEnum
-from typing import Annotated, Any, ClassVar, Self
+from typing import Annotated, Any, ClassVar, Final, Self
 from urllib.parse import urlparse
-from uuid import UUID
+from uuid import UUID, uuid5
 
 from pydantic import Field, field_serializer, field_validator, model_validator
 
@@ -25,6 +25,10 @@ from gen_epix.seqdb.domain.enum import (
 from gen_epix.seqdb.domain.model.seq.category import SeqCategorySet
 from gen_epix.seqdb.domain.model.seq.locus import LocusSet
 from gen_epix.seqdb.domain.model.seq.ref_seq import RefSeq
+
+# Namespace of the reproducible protocol ids, see Protocol.derive_id. Changing it changes
+# every protocol id.
+PROTOCOL_ID_NAMESPACE: Final[UUID] = UUID("d77819e2-1cdd-499d-b268-41fd06ecbc5a")
 
 
 def _create_field_description(
@@ -202,6 +206,22 @@ class Protocol(Model):
         default_factory=dict,
         description="A dictionary of additional properties specific to the protocol. Must be JSON-serializable. Can also be passed as a JSON string.",
     )
+
+    @staticmethod
+    def derive_id(code: str) -> UUID:
+        """Return the reproducible id of the protocol with this code.
+
+        The id is the uuid5 of the code, as given, in PROTOCOL_ID_NAMESPACE. The model
+        itself does not require its id to equal it; uploads and reference data that need
+        reproducible ids enforce it.
+
+        Args:
+            code: The protocol code, used as-is.
+
+        Returns:
+            The id derived from the code.
+        """
+        return uuid5(PROTOCOL_ID_NAMESPACE, code)
 
     @field_validator("valid_start_datetime", "valid_end_datetime", mode="before")
     @classmethod

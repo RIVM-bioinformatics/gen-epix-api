@@ -3794,3 +3794,101 @@ class TestUnchangeableFieldsInVerification(BaseUploadTestCase):
         assert (batch_result.parents[0].children1 or [])[0].has_log_code("f5e09001")
         assert batch_result.parents[1].status == EtlStatus.UPDATED
         assert batch_result.has_log_code("c0f70912")
+
+
+@pytest.mark.scenario_ids("TC-SEC-30-03")
+class TestPendingLinkObjs(BaseUploadTestCase):
+    """Links to pending objects, provided by the batch itself, resolve like stored ones."""
+
+    def _get_maps(
+        self, ids: set[UUID], codes: set[str], is_same_service: bool = True
+    ) -> tuple[dict[UUID, str], dict[str, UUID]]:
+        return self.batch_uploader._get_link_id_code_maps(
+            self.uow,
+            self.user,
+            Ref1,
+            "id",
+            "code",
+            ids,
+            codes,
+            is_same_service,
+        )
+
+    def test_pending_obj_resolves_by_id(self) -> None:
+        stored = self.create_ref1(self.ref1_id, "stored_code")
+        pending = self.create_ref1(self.ref2_id, "pending_code")
+        self.batch_uploader.pending_link_objs = {Ref1: [pending]}
+        self.service.repository.read_fields.return_value = [(stored.id, stored.code)]
+
+        id_code_map, code_id_map = self._get_maps({stored.id, pending.id}, set())  # type: ignore[arg-type]
+
+        assert id_code_map == {stored.id: "stored_code", pending.id: "pending_code"}
+        assert code_id_map == {"stored_code": stored.id, "pending_code": pending.id}
+
+    def test_pending_obj_resolves_by_code(self) -> None:
+        pending = self.create_ref1(self.ref2_id, "pending_code")
+        self.batch_uploader.pending_link_objs = {Ref1: [pending]}
+        self.service.repository.read_fields.return_value = []
+
+        id_code_map, code_id_map = self._get_maps(set(), {"pending_code"})
+
+        assert id_code_map == {pending.id: "pending_code"}
+        assert code_id_map == {"pending_code": pending.id}
+
+    def test_pending_obj_resolves_without_same_service(self) -> None:
+        pending = self.create_ref1(self.ref2_id, "pending_code")
+        self.batch_uploader.pending_link_objs = {Ref1: [pending]}
+        self.service.app = Mock()
+        self.service.app.handle.return_value = []
+
+        id_code_map, code_id_map = self._get_maps(
+            set(), {"pending_code"}, is_same_service=False
+        )
+
+        assert id_code_map == {pending.id: "pending_code"}
+        assert code_id_map == {"pending_code": pending.id}
+
+    def test_pending_obj_not_asked_for_is_left_out(self) -> None:
+        pending = self.create_ref1(self.ref2_id, "pending_code")
+        self.batch_uploader.pending_link_objs = {Ref1: [pending]}
+        self.service.repository.read_fields.return_value = []
+
+        assert self._get_maps({self.ref1_id}, {"other_code"}) == ({}, {})
+
+    def test_pending_obj_of_other_model_is_left_out(self) -> None:
+        pending = self.create_ref1(self.ref2_id, "pending_code")
+        self.batch_uploader.pending_link_objs = {Ref2: [pending]}
+        self.service.repository.read_fields.return_value = []
+
+        assert self._get_maps({self.ref2_id}, {"pending_code"}) == ({}, {})
+
+    def test_without_pending_objs_only_stored_resolve(self) -> None:
+        stored = self.create_ref1(self.ref1_id, "stored_code")
+        self.service.repository.read_fields.return_value = [(stored.id, stored.code)]
+
+        assert self._get_maps({stored.id}, set()) == (  # type: ignore[arg-type]
+            {stored.id: "stored_code"},
+            {"stored_code": stored.id},
+        )
+
+    def test_no_lookup_without_ids_and_codes(self) -> None:
+        self.batch_uploader.pending_link_objs = {
+            Ref1: [self.create_ref1(self.ref2_id, "pending_code")]
+        }
+
+        assert self._get_maps(set(), set()) == ({}, {})
+        self.service.repository.read_fields.assert_not_called()
+
+    def test_upload_batch_starts_without_pending_objs(self) -> None:
+        pending = self.create_ref1(self.ref2_id, "pending_code")
+        self.batch_uploader.pending_link_objs = {Ref1: [pending]}
+        child1_for_upload = self.create_child1_for_upload(
+            ref1_id=NULL_ID, ref1_code="pending_code"
+        )
+        parent_for_upload = self.create_parent_for_upload(children1=[child1_for_upload])
+        self.service.repository.read_fields.side_effect = [[]]
+
+        batch_result = self.upload_batch(parent_for_upload)
+
+        self.expectBatchFailed(batch_result)
+        assert self.batch_uploader.pending_link_objs == {}

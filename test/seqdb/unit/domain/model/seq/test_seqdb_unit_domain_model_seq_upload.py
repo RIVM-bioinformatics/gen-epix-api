@@ -2,7 +2,8 @@
 Unit tests for IDSDB ETL model classes.
 
 Tests the Identifier, AlleleForUpload, AlleleProfileForUpload,
-and SampleBatchForUpload models with various validation scenarios.
+ProtocolForUpload and SampleBatchForUpload models with various validation
+scenarios.
 """
 
 import base64
@@ -1906,3 +1907,293 @@ class TestSampleChildOrder:
             assert child_order.index(model.Seq) < child_order.index(dependent), (
                 f"{dependent.__name__} must be uploaded after Seq"
             )
+
+
+_GIT_COMMIT_HASH = "818520be" + "0" * 32
+_GIT_REPOSITORY_URI = "https://github.com/example/juno-assembly"
+
+
+def _protocol_for_upload_data(**overrides: Any) -> dict[str, Any]:
+    """Return valid ProtocolForUpload field values, applying any overrides."""
+    git_commit_hash = overrides.get("git_commit_hash", _GIT_COMMIT_HASH)
+    data: dict[str, Any] = {
+        "code": f"JUNO_ASSEMBLY.{git_commit_hash}",
+        "name": f"JUNO_ASSEMBLY.{git_commit_hash}",
+        "protocol_type": model.enum.ProtocolType.ASSEMBLY,
+        "git_repository_uri": _GIT_REPOSITORY_URI,
+        "git_commit_hash": git_commit_hash,
+    }
+    data.update(overrides)
+    return data
+
+
+def _make_protocol_for_upload(**overrides: Any) -> model.ProtocolForUpload:
+    """Create a valid ProtocolForUpload, applying any field overrides."""
+    return model.ProtocolForUpload(**_protocol_for_upload_data(**overrides))
+
+
+@pytest.mark.scenario_ids("TC-SEC-31-01")
+class TestModelProtocolForUpload:
+    """Covers ProtocolForUpload's own validation: id rule, commit and type rules."""
+
+    def test_id_derived_when_omitted(self) -> None:
+        protocol = _make_protocol_for_upload()
+
+        assert protocol.id == model.Protocol.derive_id(protocol.code)
+
+    def test_null_id_replaced_by_derived_id(self) -> None:
+        protocol = _make_protocol_for_upload(id=NULL_ID)
+
+        assert protocol.id == model.Protocol.derive_id(protocol.code)
+
+    def test_derived_id_accepted(self) -> None:
+        code = f"JUNO_ASSEMBLY.{_GIT_COMMIT_HASH}"
+        protocol = _make_protocol_for_upload(id=model.Protocol.derive_id(code))
+
+        assert protocol.id == model.Protocol.derive_id(code)
+
+    def test_wrong_id_rejected(self) -> None:
+        with pytest.raises(ValidationError, match="must equal"):
+            _make_protocol_for_upload(id=uuid4())
+
+    def test_is_not_persistable_protocol(self) -> None:
+        protocol = _make_protocol_for_upload()
+
+        assert isinstance(protocol, model.Protocol)
+        assert not model.ProtocolForUpload.model_entity().persistable
+
+    @pytest.mark.parametrize("field_name", ["git_commit_hash", "git_repository_uri"])
+    def test_missing_git_field_rejected(self, field_name: str) -> None:
+        data = _protocol_for_upload_data()
+        data[field_name] = None
+
+        with pytest.raises(ValidationError, match="must be filled"):
+            model.ProtocolForUpload(**data)
+
+    @pytest.mark.parametrize(
+        "protocol_type",
+        sorted(model.enum.ProtocolTypeSet.REGISTRABLE_IN_UPLOAD.value),
+    )
+    def test_registrable_types_accepted(
+        self, protocol_type: model.enum.ProtocolType
+    ) -> None:
+        overrides: dict[str, Any] = {"protocol_type": protocol_type}
+        if protocol_type == model.enum.ProtocolType.SEQ_CLASSIFICATION:
+            overrides["seq_category_set_id"] = uuid4()
+        if protocol_type == model.enum.ProtocolType.SEQ_PROFILE:
+            overrides["locus_set_id"] = uuid4()
+            overrides["seq_profile_type"] = model.enum.SeqProfileType.ALLELE
+
+        protocol = _make_protocol_for_upload(**overrides)
+
+        assert protocol.protocol_type == protocol_type
+
+    @pytest.mark.parametrize(
+        "protocol_type, overrides",
+        [
+            (model.enum.ProtocolType.SEQUENCING, {}),
+            (model.enum.ProtocolType.TAXONOMY, {}),
+            (model.enum.ProtocolType.PCR_MEASUREMENT, {}),
+            (model.enum.ProtocolType.AST_MEASUREMENT, {}),
+            (
+                model.enum.ProtocolType.SEQ_DISTANCE,
+                {
+                    "locus_set_id": uuid4(),
+                    "seq_distance_type": model.enum.SeqDistanceType.ALLELE_HAMMING,
+                    "is_integer_distance": True,
+                    "max_stored_distance": 100.0,
+                },
+            ),
+        ],
+    )
+    def test_other_types_rejected(
+        self, protocol_type: model.enum.ProtocolType, overrides: dict[str, Any]
+    ) -> None:
+        with pytest.raises(ValidationError, match="cannot be registered"):
+            _make_protocol_for_upload(protocol_type=protocol_type, **overrides)
+
+    @pytest.mark.parametrize(
+        "field_name, value",
+        [
+            ("seq_distance_type", model.enum.SeqDistanceType.ALLELE_HAMMING),
+            ("is_integer_distance", True),
+            ("max_stored_distance", 100.0),
+        ],
+    )
+    def test_distance_fields_rejected(self, field_name: str, value: Any) -> None:
+        with pytest.raises(ValidationError, match="must be empty"):
+            _make_protocol_for_upload(**{field_name: value})
+
+    @pytest.mark.parametrize(
+        "code",
+        [
+            "JUNO_ASSEMBLY",
+            _GIT_COMMIT_HASH,
+            f".{_GIT_COMMIT_HASH}",
+            f"JUNO_ASSEMBLY.{'1' * 40}",
+            f"JUNO_ASSEMBLY.{_GIT_COMMIT_HASH}.X",
+            f"JUNO_ASSEMBLY_{_GIT_COMMIT_HASH}",
+        ],
+    )
+    def test_code_without_commit_suffix_rejected(self, code: str) -> None:
+        with pytest.raises(ValidationError, match="must be <prefix>.<git_commit_hash>"):
+            _make_protocol_for_upload(code=code)
+
+    def test_json_round_trip_keeps_everything(self) -> None:
+        protocol = _make_protocol_for_upload(
+            protocol_type=model.enum.ProtocolType.SEQ_PROFILE,
+            locus_set_id=uuid4(),
+            seq_profile_type=model.enum.SeqProfileType.ALLELE,
+            git_commit_tag="v1.2.3",
+            description="A commit of the pipeline",
+            props={"key": "value"},
+        )
+
+        result = model.ProtocolForUpload.model_validate(
+            protocol.model_dump(mode="json")
+        )
+
+        assert result == protocol
+        assert result.id == model.Protocol.derive_id(protocol.code)
+
+
+@pytest.mark.scenario_ids("TC-SEC-31-01")
+class TestSampleBatchForUploadProtocolHandling:
+    """Covers SampleBatchForUpload.protocols: unique codes, the referenced-protocol
+    helpers, trim_protocols, and the subset/merge overrides that keep self.protocols
+    consistent with the parent list.
+    """
+
+    @staticmethod
+    def _make_sample(
+        protocol_id: UUID = NULL_ID, protocol_code: str | None = None
+    ) -> model.SampleForUpload:
+        seq = model.SeqForUpload(  # type: ignore[call-arg]
+            code=f"seq_{uuid4().hex[:8]}",
+            contigs=[model.Contig(seq="ATCGATCG")],
+            protocol_id=protocol_id,
+            protocol_code=protocol_code,
+        )
+        return model.SampleForUpload(
+            id=uuid4(),
+            sample=model.Sample(created_in_data_collection_id=uuid4()),
+            seqs=[seq],
+        )
+
+    def test_duplicate_code_rejected(self) -> None:
+        protocol = _make_protocol_for_upload()
+
+        with pytest.raises(ValidationError, match="unique codes"):
+            model.SampleBatchForUpload(samples=[], protocols=[protocol, protocol])
+
+    def test_protocols_default_to_none(self) -> None:
+        batch = model.SampleBatchForUpload(samples=[])
+
+        assert batch.protocols is None
+
+    def test_get_referenced_protocol_ids_over_child_types(self) -> None:
+        seq_protocol_id, read_set_protocol_id = uuid4(), uuid4()
+        sample = self._make_sample(protocol_id=seq_protocol_id)
+        sample.read_sets = [
+            model.ReadSetForUpload(protocol_id=read_set_protocol_id),
+            model.ReadSetForUpload(protocol_code="SEQUENCING.ILLUMINA"),
+        ]
+        batch = model.SampleBatchForUpload(
+            samples=[sample, self._make_sample(protocol_code="X")]
+        )
+
+        assert batch.get_referenced_protocol_ids() == {
+            seq_protocol_id,
+            read_set_protocol_id,
+        }
+        assert batch.get_referenced_protocol_codes() == {"SEQUENCING.ILLUMINA", "X"}
+
+    def test_get_unreferenced_protocols_by_id_and_code(self) -> None:
+        by_id = _make_protocol_for_upload(git_commit_hash="1" * 40)
+        by_code = _make_protocol_for_upload(git_commit_hash="2" * 40)
+        unreferenced = _make_protocol_for_upload(git_commit_hash="3" * 40)
+        batch = model.SampleBatchForUpload(
+            samples=[
+                self._make_sample(protocol_id=by_id.id),
+                self._make_sample(protocol_code=by_code.code),
+            ],
+            protocols=[by_id, by_code, unreferenced],
+        )
+
+        assert batch.get_unreferenced_protocols() == [unreferenced]
+
+    def test_trim_protocols_drops_unreferenced(self) -> None:
+        referenced = _make_protocol_for_upload(git_commit_hash="1" * 40)
+        unreferenced = _make_protocol_for_upload(git_commit_hash="2" * 40)
+        batch = model.SampleBatchForUpload(
+            samples=[self._make_sample(protocol_id=referenced.id)],
+            protocols=[referenced, unreferenced],
+        )
+
+        batch.trim_protocols()
+
+        assert batch.protocols == [referenced]
+
+    def test_trim_protocols_to_empty_yields_none(self) -> None:
+        batch = model.SampleBatchForUpload(
+            samples=[], protocols=[_make_protocol_for_upload()]
+        )
+
+        batch.trim_protocols()
+
+        assert batch.protocols is None
+
+    def test_subset_trims_protocols_not_referenced_by_kept_samples(self) -> None:
+        protocol1 = _make_protocol_for_upload(git_commit_hash="1" * 40)
+        protocol2 = _make_protocol_for_upload(git_commit_hash="2" * 40)
+        sample1 = self._make_sample(protocol_id=protocol1.id)
+        sample2 = self._make_sample(protocol_id=protocol2.id)
+        batch = model.SampleBatchForUpload(
+            samples=[sample1, sample2], protocols=[protocol1, protocol2]
+        )
+
+        result = batch.subset(lambda x: x is sample1)
+
+        assert result.protocols == [protocol1]
+
+    def test_merge_unions_protocols_first_occurrence_wins(self) -> None:
+        protocol1 = _make_protocol_for_upload(git_commit_hash="1" * 40)
+        protocol2 = _make_protocol_for_upload(git_commit_hash="2" * 40)
+        protocol1_copy = protocol1.model_copy(update={"description": "copy"})
+        batch1 = model.SampleBatchForUpload(
+            samples=[self._make_sample(protocol_id=protocol1.id)],
+            protocols=[protocol1],
+        )
+        batch2 = model.SampleBatchForUpload(
+            samples=[
+                self._make_sample(protocol_id=protocol1.id),
+                self._make_sample(protocol_id=protocol2.id),
+            ],
+            protocols=[protocol1_copy, protocol2],
+        )
+
+        result = model.SampleBatchForUpload.merge([batch1, batch2])
+
+        assert result.protocols == [protocol1, protocol2]
+        assert result.protocols[0].description is None
+
+    def test_merge_protocols_stay_none_when_all_sources_none(self) -> None:
+        batch1 = model.SampleBatchForUpload(samples=[self._make_sample(uuid4())])
+        batch2 = model.SampleBatchForUpload(samples=[self._make_sample(uuid4())])
+
+        result = model.SampleBatchForUpload.merge([batch1, batch2])
+
+        assert result.protocols is None
+
+    def test_json_round_trip_keeps_protocols(self) -> None:
+        protocol = _make_protocol_for_upload()
+        batch = model.SampleBatchForUpload(
+            samples=[self._make_sample(protocol_id=protocol.id)],
+            protocols=[protocol],
+        )
+
+        result = model.SampleBatchForUpload.model_validate(
+            batch.model_dump(mode="json")
+        )
+
+        assert result.protocols == [protocol]
