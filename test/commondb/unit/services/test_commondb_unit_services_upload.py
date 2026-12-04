@@ -90,31 +90,13 @@ combinations thereof:
 9.3.3 Both identifier issuer ID (any except NULL_ID) and code provided and do not match: error
 """
 
-from test.commondb.unit.upload.model import (
-    Child1,
-    Child1ForUpload,
-    Child2,
-    Child2ForUpload,
-    Child2Identifier,
-    Parent,
-    ParentBatchForUpload,
-    ParentBatchUploader,
-    ParentBatchUploadResult,
-    ParentForUpload,
-    ParentIdentifier,
-)
-from test.commondb.unit.upload.model import (
-    ParentUploadResult as FixtureParentUploadResult,
-)
-from test.commondb.unit.upload.model import Ref1, Ref2, UploadParentsCommand
-from test.util.mock_compat import Mock
 from typing import Any
 from uuid import UUID, uuid4
 
 import pytest
 
 from gen_epix.commondb.domain import command, exc
-from gen_epix.commondb.domain.enum import Role, UploadAction
+from gen_epix.commondb.domain.enum import Role, RoleSet, UploadAction
 from gen_epix.commondb.domain.literal import NULL_ID
 from gen_epix.commondb.domain.model.organization import (
     IdentifierForUpload,
@@ -134,6 +116,26 @@ from gen_epix.fastapp.exc import DuplicateIdsError
 from gen_epix.fastapp.model import Model, ModelFieldProps
 from gen_epix.fastapp.service import BaseService
 from gen_epix.fastapp.unit_of_work import BaseUnitOfWork
+from test.commondb.unit.upload.model import (
+    Child1,
+    Child1ForUpload,
+    Child2,
+    Child2ForUpload,
+    Child2Identifier,
+    Parent,
+    ParentBatchForUpload,
+    ParentBatchUploader,
+    ParentBatchUploadResult,
+    ParentForUpload,
+    ParentIdentifier,
+    Ref1,
+    Ref2,
+    UploadParentsCommand,
+)
+from test.commondb.unit.upload.model import (
+    ParentUploadResult as FixtureParentUploadResult,
+)
+from test.util.mock_compat import Mock
 
 
 class BaseUploadTestCase:
@@ -192,6 +194,11 @@ class BaseUploadTestCase:
         self.service = Mock(spec=BaseService)
         self.service.generate_id = Mock(side_effect=uuid4)
         self.service.repository = Mock()
+        self.service.role_set_map = {
+            RoleSet.GE_ORG_USER: frozenset(
+                role.value for role in RoleSet.GE_ORG_USER.value
+            )
+        }
 
         # Mock UOW context manager
         self.uow = Mock(spec=BaseUnitOfWork)

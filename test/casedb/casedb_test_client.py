@@ -4,8 +4,6 @@ import logging
 import re
 from datetime import UTC, datetime
 from pathlib import Path
-from test.casedb.casedb_endpoint_test_client import CasedbEndpointTestClient
-from test.test_client.util import get_test_name, get_test_output_dir
 from time import sleep
 from typing import Any, cast
 from uuid import UUID
@@ -23,6 +21,8 @@ from gen_epix.fastapp import CrudOperation
 from gen_epix.filter import EqualsUuidFilter, FilterType, UuidSetFilter
 from gen_epix.seqdb.domain import enum as seqdb_enum
 from gen_epix.util import map_paired_elements
+from test.casedb.casedb_endpoint_test_client import CasedbEndpointTestClient
+from test.test_client.util import get_test_name, get_test_output_dir
 
 
 class OrganismType(enum.Enum):
@@ -229,9 +229,7 @@ class CasedbTestClient(TestClient):
         concept_set_or_str: str | model.ConceptSet | None = None,
         set_dummy_concept_set: bool = False,
     ) -> model.Concept:
-        user: model.User = self.get_obj(
-            model.User, user_or_str
-        )  # type: ignore[assignment]
+        user: model.User = self.get_obj(model.User, user_or_str)  # type: ignore[assignment]
         concept_set: model.ConceptSet = (
             self.get_obj(model.ConceptSet, concept_set_or_str)  # type: ignore[assignment]
             if concept_set_or_str
@@ -266,9 +264,7 @@ class CasedbTestClient(TestClient):
         concepts: set[str | model.Concept] | None = None,
         set_dummy_concepts: bool = False,
     ) -> model.ConceptSet:
-        user: model.User = self.get_obj(
-            model.User, user_or_str
-        )  # type: ignore[assignment]
+        user: model.User = self.get_obj(model.User, user_or_str)  # type: ignore[assignment]
         if unit is None and concept_set_type in enum.ConceptSetTypeSet.HAS_UNIT.value:
             unit = enum.Unit.OTHER
         concept_set = self.handle(
@@ -298,9 +294,7 @@ class CasedbTestClient(TestClient):
         code: str,
         resolution: int = 1,
     ) -> model.RegionSet:
-        user: model.User = self.get_obj(
-            model.User, user_or_str
-        )  # type: ignore[assignment]
+        user: model.User = self.get_obj(model.User, user_or_str)  # type: ignore[assignment]
         region_set = self.handle(
             command.RegionSetCrudCommand(
                 user=user,
@@ -322,9 +316,7 @@ class CasedbTestClient(TestClient):
         scale: float,
         set_dummy_region_set: bool = False,
     ) -> model.RegionSetShape:
-        user: model.User = self.get_obj(
-            model.User, user_or_str
-        )  # type: ignore[assignment]
+        user: model.User = self.get_obj(model.User, user_or_str)  # type: ignore[assignment]
         region_set_shape = self.handle(
             command.RegionSetShapeCrudCommand(
                 user=user,
@@ -349,9 +341,7 @@ class CasedbTestClient(TestClient):
         region_set: str | model.RegionSet,
         set_dummy_region_set: bool = False,
     ) -> model.Region:
-        user: model.User = self.get_obj(
-            model.User, user_or_str
-        )  # type: ignore[assignment]
+        user: model.User = self.get_obj(model.User, user_or_str)  # type: ignore[assignment]
         region = self.handle(
             command.RegionCrudCommand(
                 user=user,
@@ -381,9 +371,7 @@ class CasedbTestClient(TestClient):
         seqdb_seq_distance_type: seqdb_enum.SeqDistanceType = seqdb_enum.SeqDistanceType.KMER_EUCLIDEAN,
         min_scale_unit: float = 1,
     ) -> model.GeneticDistanceProtocol:
-        user: model.User = self.get_obj(
-            model.User, user_or_str
-        )  # type: ignore[assignment]
+        user: model.User = self.get_obj(model.User, user_or_str)  # type: ignore[assignment]
         seqdb_seq_distance_protocol_id = (
             self.generate_id()
             if not seqdb_seq_distance_protocol_id
@@ -411,9 +399,7 @@ class CasedbTestClient(TestClient):
         dim_type: enum.DimType,
         rank: int = 1,
     ) -> model.RefDim:
-        user: model.User = self.get_obj(
-            model.User, user_or_str
-        )  # type: ignore[assignment]
+        user: model.User = self.get_obj(model.User, user_or_str)  # type: ignore[assignment]
         ref_dim = self.handle(
             command.RefDimCrudCommand(
                 user=user,
@@ -446,9 +432,7 @@ class CasedbTestClient(TestClient):
         set_dummy_genetic_distance_protocol: bool = False,
         verify_other_service_links: bool = False,
     ) -> model.RefCol:
-        user: model.User = self.get_obj(
-            model.User, user_or_str
-        )  # type: ignore[assignment]
+        user: model.User = self.get_obj(model.User, user_or_str)  # type: ignore[assignment]
         m = re.match(r"^(.*?)(\d+)_(\d+)_?(.*)$", code.lower())
         if not m:
             raise ValueError(f"Invalid code {code}")
@@ -477,9 +461,7 @@ class CasedbTestClient(TestClient):
             self.generate_id()
             if set_dummy_region_set
             else (
-                None
-                if not region_set
-                else self.get_obj(model.RegionSet, region_set).id  # type: ignore[union-attr]
+                None if not region_set else self.get_obj(model.RegionSet, region_set).id  # type: ignore[union-attr]
             )
         )
         genetic_distance_protocol_id = (
@@ -520,9 +502,7 @@ class CasedbTestClient(TestClient):
     def create_disease(
         self, user_or_str: str | model.User, disease_name: str
     ) -> model.Disease:
-        user: model.User = self.get_obj(
-            model.User, user_or_str
-        )  # type: ignore[assignment]
+        user: model.User = self.get_obj(model.User, user_or_str)  # type: ignore[assignment]
         disease = self.handle(
             command.DiseaseCrudCommand(
                 user=user,
@@ -535,9 +515,7 @@ class CasedbTestClient(TestClient):
     def create_etiological_agent(
         self, user_or_str: str | model.User, etiological_agent_name: str
     ) -> model.EtiologicalAgent:
-        user: model.User = self.get_obj(
-            model.User, user_or_str
-        )  # type: ignore[assignment]
+        user: model.User = self.get_obj(model.User, user_or_str)  # type: ignore[assignment]
         etiological_agent = self.app.handle(
             command.EtiologicalAgentCrudCommand(
                 user=user,
@@ -557,9 +535,7 @@ class CasedbTestClient(TestClient):
         set_dummy_disease: bool = False,
         set_dummy_etiological_agent: bool = False,
     ) -> model.Etiology:
-        user: model.User = self.get_obj(
-            model.User, user_or_str
-        )  # type: ignore[assignment]
+        user: model.User = self.get_obj(model.User, user_or_str)  # type: ignore[assignment]
         etiology = self.app.handle(
             command.EtiologyCrudCommand(
                 user=user,
@@ -604,9 +580,7 @@ class CasedbTestClient(TestClient):
         set_dummy_etiological_agent: bool = False,
         verify_other_service_links: bool = False,
     ) -> model.CaseType:
-        user: model.User = self.get_obj(
-            model.User, user_or_str
-        )  # type: ignore[assignment]
+        user: model.User = self.get_obj(model.User, user_or_str)  # type: ignore[assignment]
         case_type: model.CaseType = self.handle(
             command.CaseTypeCrudCommand(
                 user=user,
@@ -647,13 +621,13 @@ class CasedbTestClient(TestClient):
         set_dummy_case_type_set: bool = False,
         set_dummy_case_type: bool = False,
     ) -> model.CaseTypeSetMember:
-        user: model.User = self.get_obj(
-            model.User, user_or_str
-        )  # type: ignore[assignment]
+        user: model.User = self.get_obj(model.User, user_or_str)  # type: ignore[assignment]
         if set_dummy_case_type_set:
             case_type_set_id = self.generate_id()
         else:
-            case_type_set_id: UUID = self.get_obj(model.CaseTypeSet, case_type_set_or_str).id  # type: ignore[union-attr]
+            case_type_set_id: UUID = self.get_obj(
+                model.CaseTypeSet, case_type_set_or_str
+            ).id  # type: ignore[union-attr]
         if set_dummy_case_type:
             case_type_id: UUID = self.generate_id()
         else:
@@ -677,9 +651,7 @@ class CasedbTestClient(TestClient):
         case_type_set_category_or_str: str | model.CaseTypeSetCategory,
         rank: int = 0,
     ) -> model.CaseTypeSetCategory:
-        user: model.User = self.get_obj(
-            model.User, user_or_str
-        )  # type: ignore[assignment]
+        user: model.User = self.get_obj(model.User, user_or_str)  # type: ignore[assignment]
         case_type_set_category: model.CaseTypeSetCategory = self.handle(
             command.CaseTypeSetCategoryCrudCommand(
                 user=user,
@@ -702,9 +674,7 @@ class CasedbTestClient(TestClient):
         set_dummy_case_type_set_category: bool = False,
         set_dummy_case_types: bool = False,
     ) -> model.CaseTypeSet:
-        user: model.User = self.get_obj(
-            model.User, user_or_str
-        )  # type: ignore[assignment]
+        user: model.User = self.get_obj(model.User, user_or_str)  # type: ignore[assignment]
         if set_dummy_case_type_set_category:
             case_type_set_category_id = self.generate_id()
         else:
@@ -754,9 +724,7 @@ class CasedbTestClient(TestClient):
         set_dummy_case_type: bool = False,
         set_dummy_ref_dim: bool = False,
     ) -> model.Dim:
-        user: model.User = self.get_obj(
-            model.User, user_or_str
-        )  # type: ignore[assignment]
+        user: model.User = self.get_obj(model.User, user_or_str)  # type: ignore[assignment]
         m = re.match(r"^(.*?)(\d+)_(\d+)_(\d+)$", code.lower())
         # (case_type)(ref_dim)(occurrence)
         if not m:
@@ -767,9 +735,7 @@ class CasedbTestClient(TestClient):
         case_type_id: UUID = (
             self.generate_id()
             if set_dummy_case_type
-            else cast(
-                model.CaseType, self.get_obj(model.CaseType, case_type_str)
-            ).id  # type: ignore[assignment]
+            else cast(model.CaseType, self.get_obj(model.CaseType, case_type_str)).id  # type: ignore[assignment]
         )
         ref_dim_id = (
             self.generate_id()
@@ -804,9 +770,7 @@ class CasedbTestClient(TestClient):
         set_dummy_dim: bool = False,
         set_dummy_ref_col: bool = False,
     ) -> model.Col:
-        user: model.User = self.get_obj(
-            model.User, user_or_str
-        )  # type: ignore[assignment]
+        user: model.User = self.get_obj(model.User, user_or_str)  # type: ignore[assignment]
         m = re.match(r"^(.*?)(\d+)_(\d+)_(\d+)_(\d+)$", code.lower())
         if not m:
             raise ValueError(f"Invalid code {code}")
@@ -852,9 +816,7 @@ class CasedbTestClient(TestClient):
         cols_or_str: set[str | model.Col],
         set_dummy_cols: bool = False,
     ) -> model.ColSet:
-        user: model.User = self.get_obj(
-            model.User, user_or_str
-        )  # type: ignore[assignment]
+        user: model.User = self.get_obj(model.User, user_or_str)  # type: ignore[assignment]
         col_set: model.ColSet = self.handle(  # type: ignore[assignment]
             command.ColSetCrudCommand(
                 user=user,
@@ -894,9 +856,7 @@ class CasedbTestClient(TestClient):
         col_set_or_str: str | model.ColSet,
         col_or_str: str | model.Col,
     ) -> model.ColSetMember:
-        user: model.User = self.get_obj(
-            model.User, user_or_str
-        )  # type: ignore[assignment]
+        user: model.User = self.get_obj(model.User, user_or_str)  # type: ignore[assignment]
         col_set: model.ColSet = self.get_obj(model.ColSet, col_set_or_str)  # type: ignore[assignment]
         col: model.Col = self.get_obj(model.Col, col_or_str)  # type: ignore[assignment]
 
@@ -940,19 +900,15 @@ class CasedbTestClient(TestClient):
         This is to ensure that the created policy is linked to valid objects.
 
         """
-        user: model.User = self.get_obj(
-            model.User, user_or_str
-        )  # type: ignore[assignment]
+        user: model.User = self.get_obj(model.User, user_or_str)  # type: ignore[assignment]
         m = re.match(r"^(.*?)(\d+)_(\d+.*)$", name.lower())
         if not m:
             raise ValueError(f"Invalid code {name}")
         organization: model.Organization = self.get_obj(
             model.Organization, f"org{m.group(2)}"
         )  # type: ignore[assignment]
-        data_collection: model.DataCollection = (
-            self.get_obj(  # type: ignore[assignment]
-                model.DataCollection, f"data_collection{m.group(3)}"
-            )
+        data_collection: model.DataCollection = self.get_obj(  # type: ignore[assignment]
+            model.DataCollection, f"data_collection{m.group(3)}"
         )
         case_type_set: model.CaseTypeSet = self.get_obj(
             model.CaseTypeSet, case_type_set
@@ -993,9 +949,7 @@ class CasedbTestClient(TestClient):
         # print(
         #     f"Created organization_case_policy: {organization.name}, {data_collection.name}, {col_set.name} ({organization_case_policy.organization_id}, {organization_case_policy.data_collection_id}, {organization_case_policy.col_set_id})"
         # )
-        return self.set_obj(
-            organization_access_case_policy
-        )  # type: ignore[return-value]
+        return self.set_obj(organization_access_case_policy)  # type: ignore[return-value]
 
     def create_user_access_case_policy(
         self,
@@ -1013,12 +967,14 @@ class CasedbTestClient(TestClient):
         read_case_set: bool = True,
         write_case_set: bool = True,
     ) -> model.UserAccessCasePolicy:
-        user: model.User = self.get_obj(
-            model.User, user_or_str
-        )  # type: ignore[assignment]
+        user: model.User = self.get_obj(model.User, user_or_str)  # type: ignore[assignment]
         tgt_user: model.User = self.get_obj(model.User, tgt_user_or_str)  # type: ignore[assignment]
-        data_collection: model.DataCollection = self.get_obj(model.DataCollection, data_collection_or_str)  # type: ignore[assignment]
-        case_type_set: model.CaseTypeSet = self.get_obj(model.CaseTypeSet, case_type_set_or_str)  # type: ignore[assignment]
+        data_collection: model.DataCollection = self.get_obj(
+            model.DataCollection, data_collection_or_str
+        )  # type: ignore[assignment]
+        case_type_set: model.CaseTypeSet = self.get_obj(
+            model.CaseTypeSet, case_type_set_or_str
+        )  # type: ignore[assignment]
         read_col_set: model.ColSet | None = (
             cast(model.ColSet, self.get_obj(model.ColSet, read_col_set_or_str))
             if read_col_set_or_str
@@ -1064,9 +1020,7 @@ class CasedbTestClient(TestClient):
         add_case_set: bool = True,
         remove_case_set: bool = True,
     ) -> model.OrganizationShareCasePolicy:
-        user: model.User = self.get_obj(
-            model.User, user_or_str
-        )  # type: ignore[assignment]
+        user: model.User = self.get_obj(model.User, user_or_str)  # type: ignore[assignment]
         m = re.match(r"^(.*?)(\d+)_(\d+)_(\d+)$", name.lower())
         if not m:
             raise ValueError(f"Invalid code {name}")
@@ -1077,7 +1031,9 @@ class CasedbTestClient(TestClient):
         from_data_collection = self.get_obj(
             model.DataCollection, f"data_collection{m.group(4)}"
         )
-        case_type_set: model.CaseTypeSet = self.get_obj(model.CaseTypeSet, case_type_set_or_str)  # type: ignore[assignment]
+        case_type_set: model.CaseTypeSet = self.get_obj(
+            model.CaseTypeSet, case_type_set_or_str
+        )  # type: ignore[assignment]
         organization_share_case_policy = self.app.handle(
             command.OrganizationShareCasePolicyCrudCommand(
                 user=user,
@@ -1098,9 +1054,7 @@ class CasedbTestClient(TestClient):
         # print(
         #     f"Created organization_data_collection_policy: {organization.name}, {data_collection.name}, {source_data_collection.name}"
         # )
-        return self.set_obj(
-            organization_share_case_policy
-        )  # type: ignore[return-value]
+        return self.set_obj(organization_share_case_policy)  # type: ignore[return-value]
 
     def create_user_share_case_policy(
         self,
@@ -1115,13 +1069,17 @@ class CasedbTestClient(TestClient):
         add_case_set: bool = True,
         remove_case_set: bool = True,
     ) -> model.UserShareCasePolicy:
-        user: model.User = self.get_obj(
-            model.User, user_or_str
-        )  # type: ignore[assignment]
+        user: model.User = self.get_obj(model.User, user_or_str)  # type: ignore[assignment]
         tgt_user: model.User = self.get_obj(model.User, tgt_user_or_str)  # type: ignore[assignment]
-        data_collection: model.DataCollection = self.get_obj(model.DataCollection, data_collection_or_str)  # type: ignore[assignment]
-        from_data_collection: model.DataCollection = self.get_obj(model.DataCollection, from_data_collection_or_str)  # type: ignore[assignment]
-        case_type_set: model.CaseTypeSet = self.get_obj(model.CaseTypeSet, case_type_set_or_str)  # type: ignore[assignment]
+        data_collection: model.DataCollection = self.get_obj(
+            model.DataCollection, data_collection_or_str
+        )  # type: ignore[assignment]
+        from_data_collection: model.DataCollection = self.get_obj(
+            model.DataCollection, from_data_collection_or_str
+        )  # type: ignore[assignment]
+        case_type_set: model.CaseTypeSet = self.get_obj(
+            model.CaseTypeSet, case_type_set_or_str
+        )  # type: ignore[assignment]
         user_share_case_policy = self.handle(
             command.UserShareCasePolicyCrudCommand(
                 user=user,
@@ -1150,14 +1108,14 @@ class CasedbTestClient(TestClient):
         ),
         col_index_pattern: str | None = None,
     ) -> model.Case:
-        user: model.User = self.get_obj(
-            model.User, user_or_str
-        )  # type: ignore[assignment]
+        user: model.User = self.get_obj(model.User, user_or_str)  # type: ignore[assignment]
 
         if not isinstance(data_collections_or_str, list):
             data_collections_or_str = [data_collections_or_str]
 
-        data_collections: list[model.DataCollection] = self.get_obj(model.DataCollection, data_collections_or_str)  # type: ignore[assignment]
+        data_collections: list[model.DataCollection] = self.get_obj(
+            model.DataCollection, data_collections_or_str
+        )  # type: ignore[assignment]
         data_collection_ids = [x.id for x in data_collections]
         created_in_data_collection_id = data_collection_ids[0]
         data_collection_ids = data_collection_ids[1:]
@@ -1305,9 +1263,7 @@ class CasedbTestClient(TestClient):
         name_or_enum: str | model.CaseSetCategory,
         rank: int = 0,
     ) -> model.CaseSetCategory:
-        user: model.User = self.get_obj(
-            model.User, user_or_str
-        )  # type: ignore[assignment]
+        user: model.User = self.get_obj(model.User, user_or_str)  # type: ignore[assignment]
         name: str = name_or_enum if isinstance(name_or_enum, str) else name_or_enum.name  # type: ignore[assignment]
         case_set_category = self.handle(
             command.CaseSetCategoryCrudCommand(
@@ -1324,9 +1280,7 @@ class CasedbTestClient(TestClient):
         name_or_enum: str | model.CaseSetStatus,
         rank: int = 0,
     ) -> model.CaseSetStatus:
-        user: model.User = self.get_obj(
-            model.User, user_or_str
-        )  # type: ignore[assignment]
+        user: model.User = self.get_obj(model.User, user_or_str)  # type: ignore[assignment]
         name: str = name_or_enum if isinstance(name_or_enum, str) else name_or_enum.name  # type: ignore[assignment]
         case_set_status = self.handle(
             command.CaseSetStatusCrudCommand(
@@ -1349,14 +1303,14 @@ class CasedbTestClient(TestClient):
         ),
         cases_or_str: list[model.Case] | list[str] | None = None,
     ) -> model.Case:
-        user: model.User = self.get_obj(
-            model.User, user_or_str
-        )  # type: ignore[assignment]
+        user: model.User = self.get_obj(model.User, user_or_str)  # type: ignore[assignment]
         root_user: model.User = self.get_obj(model.User, "root1_1")  # type: ignore[assignment]
         # Get the data collections
         if not isinstance(data_collections_or_str, list):
             data_collections_or_str = [data_collections_or_str]
-        data_collections: list[model.DataCollection] = self.get_obj(model.DataCollection, data_collections_or_str)  # type: ignore[assignment]
+        data_collections: list[model.DataCollection] = self.get_obj(
+            model.DataCollection, data_collections_or_str
+        )  # type: ignore[assignment]
         data_collection_ids = [x.id for x in data_collections]
         created_in_data_collection_id = data_collection_ids[0]
         data_collection_ids = data_collection_ids[1:]
@@ -1397,16 +1351,18 @@ class CasedbTestClient(TestClient):
         )
         case_set: model.CaseSet = self.set_obj(case_set)  # type: ignore[return-value]
         # Get the data collection associations
-        stored_case_set_data_collection_links: list[model.CaseSetDataCollectionLink] = self.handle(  # type: ignore[assignment]
-            command.CaseSetDataCollectionLinkCrudCommand(
-                user=root_user,
-                operation=CrudOperation.READ_ALL,
-                query_filter=EqualsUuidFilter(
-                    type=FilterType.EQUALS_UUID.value,
-                    key="case_set_id",
-                    value=case_set.id,
+        stored_case_set_data_collection_links: list[model.CaseSetDataCollectionLink] = (
+            self.handle(  # type: ignore[assignment]
+                command.CaseSetDataCollectionLinkCrudCommand(
+                    user=root_user,
+                    operation=CrudOperation.READ_ALL,
+                    query_filter=EqualsUuidFilter(
+                        type=FilterType.EQUALS_UUID.value,
+                        key="case_set_id",
+                        value=case_set.id,
+                    ),
                 ),
-            ),
+            )
         )
         stored_case_set_data_collection_links = [
             self.set_obj(x) for x in stored_case_set_data_collection_links
@@ -1499,12 +1455,8 @@ class CasedbTestClient(TestClient):
         self,
         user_or_str: str | model.User,
     ) -> list[model.OrganizationAccessCasePolicy]:
-        user: model.User = self.get_obj(
-            model.User, user_or_str
-        )  # type: ignore[assignment]
-        root_user: model.User = self.get_obj(
-            model.User, "root1_1"
-        )  # type: ignore[assignment]
+        user: model.User = self.get_obj(model.User, user_or_str)  # type: ignore[assignment]
+        root_user: model.User = self.get_obj(model.User, "root1_1")  # type: ignore[assignment]
         policies: list[model.OrganizationAccessCasePolicy] = self.app.handle(
             command.OrganizationAccessCasePolicyCrudCommand(  # type: ignore[assignment]
                 user=root_user,
@@ -1528,12 +1480,8 @@ class CasedbTestClient(TestClient):
         self,
         user_or_str: str | model.User,
     ) -> list[model.UserAccessCasePolicy]:
-        user: model.User = self.get_obj(
-            model.User, user_or_str
-        )  # type: ignore[assignment]
-        root_user: model.User = self.get_obj(
-            model.User, "root1_1"
-        )  # type: ignore[assignment]
+        user: model.User = self.get_obj(model.User, user_or_str)  # type: ignore[assignment]
+        root_user: model.User = self.get_obj(model.User, "root1_1")  # type: ignore[assignment]
         policies: list[model.UserAccessCasePolicy] = self.app.handle(
             command.UserAccessCasePolicyCrudCommand(
                 user=root_user,
@@ -1557,12 +1505,8 @@ class CasedbTestClient(TestClient):
         self,
         user_or_str: str | model.User,
     ) -> list[model.OrganizationShareCasePolicy]:
-        user: model.User = self.get_obj(
-            model.User, user_or_str
-        )  # type: ignore[assignment]
-        root_user: model.User = self.get_obj(
-            model.User, "root1_1"
-        )  # type: ignore[assignment]
+        user: model.User = self.get_obj(model.User, user_or_str)  # type: ignore[assignment]
+        root_user: model.User = self.get_obj(model.User, "root1_1")  # type: ignore[assignment]
         policies: list[model.OrganizationShareCasePolicy] = self.app.handle(
             command.OrganizationShareCasePolicyCrudCommand(
                 user=root_user,
@@ -1579,12 +1523,8 @@ class CasedbTestClient(TestClient):
         self,
         user_or_str: str | model.User,
     ) -> list[model.UserShareCasePolicy]:
-        user: model.User = self.get_obj(
-            model.User, user_or_str
-        )  # type: ignore[assignment]
-        root_user: model.User = self.get_obj(
-            model.User, "root1_1"
-        )  # type: ignore[assignment]
+        user: model.User = self.get_obj(model.User, user_or_str)  # type: ignore[assignment]
+        root_user: model.User = self.get_obj(model.User, "root1_1")  # type: ignore[assignment]
         policies: list[model.UserShareCasePolicy] = self.app.handle(
             command.UserShareCasePolicyCrudCommand(
                 user=root_user,
@@ -1597,12 +1537,8 @@ class CasedbTestClient(TestClient):
         self,
         user_or_str: str | model.User,
     ) -> set[UUID]:
-        user: model.User = self.get_obj(
-            model.User, user_or_str
-        )  # type: ignore[assignment]
-        root_user: model.User = self.get_obj(
-            model.User, "root1_1"
-        )  # type: ignore[assignment]
+        user: model.User = self.get_obj(model.User, user_or_str)  # type: ignore[assignment]
+        root_user: model.User = self.get_obj(model.User, "root1_1")  # type: ignore[assignment]
         # Admin users have access to all CaseTypes
         if (
             self.role_map[CommonRole.ROOT] in user.roles
@@ -1649,12 +1585,8 @@ class CasedbTestClient(TestClient):
         self,
         user_or_str: str | model.User,
     ) -> set[UUID]:
-        user: model.User = self.get_obj(
-            model.User, user_or_str
-        )  # type: ignore[assignment]
-        root_user: model.User = self.get_obj(
-            model.User, "root1_1"
-        )  # type: ignore[assignment]
+        user: model.User = self.get_obj(model.User, user_or_str)  # type: ignore[assignment]
+        root_user: model.User = self.get_obj(model.User, "root1_1")  # type: ignore[assignment]
         # Admin users have access to all Cols
         if (
             self.role_map[CommonRole.ROOT] in user.roles
@@ -1691,16 +1623,16 @@ class CasedbTestClient(TestClient):
         cases_or_str: str | model.Case | list[str | model.Case],
         data_collections_or_str: set[str | model.DataCollection],
     ) -> list[model.CaseDataCollectionLink]:
-        user: model.User = self.get_obj(
-            model.User, user_or_str
-        )  # type: ignore[assignment]
+        user: model.User = self.get_obj(model.User, user_or_str)  # type: ignore[assignment]
         root_user: model.User = self.get_obj(model.User, "root1_1")  # type: ignore[assignment]
         if not isinstance(cases_or_str, list):
             cases_or_str = [cases_or_str]
         cases: list[model.Case] = self.get_obj(  # type: ignore[assignment]
             model.Case, [self._convert_case_code_to_date(x) for x in cases_or_str]
         )
-        data_collections: list[model.DataCollection] = self.get_obj(model.DataCollection, list(data_collections_or_str))  # type: ignore[assignment]
+        data_collections: list[model.DataCollection] = self.get_obj(
+            model.DataCollection, list(data_collections_or_str)
+        )  # type: ignore[assignment]
         case_ids = [x.id for x in cases]
         data_collection_ids = {x.id for x in data_collections}
         curr_case_data_collection_links = self.handle(
@@ -1784,9 +1716,7 @@ class CasedbTestClient(TestClient):
                 objs=col_set_member,
             ),
         )
-        return self.set_obj(
-            updated_col_set_member, update=True
-        )  # type: ignore[return-value]
+        return self.set_obj(updated_col_set_member, update=True)  # type: ignore[return-value]
 
     def update_user_own_organization(
         self,
@@ -1794,12 +1724,8 @@ class CasedbTestClient(TestClient):
         organization_or_str: str | None = None,
         set_dummy_organization: bool = False,
     ) -> model.User:
-        user: model.User = self.get_obj(
-            model.User, user_or_str
-        )  # type: ignore[assignment]
-        root_user: model.User = self.get_obj(
-            model.User, "root1_1"
-        )  # type: ignore[assignment]
+        user: model.User = self.get_obj(model.User, user_or_str)  # type: ignore[assignment]
+        root_user: model.User = self.get_obj(model.User, "root1_1")  # type: ignore[assignment]
         orig_organization_id = user.organization_id
         if not organization_or_str:
             if set_dummy_organization:
@@ -1875,9 +1801,7 @@ class CasedbTestClient(TestClient):
     ) -> None:
         for key, expected_case_content in expected_access.items():
             user, case_code = key
-            user: model.User = self.get_obj(
-                model.User, user_or_str
-            )  # type: ignore[assignment]
+            user: model.User = self.get_obj(model.User, user_or_str)  # type: ignore[assignment]
             full_case: model.Case = self.get_obj(  # type: ignore[assignment]
                 model.Case, self._convert_case_code_to_date(case_code)
             )
@@ -1915,9 +1839,7 @@ class CasedbTestClient(TestClient):
         expected_access: dict[str, list[str]],
     ) -> None:
         for user_str, expected_case_types in expected_access.items():
-            user: model.User = self.get_obj(
-                model.User, user_str
-            )  # type: ignore[assignment]
+            user: model.User = self.get_obj(model.User, user_str)  # type: ignore[assignment]
             case_types: list[model.CaseType] = self.handle(  # type: ignore[assignment]
                 command.CaseTypeCrudCommand(
                     user=user,
@@ -1970,31 +1892,25 @@ class CasedbTestClient(TestClient):
 
     def print_case_types(self) -> None:
         root_user = self.get_root_user()
-        case_types: list[model.CaseType] = self.read_all(root_user, model.CaseType, cascade=True)  # type: ignore[assignment]
+        case_types: list[model.CaseType] = self.read_all(
+            root_user, model.CaseType, cascade=True
+        )  # type: ignore[assignment]
         print("\nCaseTypes:")
         for x in sorted(case_types, key=lambda x: x.name):
             print(f"{x.name} ({x.id})")
 
     def print_case_type_sets(self) -> None:
-        case_types: list[model.CaseType] = self.read_all(
-            "root1_1", model.CaseType
-        )  # type: ignore[assignment]
-        case_type_map: dict[UUID, model.CaseType] = {
-            x.id: x for x in case_types
-        }  # type: ignore[assignment]
+        case_types: list[model.CaseType] = self.read_all("root1_1", model.CaseType)  # type: ignore[assignment]
+        case_type_map: dict[UUID, model.CaseType] = {x.id: x for x in case_types}  # type: ignore[assignment]
         case_type_sets: list[model.CaseTypeSet] = self.read_all(
             "root1_1", model.CaseTypeSet
         )  # type: ignore[assignment]
-        case_type_set_members: list[model.CaseTypeSetMember] = (
-            self.read_all(  # type: ignore[assignment]
-                "root1_1", model.CaseTypeSetMember, cascade=False
-            )
+        case_type_set_members: list[model.CaseTypeSetMember] = self.read_all(  # type: ignore[assignment]
+            "root1_1", model.CaseTypeSetMember, cascade=False
         )
-        case_type_set_member_map: dict[UUID, set[UUID]] = (
-            map_paired_elements(  # type: ignore[assignment]
-                ((x.case_type_set_id, x.case_type_id) for x in case_type_set_members),
-                as_set=True,
-            )
+        case_type_set_member_map: dict[UUID, set[UUID]] = map_paired_elements(  # type: ignore[assignment]
+            ((x.case_type_set_id, x.case_type_id) for x in case_type_set_members),
+            as_set=True,
         )
         print("\nCaseTypeSets:")
         for x in sorted(case_type_sets, key=lambda x: x.name):
@@ -2010,21 +1926,11 @@ class CasedbTestClient(TestClient):
             print(f"{x.name}: {case_types_str} ({x.id})")
 
     def print_cols(self) -> None:
-        cols: list[model.Col] = self.read_all(
-            "root1_1", model.Col
-        )  # type: ignore[assignment]
-        case_types: list[model.CaseType] = self.read_all(
-            "root1_1", model.CaseType
-        )  # type: ignore[assignment]
-        case_type_map: dict[UUID, model.CaseType] = {
-            x.id: x for x in case_types
-        }  # type: ignore[assignment]
-        ref_cols: list[model.RefCol] = self.read_all(
-            "root1_1", model.RefCol
-        )  # type: ignore[assignment]
-        ref_col_map: dict[UUID, model.RefCol] = {
-            x.id: x for x in ref_cols
-        }  # type: ignore[assignment]
+        cols: list[model.Col] = self.read_all("root1_1", model.Col)  # type: ignore[assignment]
+        case_types: list[model.CaseType] = self.read_all("root1_1", model.CaseType)  # type: ignore[assignment]
+        case_type_map: dict[UUID, model.CaseType] = {x.id: x for x in case_types}  # type: ignore[assignment]
+        ref_cols: list[model.RefCol] = self.read_all("root1_1", model.RefCol)  # type: ignore[assignment]
+        ref_col_map: dict[UUID, model.RefCol] = {x.id: x for x in ref_cols}  # type: ignore[assignment]
         print("\nCols:")
         for x in sorted(
             cols, key=lambda x: (case_type_map[x.case_type_id].name, x.code)
@@ -2034,23 +1940,17 @@ class CasedbTestClient(TestClient):
             print(f"{x.code}: {case_type.name}, {ref_col.col_type.value} ({x.id})")
 
     def print_col_sets(self) -> None:
-        cols: list[model.Col] = self.read_all(
-            "root1_1", model.Col
-        )  # type: ignore[assignment]
+        cols: list[model.Col] = self.read_all("root1_1", model.Col)  # type: ignore[assignment]
         col_map: dict[UUID, model.Col] = {  # type: ignore[assignment]
             x.id: x for x in cols
         }
-        col_sets: list[model.ColSet] = self.read_all(
-            "root1_1", model.ColSet
-        )  # type: ignore[assignment]
+        col_sets: list[model.ColSet] = self.read_all("root1_1", model.ColSet)  # type: ignore[assignment]
         col_set_members: list[model.ColSetMember] = self.read_all(
             "root1_1", model.ColSetMember
         )  # type: ignore[assignment]
-        col_set_member_map: dict[UUID, set[UUID]] = (
-            map_paired_elements(  # type: ignore[assignment]
-                ((x.col_set_id, x.col_id) for x in col_set_members),
-                as_set=True,
-            )
+        col_set_member_map: dict[UUID, set[UUID]] = map_paired_elements(  # type: ignore[assignment]
+            ((x.col_set_id, x.col_id) for x in col_set_members),
+            as_set=True,
         )
         print("\nColSets:")
         for x in sorted(col_sets, key=lambda x: x.name):
@@ -2281,8 +2181,10 @@ class CasedbTestClient(TestClient):
             data_collection_id = key[0]
             case_id = key[1]
 
-            case_data_collection_links: list[model.CaseDataCollectionLink] = self.read_all(  # type: ignore[assignment]
-                "root1_1", model.CaseDataCollectionLink, cascade=True
+            case_data_collection_links: list[model.CaseDataCollectionLink] = (
+                self.read_all(  # type: ignore[assignment]
+                    "root1_1", model.CaseDataCollectionLink, cascade=True
+                )
             )
             good_case_data_collection_links_list = []
             for y in case_data_collection_links:
@@ -2292,9 +2194,9 @@ class CasedbTestClient(TestClient):
             if not good_case_data_collection_links_list:
                 return None
 
-            assert (
-                len(good_case_data_collection_links_list) == 1
-            ), "currently designed for one at a time"
+            assert len(good_case_data_collection_links_list) == 1, (
+                "currently designed for one at a time"
+            )
             if copy:
                 return table[key].model_copy()
             return table[key]

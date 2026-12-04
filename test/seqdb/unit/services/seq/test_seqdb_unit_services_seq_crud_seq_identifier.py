@@ -2,7 +2,6 @@
 
 # pylint: disable=duplicate-code
 
-from test.util.mock_compat import Mock
 from types import SimpleNamespace
 
 import pytest
@@ -10,6 +9,7 @@ import pytest
 from gen_epix.seqdb.services.seq.crud_seq_identifier import (
     seq_service_crud_seq_identifier,
 )
+from test.util.mock_compat import Mock
 
 
 @pytest.mark.parametrize(

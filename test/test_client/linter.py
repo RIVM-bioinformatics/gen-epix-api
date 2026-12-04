@@ -12,19 +12,19 @@ import os
 import re
 import subprocess
 import sys
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from pathlib import Path
-from test.test_client.util import get_test_root_output_dir
 
 import polars as pl
 import xlsxwriter
 
+from test.test_client.util import get_test_root_output_dir
+
 
 class Linter:
     """
-    This class provides an interface to run linting tools like mypy,
-
-    pylint, ruff, isort, and black with predefined settings. The settings are stored
+    This class provides an interface to run tools such as Pylint, Ruff, and mypy
+    with predefined settings. The settings are stored
     in the `presets` class attribute as a dictionary.
 
     Attributes:
@@ -61,7 +61,7 @@ class Linter:
             "pylint",
             "--fail-under=9",
             "gen_epix/",
-            "--disable=C0301",  # Ignore "line too long" warnings since black handles that
+            "--disable=C0301",  # Ignore "line too long" warnings; Ruff formats code
             # "--disable=C0414",  # Ignore "useless-import-alias" warnings
             # "test/",
         ],
@@ -74,18 +74,17 @@ class Linter:
             "D212,D417",
             "gen_epix/",
         ],
-        "isort": [
-            "isort",
-            "--check-only",
-            "--diff",
-            "--profile",
-            "black",
+        "ruff_imports": [
+            "ruff",
+            "check",
+            "--select",
+            "I",
             ".",
         ],
-        "black": [
-            "black",
+        "ruff_format": [
+            "ruff",
+            "format",
             "--check",
-            "--diff",
             ".",
         ],
     }
@@ -244,17 +243,17 @@ class Linter:
         Continues through all presets even when a tool returns a non-zero exit code.
         """
         outputs = []
-        now_str = datetime.now(timezone.utc).strftime("%Y%m%d_%H%M%S")
+        now_str = datetime.now(UTC).strftime("%Y%m%d_%H%M%S")
         if file_basename and isinstance(file_basename, str):
             file_basename = Path(file_basename)
-        for value in self.PRESETS.values():
+        for name, command in self.PRESETS.items():
             if file_basename:
-                file = Path(f"{file_basename}.{value[0]}.txt")
-                file2 = Path(f"{file_basename}.{now_str}.{value[0]}.txt")
+                file = Path(f"{file_basename}.{name}.txt")
+                file2 = Path(f"{file_basename}.{now_str}.{name}.txt")
             else:
                 file = None
                 file2 = None
-            output = self.run(value, file=file, verbose=True)
+            output = self.run(command, file=file, verbose=True)
             if file2:
                 file2.write_text(output, encoding="utf-8")
             if output:
@@ -271,18 +270,18 @@ class Linter:
 
     def analyse_pylint_code_impact(self, verbose: bool = True) -> None:
         output_dir = get_test_root_output_dir()
-        now_str = datetime.now(timezone.utc).strftime("%Y%m%d_%H%M%S")
+        now_str = datetime.now(UTC).strftime("%Y%m%d_%H%M%S")
         base_report_file = output_dir / f"pylint.rule_impact.{now_str}.base_report.txt"
         result_file = output_dir / f"pylint.rule_impact.{now_str}.result.xlsx"
         temp_report_file_template = f"pylint.rule_impact.{now_str}.disable_{{code}}.txt"
 
         # Get baseline score and issues
         if verbose:
-            print(f"Getting baseline")
-        start_time = datetime.now(timezone.utc)
+            print("Getting baseline")
+        start_time = datetime.now(UTC)
         base_report = self.run_pylint(file=base_report_file)
         # base_report = base_report_file.read_text()
-        end_time = datetime.now(timezone.utc)
+        end_time = datetime.now(UTC)
         if verbose:
             print(f"Baseline completed in {(end_time - start_time).seconds}s")
         base_score = Linter.parse_pylint_score(base_report)
@@ -318,7 +317,7 @@ class Linter:
         ]
         for i, code in enumerate(codes):
             if verbose:
-                print(f"Analyzing code {i+1}/{len(codes)}: {code}")
+                print(f"Analyzing code {i + 1}/{len(codes)}: {code}")
             temp_report_file = output_dir / temp_report_file_template.format(code=code)
             output = self.run_pylint(file=temp_report_file, disable_codes={code})
             score = Linter.parse_pylint_score(output)

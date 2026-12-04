@@ -1,6 +1,5 @@
 from __future__ import annotations
 
-from test.util.mock_compat import MagicMock
 from typing import Any, NoReturn, cast
 from uuid import UUID, uuid4
 
@@ -14,6 +13,7 @@ from gen_epix.commondb.domain.enum import DataIssueType
 from gen_epix.transform.adapter import ObjectAdapter
 from gen_epix.transform.enum import TimeUnit, TimeUnitTransformStrategy
 from gen_epix.transform.transformers.iso_time import IsoTimeTransformer
+from test.util.mock_compat import MagicMock
 
 
 def _make_case_type(

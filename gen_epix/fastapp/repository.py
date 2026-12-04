@@ -475,14 +475,14 @@ class BaseRepository(abc.ABC):
         def _verify_no_objs() -> None:
             if objs is not None:
                 raise exc.InvalidArgumentsError(
-                    "7aa2d000", "Invalid objs: expected None, " f"got {type(objs)}"
+                    "7aa2d000", f"Invalid objs: expected None, got {type(objs)}"
                 )
 
         def _verify_no_obj_ids() -> None:
             if obj_ids is not None:
                 raise exc.InvalidArgumentsError(
                     "cde8ce1e",
-                    "Invalid obj_ids: expected None, " f"got {type(obj_ids)}",
+                    f"Invalid obj_ids: expected None, got {type(obj_ids)}",
                 )
 
         def _verify_no_data() -> None:
@@ -493,7 +493,7 @@ class BaseRepository(abc.ABC):
             if not isinstance(objs, model_class):
                 raise exc.InvalidArgumentsError(
                     "b8054f11",
-                    "Invalid objs: expected single object, " f"got {type(objs)}",
+                    f"Invalid objs: expected single object, got {type(objs)}",
                 )
             _verify_no_obj_ids()
 
@@ -502,14 +502,14 @@ class BaseRepository(abc.ABC):
             if not isinstance(obj_ids, Hashable):
                 raise exc.InvalidArgumentsError(
                     "be5ac373",
-                    "Invalid obj_ids: expected single obj_id, " f"got {type(obj_ids)}",
+                    f"Invalid obj_ids: expected single obj_id, got {type(obj_ids)}",
                 )
 
         def _verify_some_objs() -> None:
             if not isinstance(objs, Iterable) or isinstance(objs, model_class):
                 raise exc.InvalidArgumentsError(
                     "95cc83b1",
-                    "Invalid objs: expected iterable of objs, " f"got {type(objs)}",
+                    f"Invalid objs: expected iterable of objs, got {type(objs)}",
                 )
             _verify_no_obj_ids()
 

@@ -34,23 +34,6 @@ import os
 import shutil
 from datetime import datetime
 from pathlib import Path
-from test.seqdb.performance.calculate_seq_distances.base import (
-    DEV_REPOSITORY_CONFIG,
-    TEST_TYPE,
-    VERBOSE,
-)
-from test.seqdb.performance.calculate_seq_distances.generate_seqdb_models import (
-    generate_scale_test_db,
-)
-from test.seqdb.performance.common import (
-    count_seq_profiles,
-    create_dict_repository,
-    create_mssql_repository,
-    create_sqlite_repository,
-    fill_empty_sqlite_repository,
-    set_service_repository,
-)
-from test.seqdb.seqdb_test_client import SeqdbTestClient as Env
 from time import perf_counter
 from typing import Any, cast
 from uuid import UUID
@@ -69,6 +52,23 @@ from gen_epix.seqdb.services.seq.calculate_seq_distance import (
     _calculate_and_store_distances,
 )
 from gen_epix.util import chunk_list
+from test.seqdb.performance.calculate_seq_distances.base import (
+    DEV_REPOSITORY_CONFIG,
+    TEST_TYPE,
+    VERBOSE,
+)
+from test.seqdb.performance.calculate_seq_distances.generate_seqdb_models import (
+    generate_scale_test_db,
+)
+from test.seqdb.performance.common import (
+    count_seq_profiles,
+    create_dict_repository,
+    create_mssql_repository,
+    create_sqlite_repository,
+    fill_empty_sqlite_repository,
+    set_service_repository,
+)
+from test.seqdb.seqdb_test_client import SeqdbTestClient as Env
 
 try:
     import matplotlib

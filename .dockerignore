@@ -13,6 +13,7 @@
 **/.git
 **/.gitignore
 **/.idea
+**/.mypy_cache
 **/.project
 **/.settings
 **/.toolstarget
@@ -26,12 +27,14 @@
 **/docker-compose*
 **/compose*
 **/Dockerfile*
+**/graphify-out
 **/node_modules
 **/npm-debug.log
 **/obj
 **/secrets.dev.yaml
 **/values.dev.yaml
 /test/output/
+/cert
 LICENSE
 README.md
 azure-deploy-acc.yml

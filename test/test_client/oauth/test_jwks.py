@@ -9,13 +9,14 @@ import base64
 import json
 import time
 from datetime import datetime, timedelta, timezone
-from test.test_client.oauth.jwks import JWKSManager
 from typing import Any
 
 import jwt
 import pytest
 from cryptography.hazmat.primitives import serialization
 from cryptography.hazmat.primitives.asymmetric.rsa import RSAPrivateKey, RSAPublicKey
+
+from test.test_client.oauth.jwks import JWKSManager
 
 
 class TestJWKSManager:

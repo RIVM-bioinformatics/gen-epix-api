@@ -174,7 +174,7 @@ class ImportGraphAnalyzer:
                             f"    Intermediate parts: {len(intermediate_parts)}, Target parts: {len(target_parts)}"
                         )
                         print(
-                            f"    Is prefix: {target_parts[:len(intermediate_parts)] == intermediate_parts}"
+                            f"    Is prefix: {target_parts[: len(intermediate_parts)] == intermediate_parts}"
                         )
                         print(
                             f"    Would be shorter: {len(intermediate_parts) < len(target_parts)}"
@@ -187,7 +187,6 @@ class ImportGraphAnalyzer:
                         and target_parts[: len(intermediate_parts)]
                         == intermediate_parts
                     ):
-
                         # Check for cycles
                         if not self.has_cycle(source_module, intermediate_module):
                             best_intermediate = intermediate_module
@@ -248,9 +247,9 @@ class ImportStatementVisitor(ast.NodeVisitor):
     def __init__(self, file_path: str, module_path: str):
         self.file_path = file_path
         self.module_path = module_path
-        self.imports: list[tuple[int, str, str | None, str]] = (
-            []
-        )  # line, module, symbol, statement
+        self.imports: list[
+            tuple[int, str, str | None, str]
+        ] = []  # line, module, symbol, statement
 
     def visit_ImportFrom(self, node: ast.ImportFrom) -> None:
         """Visit 'from ... import ...' statements."""

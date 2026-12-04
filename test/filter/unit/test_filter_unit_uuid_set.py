@@ -1,6 +1,5 @@
 """Exercise UUID parsing, matching, and immutability for the UUID-set filter."""
 
-from test.filter.unit import util
 from uuid import UUID
 
 import pytest
@@ -8,6 +7,7 @@ from pydantic import ValidationError
 
 from gen_epix.filter.enum import FilterType
 from gen_epix.filter.uuid_set import UuidSetFilter
+from test.filter.unit import util
 
 MATCHED_UUID = UUID("12345678-1234-5678-1234-567812345678")
 OTHER_UUID = UUID("87654321-4321-8765-4321-876543218765")

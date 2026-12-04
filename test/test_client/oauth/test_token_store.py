@@ -14,11 +14,12 @@ Run tests with:
 import os
 import sys
 from datetime import datetime, timedelta, timezone
-from test.test_client.oauth.token_store import Token, TokenStore
-from test.util.mock_compat import patch
 from typing import Any
 
 import pytest
+
+from test.test_client.oauth.token_store import Token, TokenStore
+from test.util.mock_compat import patch
 
 # Add the oauth directory to the path for imports
 oauth_path = os.path.dirname(os.path.abspath(__file__))

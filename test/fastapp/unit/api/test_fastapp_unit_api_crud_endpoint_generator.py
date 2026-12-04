@@ -4,7 +4,6 @@ from __future__ import annotations
 
 import asyncio
 import json
-from test.util.mock_compat import MagicMock
 from typing import Any, ClassVar
 from uuid import UUID
 
@@ -35,6 +34,7 @@ from gen_epix.fastapp.model import CrudCommand, Model, Permission, User
 from gen_epix.filter import CompositeFilter
 from gen_epix.filter.enum import LogicalOperator
 from gen_epix.filter.equals_number import EqualsNumberFilter
+from test.util.mock_compat import MagicMock
 
 # Test models
 

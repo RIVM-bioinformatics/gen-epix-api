@@ -1,11 +1,11 @@
 from inspect import isabstract
-from test.util.mock_compat import Mock
 from uuid import uuid4
 
 import pytest
 
 from gen_epix.commondb.domain import command, exc
 from gen_epix.commondb.domain.policy.pdp import BasePolicyDecisionPoint
+from test.util.mock_compat import Mock
 
 
 class _ConcretePolicyDecisionPoint(BasePolicyDecisionPoint):

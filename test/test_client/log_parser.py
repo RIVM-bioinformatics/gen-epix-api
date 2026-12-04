@@ -1,9 +1,10 @@
 import abc
 from enum import Enum
-from test.test_client.user_journey import UserJourney
 from typing import Any
 
 import pandas as pd
+
+from test.test_client.user_journey import UserJourney
 
 
 class LogCode(Enum):

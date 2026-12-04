@@ -7,7 +7,6 @@ relations between regions for persistence through the shared domain model layer.
 # pylint: disable=too-few-public-methods
 # This module defines base classes, methods are added later
 
-
 from typing import ClassVar
 from uuid import UUID
 

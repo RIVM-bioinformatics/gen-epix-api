@@ -6,17 +6,17 @@ and all four policy types) for tests.
 """
 
 import re
+
+import pytest
+
+from gen_epix.casedb.domain import enum as casedb_enum
+from gen_epix.casedb.domain import model
 from test.casedb.casedb_test_client import CasedbTestClient as Env
 from test.casedb.integration.data_access.setup.define_edge_cases_reference import (
     CASE_TYPE_SETS,
     COL_SETS,
     EDGE_CASES,
 )
-
-import pytest
-
-from gen_epix.casedb.domain import enum as casedb_enum
-from gen_epix.casedb.domain import model
 
 VERBOSE = False  # Set to True to enable detailed print statements during setup for debugging purposes;
 
@@ -26,7 +26,8 @@ VERBOSE = False  # Set to True to enable detailed print statements during setup 
 # The parameter is intentionally unused in the body — its presence enforces fixture ordering.
 @pytest.fixture(scope="module")
 def setup_case_data_reference(
-    env: Env, setup_test_users_and_organizations_reference: None  # noqa: ARG001
+    env: Env,
+    setup_test_users_and_organizations_reference: None,  # noqa: ARG001
 ) -> None:  # noqa: ARG001
     """
     Create reference data (diseases, etiological agents, CaseTypes, CaseTypeSets, ColSets, and all four policy types) for tests.
@@ -64,9 +65,9 @@ def setup_case_data_reference(
                 case_type = env.create_case_type(
                     root_user, case_type_name, "disease_1", "etiological_agent_1"
                 )
-                assert (
-                    case_type is not None
-                ), f"Failed to create CaseType '{case_type_name}'"
+                assert case_type is not None, (
+                    f"Failed to create CaseType '{case_type_name}'"
+                )
                 created_case_types.add(case_type_name)
         # Create the CaseTypeSet with all its CaseTypes
         env.create_case_type_set(
@@ -111,9 +112,9 @@ def setup_case_data_reference(
                     ref_col: model.RefCol = env.create_ref_col(
                         root_user, ref_col_code, casedb_enum.ColType.TEXT
                     )
-                    assert (
-                        ref_col is not None
-                    ), f"Failed to create ref col '{ref_col_code}'"
+                    assert ref_col is not None, (
+                        f"Failed to create ref col '{ref_col_code}'"
+                    )
                     created_ref_cols.add(ref_col_code)
                     ref_col_codes.append(ref_col_code)
                 if dim_code not in created_dims:

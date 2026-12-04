@@ -1,10 +1,9 @@
 """Tests for EqualsStringFilter matching."""
 
-from test.filter.unit import util
-
 import pytest
 
 from gen_epix.filter.equals_string import EqualsStringFilter
+from test.filter.unit import util
 
 
 @pytest.mark.parametrize(

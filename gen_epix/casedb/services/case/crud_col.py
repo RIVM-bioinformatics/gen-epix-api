@@ -95,9 +95,7 @@ def _validate_cols(
             CrudOperation.READ_SOME,
             obj_ids=ref_col_ids,
         )
-        ref_col_map: dict[UUID, model.RefCol] = {
-            x.id: x for x in ref_cols
-        }  # type: ignore[assignment]
+        ref_col_map: dict[UUID, model.RefCol] = {x.id: x for x in ref_cols}  # type: ignore[assignment]
 
         # Verify each Col
         for col in cols:

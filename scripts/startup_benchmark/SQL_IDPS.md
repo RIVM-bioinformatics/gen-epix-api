@@ -22,17 +22,16 @@ Run all commands in the **same Bash session in Linux/WSL**, from this checkout:
 
 ```bash
 cd /home/streevdm/gen-epix/gen-epix-api
-source /home/streevdm/miniforge3/etc/profile.d/conda.sh
-conda activate /home/streevdm/miniforge3/envs/api
 set -euo pipefail
 set +x
 umask 077
-python --version
-python -m scripts.startup_benchmark benchmark --help
-python -m scripts.startup_benchmark diagnose --help
+uv sync --extra server --no-binary-package pyodbc
+uv run python --version
+uv run python -m scripts.startup_benchmark benchmark --help
+uv run python -m scripts.startup_benchmark diagnose --help
 docker compose version
 docker info >/dev/null 2>&1 || { echo 'Start Docker and enable access from this WSL distribution.'; exit 1; }
-python - <<'PY'
+uv run python - <<'PY'
 import sys
 import pyodbc
 assert sys.platform.startswith('linux') and sys.version_info >= (3, 14)
@@ -41,12 +40,11 @@ print('Linux, Python and ODBC prerequisites OK')
 PY
 ```
 
-The prepared conda environment above is suitable for this checkout. Alternatively,
-activate a project `.venv` with Python 3.14+ and `requirements.txt` and
-`dev-requirements.txt` installed per the repository development guide.
+The uv-managed project `.venv` above uses Python 3.14+ and the locked server and
+development dependencies.
 The host also needs unixODBC, Microsoft's ODBC Driver 18, and `pyodbc` (the Docker
 image installs these separately; installing a Python package alone is insufficient).
-Docker must be able to pull the pinned SQL image and build `Dockerfile.dev`.
+Docker must be able to pull the pinned SQL image and build the root `Dockerfile`.
 
 IDPS reads `config/identity_providers.toml`. As inspected, this includes
 `rivm_signicat` at
@@ -93,8 +91,8 @@ echo 'Initialization and migration jobs exited successfully.'
 The sequence is intentional: SQL health first, then synchronous one-shot jobs;
 `set -e` stops on a nonzero exit. `--no-deps` prevents implicit service startup.
 Only `lsp_sql`, `init-db`, `migrate-casedb`, and `migrate-seqdb` are invoked.
-Initialization also creates the empty commondb and omopdb databases because the
-existing job does so; their migrations are unnecessary for this topology.
+Initialization also creates the empty omopdb database because the existing job
+does so; its migration is unnecessary for this topology.
 The shared commondb models are included in each application's own migration tree.
 No application service is requested, even if the commented API services are later
 restored. Existing containers are not stopped by these commands.

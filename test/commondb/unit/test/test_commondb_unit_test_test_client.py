@@ -398,8 +398,8 @@ def test_update_and_delete_object_paths(client: CommondbTestClient) -> None:
     client.role_set_map = {enum.RoleSet.ROOT: {"root"}}
     client.app = SimpleNamespace(
         domain=SimpleNamespace(
-            get_crud_command_for_model=lambda cls: lambda **kwargs: SimpleNamespace(
-                **kwargs
+            get_crud_command_for_model=lambda cls: (
+                lambda **kwargs: SimpleNamespace(**kwargs)
             )
         ),
         handle=lambda cmd: cmd.objs if hasattr(cmd, "objs") else cmd.obj_ids,
@@ -423,8 +423,8 @@ def test_delete_object_reports_failed_verification(client: CommondbTestClient) -
     client.set_obj(organization)
     client.app = SimpleNamespace(
         domain=SimpleNamespace(
-            get_crud_command_for_model=lambda cls: lambda **kwargs: SimpleNamespace(
-                **kwargs
+            get_crud_command_for_model=lambda cls: (
+                lambda **kwargs: SimpleNamespace(**kwargs)
             )
         ),
         handle=lambda cmd: True,

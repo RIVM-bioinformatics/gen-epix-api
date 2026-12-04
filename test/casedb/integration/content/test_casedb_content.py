@@ -1,10 +1,6 @@
 import logging
 from copy import deepcopy
 from datetime import datetime
-from test.casedb.casedb_test_client import CasedbTestClient as Env
-from test.test_client.enum import (
-    EnumTestType as EnumTestType,  # to avoid PyTest warning
-)
 from typing import Any, Iterable, cast
 from uuid import UUID
 
@@ -25,6 +21,10 @@ from gen_epix.filter.enum import LogicalOperator
 from gen_epix.seqdb.domain import command as seqdb_command
 from gen_epix.seqdb.domain import enum as seqdb_enum
 from gen_epix.seqdb.domain import model as seqdb_model
+from test.casedb.casedb_test_client import CasedbTestClient as Env
+from test.test_client.enum import (
+    EnumTestType as EnumTestType,  # to avoid PyTest warning
+)
 
 TEST_TYPE = EnumTestType.CASEDB_INTEGRATION_CASE_ACCESS
 
@@ -1007,6 +1007,31 @@ class TestContent:
             == []
         )
 
+        kept_crud_commands = [
+            command.UserAccessCasePolicyCrudCommand,
+            command.UserShareCasePolicyCrudCommand,
+            command.CaseTypeSetCrudCommand,
+            command.CaseTypeSetCategoryCrudCommand,
+            command.ColSetCrudCommand,
+        ]
+
+        def read_kept_ids() -> list[set[UUID]]:
+            return [
+                {
+                    x.id
+                    for x in env.handle(
+                        crud_command_class(
+                            user=root_user, operation=CrudOperation.READ_ALL
+                        ),
+                        use_endpoint=False,
+                    )
+                }
+                for crud_command_class in kept_crud_commands
+            ]
+
+        kept_ids_before = read_kept_ids()
+        assert all(kept_ids_before)
+
         ref_result = env.handle(
             command.DeleteAllRefDataCommand(user=root_user),
             use_endpoint=False,
@@ -1030,3 +1055,5 @@ class TestContent:
             )
             == []
         )
+        # User policies and the sets they point at survive a reference data reset
+        assert read_kept_ids() == kept_ids_before

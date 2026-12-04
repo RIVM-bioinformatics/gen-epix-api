@@ -44,7 +44,6 @@ def generate_demo_seqdb_models(
     db: dict[type, dict[UUID, Any]] = {x: {} for x in model_types}
 
     for i in range(1, n_to_create + 1):
-
         hex_string = secrets.token_hex(4)
 
         assembly_protocol: model.Protocol = model.Protocol(  # type: ignore[call-arg]
@@ -443,8 +442,8 @@ def _generate_snp_objects(
 
     snp_distance_protocol = model.Protocol(  # type: ignore[call-arg]
         id=uuid.uuid4(),
-        code=(f"snp_dist_protocol_{hex_string}" f"_{index}"),
-        name=(f"SNP Distance Protocol" f" {hex_string} {index}"),
+        code=(f"snp_dist_protocol_{hex_string}_{index}"),
+        name=(f"SNP Distance Protocol {hex_string} {index}"),
         protocol_type=enum.ProtocolType.SEQ_DISTANCE,
         seq_distance_type=enum.SeqDistanceType.SNP_HAMMING,
         ref_seq_id=ref_seq.id,

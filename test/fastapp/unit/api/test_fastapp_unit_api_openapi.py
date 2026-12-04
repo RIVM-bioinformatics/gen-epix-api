@@ -2,14 +2,13 @@
 
 from __future__ import annotations
 
-from test.util.mock_compat import MagicMock
-
 import gen_epix.fastapp.api.openapi as openapi_module
 from gen_epix.fastapp.api.openapi import (
     create_custom_openapi_function,
     fix_schema_nullable_and_single_element,
 )
 from gen_epix.fastapp.services.auth import AuthService
+from test.util.mock_compat import MagicMock
 
 
 class TestFixSchemaNullableAndSingleElement:

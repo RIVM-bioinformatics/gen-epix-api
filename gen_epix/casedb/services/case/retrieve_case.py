@@ -135,7 +135,8 @@ def case_service_retrieve_cases_by_query(
                 for x, y in zip(
                     cases,
                     case_query.filter.match_rows(
-                        (x.content for x in cases), map_fn=filter_mapping_functions  # type: ignore[misc]
+                        (x.content for x in cases),
+                        map_fn=filter_mapping_functions,  # type: ignore[misc]
                     ),
                 )
                 if y
@@ -299,7 +300,6 @@ def case_service_retrieve_cases_by_id(
     assert case_abac is not None
 
     with repository.uow() as uow:
-
         cases, is_max_results_exceeded = self._retrieve_cases_with_content_right(
             uow,
             user.id,
@@ -505,7 +505,9 @@ def _get_valid_region_values(
             )
         )
         assert isinstance(regions, list)
-        region_valid_values[ref_col.region_set_id] = {str(x.id).lower() for x in regions}  # type: ignore[index]
+        region_valid_values[ref_col.region_set_id] = {
+            str(x.id).lower() for x in regions
+        }  # type: ignore[index]
     valid_values = region_valid_values[ref_col.region_set_id]  # type: ignore[index]
     return valid_values
 
@@ -528,7 +530,9 @@ def _get_valid_concepts(
                 ),
             )
         )
-        concept_valid_values[ref_col.concept_set_id] = {str(x.id).lower() for x in concepts}  # type: ignore[index]
+        concept_valid_values[ref_col.concept_set_id] = {
+            str(x.id).lower() for x in concepts
+        }  # type: ignore[index]
     return concept_valid_values[ref_col.concept_set_id]  # type: ignore[index]
 
 

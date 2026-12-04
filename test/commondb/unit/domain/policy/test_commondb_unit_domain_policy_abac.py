@@ -1,7 +1,6 @@
 """Validate constructor contracts shared by commondb ABAC policy bases."""
 
 from inspect import isabstract
-from test.util.mock_compat import Mock
 
 import pytest
 
@@ -13,6 +12,7 @@ from gen_epix.commondb.domain.policy.abac import (
     BaseReadUserPolicy,
     BaseUpdateUserPolicy,
 )
+from test.util.mock_compat import Mock
 
 ABAC_POLICY_CLASSES = (
     BaseAbacPolicy,

@@ -6,7 +6,6 @@ Follows the reference test style for structure and clarity.
 
 import asyncio
 import ssl
-from test.util.mock_compat import Mock
 from typing import Any
 from uuid import UUID, uuid4
 
@@ -14,6 +13,7 @@ import pytest
 from fastapi import Request
 
 from gen_epix.fastapp.services.auth.idp_client import IdpClient
+from test.util.mock_compat import Mock
 
 
 class DummyIdpClient(IdpClient):

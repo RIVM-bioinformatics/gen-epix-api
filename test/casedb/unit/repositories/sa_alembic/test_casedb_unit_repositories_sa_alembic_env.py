@@ -3,11 +3,12 @@ from __future__ import annotations
 import importlib
 import sys
 from contextlib import nullcontext
-from test.util.mock_compat import Mock
 from types import ModuleType
 
 import pytest
 import sqlalchemy
+
+from test.util.mock_compat import Mock
 
 
 @pytest.fixture

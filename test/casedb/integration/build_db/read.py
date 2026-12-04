@@ -1,3 +1,9 @@
+from uuid import UUID
+
+import pytest
+
+from gen_epix.casedb.domain import command, exc, model
+from gen_epix.commondb.domain.model import OrganizationContacts
 from test.casedb.casedb_test_client import CasedbTestClient as Env
 from test.casedb.integration.build_db.base import (
     DATA_USERS,
@@ -6,12 +12,6 @@ from test.casedb.integration.build_db.base import (
     ROOT,
     SKIP_RAISE,
 )
-from uuid import UUID
-
-import pytest
-
-from gen_epix.casedb.domain import command, exc, model
-from gen_epix.commondb.domain.model import OrganizationContacts
 
 
 @pytest.mark.scenario_ids(
@@ -35,12 +35,9 @@ from gen_epix.commondb.domain.model import OrganizationContacts
     "TC-RBAC-04-22",
 )
 class TestRead:
-
     def test_read_user(self, env: Env) -> None:
         # Read all users as root, app_admin
-        all_users: list[model.User] = list(
-            env.db[model.User].values()
-        )  # type: ignore[assignment]
+        all_users: list[model.User] = list(env.db[model.User].values())  # type: ignore[assignment]
         all_user_ids: set[UUID] = {x.id for x in all_users}  # type: ignore[assignment]
         env.verify_read_all("root1_1", model.User, all_user_ids)
         env.verify_read_all("root2_1", model.User, all_user_ids)
@@ -59,9 +56,7 @@ class TestRead:
                 expected_users = env.get_users_for_org_admin(
                     org_admin_user, include_self=True, include_other_org_admins=True
                 )
-                expected_user_ids: set[UUID] = {
-                    x.id for x in expected_users
-                }  # type: ignore[assignment]
+                expected_user_ids: set[UUID] = {x.id for x in expected_users}  # type: ignore[assignment]
                 env.verify_read_all(
                     org_admin_user,
                     model.User,
@@ -77,9 +72,7 @@ class TestRead:
                     expected_users = env.get_own_org_admin_users(
                         user, include_self=True
                     )
-                    expected_user_ids: set[UUID] = {
-                        x.id for x in expected_users
-                    }  # type: ignore[assignment]
+                    expected_user_ids: set[UUID] = {x.id for x in expected_users}  # type: ignore[assignment]
                     env.verify_read_all(
                         user,
                         model.User,
@@ -94,9 +87,7 @@ class TestRead:
 
     def test_read_organization_admin_emails(self, env: Env) -> None:
         # Read all organization admin emails
-        all_users: list[model.User] = env.read_all(
-            ROOT, model.User
-        )  # type: ignore[assignment]
+        all_users: list[model.User] = env.read_all(ROOT, model.User)  # type: ignore[assignment]
         all_user_map = {x.id: x for x in all_users}
         all_org_admin_policies: list[model.OrganizationAdminPolicy] = env.read_all(
             ROOT, model.OrganizationAdminPolicy
@@ -107,9 +98,7 @@ class TestRead:
                 policy.user_id
             )
         for user_or_str in DATA_USERS:
-            user: model.User = env.get_obj(
-                model.User, user_or_str
-            )  # type: ignore[assignment]
+            user: model.User = env.get_obj(model.User, user_or_str)  # type: ignore[assignment]
             user_name_emails = sorted(
                 env.read_organization_admin_name_emails(user),
                 key=lambda x: (x.name, x.email),
@@ -141,12 +130,8 @@ class TestRead:
         for policy_class in policy_classes:
             all_org_policies: list[
                 model.OrganizationAccessCasePolicy | model.OrganizationShareCasePolicy
-            ] = env.read_all(
-                ROOT, policy_class
-            )  # type: ignore[assignment]
-            all_org_policy_ids: set[UUID] = {
-                x.id for x in all_org_policies
-            }  # type: ignore[assignment]
+            ] = env.read_all(ROOT, policy_class)  # type: ignore[assignment]
+            all_org_policy_ids: set[UUID] = {x.id for x in all_org_policies}  # type: ignore[assignment]
             env.verify_read_all("root1_1", policy_class, all_org_policy_ids)
             env.verify_read_all("root2_1", policy_class, all_org_policy_ids)
             env.verify_read_all("app_admin1_1", policy_class, all_org_policy_ids)
@@ -162,18 +147,14 @@ class TestRead:
                         f"org_admin{i}_{j}", policy_class, expected_org_policy_ids
                     )
                     try:
-                        user: model.User = env.get_obj(
-                            model.User, f"org_user{i}_{j}"
-                        )  # type: ignore[assignment]
+                        user: model.User = env.get_obj(model.User, f"org_user{i}_{j}")  # type: ignore[assignment]
                     except:
                         continue
-                    expected_own_org_policy_ids: set[UUID] = (
-                        {  # type: ignore[assignment]
-                            x.id
-                            for x in all_org_policies
-                            if x.organization_id == user.organization_id
-                        }
-                    )
+                    expected_own_org_policy_ids: set[UUID] = {  # type: ignore[assignment]
+                        x.id
+                        for x in all_org_policies
+                        if x.organization_id == user.organization_id
+                    }
                     env.verify_read_all(user, policy_class, expected_own_org_policy_ids)
 
     @pytest.mark.skipif(SKIP_RAISE, reason="Skipped to facilitate debugging")
@@ -198,15 +179,9 @@ class TestRead:
         for policy_class in policy_classes:
             all_user_policies: list[
                 model.UserAccessCasePolicy | model.UserShareCasePolicy
-            ] = env.read_all(
-                ROOT, policy_class
-            )  # type: ignore[assignment]
-            all_user_policy_ids: set[UUID] = {
-                x.id for x in all_user_policies
-            }  # type: ignore[assignment]
-            all_users: list[model.User] = env.read_all(
-                ROOT, model.User
-            )  # type: ignore[assignment]
+            ] = env.read_all(ROOT, policy_class)  # type: ignore[assignment]
+            all_user_policy_ids: set[UUID] = {x.id for x in all_user_policies}  # type: ignore[assignment]
+            all_users: list[model.User] = env.read_all(ROOT, model.User)  # type: ignore[assignment]
             all_user_org_ids = {x.id: x.organization_id for x in all_users}
             env.verify_read_all("root1_1", policy_class, all_user_policy_ids)
             env.verify_read_all("root2_1", policy_class, all_user_policy_ids)
@@ -225,16 +200,12 @@ class TestRead:
                         f"org_admin{i}_{j}", policy_class, expected_user_policy_ids
                     )
                     try:
-                        user: model.User = env.get_obj(
-                            model.User, f"org_user{i}_{j}"
-                        )  # type: ignore[assignment]
+                        user: model.User = env.get_obj(model.User, f"org_user{i}_{j}")  # type: ignore[assignment]
                     except:
                         continue
-                    expected_own_user_policy_ids: set[UUID] = (
-                        {  # type: ignore[assignment]
-                            x.id for x in all_user_policies if x.user_id == user.id
-                        }
-                    )
+                    expected_own_user_policy_ids: set[UUID] = {  # type: ignore[assignment]
+                        x.id for x in all_user_policies if x.user_id == user.id
+                    }
                     env.verify_read_all(
                         user, policy_class, expected_own_user_policy_ids
                     )
@@ -252,9 +223,7 @@ class TestRead:
 
     @pytest.mark.skipif(SKIP_RAISE, reason="Skipped to facilitate debugging")
     def test_read_case_set(self, env: Env) -> None:
-        all_case_sets: list[model.CaseSet] = env.read_all(
-            ROOT, model.CaseSet
-        )  # type: ignore[assignment]
+        all_case_sets: list[model.CaseSet] = env.read_all(ROOT, model.CaseSet)  # type: ignore[assignment]
         for user in DATA_USERS:
             expected_case_type_ids: set[UUID] = env.read_case_types_with_any_right(user)
             expected_case_set_ids: set[UUID] = {  # type: ignore[assignment]
@@ -273,15 +242,9 @@ class TestRead:
                 env.read_all(user, model.CaseSet)
 
     def test_read_organization_contact_by_organization_ids(self, env: Env) -> None:
-        root_user: model.User = env.get_obj(
-            model.User, ROOT
-        )  # type: ignore[assignment]
-        all_contacts: list[model.Contact] = env.read_all(
-            root_user, model.Contact
-        )  # type: ignore[assignment]
-        all_sites: list[model.Site] = env.read_all(
-            root_user, model.Site
-        )  # type: ignore[assignment]
+        root_user: model.User = env.get_obj(model.User, ROOT)  # type: ignore[assignment]
+        all_contacts: list[model.Contact] = env.read_all(root_user, model.Contact)  # type: ignore[assignment]
+        all_sites: list[model.Site] = env.read_all(root_user, model.Site)  # type: ignore[assignment]
 
         sites_by_id: dict[UUID, model.Site] = {x.id: x for x in all_sites if x.id}
         contact_ids_by_org: dict[UUID, set[UUID]] = {}

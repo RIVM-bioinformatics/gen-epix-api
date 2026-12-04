@@ -152,7 +152,8 @@ class TestCreateClient:
 
     def test_explicit_settings(self) -> None:
         settings = client_factory.SeqdbClientSettings(
-            port=9, auth_protocol="NONE"  # type: ignore[arg-type]
+            port=9,
+            auth_protocol="NONE",  # type: ignore[arg-type]
         )
         assert create_client("seqdb", settings=settings).port == 9
 

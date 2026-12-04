@@ -15,7 +15,6 @@ from gen_epix.commondb.domain.util import set_env_variables
 
 
 class Run:
-
     APP_URI: dict[AppType, dict[str, str | int]] = {
         AppType.CASEDB: {
             "app": "gen_epix.casedb.app:FAST_API",
@@ -183,13 +182,12 @@ class Run:
 
     ## test
     def test_all(self, include_e2e: bool = True) -> None:
-        import subprocess
-
         pytest_args = (
             Run.DEFAULT_PYTEST_ARGS
             + [
                 "test/filter/unit",
                 "test/transform/unit",
+                "test/etl/unit",
                 "test/fastapp/unit",
                 "test/fastapp/integration",
                 "test/commondb/unit",
@@ -222,6 +220,11 @@ class Run:
                 # "test/general/code",
             ]
         )
+
+        self._test_with_coverage(pytest_args)
+
+    def _test_with_coverage(self, pytest_args: list[str]) -> None:
+        import subprocess
 
         test_run = subprocess.run(
             [
@@ -278,14 +281,13 @@ class Run:
         pytest.main(Run.DEFAULT_PYTEST_ARGS + ["."])
 
     def test_all_unit(self) -> None:
-        import pytest
-
-        pytest.main(
+        self._test_with_coverage(
             Run.DEFAULT_PYTEST_ARGS
             + [
                 "test/general/unit/startup_benchmark",
                 "test/filter/unit",
                 "test/transform/unit",
+                "test/etl/unit",
                 "test/fastapp/unit",
                 "test/seqdb/unit",
                 "test/commondb/unit",

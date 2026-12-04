@@ -12,7 +12,8 @@
     "packageRules": [
         {
             "matchFileNames": [
-                "requirements.txt"
+                "pyproject.toml",
+                "uv.lock"
             ],
             "matchUpdateTypes": [
                 "major"
@@ -25,7 +26,8 @@
         },
         {
             "matchFileNames": [
-                "requirements.txt"
+                "pyproject.toml",
+                "uv.lock"
             ],
             "matchUpdateTypes": [
                 "minor",
@@ -33,23 +35,6 @@
             ],
             "labels": [
                 "dependencies"
-            ],
-            "automerge": true,
-            "automergeType": "pr",
-            "automergeStrategy": "auto"
-        },
-        {
-            "matchFileNames": [
-                "dev-requirements.txt"
-            ],
-            "matchUpdateTypes": [
-                "major",
-                "minor",
-                "patch"
-            ],
-            "labels": [
-                "dependencies",
-                "dev"
             ],
             "automerge": true,
             "automergeType": "pr",

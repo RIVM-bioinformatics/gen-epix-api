@@ -1,5 +1,3 @@
-from test.casedb.unit.services.case.base import BaseCrudTestCase
-from test.util.mock_compat import Mock, patch
 from uuid import uuid4
 
 import pytest
@@ -8,6 +6,8 @@ from gen_epix.casedb.domain import exc, model
 from gen_epix.casedb.domain.enum import CaseRight
 from gen_epix.casedb.services.case import crud_case
 from gen_epix.fastapp import CrudOperation
+from test.casedb.unit.services.case.base import BaseCrudTestCase
+from test.util.mock_compat import Mock, patch
 
 
 class TestCaseCrud(BaseCrudTestCase):
@@ -44,8 +44,8 @@ class TestCaseCrud(BaseCrudTestCase):
     def test_abac_delete_checks_rights_before_cascade(self) -> None:
         events: list[str] = []
         cmd, case_abac, case = self._configure_abac_delete(allowed=True)
-        case_abac.is_allowed.side_effect = (
-            lambda *args, **kwargs: events.append("authorize") or True
+        case_abac.is_allowed.side_effect = lambda *args, **kwargs: (
+            events.append("authorize") or True
         )
         self.service.crud.side_effect = lambda _: events.append("crud") or True
         with (

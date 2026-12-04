@@ -245,9 +245,9 @@ class CompositeFilter(Filter):
         """Build matchers for the NOT operator."""
         return (
             lambda x: not self._match_children_value(x)[0],
-            lambda value_exists, values, is_model: not self._match_children_row(
-                value_exists, values, is_model
-            )[0],
+            lambda value_exists, values, is_model: (
+                not self._match_children_row(value_exists, values, is_model)[0]
+            ),
         )
 
     def _build_and_matchers(self) -> tuple[Callable, Callable]:
@@ -388,9 +388,9 @@ class CompositeFilter(Filter):
                 yield all(child_filter._not_none_row_iterator(row, is_model))
             else:
                 if is_model:
-                    yield self._get_row_value(
-                        row, child_filter.key, is_model
-                    ) is not None
+                    yield (
+                        self._get_row_value(row, child_filter.key, is_model) is not None
+                    )
                 else:
                     assert isinstance(row, dict)
                     yield (
@@ -414,9 +414,10 @@ class CompositeFilter(Filter):
                 yield all(child_filter._not_na_row_iterator(row, na_values, is_model))
             else:
                 if is_model:
-                    yield self._get_row_value(
-                        row, child_filter.key, is_model
-                    ) not in na_values
+                    yield (
+                        self._get_row_value(row, child_filter.key, is_model)
+                        not in na_values
+                    )
                 else:
                     assert isinstance(row, dict)
                     yield (

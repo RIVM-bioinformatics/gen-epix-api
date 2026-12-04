@@ -1,10 +1,9 @@
 """Test seqdb system command model ordering."""
 
-from test.util.domain_order import assert_models_follow_reverse_dag_order
-
 import pytest
 
 from gen_epix.seqdb.domain import DOMAIN, command
+from test.util.domain_order import assert_models_follow_reverse_dag_order
 
 
 @pytest.mark.parametrize(

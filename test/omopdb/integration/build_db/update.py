@@ -1,9 +1,3 @@
-from test.omopdb.integration.build_db.base import (
-    APP_ADMIN_OR_ABOVE_USERS,
-    BELOW_APP_ADMIN_USERS,
-    SKIP_RAISE,
-)
-
 import pydantic
 import pytest
 
@@ -11,6 +5,11 @@ from gen_epix.commondb.domain.enum import Role as CommonRole
 from gen_epix.commondb.domain.enum import RoleSet as CommonRoleSet
 from gen_epix.commondb.test.test_client import TestClient as Env
 from gen_epix.omopdb.domain import exc, model
+from test.omopdb.integration.build_db.base import (
+    APP_ADMIN_OR_ABOVE_USERS,
+    BELOW_APP_ADMIN_USERS,
+    SKIP_RAISE,
+)
 
 
 @pytest.mark.scenario_ids("TC-SEC-31-02")
@@ -38,7 +37,7 @@ class TestUpdate:
                     f"{token}1_2",
                     f"{token}2_1",
                 ]
-                new_tgt_orgs = [f"org{i+1}" for i in range(0, 5)]
+                new_tgt_orgs = [f"org{i + 1}" for i in range(0, 5)]
                 is_sub_role = env.is_sub_role(tgt_role, role)
                 if (
                     is_sub_role

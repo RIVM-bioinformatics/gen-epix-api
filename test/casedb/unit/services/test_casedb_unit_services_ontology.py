@@ -1,7 +1,6 @@
-from test.util.mock_compat import Mock
-
 from gen_epix.casedb.domain import command, enum
 from gen_epix.casedb.services.ontology import OntologyService
+from test.util.mock_compat import Mock
 
 
 def test_init_registers_ontology_association_handler() -> None:

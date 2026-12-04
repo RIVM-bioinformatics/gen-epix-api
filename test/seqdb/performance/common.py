@@ -1,6 +1,5 @@
 import pickle
 from pathlib import Path
-from test.seqdb.seqdb_test_client import SeqdbTestClient as Env
 from uuid import UUID
 
 import sqlalchemy as sa
@@ -8,12 +7,12 @@ import sqlalchemy as sa
 from gen_epix.fastapp import CrudOperation
 from gen_epix.fastapp.domain.entity import Entity
 from gen_epix.fastapp.repositories import SAUnitOfWork
-from gen_epix.seqdb.domain import enum
+from gen_epix.seqdb.domain import enum, model
 from gen_epix.seqdb.domain import enum as seqdb_enum
-from gen_epix.seqdb.domain import model
 from gen_epix.seqdb.repositories import sa_model as sa_model_module
 from gen_epix.seqdb.repositories.seq_dict import SeqDictRepository
 from gen_epix.seqdb.repositories.seq_sa import SeqSARepository
+from test.seqdb.seqdb_test_client import SeqdbTestClient as Env
 
 
 def write_db_to_pickle(

@@ -363,7 +363,7 @@ The most operationally useful logs mark phase transitions or control points:
 ### Platform helper
 
 ```
-python run.py api_platform_local_mock_dict_demo
+uv run python run.py api_platform_local_mock_dict_demo
 ```
 
 Starts OAuth (port 9000), seqdb (8003), and casedb (8000) together. casedb calls seqdb via the OAuth server using client-credentials flow. This command does **not** start commondb or omopdb, and does not have hot-reload (servers run as `ServerManager` subprocesses). (Source: `run.py#L109-L117`)
@@ -371,7 +371,7 @@ Starts OAuth (port 9000), seqdb (8003), and casedb (8000) together. casedb calls
 ### ETL Data Loading
 
 ```
-python run.py etl_load_demo_data <app_type|all>
+uv run python run.py etl_load_demo_data <app_type|all>
 ```
 
 Prepares environment context and transfers demo data from dict repositories into SQL repositories when connection checks pass. (Source: `run.py#L134-L160`; Source: `etl.py#L72-L148`)

@@ -312,10 +312,8 @@ def _load_demo_data_for_service(
     empty_dict_file = Path(str(demo_dict_file).replace(".full.", ".empty.")).resolve()
     zip_file: str = str(demo_dict_file).replace(".pkl.gz", ".zip")
     start_time = datetime.datetime.now(datetime.timezone.utc)
-    dict_repository: DictRepository = (
-        dict_repository_class.create_repository(  # type: ignore[assignment]
-            entities=entities, file=zip_file
-        )
+    dict_repository: DictRepository = dict_repository_class.create_repository(  # type: ignore[assignment]
+        entities=entities, file=zip_file
     )
     end_time = datetime.datetime.now(datetime.timezone.utc)
     if verbose:
@@ -352,13 +350,11 @@ def _load_demo_data_for_service(
         recreate_sqlite_file=True,
     )
     # Full repository
-    sa_sqlite_repository: SARepository = (
-        sa_repository_class.create_repository(  # type: ignore[assignment]
-            entities=entities,
-            file=demo_sa_sqlite_file,
-            name=service_type.value,
-            recreate_sqlite_file=True,
-        )
+    sa_sqlite_repository: SARepository = sa_repository_class.create_repository(  # type: ignore[assignment]
+        entities=entities,
+        file=demo_sa_sqlite_file,
+        name=service_type.value,
+        recreate_sqlite_file=True,
     )
     create_demo_data_from_repository(
         user_id, entities, dict_repository, sa_sqlite_repository, module_root
@@ -413,12 +409,10 @@ def _load_demo_data_for_service(
     sa_repository_class.clear_repository_content(
         entities=entities, connection_string=connection_string
     )
-    sa_sql_repository: SARepository = (
-        sa_repository_class.create_repository(  # type: ignore[assignment]
-            entities=entities,
-            connection_string=connection_string,
-            name=service_type.value,
-        )
+    sa_sql_repository: SARepository = sa_repository_class.create_repository(  # type: ignore[assignment]
+        entities=entities,
+        connection_string=connection_string,
+        name=service_type.value,
     )
     create_demo_data_from_repository(
         user_id, entities, dict_repository, sa_sql_repository, module_root
@@ -565,9 +559,9 @@ def _complete_model_field_props(
     for field_name in model_class.model_fields:
         # Add default props for any missing fields
         if field_name not in stored_model_field_props[model_class]:
-            stored_model_field_props[model_class][
-                field_name
-            ] = ModelFieldProps()  # Default props
+            stored_model_field_props[model_class][field_name] = (
+                ModelFieldProps()
+            )  # Default props
 
 
 def _register_service_models(

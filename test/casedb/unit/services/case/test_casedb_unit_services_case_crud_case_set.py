@@ -1,5 +1,3 @@
-from test.casedb.unit.services.case.base import BaseCrudTestCase
-from test.util.mock_compat import Mock, patch
 from types import SimpleNamespace
 from uuid import UUID, uuid4
 
@@ -15,6 +13,8 @@ from gen_epix.casedb.services.case.crud_case_set import (
 )
 from gen_epix.fastapp import CrudOperation
 from gen_epix.filter.datetime_range import DatetimeRangeFilter
+from test.casedb.unit.services.case.base import BaseCrudTestCase
+from test.util.mock_compat import Mock, patch
 
 
 @pytest.fixture

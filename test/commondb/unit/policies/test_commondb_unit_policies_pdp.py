@@ -1,9 +1,9 @@
-from test.util.mock_compat import Mock
 from uuid import uuid4
 
 import pytest
 
 from gen_epix.commondb.policies.pdp import PolicyDecisionPoint
+from test.util.mock_compat import Mock
 
 
 def test_is_exempted_without_user() -> None:

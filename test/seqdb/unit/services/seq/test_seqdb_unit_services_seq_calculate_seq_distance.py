@@ -1,8 +1,7 @@
 import json
 from collections.abc import Callable, Iterator
 from datetime import datetime, timezone
-from test.util.mock_compat import Mock, patch
-from typing import Any
+from typing import Any, cast
 from uuid import UUID, uuid4
 
 import numpy as np
@@ -20,15 +19,24 @@ from gen_epix.seqdb.services.seq.calculate_seq_distance import (
     _NULL_ALLELE,
     _calculate_and_store_distances,
     _calculate_distance_for_decoded_profile_pair,
+    _calculate_nextclade_snp_hamming_distance,
     _calculate_pairwise_profile_distances,
+    _calculate_profile_distance,
     _decode_profile,
     _encode_to_int32,
+    _group_profiles_and_distance_protocols_by_subset,
     _hamming_allele_int32_batch,
     _hamming_allele_numpy,
     _hamming_allele_numpy_batch,
+    _nextclade_position_state,
+    _parse_nextclade_profile,
+    _parse_nextclade_profile_content,
+    _process_existing_profile_chunk,
     seq_service_calculate_seq_distances_for_new_profiles,
+    seq_service_retrieve_seq_distance_last_modified,
     seq_service_update_seq_distances,
 )
+from test.util.mock_compat import Mock, patch
 
 
 def _mock_uow() -> Mock:
@@ -430,14 +438,12 @@ class TestCalculateSeqDistancesForNewProfiles(BaseCalculateSeqDistanceTestCase):
         # Profile's profiling protocol uses
         # other_ref_seq_id; distance protocol uses
         # ref_seq_id -> no match -> empty results
-        snp_profiling_protocol: model.Protocol = (
-            model.Protocol(  # type: ignore[call-arg]
-                id=self.snp_detection_protocol_id,
-                code="SNP_PROFILING_OTHER_REF",
-                protocol_type=enum.ProtocolType.SEQ_PROFILE,
-                seq_profile_type=enum.SeqProfileType.SNP,
-                ref_seq_id=self.other_ref_seq_id,
-            )
+        snp_profiling_protocol: model.Protocol = model.Protocol(  # type: ignore[call-arg]
+            id=self.snp_detection_protocol_id,
+            code="SNP_PROFILING_OTHER_REF",
+            protocol_type=enum.ProtocolType.SEQ_PROFILE,
+            seq_profile_type=enum.SeqProfileType.SNP,
+            ref_seq_id=self.other_ref_seq_id,
         )
         snp_distance_protocol: model.Protocol = _make_seq_distance_protocol_for_snp(
             protocol_id=self.protocol_id,
@@ -1002,7 +1008,6 @@ class TestCalculateSeqDistancesForNewProfiles(BaseCalculateSeqDistanceTestCase):
 
 @pytest.mark.scenario_ids("TC-11-13-01")
 class TestCalculateSeqDistancesBatchInvariant(BaseCalculateSeqDistanceTestCase):
-
     def _make_batch_allele_profiles(
         self,
     ) -> tuple[
@@ -1121,23 +1126,23 @@ class TestCalculateSeqDistancesBatchInvariant(BaseCalculateSeqDistanceTestCase):
         # Every inter-batch pair must be present in BOTH directions
         intra_batch_pairs = [(n1_id, n2_id), (n1_id, n3_id), (n2_id, n3_id)]
         for id_a, id_b in intra_batch_pairs:
-            assert (
-                str(id_b) in created_maps[id_a]
-            ), f"distance({id_a},{id_b}) missing from {id_a}'s map"
-            assert (
-                str(id_a) in created_maps[id_b]
-            ), f"distance({id_b},{id_a}) missing from {id_b}'s map"
+            assert str(id_b) in created_maps[id_a], (
+                f"distance({id_a},{id_b}) missing from {id_a}'s map"
+            )
+            assert str(id_a) in created_maps[id_b], (
+                f"distance({id_b},{id_a}) missing from {id_b}'s map"
+            )
             # Symmetry: both values must be equal
-            assert (
-                created_maps[id_a][str(id_b)] == created_maps[id_b][str(id_a)]
-            ), f"Asymmetric distance for pair ({id_a},{id_b})"
+            assert created_maps[id_a][str(id_b)] == created_maps[id_b][str(id_a)], (
+                f"Asymmetric distance for pair ({id_a},{id_b})"
+            )
 
         # Cross pairs must still be present
         for n_id in [n1_id, n2_id, n3_id]:
             for e_id in existing_ids:
-                assert (
-                    str(e_id) in created_maps[n_id]
-                ), f"N×E distance missing: new={n_id}, existing={e_id}"
+                assert str(e_id) in created_maps[n_id], (
+                    f"N×E distance missing: new={n_id}, existing={e_id}"
+                )
 
     def test_batch_upload_intra_batch_pair_over_threshold_not_stored(self) -> None:
         """Inter-batch pairs whose distance exceeds max_stored_distance are omitted."""
@@ -1183,9 +1188,9 @@ class TestCalculateSeqDistancesBatchInvariant(BaseCalculateSeqDistanceTestCase):
         }
         # All maps must be empty — nothing was within threshold
         for n_id in [n1_id, n2_id, n3_id]:
-            assert (
-                created_maps[n_id] == {}
-            ), f"Expected empty map for {n_id} but got {created_maps[n_id]}"
+            assert created_maps[n_id] == {}, (
+                f"Expected empty map for {n_id} but got {created_maps[n_id]}"
+            )
 
     def test_single_new_profile_skips_intra_batch_loop(self) -> None:
         locus_set_id = self.locus_set_id
@@ -2248,12 +2253,12 @@ class TestNumpyAlleleIntegration:
         i32_maps = _run(True, False, True)
 
         for n_id in [n1_id, n2_id, n3_id]:
-            assert (
-                py_maps[n_id] == nb_maps[n_id]
-            ), f"numpy_batch mismatch at profile {n_id}"
-            assert (
-                py_maps[n_id] == i32_maps[n_id]
-            ), f"int32_vocab mismatch at profile {n_id}"
+            assert py_maps[n_id] == nb_maps[n_id], (
+                f"numpy_batch mismatch at profile {n_id}"
+            )
+            assert py_maps[n_id] == i32_maps[n_id], (
+                f"int32_vocab mismatch at profile {n_id}"
+            )
 
         # Explicit locus-position checks on the Python reference path.
         assert py_maps[n1_id][str(e1_id)] == 0.0  # identical
@@ -2263,3 +2268,288 @@ class TestNumpyAlleleIntegration:
         # Locus-swap: distance must be 2, not 0.
         assert py_maps[n3_id][str(e1_id)] == 2.0
         assert py_maps[n3_id][str(e2_id)] == 1.0  # locus 1 differs (a1 vs a2)
+
+
+class TestSequenceDistanceCoverageEdges(BaseCalculateSeqDistanceTestCase):
+    def test_retrieve_last_modified_for_distance_protocol(self) -> None:
+        modified_at = datetime.now(timezone.utc)
+        protocol = _make_seq_distance_protocol_for_snp(
+            protocol_id=self.protocol_id,
+            ref_seq_id=self.ref_seq_id,
+        )
+        self.service.repository.uow.return_value = _mock_uow()
+        self.service.repository.crud.return_value = protocol
+        self.service.repository.get_max_seq_distance_modified_at.return_value = (
+            modified_at
+        )
+        cmd = command.RetrieveSeqDistanceLastModifiedCommand(
+            user=self.user,
+            protocol_id=self.protocol_id,
+        )
+
+        assert seq_service_retrieve_seq_distance_last_modified(self.service, cmd) == (
+            modified_at
+        )
+        self.service.repository.get_max_seq_distance_modified_at.assert_called_once()
+
+    def test_retrieve_last_modified_rejects_non_distance_protocol(self) -> None:
+        protocol = model.Protocol.model_construct(
+            protocol_type=enum.ProtocolType.SEQ_PROFILE,
+        )
+        self.service.repository.uow.return_value = _mock_uow()
+        self.service.repository.crud.return_value = protocol
+        cmd = command.RetrieveSeqDistanceLastModifiedCommand(
+            user=self.user,
+            protocol_id=self.protocol_id,
+        )
+
+        with pytest.raises(InvalidArgumentsError):
+            seq_service_retrieve_seq_distance_last_modified(self.service, cmd)
+
+        self.service.repository.get_max_seq_distance_modified_at.assert_not_called()
+
+    def test_update_returns_empty_when_no_profile_protocol_matches(self) -> None:
+        distance_protocol = _make_seq_distance_protocol_for_snp(
+            protocol_id=self.protocol_id,
+            ref_seq_id=self.ref_seq_id,
+        )
+
+        def _crud(
+            uow: Any,
+            user_id: Any,
+            model_class: type,
+            operation: CrudOperation,
+            **kwargs: Any,
+        ) -> Any:
+            if model_class is model.Protocol and operation == CrudOperation.READ_ONE:
+                return distance_protocol
+            if model_class is model.Protocol and operation == CrudOperation.READ_ALL:
+                return []
+            return []
+
+        self.service.repository.crud.side_effect = _crud
+        cmd = command.UpdateSeqDistancesCommand(
+            user=self.user,
+            protocol_id=self.protocol_id,
+        )
+
+        assert seq_service_update_seq_distances(self.service, cmd) == []
+        self.service.repository.get_profiles_without_seq_distance.assert_not_called()
+
+    def test_deleted_profile_between_reads_is_ignored(self) -> None:
+        repository = Mock()
+        repository.uow.return_value = _mock_uow()
+        repository.crud.return_value = []
+        repository.iter_seq_distances.return_value = iter(
+            [
+                _make_seq_distance(
+                    seq_distance_id=uuid4(),
+                    protocol_id=self.protocol_id,
+                    profile_id=self.existing_profile_id,
+                    sample_id=self.sample_id,
+                )
+            ]
+        )
+        protocol = _make_seq_distance_protocol_for_locus_set(
+            protocol_id=self.protocol_id,
+            locus_set_id=self.locus_set_id,
+            seq_distance_protocol_type=enum.SeqDistanceType.ALLELE_HAMMING,
+        )
+
+        assert (
+            _process_existing_profile_chunk(
+                repository,
+                self.user.id,
+                protocol,
+                [self.existing_profile_id],
+                1,
+                1,
+                enum.SeqProfileType.ALLELE,
+                [],
+                [],
+                None,
+                None,
+                False,
+                100.0,
+                {},
+                None,
+                0.0,
+            )
+            == []
+        )
+
+    def test_unsupported_profile_type_fallbacks_raise(self) -> None:
+        unknown_type = cast(enum.SeqProfileType, 99)
+        with pytest.raises(NotImplementedError, match="Unsupported seq profile type"):
+            _group_profiles_and_distance_protocols_by_subset(
+                unknown_type,
+                [],
+                {},
+                [],
+            )
+        with pytest.raises(NotImplementedError, match="Distance calculation"):
+            _decode_profile(
+                enum.SeqProfileType.KMER,
+                model.SeqProfile.model_construct(),
+            )
+        with pytest.raises(NotImplementedError, match="Distance calculation"):
+            _calculate_distance_for_decoded_profile_pair(
+                enum.SeqProfileType.KMER,
+                [],
+                [],
+            )
+
+    @pytest.mark.parametrize(
+        "content, message",
+        [
+            ("[]", "JSON object"),
+            ("{}", "substitutions"),
+            ('{"substitutions":"invalid"}', "substitution token"),
+            ('{"substitutions":"", "deletions":"4-2"}', "position range"),
+            ('{"substitutions":"", "non_acgtns":"?1"}', "non_acgtns token"),
+            (
+                '{"substitutions":"", "alignment_start":5,"alignment_end":4}',
+                "alignment range",
+            ),
+        ],
+    )
+    def test_invalid_nextclade_content_is_rejected(
+        self, content: str, message: str
+    ) -> None:
+        with pytest.raises(ValueError, match=message):
+            _parse_nextclade_profile_content(content)
+
+    def test_non_nextclade_profile_is_not_parsed_as_nextclade(self) -> None:
+        profile = model.SeqProfile.model_construct(
+            format=enum.SeqProfileFormat.ORDERED_REPEAT_NUMBERS,
+        )
+        with pytest.raises(NotImplementedError, match="only Nextclade"):
+            _parse_nextclade_profile(profile)
+
+    def test_nextclade_position_state_handles_outside_and_reference(self) -> None:
+        profile = _make_snp_profile_for_upload(
+            profile_id=uuid4(),
+            sample_id=self.sample_id,
+            ref_seq_id=self.ref_seq_id,
+            protocol_id=self.protocol_id,
+            nextclade_content=_make_nextclade_content(
+                substitutions="A2T",
+                alignment_start=2,
+                alignment_end=3,
+            ),
+        )
+        parsed = _parse_nextclade_profile(profile)
+
+        assert _nextclade_position_state(parsed, 1) == ("outside", None)
+        assert _nextclade_position_state(parsed, 2) == ("base", "t")
+        assert _nextclade_position_state(parsed, 3) == ("reference", None)
+
+    def test_nextclade_hamming_handles_disjoint_and_overlapping_alignments(
+        self,
+    ) -> None:
+        first = _make_snp_profile_for_upload(
+            profile_id=uuid4(),
+            sample_id=self.sample_id,
+            ref_seq_id=self.ref_seq_id,
+            protocol_id=self.protocol_id,
+            nextclade_content=_make_nextclade_content(
+                substitutions="A2T",
+                alignment_start=1,
+                alignment_end=2,
+            ),
+        )
+        overlapping = _make_snp_profile_for_upload(
+            profile_id=uuid4(),
+            sample_id=self.sample_id2,
+            ref_seq_id=self.ref_seq_id,
+            protocol_id=self.protocol_id,
+            nextclade_content=_make_nextclade_content(
+                alignment_start=2,
+                alignment_end=3,
+            ),
+        )
+        disjoint = _make_snp_profile_for_upload(
+            profile_id=uuid4(),
+            sample_id=self.sample_id2,
+            ref_seq_id=self.ref_seq_id,
+            protocol_id=self.protocol_id,
+            nextclade_content=_make_nextclade_content(
+                alignment_start=4,
+                alignment_end=5,
+            ),
+        )
+
+        assert _calculate_nextclade_snp_hamming_distance(first, overlapping) == 3.0
+        assert _calculate_nextclade_snp_hamming_distance(first, disjoint) == 4.0
+
+    def test_profile_distance_supports_legacy_snp_allele_and_mlva(self) -> None:
+        snp1 = model.SeqProfile.model_construct(
+            seq_profile_type=enum.SeqProfileType.SNP,
+            format=enum.SeqProfileFormat.LOCUS_PROFILE_FORMAT1,
+            content="acnt",
+        )
+        snp2 = model.SeqProfile.model_construct(
+            seq_profile_type=enum.SeqProfileType.SNP,
+            format=enum.SeqProfileFormat.LOCUS_PROFILE_FORMAT1,
+            content="ag-a",
+        )
+        ref_seq = Mock()
+        ref_seq.get_nucleotide_seq.return_value = "acgt"
+        assert (
+            _calculate_profile_distance(
+                enum.SeqProfileType.SNP,
+                snp1,
+                snp2,
+                ref_seq=ref_seq,
+            )
+            == 2.0
+        )
+
+        allele_id1, allele_id2 = uuid4(), uuid4()
+        allele1 = _make_allele_profile(
+            profile_id=uuid4(),
+            sample_id=self.sample_id,
+            locus_set_id=self.locus_set_id,
+            protocol_id=self.locus_detection_protocol_id,
+            allele_ids=[allele_id1, None, allele_id2],
+        )
+        allele2 = _make_allele_profile(
+            profile_id=uuid4(),
+            sample_id=self.sample_id2,
+            locus_set_id=self.locus_set_id,
+            protocol_id=self.locus_detection_protocol_id,
+            allele_ids=[allele_id2, allele_id1, allele_id2],
+        )
+        assert (
+            _calculate_profile_distance(enum.SeqProfileType.ALLELE, allele1, allele2)
+            == 1.0
+        )
+
+        mlva1 = _make_mlva_profile(
+            profile_id=uuid4(),
+            sample_id=self.sample_id,
+            locus_set_id=self.locus_set_id,
+            protocol_id=self.locus_detection_protocol_id,
+            repeat_numbers=[1, 2, 3],
+        )
+        mlva2 = _make_mlva_profile(
+            profile_id=uuid4(),
+            sample_id=self.sample_id2,
+            locus_set_id=self.locus_set_id,
+            protocol_id=self.locus_detection_protocol_id,
+            repeat_numbers=[2, 2, 4],
+        )
+        assert (
+            _calculate_profile_distance(
+                enum.SeqProfileType.MLVA,
+                mlva1,
+                mlva2,
+                locus_set=Mock(),
+            )
+            == 2.0
+        )
+
+    def test_profile_distance_rejects_unimplemented_type(self) -> None:
+        profile = model.SeqProfile.model_construct()
+        with pytest.raises(NotImplementedError, match="Distance calculation"):
+            _calculate_profile_distance(enum.SeqProfileType.LOCUS, profile, profile)

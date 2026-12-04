@@ -7,7 +7,6 @@ from enum import Enum
 from typing import Any, NoReturn
 
 from fastapi import APIRouter, FastAPI
-from pydantic import BaseModel as PydanticBaseModel
 
 from gen_epix.commondb.api import exc
 
@@ -28,7 +27,7 @@ from gen_epix.commondb.domain import command, enum, model
 from gen_epix.commondb.domain.command.base import Command
 from gen_epix.fastapp import App
 from gen_epix.fastapp.api import CrudEndpointGenerator
-from gen_epix.fastapp.middleware.limiter import limiter
+from gen_epix.fastapp.middleware.limiter import LIMITER
 
 external_logger_fmap = exc.get_logger_fmap(logging.getLogger("commondb.external"))
 
@@ -97,7 +96,7 @@ def create_system_endpoints(
         operation_id="health",
         name="Health",
     )
-    @limiter.exempt  # type: ignore[misc]
+    @LIMITER.exempt  # type: ignore[misc]
     async def get__health() -> HealthResponseBody:
         """Return the service health status.
 
@@ -159,7 +158,9 @@ def create_system_endpoints(
 
     # Log
     @router.post("/log", operation_id="log")
-    async def log(user: registered_user_dependency, request_body: LogRequestBody) -> None:  # type: ignore
+    async def log(
+        user: registered_user_dependency, request_body: LogRequestBody
+    ) -> None:  # type: ignore
         """Log the provided log items."""
         try:
             _log_external_items(app, user, request_body)
@@ -187,9 +188,9 @@ def create_system_endpoints(
 
     # Optional endpoints depending on feature flags
     if app.get_feature_flag(enum.FeatureFlag.ALLOW_DELETE_ALL_OPERATIONAL_DATA):
-        assert (
-            delete_all_operational_data_command_class is not None
-        ), "delete_all_operational_data_command_class must be provided"
+        assert delete_all_operational_data_command_class is not None, (
+            "delete_all_operational_data_command_class must be provided"
+        )
 
         @router.delete(
             "/operational_data",
@@ -212,9 +213,9 @@ def create_system_endpoints(
             return retval
 
     if app.get_feature_flag(enum.FeatureFlag.ALLOW_DELETE_ALL_REF_DATA):
-        assert (
-            delete_all_ref_data_command_class is not None
-        ), "delete_all_ref_data_command_class must be provided"
+        assert delete_all_ref_data_command_class is not None, (
+            "delete_all_ref_data_command_class must be provided"
+        )
 
         @router.delete(
             "/ref_data",

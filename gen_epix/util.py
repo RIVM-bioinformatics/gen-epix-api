@@ -13,10 +13,10 @@ import inspect
 import tomllib
 import uuid
 from collections import defaultdict
-from collections.abc import Hashable, Iterable
+from collections.abc import Callable, Hashable, Iterable
 from functools import lru_cache, wraps
 from pathlib import Path
-from typing import TYPE_CHECKING, Any, Callable
+from typing import TYPE_CHECKING, Any
 from uuid import UUID
 
 import ulid
@@ -341,10 +341,14 @@ def chunk_list(values: list, chunk_size: int | None) -> list[list]:
     Returns:
         The input values divided into consecutive chunks.
     """
+    if chunk_size is None:
+        if not values:
+            return []
+        return [values]
+    if chunk_size <= 0:
+        raise ValueError("chunk_size must be positive")
     if not values:
         return []
-    if chunk_size is None:
-        return [values]
     n = len(values)
     return [values[i : i + chunk_size] for i in range(0, n, chunk_size)]
 
@@ -368,7 +372,7 @@ def profile_method(path: str | None = None) -> Callable:
         A decorator that profiles the wrapped callable.
     """
     # Deliberately not imported at the top of the module: pyinstrument is a
-    # development dependency (dev-requirements.txt), and this module is imported
+    # development dependency (the pyproject.toml dev group), and this module is imported
     # by the remote clients and the applications, which must work without it.
     # test_general_client_import_isolation.py fails if this moves to the top.
     # pylint: disable-next=import-outside-toplevel
@@ -376,11 +380,11 @@ def profile_method(path: str | None = None) -> Callable:
 
     file_path = Path(path) if path else get_package_root()
 
-    def _write_profile(profiler: "Profiler", method_name: str) -> None:
+    def _write_profile(profiler: Profiler, method_name: str) -> None:
         """Write profiler output to a timestamped log file."""
         filename = (
             f"{method_name}-"
-            f"{datetime.datetime.now(tz=datetime.timezone.utc):%Y-%m-%d_%H-%M-%S}-"
+            f"{datetime.datetime.now(tz=datetime.UTC):%Y-%m-%d_%H-%M-%S}-"
             f"{uuid.uuid4()}.log"
         )
         with open(file_path / filename, "w", encoding="utf-8") as f:

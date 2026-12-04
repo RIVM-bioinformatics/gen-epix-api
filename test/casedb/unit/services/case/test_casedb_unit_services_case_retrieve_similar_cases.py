@@ -1,4 +1,3 @@
-from test.util.mock_compat import MagicMock, Mock, call
 from types import SimpleNamespace
 from uuid import UUID, uuid4
 
@@ -14,6 +13,7 @@ from gen_epix.fastapp.app import App
 from gen_epix.fastapp.enum import CrudOperation
 from gen_epix.seqdb.domain import command as seqdb_command
 from gen_epix.seqdb.domain import enum as seqdb_enum
+from test.util.mock_compat import MagicMock, Mock, call
 
 
 class BaseSimilarCasesTestCase:
@@ -320,7 +320,9 @@ class TestHappyPath(BaseSimilarCasesTestCase):
 
         # Verify cross-service command construction and call
         self.service.app.handle.assert_called_once()  # type: ignore[attr-defined]
-        seq_cmd: seqdb_command.RetrieveSimilarProfilesCommand = self.service.app.handle.call_args[0][0]  # type: ignore[attr-defined]
+        seq_cmd: seqdb_command.RetrieveSimilarProfilesCommand = (
+            self.service.app.handle.call_args[0][0]
+        )  # type: ignore[attr-defined]
         assert seq_cmd.protocol_id == protocol.seqdb_seq_distance_protocol_id
         assert set(seq_cmd.profile_ids) == {seed_profile_id1, seed_profile_id2}
         assert seq_cmd.max_distance == 7.5
@@ -352,7 +354,9 @@ class TestHappyPath(BaseSimilarCasesTestCase):
         # 4. Verify
         assert similar_case_ids == []
         self.service.app.handle.assert_called_once()  # type: ignore[attr-defined]
-        seq_cmd: seqdb_command.RetrieveSimilarProfilesCommand = self.service.app.handle.call_args[0][0]  # type: ignore[attr-defined]
+        seq_cmd: seqdb_command.RetrieveSimilarProfilesCommand = (
+            self.service.app.handle.call_args[0][0]
+        )  # type: ignore[attr-defined]
         assert seq_cmd.profile_ids == []
 
     def test_no_accessible_similar_case_ids_returns_empty(self) -> None:

@@ -33,8 +33,7 @@ def _create_schemas() -> None:
         for schema in ("abac", "organization", "system", "file", "seq"):
             op.execute(
                 sa.text(
-                    f"IF SCHEMA_ID('{schema}') IS NULL "
-                    f"EXEC('CREATE SCHEMA [{schema}]')"
+                    f"IF SCHEMA_ID('{schema}') IS NULL EXEC('CREATE SCHEMA [{schema}]')"
                 )
             )
 

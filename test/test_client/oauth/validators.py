@@ -6,11 +6,12 @@ using the oauthlib framework. It implements the RequestValidator
 interface required by oauthlib's OAuth2Provider.
 """
 
-from test.test_client.oauth.client_store import ClientStore
-from test.test_client.oauth.token_store import Token, TokenStore
 from typing import Any
 
 from oauthlib.oauth2 import RequestValidator
+
+from test.test_client.oauth.client_store import ClientStore
+from test.test_client.oauth.token_store import Token, TokenStore
 
 
 class OAuth2Validator(RequestValidator):

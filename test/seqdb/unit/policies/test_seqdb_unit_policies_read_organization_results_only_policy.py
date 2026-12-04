@@ -1,7 +1,5 @@
 """Unit tests for the SeqDB organization-results policy adapter."""
 
-from test.util.mock_compat import Mock
-
 from gen_epix.commondb.domain import command
 from gen_epix.commondb.policies import (
     ReadOrganizationResultsOnlyPolicy as CommonReadOrganizationResultsOnlyPolicy,
@@ -9,6 +7,7 @@ from gen_epix.commondb.policies import (
 from gen_epix.seqdb.policies.read_organization_results_only_policy import (
     ReadOrganizationResultsOnlyPolicy,
 )
+from test.util.mock_compat import Mock
 
 
 def test_is_subclass_of_common_policy() -> None:

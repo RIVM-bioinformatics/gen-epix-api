@@ -1,4 +1,3 @@
-from test.util.mock_compat import Mock
 from typing import Any
 from uuid import UUID, uuid4
 
@@ -10,6 +9,7 @@ from gen_epix.casedb.policies.is_organization_admin_policy import (
 )
 from gen_epix.commondb.domain import command as common_command
 from gen_epix.fastapp import CrudOperation
+from test.util.mock_compat import Mock
 
 ORGANIZATION_CASE_POLICY_COMMANDS = [
     command.OrganizationAccessCasePolicyCrudCommand,

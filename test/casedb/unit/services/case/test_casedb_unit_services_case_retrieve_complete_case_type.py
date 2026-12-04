@@ -1,4 +1,3 @@
-from test.util.mock_compat import Mock, patch
 from typing import Any
 from uuid import UUID
 
@@ -12,6 +11,7 @@ from gen_epix.casedb.services.case.retrieve_complete_case_type import (
 from gen_epix.commondb.domain.enum import Role
 from gen_epix.commondb.domain.model.organization import User
 from gen_epix.fastapp import BaseUnitOfWork, CrudOperation
+from test.util.mock_compat import Mock, patch
 
 CASE_TYPE_ID = UUID("550e8400-e29b-41d4-a716-446655440001")
 DISEASE_ID = UUID("550e8400-e29b-41d4-a716-446655440002")

@@ -68,12 +68,11 @@ the OMOP person domain:
 """
 
 from datetime import date, datetime, timezone
-from test.util.mock_compat import Mock
 from uuid import UUID, uuid4
 
 import pytest
 
-from gen_epix.commondb.domain.enum import Role, UploadAction
+from gen_epix.commondb.domain.enum import Role, RoleSet, UploadAction
 from gen_epix.commondb.domain.literal import NULL_ID
 from gen_epix.commondb.domain.model.organization import (
     IdentifierForUpload,
@@ -104,6 +103,7 @@ from gen_epix.omopdb.domain.model import (
 )
 from gen_epix.omopdb.services.omop.base import BaseOmopService
 from gen_epix.omopdb.services.omop.upload import PersonBatchUploader
+from test.util.mock_compat import Mock
 
 # ---------------------------------------------------------------------------
 # Base test case
@@ -154,6 +154,11 @@ class BasePersonUploadTestCase:
         self.service = Mock(spec=BaseOmopService)
         self.service.generate_id = Mock(side_effect=uuid4)
         self.service.repository = Mock()
+        self.service.role_set_map = {
+            RoleSet.GE_ORG_USER: frozenset(
+                role.value for role in RoleSet.GE_ORG_USER.value
+            )
+        }
 
         # Mock UOW context manager
         self.uow = Mock(spec=BaseUnitOfWork)
@@ -918,9 +923,7 @@ class Test6Identifiers(BasePersonUploadTestCase):
         self.expectBatchProcessed(batch_result)
         self.expectStatusCount(batch_result, n_created=2)
         assert batch_result.persons[0].id == created_person_id
-        assert (
-            batch_result.persons[0].identifiers[0].id == created_identifier_id
-        )  # type: ignore[index]
+        assert batch_result.persons[0].identifiers[0].id == created_identifier_id  # type: ignore[index]
 
 
 # ---------------------------------------------------------------------------

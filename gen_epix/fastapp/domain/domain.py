@@ -138,9 +138,9 @@ class Domain:
         # service type and Command
         self._service_type_for_command: dict[type[Command] | str, Hashable] = {}
         self._commands_for_service_type: dict[Hashable, set[type[Command]]] = {}
-        self._crud_commands_for_service_type: dict[Hashable, set[type[CrudCommand]]] = (
-            {}
-        )
+        self._crud_commands_for_service_type: dict[
+            Hashable, set[type[CrudCommand]]
+        ] = {}
         # service type and Permission
         self._service_type_for_permission: dict[Permission, Hashable] = {}
         self._permissions_for_service_type: dict[Hashable, set[Permission]] = {}

@@ -12,7 +12,6 @@ MaskModelProcessMetadataPolicy (AFTER):
 """
 
 from enum import Enum
-from test.commondb.unit.conftest import DEFAULT_CREATED_AT, DEFAULT_MODIFIED_AT
 from uuid import uuid4
 
 import pytest
@@ -25,6 +24,7 @@ from gen_epix.commondb.policies.model_metadata_policy import (
     ModelMetadataPolicy,
 )
 from gen_epix.fastapp.enum import CrudOperation
+from test.commondb.unit.conftest import DEFAULT_CREATED_AT, DEFAULT_MODIFIED_AT
 
 # _PRIVILEGED_ROLES: frozenset[str] = frozenset({Role.APP_ADMIN.value, Role.ROOT.value})
 # _PRIVILEGED_ROLES_READ: frozenset[str] = frozenset(
@@ -63,7 +63,6 @@ def _make_cmd(
 
 @pytest.mark.scenario_ids("TC-SEC-META-02", "TC-SEC-30-02")
 class TestModelMetadataPolicy:
-
     def setup_method(self) -> None:
         self.policy = ModelMetadataPolicy(_PRIVILEGED_ROLES_READ)
         self.regular_user = _make_user({Role.ORG_USER.value})

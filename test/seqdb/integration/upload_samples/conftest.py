@@ -2,13 +2,6 @@
 
 import copy
 import logging
-from test.seqdb.integration.upload_samples.ref_data import (
-    SeqUploadRefData,
-    create_ref_data,
-)
-from test.seqdb.seqdb_test_client import SeqdbTestClient
-from test.test_client.enum import EnumTestType
-from test.test_client.pytest_params import BuildDbParams
 from uuid import UUID, uuid4
 
 import pytest
@@ -17,6 +10,13 @@ from gen_epix.commondb.domain.enum import AppType, DevRepositoryConfig
 from gen_epix.commondb.domain.util import get_app_cfgs
 from gen_epix.fastapp.enum import CrudOperation
 from gen_epix.seqdb.domain import command, enum, model
+from test.seqdb.integration.upload_samples.ref_data import (
+    SeqUploadRefData,
+    create_ref_data,
+)
+from test.seqdb.seqdb_test_client import SeqdbTestClient
+from test.test_client.enum import EnumTestType
+from test.test_client.pytest_params import BuildDbParams
 
 TEST_TYPE = EnumTestType.SEQDB_INTEGRATION_UPLOAD_SAMPLES
 APP_CFGS = get_app_cfgs(

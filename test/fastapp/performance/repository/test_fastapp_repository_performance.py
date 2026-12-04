@@ -1,12 +1,6 @@
 import cProfile
 import pstats
 from pathlib import Path
-from test.fastapp.command import Model2_2CrudCommand
-from test.fastapp.enum import TestType as EnumTestType  # to avoid PyTest warning
-from test.fastapp.model import DOMAIN, Model2_2
-from test.fastapp.service_test_client import ServiceTestClient as Env
-from test.fastapp.util import parse_stats
-from test.test_client.util import get_test_name, get_test_root_output_dir
 
 import pandas as pd
 import pyinstrument
@@ -15,6 +9,12 @@ import pytest
 from gen_epix.fastapp.enum import CrudOperation
 from gen_epix.fastapp.repositories.dict.repository import DictRepository
 from gen_epix.fastapp.repositories.sa.repository import SARepository
+from test.fastapp.command import Model2_2CrudCommand
+from test.fastapp.enum import TestType as EnumTestType  # to avoid PyTest warning
+from test.fastapp.model import DOMAIN, Model2_2
+from test.fastapp.service_test_client import ServiceTestClient as Env
+from test.fastapp.util import parse_stats
+from test.test_client.util import get_test_name, get_test_root_output_dir
 
 REPOSITORY_CLASSES = [DictRepository, SARepository]
 PERFORMANCE_TEST_NAME = get_test_name(
@@ -37,7 +37,6 @@ PERFORMANCE_HTML: dict = {}
 
 
 class TestRepository:
-
     def test_create_some(self, env: Env) -> None:
         _, _, bg_models2_1, _ = env.create_all_model_instances()
 

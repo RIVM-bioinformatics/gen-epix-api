@@ -2,7 +2,7 @@ Creation Date: March 1, 2026
 
 # CLI Reference — run.py
 
-`run.py` is the single CLI entry point for the entire project. It uses [Python Fire](https://github.com/google/python-fire) to expose every public method on the `Run` class as a subcommand (`python run.py <method_name> [args]`).
+`run.py` is the single CLI entry point for the entire project. It uses [Python Fire](https://github.com/google/python-fire) to expose every public method on the `Run` class as a subcommand (`uv run python run.py <method_name> [args]`).
 
 For configuration context, see [05-Configuration-and-Runtime](./05-Configuration-and-Runtime.md). For development workflows, see [06-Development-Guide](./06-Development-Guide.md).
 
@@ -13,7 +13,7 @@ For configuration context, see [05-Configuration-and-Runtime](./05-Configuration
 ### Single service — browse one app's Swagger (recommended starting point)
 
 ```
-python run.py api <app_type> mock dict_demo
+uv run python run.py api <app_type> mock dict_demo
 ```
 
 `<app_type>` is one of `commondb`, `casedb`, `seqdb`, or `omopdb`. `mock` bypasses real IdP authentication. `dict_demo` uses in-memory repositories pre-populated with demo data. The app starts with hot-reload enabled.
@@ -30,7 +30,7 @@ All API routes are prefixed with `/v1`.
 ### Multiple services — wired-up platform
 
 ```
-python run.py api_platform_local_mock_dict_demo
+uv run python run.py api_platform_local_mock_dict_demo
 ```
 
 Starts OAuth (port 9000), seqdb (8003), and casedb (8000) together. casedb calls seqdb via the OAuth server using client-credentials flow. Does **not** start commondb or omopdb, and does not have hot-reload (servers run as `ServerManager` subprocesses).
@@ -77,7 +77,7 @@ Aggregate commands that span multiple apps:
 |------------|-------------|
 | `test_all` | Full suite with coverage HTML/XML reports. CI entry point. Performance and code tests excluded. |
 | `test_all_incl_performance` | Full suite including performance tests. |
-| `test_all_unit` | All unit tests across every app. |
+| `test_all_unit` | All unit tests across every app; writes HTML/XML coverage reports to `test/output/`. |
 | `test_all_integration` | All integration tests across every app. |
 | `test_all_performance` | All performance tests. |
 | `test_end_to_end` | All end-to-end tests. |

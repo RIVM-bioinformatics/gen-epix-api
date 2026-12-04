@@ -1,11 +1,11 @@
 """Tests for NumberRangeFilter matching."""
 
 from decimal import Decimal
-from test.filter.unit import util
 
 import pytest
 
 from gen_epix.filter.number_range import NumberRangeFilter
+from test.filter.unit import util
 
 
 @pytest.mark.parametrize(

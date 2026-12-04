@@ -1,8 +1,7 @@
-from test.test_client.enum import EnumTestType
-
 from gen_epix.commondb.domain.enum import DevRepositoryConfig
 from gen_epix.fastapp.domain.entity import Entity
 from gen_epix.seqdb.domain import model
+from test.test_client.enum import EnumTestType
 
 TEST_TYPE = EnumTestType.SEQDB_PERFORMANCE
 

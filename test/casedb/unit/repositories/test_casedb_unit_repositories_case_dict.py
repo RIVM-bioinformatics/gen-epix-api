@@ -1,7 +1,6 @@
 """Test dictionary-backed case-statistics repository behavior."""
 
 from datetime import datetime
-from test.util.mock_compat import Mock
 from uuid import UUID, uuid4
 
 import pytest
@@ -11,6 +10,7 @@ from gen_epix.casedb.repositories.case_dict import CaseDictRepository
 from gen_epix.fastapp.repositories.dict.unit_of_work import DictUnitOfWork
 from gen_epix.fastapp.unit_of_work import BaseUnitOfWork
 from gen_epix.filter.datetime_range import DatetimeRangeFilter
+from test.util.mock_compat import Mock
 
 _TIMED_AT = datetime(2024, 1, 2, 12, 34, 56)
 

@@ -18,7 +18,6 @@ The tests handle all of the following scenarios:
 
 from collections.abc import Hashable
 from enum import Enum
-from test.util.mock_compat import Mock
 from typing import Any
 from uuid import UUID, uuid4
 
@@ -35,6 +34,7 @@ from gen_epix.fastapp import (
 from gen_epix.fastapp.model import Command, User
 from gen_epix.fastapp.services.rbac.policy import RbacPolicy
 from gen_epix.fastapp.services.rbac.service import BaseRbacService
+from test.util.mock_compat import Mock
 
 
 class _TestRole(Enum):
@@ -188,11 +188,11 @@ class BaseRbacServiceTestCase:
         self.mock_domain.get_permissions_for_command.side_effect = lambda cmd_class: {
             p for p in all_permissions if p.command_name == cmd_class.__name__
         }
-        self.mock_domain.get_command_for_permission.side_effect = (
-            lambda perm: command_name_to_class.get(perm.command_name)
+        self.mock_domain.get_command_for_permission.side_effect = lambda perm: (
+            command_name_to_class.get(perm.command_name)
         )
-        self.mock_domain.get_permission_for_command_instance.side_effect = (
-            lambda cmd: next(
+        self.mock_domain.get_permission_for_command_instance.side_effect = lambda cmd: (
+            next(
                 (p for p in all_permissions if p.command_name == type(cmd).__name__),
                 None,
             )

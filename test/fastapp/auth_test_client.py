@@ -1,7 +1,3 @@
-from test.fastapp.enum import ServiceType
-from test.fastapp.unit.auth.mock_jwk_and_token import MockJWKAndToken
-from test.fastapp.user_manager import MOCK_USER, UserManager
-
 import jwt
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
@@ -9,10 +5,12 @@ from fastapi.testclient import TestClient
 from gen_epix.fastapp.app import App
 from gen_epix.fastapp.middleware import HandleAuthExceptionMiddleware
 from gen_epix.fastapp.services.auth import AuthService, OauthIdpClient
+from test.fastapp.enum import ServiceType
+from test.fastapp.unit.auth.mock_jwk_and_token import MockJWKAndToken
+from test.fastapp.user_manager import MOCK_USER, UserManager
 
 
 class AuthTestClient:
-
     MOCK_JWK_TOKEN = MockJWKAndToken(token_expiration_minutes=10)
     TEST_CLIENTS = None
 

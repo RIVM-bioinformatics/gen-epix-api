@@ -487,10 +487,8 @@ def run_load_demodata(
         dict_repository_class: type[DictRepository] = dict_repository_cfg["class"]
         demo_dict_file = Path(dict_repository_cfg["props"]["file"]).resolve()
         zip_file: str = str(demo_dict_file).replace(".pkl.gz", ".zip")
-        dict_repository: DictRepository = (
-            dict_repository_class.create_repository(  # type: ignore[assignment]
-                entities=entities, file=zip_file
-            )
+        dict_repository: DictRepository = dict_repository_class.create_repository(  # type: ignore[assignment]
+            entities=entities, file=zip_file
         )
 
         _restore_env(envvar_prefix + "SETTINGS_FILES", original_settings_files_environ)
@@ -533,12 +531,10 @@ def run_load_demodata(
         )
 
         start_time = datetime.datetime.now(datetime.timezone.utc)
-        sa_sql_repository: SARepository = (
-            sa_repository_class.create_repository(  # type: ignore[assignment]
-                entities=entities,
-                connection_string=connection_string,
-                name=service_type.value,
-            )
+        sa_sql_repository: SARepository = sa_repository_class.create_repository(  # type: ignore[assignment]
+            entities=entities,
+            connection_string=connection_string,
+            name=service_type.value,
         )
         user_id = sa_sql_app_cfg.cfg["service"]["auth"]["props"]["root"]["user"].get(
             "id", NULL_ID

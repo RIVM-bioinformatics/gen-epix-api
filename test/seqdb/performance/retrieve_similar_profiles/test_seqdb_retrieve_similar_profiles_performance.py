@@ -1,5 +1,18 @@
 import logging
 from pathlib import Path
+from time import perf_counter
+from uuid import UUID
+
+import pytest
+from pydantic import BaseModel
+
+from gen_epix.commondb.domain.enum import AppType
+from gen_epix.commondb.domain.util import get_app_cfgs
+from gen_epix.fastapp import CrudOperation
+from gen_epix.seqdb.domain import enum as seqdb_enum
+from gen_epix.seqdb.domain import model
+from gen_epix.seqdb.repositories.seq_dict import SeqDictRepository
+from gen_epix.seqdb.repositories.seq_sa import SeqSARepository
 from test.seqdb.performance.common import (
     create_dict_repository,
     create_sqlite_repository,
@@ -15,19 +28,6 @@ from test.seqdb.performance.retrieve_similar_profiles.base import (
     VERBOSE,
 )
 from test.seqdb.seqdb_test_client import SeqdbTestClient as Env
-from time import perf_counter
-from uuid import UUID
-
-import pytest
-from pydantic import BaseModel
-
-from gen_epix.commondb.domain.enum import AppType
-from gen_epix.commondb.domain.util import get_app_cfgs
-from gen_epix.fastapp import CrudOperation
-from gen_epix.seqdb.domain import enum as seqdb_enum
-from gen_epix.seqdb.domain import model
-from gen_epix.seqdb.repositories.seq_dict import SeqDictRepository
-from gen_epix.seqdb.repositories.seq_sa import SeqSARepository
 
 SEQDB_APP_CFGS = get_app_cfgs(
     AppType.SEQDB,
@@ -71,7 +71,6 @@ def get_test_client() -> Env:
 
 
 class TestRepositoryPerformance(BaseModel):
-
     model_config = {"arbitrary_types_allowed": True}
 
     repository_type: seqdb_enum.RepositoryType
@@ -93,21 +92,19 @@ class TestRepositoryPerformance(BaseModel):
 
 def ensure_datasets_exist_and_valid() -> None:
     for _, pkl_path, sqlite_path in DATASETS:
-        assert (
-            pkl_path.exists() and pkl_path.stat().st_size > 0
-        ), f"Pickle file {pkl_path} missing or empty"
-        assert (
-            sqlite_path.exists() and sqlite_path.stat().st_size > 0
-        ), f"SQLite file {sqlite_path} missing or empty"
+        assert pkl_path.exists() and pkl_path.stat().st_size > 0, (
+            f"Pickle file {pkl_path} missing or empty"
+        )
+        assert sqlite_path.exists() and sqlite_path.stat().st_size > 0, (
+            f"SQLite file {sqlite_path} missing or empty"
+        )
 
 
 class BaseSeqDistancePerformance:
-
     @pytest.fixture(scope="module", autouse=True)
     def setup(self, env: Env) -> None:
 
         if CREATE_DEMO_DATA:
-
             self.create_demo_data(env)
         else:
             ensure_datasets_exist_and_valid()
@@ -126,7 +123,10 @@ class BaseSeqDistancePerformance:
                 sqlite_path, ENTITIES, recreate_sqlite_file=True
             )
             fill_empty_sqlite_repository(
-                dict_repo, sa_repo, ENTITIES, env.get_root_user().id  # type: ignore[arg-type]
+                dict_repo,
+                sa_repo,
+                ENTITIES,
+                env.get_root_user().id,  # type: ignore[arg-type]
             )
 
         for n_seqs, pkl, sqlite in DATASETS:
@@ -136,7 +136,6 @@ class BaseSeqDistancePerformance:
 
 @pytest.mark.scenario_ids("TC-PERF-10-01")
 class TestSeqDistancePerformance(BaseSeqDistancePerformance):
-
     dict_repositories: list[TestRepositoryPerformance] = []
     sa_repositories: list[TestRepositoryPerformance] = []
 

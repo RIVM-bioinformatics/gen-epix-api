@@ -149,7 +149,9 @@ class TestModelSeq:
         """Test creating Seq with contigs."""
         contigs = [self._create_valid_contig(), model.Contig(seq="GCTAGCTA")]
         seq = model.Seq(
-            sample_id=uuid4(), code="test_seq", contigs=contigs  # type: ignore[call-arg]
+            sample_id=uuid4(),
+            code="test_seq",
+            contigs=contigs,  # type: ignore[call-arg]
         )
         assert len(seq.contigs) == 2
         assert seq.code == "test_seq"
@@ -158,7 +160,9 @@ class TestModelSeq:
     def test_seq_without_contigs(self) -> None:
         """Test creating Seq without contigs (not available)."""
         seq = model.Seq(
-            sample_id=uuid4(), code="test_seq", contigs=[]  # type: ignore[call-arg]
+            sample_id=uuid4(),
+            code="test_seq",
+            contigs=[],  # type: ignore[call-arg]
         )
         assert len(seq.contigs) == 0
         assert not seq.is_available
@@ -198,7 +202,9 @@ class TestModelSeq:
     def test_empty_contigs_computed_lengths(self) -> None:
         """Test computed lengths with empty contigs list."""
         seq = model.Seq(
-            sample_id=uuid4(), code="test_seq", contigs=[]  # type: ignore[call-arg]
+            sample_id=uuid4(),
+            code="test_seq",
+            contigs=[],  # type: ignore[call-arg]
         )
         assert seq.min_contig_length == 0
         assert seq.max_contig_length == 0

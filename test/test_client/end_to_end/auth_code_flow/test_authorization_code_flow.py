@@ -1,10 +1,11 @@
 import urllib.parse
-from test.test_client.enum import ServerType
-from test.test_client.server_manager import ServerManager
 from typing import Any
 
 import httpx
 import pytest
+
+from test.test_client.enum import ServerType
+from test.test_client.server_manager import ServerManager
 
 
 @pytest.fixture(scope="module")

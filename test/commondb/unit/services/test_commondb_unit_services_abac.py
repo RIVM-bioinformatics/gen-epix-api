@@ -1,4 +1,3 @@
-from test.util.mock_compat import MagicMock, Mock
 from types import SimpleNamespace
 from uuid import UUID, uuid4
 
@@ -9,6 +8,7 @@ from gen_epix.commondb.domain.policy import BaseReadOrganizationResultsOnlyPolic
 from gen_epix.commondb.services.abac import AbacService
 from gen_epix.fastapp import CrudOperation
 from gen_epix.fastapp.enum import EventTiming
+from test.util.mock_compat import MagicMock, Mock
 
 
 def make_service() -> AbacService:

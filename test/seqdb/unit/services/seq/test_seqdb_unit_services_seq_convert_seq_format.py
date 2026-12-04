@@ -118,7 +118,8 @@ def test_convert_seq_format_all_supported_directions(
     )
 
     result = seq_service_convert_seq_format(
-        SimpleNamespace(repository=repository), command_  # type: ignore[arg-type]
+        SimpleNamespace(repository=repository),
+        command_,  # type: ignore[arg-type]
     )
 
     assert result == [seq.id]
@@ -144,7 +145,8 @@ def test_convert_seq_format_same_format_no_op() -> None:
     )
 
     result = seq_service_convert_seq_format(
-        SimpleNamespace(repository=repository), command_  # type: ignore[arg-type]
+        SimpleNamespace(repository=repository),
+        command_,  # type: ignore[arg-type]
     )
 
     assert result == [seq.id]
@@ -162,7 +164,8 @@ def test_convert_seq_format_empty_ids_no_op() -> None:
     repository = SequenceRepository([])
 
     result = seq_service_convert_seq_format(
-        SimpleNamespace(repository=repository), command_  # type: ignore[arg-type]
+        SimpleNamespace(repository=repository),
+        command_,  # type: ignore[arg-type]
     )
 
     assert result == []
@@ -182,7 +185,8 @@ def test_convert_seq_format_validates_batch_before_updating() -> None:
 
     with pytest.raises(ValueError, match="expected 2"):
         seq_service_convert_seq_format(
-            SimpleNamespace(repository=repository), command_  # type: ignore[arg-type]
+            SimpleNamespace(repository=repository),
+            command_,  # type: ignore[arg-type]
         )  # type: ignore[arg-type]
 
     assert not repository.update_called
@@ -212,7 +216,8 @@ def test_convert_seq_format_multiple_sequences() -> None:
     )
 
     result = seq_service_convert_seq_format(
-        SimpleNamespace(repository=repository), command_  # type: ignore[arg-type]
+        SimpleNamespace(repository=repository),
+        command_,  # type: ignore[arg-type]
     )
 
     assert result == seq_ids
@@ -237,7 +242,8 @@ def test_convert_seq_format_preserves_contig_identity() -> None:
     )
 
     seq_service_convert_seq_format(
-        SimpleNamespace(repository=repository), command_  # type: ignore[arg-type]
+        SimpleNamespace(repository=repository),
+        command_,  # type: ignore[arg-type]
     )
 
     converted = repository.seqs[seq.id]
@@ -258,7 +264,8 @@ def test_convert_seq_format_case_normalization() -> None:
     )
 
     seq_service_convert_seq_format(
-        SimpleNamespace(repository=repository), command_  # type: ignore[arg-type]
+        SimpleNamespace(repository=repository),
+        command_,  # type: ignore[arg-type]
     )
 
     converted = repository.seqs[seq.id]
@@ -279,7 +286,8 @@ def test_convert_seq_format_with_gaps() -> None:
     )
 
     result = seq_service_convert_seq_format(
-        SimpleNamespace(repository=repository), command_  # type: ignore[arg-type]
+        SimpleNamespace(repository=repository),
+        command_,  # type: ignore[arg-type]
     )
 
     assert result == [seq.id]
@@ -301,7 +309,8 @@ def test_convert_seq_format_bidirectional_gzb64_to_plain() -> None:
     )
 
     result = seq_service_convert_seq_format(
-        SimpleNamespace(repository=repository), command_  # type: ignore[arg-type]
+        SimpleNamespace(repository=repository),
+        command_,  # type: ignore[arg-type]
     )
 
     assert result == [seq.id]

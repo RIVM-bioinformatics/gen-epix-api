@@ -1,7 +1,6 @@
 """Unit tests for the shared application composer contract."""
 
 from enum import Enum
-from test.util.mock_compat import Mock, patch
 
 import pytest
 
@@ -9,6 +8,7 @@ from gen_epix.commondb.base_env import BaseAppComposer
 from gen_epix.commondb.domain.enum import RepositoryType, ServiceType
 from gen_epix.fastapp.repositories.dict.repository import DictRepository
 from gen_epix.fastapp.repositories.sa.repository import SARepository
+from test.util.mock_compat import Mock, patch
 
 
 def test_base_app_composer_init_is_not_implemented() -> None:

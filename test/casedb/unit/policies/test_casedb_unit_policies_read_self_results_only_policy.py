@@ -1,5 +1,3 @@
-from test.util.mock_compat import Mock
-
 import pytest
 
 from gen_epix.casedb.domain import command
@@ -10,6 +8,7 @@ from gen_epix.commondb.domain import command as common_command
 from gen_epix.commondb.policies import (
     ReadSelfResultsOnlyPolicy as CommonReadSelfResultsOnlyPolicy,
 )
+from test.util.mock_compat import Mock
 
 
 @pytest.fixture

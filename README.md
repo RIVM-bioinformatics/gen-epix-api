@@ -91,29 +91,23 @@ Project tree (trimmed to the main structure):
    sudo apt-get install -y unixodbc-dev
    ```
 
-2. Create and activate a conda environment:
+2. Install the project and development dependencies with uv:
 
    ```console
-   conda create --name gen-epix python=3.14
-   conda activate gen-epix
+   uv sync --extra server
    ```
 
-3. Install dependencies*:
+   This creates a project-local `.venv` using the pinned dependencies in `uv.lock`.
+   The `dev` dependency group is installed by default. If your platform requires
+   building pyodbc from source, use:
 
    ```console
-   pip install -r requirements.txt
-   pip install --no-binary :all: pyodbc==5.3.*
+   uv sync --extra server --no-binary-package pyodbc
    ```
 
-   **Some hardware architectures (especially Apple M1/M2/M3 chips) require pyodbc to be compiled from source for compatibility***
+   **Some hardware architectures (especially Apple M1/M2/M3 chips) require pyodbc to be compiled from source for compatibility.**
 
    When installing Gen-EpiX as a package into another project instead, use `pip install "gen-epix[server]"` to run or compose an application, or plain `pip install gen-epix` to only call the applications through the remote clients.
-
-4. For development, add testing tools:
-
-   ```console
-   pip install -r dev-requirements.txt
-   ```
 
 **SSL Certificate Setup**
 
@@ -164,22 +158,16 @@ build or query the graph.
 
 ### Starting the API
 
-#### 1. Activate the conda environment
+#### 1. Run the tests
 
 ```console
-conda activate gen-epix
+uv run python run.py test_all
 ```
 
-#### 2. Run the tests
+#### 2. Run the application
 
 ```console
-python run.py test_all
-```
-
-#### 3. Run the application
-
-```console
-python run.py <command> <service> <idp_config> <repository_config>
+uv run python run.py <command> <service> <idp_config> <repository_config>
 ```
 
 - `command`: Entry point to run (e.g., `api`).
@@ -192,8 +180,7 @@ python run.py <command> <service> <idp_config> <repository_config>
 ### Example
 
 ```console
-conda activate gen-epix
-python run.py api casedb none dict_demo
+uv run python run.py api casedb none dict_demo
 ```
 
 See other examples in [.vscode/launch.json](.vscode/launch.json)
@@ -258,14 +245,14 @@ Gen-EpiX relies on several Python packages to provide its functionality:
 **Development Tools**
 
 - [`pytest`](https://docs.pytest.org) - Testing framework
-- [`black`](https://black.readthedocs.io) - Code formatter
+- [`Ruff`](https://docs.astral.sh/ruff/) - Formatter, import sorter, and linter
 - [`pylint`](https://pylint.org) - Static code analyzer
 - [`mypy`](https://mypy.readthedocs.io) - Static type checker
 
 For a complete list of dependencies, refer to:
 
-- [requirements.txt](requirements.txt) - Production dependencies
-- [dev-requirements.txt](dev-requirements.txt) - Development dependencies
+- [pyproject.toml](pyproject.toml) - Runtime dependencies, server extra, and development group
+- [uv.lock](uv.lock) - Locked dependency resolution
 
 **Python Version**
 Gen-EpiX requires Python 3.14 or higher.

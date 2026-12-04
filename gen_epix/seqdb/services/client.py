@@ -209,7 +209,9 @@ class SeqdbClient(CommondbClient):
             profile_ids=cmd.profile_ids,
             max_distance=cmd.max_distance,
         )
-        response_body: list[str] = self.request(cmd, HttpMethod.POST, model=request_body)  # type: ignore[assignment]
+        response_body: list[str] = self.request(
+            cmd, HttpMethod.POST, model=request_body
+        )  # type: ignore[assignment]
         return [UUID(x) for x in response_body]
 
     def retrieve_samples_by_id(
@@ -218,7 +220,9 @@ class SeqdbClient(CommondbClient):
     ) -> list[model.FullSample]:
         """Retrieve full sample records by their IDs."""
         request_body = api.RetrieveSamplesByIdsRequestBody(sample_ids=cmd.sample_ids)
-        response_body: list[dict[str, Any]] = self.request(cmd, HttpMethod.POST, model=request_body)  # type: ignore[assignment]
+        response_body: list[dict[str, Any]] = self.request(
+            cmd, HttpMethod.POST, model=request_body
+        )  # type: ignore[assignment]
         return [model.FullSample(**x) for x in response_body]
 
     def retrieve_sample_identifiers_by_id(
@@ -229,7 +233,9 @@ class SeqdbClient(CommondbClient):
         request_body = api.RetrieveSampleIdentifiersByIdsRequestBody(
             sample_ids=cmd.sample_ids
         )
-        response_body: list[dict[str, Any]] = self.request(cmd, HttpMethod.POST, model=request_body)  # type: ignore[assignment]
+        response_body: list[dict[str, Any]] = self.request(
+            cmd, HttpMethod.POST, model=request_body
+        )  # type: ignore[assignment]
         return [model.SampleIdentifier(**x) for x in response_body]
 
     def retrieve_samples_by_query(
@@ -237,7 +243,9 @@ class SeqdbClient(CommondbClient):
         cmd: command.RetrieveSamplesByQueryCommand,
     ) -> model.SampleQueryResult:
         """Retrieve samples matching the given query."""
-        response_body: dict[str, Any] = self.request(cmd, HttpMethod.POST, model=cmd.sample_query)  # type: ignore[assignment]
+        response_body: dict[str, Any] = self.request(
+            cmd, HttpMethod.POST, model=cmd.sample_query
+        )  # type: ignore[assignment]
         return model.SampleQueryResult(**response_body)
 
     def update_seq_distances(
@@ -245,7 +253,9 @@ class SeqdbClient(CommondbClient):
         cmd: command.UpdateSeqDistancesCommand,
     ) -> list[model.CalculateSeqDistancesEtlResult]:
         """Trigger sequence distance calculation and return results."""
-        response_body: list[dict[str, Any]] = self.request(cmd, HttpMethod.POST, model=cmd, exclude={"user"})  # type: ignore[assignment]
+        response_body: list[dict[str, Any]] = self.request(
+            cmd, HttpMethod.POST, model=cmd, exclude={"user"}
+        )  # type: ignore[assignment]
         return [model.CalculateSeqDistancesEtlResult(**x) for x in response_body]
 
     def retrieve_seq_distance_protocol_ids(self) -> list[UUID]:
@@ -264,7 +274,9 @@ class SeqdbClient(CommondbClient):
         cmd: command.UploadSamplesCommand,
     ) -> model.SampleBatchUploadResult:
         """Upload a batch of samples."""
-        response_body: dict[str, Any] = self.request(cmd, HttpMethod.POST, model=cmd, exclude={"user"})  # type: ignore[assignment]
+        response_body: dict[str, Any] = self.request(
+            cmd, HttpMethod.POST, model=cmd, exclude={"user"}
+        )  # type: ignore[assignment]
         return model.SampleBatchUploadResult(**response_body)
 
     def retrieve_best_seq_per_sample(
@@ -272,7 +284,9 @@ class SeqdbClient(CommondbClient):
         cmd: command.RetrieveBestSeqPerSampleCommand,
     ) -> dict[UUID, UUID]:
         """Retrieve the best sequence ID per sample ID."""
-        response_body: dict[str, str] = self.request(cmd, HttpMethod.POST, model=cmd, exclude={"user"})  # type: ignore[assignment]
+        response_body: dict[str, str] = self.request(
+            cmd, HttpMethod.POST, model=cmd, exclude={"user"}
+        )  # type: ignore[assignment]
         return {UUID(x): UUID(y) for x, y in response_body.items()}
 
     def retrieve_best_seq_profile_per_sample(
@@ -280,7 +294,9 @@ class SeqdbClient(CommondbClient):
         cmd: command.RetrieveBestSeqProfilePerSampleCommand,
     ) -> dict[UUID, UUID]:
         """Retrieve the best sequence profile ID per sample ID."""
-        response_body: dict[str, str] = self.request(cmd, HttpMethod.POST, model=cmd, exclude={"user"})  # type: ignore[assignment]
+        response_body: dict[str, str] = self.request(
+            cmd, HttpMethod.POST, model=cmd, exclude={"user"}
+        )  # type: ignore[assignment]
         return {UUID(x): UUID(y) for x, y in response_body.items()}
 
     def retrieve_best_seq_classification_per_sample(
@@ -288,7 +304,9 @@ class SeqdbClient(CommondbClient):
         cmd: command.RetrieveBestSeqClassificationPerSampleCommand,
     ) -> dict[UUID, UUID]:
         """Retrieve the best sequence classification ID per sample ID."""
-        response_body: dict[str, str] = self.request(cmd, HttpMethod.POST, model=cmd, exclude={"user"})  # type: ignore[assignment]
+        response_body: dict[str, str] = self.request(
+            cmd, HttpMethod.POST, model=cmd, exclude={"user"}
+        )  # type: ignore[assignment]
         return {UUID(x): UUID(y) for x, y in response_body.items()}
 
     def retrieve_seq_distance_last_modified(

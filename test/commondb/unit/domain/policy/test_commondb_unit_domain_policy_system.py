@@ -1,8 +1,7 @@
-from test.util.mock_compat import Mock
-
 from gen_epix.commondb.domain import command
 from gen_epix.commondb.domain.policy.system import BaseHasSystemOutagePolicy
 from gen_epix.fastapp import PermissionType
+from test.util.mock_compat import Mock
 
 
 def test_constructor_stores_service_props_and_outage_update_permission() -> None:

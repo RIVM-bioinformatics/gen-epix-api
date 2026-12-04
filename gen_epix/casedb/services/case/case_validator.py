@@ -1178,9 +1178,7 @@ class CaseValidator:
         for region_set_id in self.region_set_ids:
             curr_regions = [regions[x] for x in region_set_regions_map[region_set_id]]
             self.region_value_maps[region_set_id] = (  # type: ignore[arg-type]
-                {
-                    str(x.id).lower(): str(x.id) for x in curr_regions
-                }  # type: ignore[assignment]
+                {str(x.id).lower(): str(x.id) for x in curr_regions}  # type: ignore[assignment]
                 | {x.code.lower(): str(x.id) for x in curr_regions if x.code}
                 | {x.name.lower(): str(x.id) for x in curr_regions if x.name}
             )
@@ -1238,11 +1236,9 @@ class CaseValidator:
             )
         }
         # Map concepts to sets
-        concept_set_concepts_map: dict[UUID, set[UUID]] = (
-            map_paired_elements(  # type: ignore[assignment]
-                [(x.concept_set_id, x.id) for x in concepts.values()],
-                as_set=True,
-            )
+        concept_set_concepts_map: dict[UUID, set[UUID]] = map_paired_elements(  # type: ignore[assignment]
+            [(x.concept_set_id, x.id) for x in concepts.values()],
+            as_set=True,
         )
 
         # concept_contained_in maps (from_concept_set_id, to_concept_set_id) to map from_concept_id to to_concept_id
@@ -1282,7 +1278,9 @@ class CaseValidator:
 
         return concept_set_concepts_map, concepts, concept_contained_in
 
-    def _retrieve_region_data(self) -> tuple[
+    def _retrieve_region_data(
+        self,
+    ) -> tuple[
         dict[UUID, model.Region],
         dict[UUID, set[UUID]],
         dict[tuple[UUID, UUID], dict[str, str]],
@@ -1307,11 +1305,9 @@ class CaseValidator:
             )
         }
         # Map regions to sets
-        region_set_regions_map: dict[UUID, set[UUID]] = (
-            map_paired_elements(  # type: ignore[assignment]
-                [(x.region_set_id, x.id) for x in regions.values()],
-                as_set=True,
-            )
+        region_set_regions_map: dict[UUID, set[UUID]] = map_paired_elements(  # type: ignore[assignment]
+            [(x.region_set_id, x.id) for x in regions.values()],
+            as_set=True,
         )
 
         # Retrieve region relations

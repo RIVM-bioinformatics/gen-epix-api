@@ -9,7 +9,6 @@ from gen_epix.seqdb.domain import command, model
 
 
 class SeqdbEndpointTestClient(EndpointTestClient):
-
     def __init__(
         self,
         app: App,

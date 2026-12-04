@@ -1,11 +1,5 @@
 import logging
 from datetime import timedelta
-from test.omopdb.integration.retrieve_persons.base import (
-    SKIP_ENDPOINTS,
-    TEST_TYPE,
-    VERBOSE,
-)
-from test.omopdb.omopdb_test_client import OmopdbTestClient as Env
 from typing import ClassVar
 
 import pytest
@@ -15,6 +9,12 @@ from gen_epix.commondb.domain.enum import AppType
 from gen_epix.commondb.domain.util import get_app_cfgs
 from gen_epix.fastapp.enum import CrudOperation
 from gen_epix.omopdb.domain import command, enum, model
+from test.omopdb.integration.retrieve_persons.base import (
+    SKIP_ENDPOINTS,
+    TEST_TYPE,
+    VERBOSE,
+)
+from test.omopdb.omopdb_test_client import OmopdbTestClient as Env
 
 OMOPDB_APP_CFGS = get_app_cfgs(
     AppType.OMOPDB,
@@ -60,7 +60,6 @@ def env(request: pytest.FixtureRequest) -> Env:
 
 
 class TestRetrievePersons:
-
     all_persons: ClassVar[list[model.Person]] = []
     test_persons: ClassVar[list[model.Person]] = []
 

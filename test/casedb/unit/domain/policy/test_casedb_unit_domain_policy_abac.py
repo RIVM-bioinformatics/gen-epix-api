@@ -1,4 +1,3 @@
-from test.util.mock_compat import Mock, call
 from types import SimpleNamespace
 
 import pytest
@@ -6,6 +5,7 @@ import pytest
 from gen_epix.casedb.domain import exc
 from gen_epix.casedb.domain.policy.abac import BaseCaseAbacPolicy
 from gen_epix.fastapp.model import Policy
+from test.util.mock_compat import Mock, call
 
 
 @pytest.fixture

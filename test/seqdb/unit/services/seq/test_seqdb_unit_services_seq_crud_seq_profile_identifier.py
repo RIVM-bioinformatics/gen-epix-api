@@ -1,6 +1,5 @@
 """Test sequence-profile identifier CRUD service delegation."""
 
-from test.util.mock_compat import Mock
 from types import SimpleNamespace
 
 import pytest
@@ -8,6 +7,7 @@ import pytest
 from gen_epix.seqdb.services.seq.crud_seq_profile_identifier import (
     seq_service_crud_seq_profile_identifier,
 )
+from test.util.mock_compat import Mock
 
 
 @pytest.mark.parametrize(
@@ -22,7 +22,8 @@ def test_crud_operation_delegates_to_generic_crud(operation_method: str) -> None
     service = SimpleNamespace(crud=Mock(return_value=result))
 
     actual = seq_service_crud_seq_profile_identifier(
-        service, command  # type: ignore[arg-type]
+        service,
+        command,  # type: ignore[arg-type]
     )
 
     assert actual is result
@@ -39,7 +40,8 @@ def test_crud_rejects_unsupported_operation() -> None:
 
     with pytest.raises(AssertionError, match="UNKNOWN"):
         seq_service_crud_seq_profile_identifier(
-            service, command  # type: ignore[arg-type]
+            service,
+            command,  # type: ignore[arg-type]
         )
 
     service.crud.assert_not_called()

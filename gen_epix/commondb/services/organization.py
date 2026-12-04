@@ -152,7 +152,6 @@ class OrganizationService(BaseOrganizationService):
         organization_id = cmd.organization_id
 
         with self.repository.uow() as uow:
-
             # Verify if user already exists (only applicable when key is provided)
             if key is not None:
                 is_existing_user = self.app.user_manager.is_existing_user_by_key(
@@ -211,6 +210,8 @@ class OrganizationService(BaseOrganizationService):
             user_invitation = self.user_invitation_class(
                 id=self.generate_id(),  # type: ignore[arg-type]
                 key=key,
+                email=cmd.email,
+                name=cmd.name,
                 description=description,
                 roles=initial_roles,
                 organization_id=organization_id,

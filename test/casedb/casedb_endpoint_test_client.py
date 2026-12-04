@@ -12,7 +12,6 @@ from gen_epix.seqdb.domain import model as seqdb_model
 
 
 class CasedbEndpointTestClient(EndpointTestClient):
-
     def __init__(
         self,
         app: App,

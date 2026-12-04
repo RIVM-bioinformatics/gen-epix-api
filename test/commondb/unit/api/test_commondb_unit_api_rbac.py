@@ -1,6 +1,5 @@
 """Test commondb RBAC endpoint registration."""
 
-from test.util.mock_compat import Mock, patch
 from types import SimpleNamespace
 
 import pytest
@@ -9,6 +8,7 @@ from fastapi import APIRouter
 from gen_epix.commondb.api.rbac import create_rbac_endpoints
 from gen_epix.commondb.domain import enum
 from gen_epix.fastapp.api import CrudEndpointGenerator
+from test.util.mock_compat import Mock, patch
 
 
 @pytest.mark.parametrize(

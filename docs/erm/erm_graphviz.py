@@ -4,7 +4,7 @@ Graphviz / erdantic-based ERM diagram generator.
 Produces PNG Entity-Relationship diagrams using the ``erdantic`` library
 (which depends on ``pygraphviz``).
 
-Note: ``erdantic`` is not listed in ``dev-requirements.txt`` because
+Note: ``erdantic`` is not listed in the ``dev`` dependency group because
 ``pygraphviz`` is difficult to install on some systems.  Install it
 manually when you need to regenerate the Graphviz diagrams.
 """

@@ -46,7 +46,7 @@ alembic -c "gen_epix/$SERVICE/repositories/alembic.ini" upgrade head
 alembic -c "gen_epix/$SERVICE/repositories/alembic.ini" current
 alembic -c "gen_epix/$SERVICE/repositories/alembic.ini" check
 
-python run.py run_test "test/general/migrations"
+uv run python run.py run_test "test/general/migrations"
 make generate-schema-migration-docs
 ```
 

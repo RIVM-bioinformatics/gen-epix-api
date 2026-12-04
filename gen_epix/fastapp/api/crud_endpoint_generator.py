@@ -148,7 +148,9 @@ class CrudEndpointGenerator:
         if read_api_model_class is None:
             raise ValueError(_READ_API_MODEL_REQUIRED)
 
-        async def endpoint_function(user: user_dependency, limit: int | None = None, offset: int | None = None) -> Any:  # type: ignore[valid-type]
+        async def endpoint_function(
+            user: user_dependency, limit: int | None = None, offset: int | None = None
+        ) -> Any:  # type: ignore[valid-type]
             """Endpoint function."""
             obj_ids = None
             try:
@@ -536,7 +538,8 @@ class CrudEndpointGenerator:
         id_class = route.id_class
 
         async def endpoint_function(
-            user: user_dependency, create_obj: create_api_model_class  # type: ignore[valid-type]
+            user: user_dependency,
+            create_obj: create_api_model_class,  # type: ignore[valid-type]
         ) -> Any:
             """Endpoint function."""
             try:
@@ -605,7 +608,8 @@ class CrudEndpointGenerator:
         id_class = route.id_class
 
         async def endpoint_function(
-            user: user_dependency, create_objs: list[create_api_model_class]  # type: ignore[valid-type]
+            user: user_dependency,
+            create_objs: list[create_api_model_class],  # type: ignore[valid-type]
         ) -> Any:
             """Endpoint function."""
             try:

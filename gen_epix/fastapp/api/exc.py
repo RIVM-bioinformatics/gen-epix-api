@@ -178,7 +178,7 @@ class ServiceUnavailableError503HTTPException(HTTPException):
     def __init__(
         self,
         detail: str = (
-            "Service unavailable: " "The server is not ready to handle the request"
+            "Service unavailable: The server is not ready to handle the request"
         ),
         headers: dict[str, str] | None = None,
     ):
