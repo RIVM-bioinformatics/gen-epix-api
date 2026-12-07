@@ -144,7 +144,7 @@ class CaseValidator:
         try:
             num_value = round(Decimal(value), n_decimals)
             return str(num_value)
-        except ValueError, InvalidOperation:
+        except (ValueError, InvalidOperation):
             return NoReturn
 
     def __init__(

@@ -1034,7 +1034,7 @@ class App:
         """
         try:
             parsed = int(value)
-        except TypeError, ValueError:
+        except (TypeError, ValueError):
             raise exc.InitializationServiceError(
                 "d9c8e1b1",
                 f"Invalid integer config value: {value}",

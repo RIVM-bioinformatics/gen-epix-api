@@ -148,7 +148,7 @@ class BaseUserManager(ServiceUserManager):
         organization_id_str = auto_created_user_cfg["organization_id"]
         try:
             self._auto_created_user_cfg["organization_id"] = UUID(organization_id_str)
-        except ValueError, KeyError:
+        except (ValueError, KeyError):
             raise exc.InitializationServiceError(
                 "fb19c5c0",
                 f"Auto-created new user configuration has invalid organization_id: {organization_id_str}",
