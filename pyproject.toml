@@ -52,7 +52,7 @@ server = [
     "sqlalchemy_utils==0.43.0",
     "alembic==1.20.1",
     "slowapi==0.1.10",
-    "cryptography==50.0.2",
+    "cryptography==51.0.1",
     "oauthlib==4.0.1",
     "python-multipart==0.0.34",
     "scipy==1.18.1",
