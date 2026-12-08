@@ -1349,7 +1349,7 @@ class Specimen(Base, DataLineageMixin, NoIdRowMetadataMixin):
     provided_by_organization_id: Mapped[UUID | None] = create_mapped_column(
         DOMAIN, model.Specimen, "provided_by_organization_id"
     )
-    seqdb_sample_trace: Mapped[dict[UUID, UUID | None]] = create_mapped_column(
+    seqdb_sample_trace: Mapped[dict[UUID, UUID]] = create_mapped_column(
         DOMAIN, model.Specimen, "seqdb_sample_trace"
     )
 
@@ -1841,7 +1841,7 @@ class Cohort(Base, NoIdRowMetadataMixin):
         DOMAIN, model.Cohort, "cohort_end_date"
     )
     cohort_id: Mapped[UUID] = create_mapped_column(DOMAIN, model.Cohort, "cohort_id")
-    casedb_case_trace: Mapped[dict[UUID, UUID | None]] = create_mapped_column(
+    casedb_case_trace: Mapped[dict[UUID, UUID]] = create_mapped_column(
         DOMAIN, model.Cohort, "casedb_case_trace"
     )
 

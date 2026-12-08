@@ -7,7 +7,7 @@ association, rights, caching, and content-filtering helpers.
 
 import datetime
 from collections.abc import Callable, Iterable, Set
-from typing import cast
+from typing import Any, cast
 from uuid import UUID
 
 from cachetools import cached
@@ -103,8 +103,9 @@ from gen_epix.casedb.services.case.update_case_created_in_data_collection import
     case_service_update_case_created_in_data_collection,
 )
 from gen_epix.casedb.services.case.upload import case_service_upload_cases
-from gen_epix.commondb.services.trace import AddOnlyFieldsCrudMixin
-from gen_epix.fastapp import BaseUnitOfWork, CrudOperation
+from gen_epix.commondb.services.trace import keep_stored_traces
+from gen_epix.fastapp import BaseUnitOfWork, CrudCommand, CrudOperation
+from gen_epix.fastapp.domain import Link
 from gen_epix.filter import Filter, LogicalOperator, UuidSetFilter
 from gen_epix.filter.composite import CompositeFilter
 from gen_epix.filter.datetime_range import DatetimeRangeFilter
@@ -114,7 +115,7 @@ from gen_epix.seqdb.domain import model as seqdb_model
 from gen_epix.util import map_paired_elements
 
 
-class CaseService(AddOnlyFieldsCrudMixin, BaseCaseService):
+class CaseService(BaseCaseService):
     """Encapsulates case command handling and cross-service orchestration.
 
     The service delegates public commands to focused handlers while supplying the
@@ -137,7 +138,21 @@ class CaseService(AddOnlyFieldsCrudMixin, BaseCaseService):
         BaseCaseService._RETRIEVE_COMPLETE_CASE_TYPE_CACHE
     )
 
-    STORED_MODEL_FIELD_PROPS = model.STORED_MODEL_FIELD_PROPS
+    def crud_repository(
+        self,
+        uow: BaseUnitOfWork,
+        cmd: CrudCommand,
+        links: dict[int, Link] | None = None,
+    ) -> Any:
+        """Keep the stored traces on a CRUD update of cases, then run the CRUD.
+
+        See `keep_stored_traces`.
+        """
+        if isinstance(cmd, command.CaseCrudCommand):
+            keep_stored_traces(
+                self, uow, cmd, ["omopdb_cohort_trace", "seqdb_sample_trace"]
+            )
+        return super().crud_repository(uow, cmd, links=links)
 
     def upload_cases(
         self, cmd: command.UploadCasesCommand

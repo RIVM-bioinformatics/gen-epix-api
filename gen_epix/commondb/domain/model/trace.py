@@ -2,8 +2,9 @@
 """Define the shared result model of trace updates.
 
 Trace fields hold the objects in another app that an object was derived from or
-led to, as {linked_object_id: scope_id | None}. They are added to with an
-add-traces command of the app that holds the object.
+led to, as {linked_object_id: scope_id}, with NULL_ID as the scope of a linked
+object without one. They are added to with an add-traces command of the app that
+holds the object.
 """
 
 from typing import ClassVar

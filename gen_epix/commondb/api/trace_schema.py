@@ -15,6 +15,6 @@ from gen_epix.util import copy_model_field
 class AddTracesRequestBody(PydanticBaseModel):
     """Represents the trace entries to add, per object ID and trace field."""
 
-    traces: dict[UUID, dict[str, dict[UUID, UUID | None]]] = copy_model_field(
+    traces: dict[UUID, dict[str, dict[UUID, UUID]]] = copy_model_field(
         AddTracesCommand, "traces"
     )

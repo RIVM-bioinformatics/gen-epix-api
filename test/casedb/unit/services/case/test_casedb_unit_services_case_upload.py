@@ -1234,7 +1234,7 @@ def test_add_traces_to_skipped_cases_adds_samples_to_existing_skipped_case(
         uow,
         None,
         case_upload.model.Case,
-        {case_id: {"seqdb_sample_trace": dict.fromkeys(sample_ids, None)}},
+        {case_id: {"seqdb_sample_trace": dict.fromkeys(sample_ids, NULL_ID)}},
     )
     assert not batch_result.has_log_code("9d27c4e1")
 
@@ -1417,7 +1417,7 @@ def test_trace_cases_to_samples_traces_case_to_sample_stored_with_its_trace(
 
     case = cmd.case_batch.cases[0].case
     assert case is not None
-    assert case.seqdb_sample_trace == {sample_id: None}
+    assert case.seqdb_sample_trace == {sample_id: NULL_ID}
     assert sample_ids_by_case_index == {0: {sample_id}}
 
 
@@ -1437,7 +1437,7 @@ def test_trace_cases_to_samples_traces_case_whose_child_was_skipped(
 
     case = cmd.case_batch.cases[0].case
     assert case is not None
-    assert case.seqdb_sample_trace == {sample_id: None}
+    assert case.seqdb_sample_trace == {sample_id: NULL_ID}
 
 
 @pytest.mark.parametrize(

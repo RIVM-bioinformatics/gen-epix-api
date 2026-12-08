@@ -17,6 +17,7 @@ from gen_epix.commondb.domain.enum import (
     DevRepositoryConfig,
     UploadAction,
 )
+from gen_epix.commondb.domain.literal import NULL_ID
 from gen_epix.commondb.domain.util import get_app_cfgs
 from gen_epix.commondb.env import App
 from gen_epix.etl.enum import EtlStatus
@@ -221,7 +222,7 @@ class TestSkippedChildTraces:
             case_id: ref_data.case_type_id,
         }
         assert _read_case(env, ref_data, case_id).seqdb_sample_trace == {
-            sample_id: None
+            sample_id: NULL_ID
         }
 
 
@@ -270,7 +271,7 @@ class TestSkippedCaseTraces:
         assert case_result.read_sets is not None
         assert case_result.read_sets[0].status == EtlStatus.CREATED
         skipped_case = _read_case(env, ref_data, case_id)
-        assert skipped_case.seqdb_sample_trace == {sample_id: None}
+        assert skipped_case.seqdb_sample_trace == {sample_id: NULL_ID}
         # Only the trace changed: the content of a skipped case stays as stored
         assert skipped_case.content == stored_case.content
         sample = _read_sample(env, sample_id)

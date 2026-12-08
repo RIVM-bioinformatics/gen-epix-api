@@ -338,10 +338,10 @@ class Case(Base, RowMetadataMixin):
     created_in_data_collection_id: Mapped[UUID | None] = create_mapped_column(
         DOMAIN, model.Case, "created_in_data_collection_id"
     )
-    omopdb_cohort_trace: Mapped[dict[UUID, UUID | None]] = create_mapped_column(
+    omopdb_cohort_trace: Mapped[dict[UUID, UUID]] = create_mapped_column(
         DOMAIN, model.Case, "omopdb_cohort_trace"
     )
-    seqdb_sample_trace: Mapped[dict[UUID, UUID | None]] = create_mapped_column(
+    seqdb_sample_trace: Mapped[dict[UUID, UUID]] = create_mapped_column(
         DOMAIN, model.Case, "seqdb_sample_trace"
     )
     count: Mapped[int] = create_mapped_column(DOMAIN, model.Case, "count")

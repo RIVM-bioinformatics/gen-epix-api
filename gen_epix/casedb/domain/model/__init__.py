@@ -222,12 +222,10 @@ STORED_MODEL_FIELD_PROPS: dict[type[fastapp.Model], dict[str, ModelFieldProps]] 
         "omopdb_cohort_trace": ModelFieldProps(
             is_mutable_always=True,
             is_sub_field_dict=True,
-            is_sub_field_dict_add_only=True,
         ),
         "seqdb_sample_trace": ModelFieldProps(
             is_mutable_always=True,
             is_sub_field_dict=True,
-            is_sub_field_dict_add_only=True,
         ),
         "content": ModelFieldProps(is_mutable_always=True, is_sub_field_dict=True),
         "created_in_data_collection_id": ModelFieldProps(),

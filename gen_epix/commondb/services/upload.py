@@ -2490,12 +2490,6 @@ class BatchUploader:
                     if new_value:
                         is_updated = True
                         setattr(existing_obj, field_name, new_value)
-                elif field_props.is_sub_field_dict_add_only:
-                    # Field content is an add-only dict (e.g. a trace): add keys
-                    if existing_value != new_value:
-                        is_updated |= BatchUploader.add_to_sub_field_dict(
-                            existing_value, new_value
-                        )
                 elif field_props.is_sub_field_dict:
                     # Field content is a dict: update keys individually
                     if existing_value != new_value:
@@ -2632,33 +2626,6 @@ class BatchUploader:
                 else:
                     # New value is the same, do nothing
                     pass
-        return is_updated
-
-    @staticmethod
-    def add_to_sub_field_dict(content: dict, updates: dict | None) -> bool:
-        """Add the entries of updates to a dictionary in place, never removing any.
-
-        Used for add-only sub field dicts such as trace fields, where None is a
-        value rather than a deletion. A key from updates that is not in content
-        is added, whatever its value. A key that is in content gets the new
-        value only if that value is not None and differs, so that an entry
-        without a scope does not erase a known scope.
-
-        Args:
-            content: The dictionary to update in place.
-            updates: The entries to add, or None for no change.
-
-        Returns:
-            Whether content was changed.
-        """
-        is_updated = False
-        if not updates:
-            return is_updated
-        for key, value in updates.items():
-            is_new_key = key not in content
-            if is_new_key or (value is not None and content[key] != value):
-                is_updated = True
-                content[key] = value
         return is_updated
 
     @staticmethod

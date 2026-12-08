@@ -17,10 +17,10 @@ from gen_epix.fastapp import Model
 class AddTracesCommand(Command):
     """Represents a request to add entries to the trace fields of existing objects.
 
-    Entries are only added: a new linked object ID is added with its scope, also
-    when the scope is None, and an existing one gets the given scope only if that
-    scope is not None. No entry is removed and no other field is changed. An
-    object ID that does not exist is reported in the result, not raised.
+    Entries are only added: a new linked object ID is added with its scope, and an
+    existing one gets the given scope. A linked object without a scope has the
+    scope NULL_ID. No entry is removed and no other field is changed. An object ID
+    that does not exist is reported in the result, not raised.
     """
 
     # Must be set in child class
@@ -29,8 +29,8 @@ class AddTracesCommand(Command):
     # Must be set in child class: the trace fields of MODEL_CLASS that may be added to
     TRACE_FIELD_NAMES: ClassVar[frozenset[str]] = frozenset()
 
-    traces: dict[UUID, dict[str, dict[UUID, UUID | None]]] = Field(
-        description=r"The trace entries to add, as {object_id: {trace_field_name: {linked_object_id: scope_id | None}}}.",
+    traces: dict[UUID, dict[str, dict[UUID, UUID]]] = Field(
+        description=r"The trace entries to add, as {object_id: {trace_field_name: {linked_object_id: scope_id}}}, where scope_id is NULL_ID for a linked object without a scope.",
     )
 
     @model_validator(mode="after")

@@ -63,13 +63,13 @@ class Case(Model):
     created_in_data_collection: DataCollection | None = Field(
         default=None, description="The data collection where the case was created"
     )
-    omopdb_cohort_trace: dict[UUID, UUID | None] = Field(
+    omopdb_cohort_trace: dict[UUID, UUID] = Field(
         default_factory=dict,
-        description=r"The omopdb cohort(s) that this case was derived from, as {cohort_id: cohort_definition_id}. Used to trace the case back to its omopdb cohorts (typically one); the cohorts trace forward to the case through Cohort.casedb_case_trace. None values are retained as null, and UUID keys and values are serialized as strings.",
+        description=r"The omopdb cohort(s) that this case was derived from, as {cohort_id: cohort_definition_id}. Used to trace the case back to its omopdb cohorts (typically one); the cohorts trace forward to the case through Cohort.casedb_case_trace. UUID keys and values are serialized as strings.",
     )
-    seqdb_sample_trace: dict[UUID, UUID | None] = Field(
+    seqdb_sample_trace: dict[UUID, UUID] = Field(
         default_factory=dict,
-        description=r"The seqdb sample(s) that this case was derived from, as {sample_id: None}. Used to trace the case back to its seqdb samples; the samples trace forward to the case through Sample.casedb_case_trace. The value is reserved for a scope and is currently None. UUID keys and non-null values are serialized as strings.",
+        description=r"The seqdb sample(s) that this case was derived from, as {sample_id: NULL_ID}. Used to trace the case back to its seqdb samples; the samples trace forward to the case through Sample.casedb_case_trace. The value is reserved for a scope and is currently NULL_ID (all zeros), meaning no scope. UUID keys and values are serialized as strings.",
     )
     count: int = Field(
         default=1,
@@ -91,9 +91,9 @@ class Case(Model):
         return {} if value is None else value
 
     @field_serializer("omopdb_cohort_trace", "seqdb_sample_trace", mode="plain")
-    def _serialize_trace(self, value: dict[UUID, UUID | None]) -> dict[str, str | None]:
-        """Serialize trace UUID keys and non-null values as strings."""
-        return {str(x): None if y is None else str(y) for x, y in value.items()}
+    def _serialize_trace(self, value: dict[UUID, UUID]) -> dict[str, str]:
+        """Serialize trace UUID keys and values as strings."""
+        return {str(x): str(y) for x, y in value.items()}
 
     @field_serializer("content", mode="plain")
     def _serialize_content(

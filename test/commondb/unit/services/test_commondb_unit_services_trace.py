@@ -1,14 +1,16 @@
-"""Unit tests for the chunked reads of the shared trace-field behaviour."""
+"""Unit tests for the shared trace-field behaviour."""
 
+from datetime import date
 from uuid import UUID, uuid4
 
 import pytest
 
 from gen_epix.commondb.domain.command.trace import AddTracesCommand
+from gen_epix.commondb.domain.literal import NULL_ID
 from gen_epix.commondb.services import trace
 from gen_epix.fastapp.enum import CrudOperation
 from gen_epix.omopdb.domain import model as omopdb_model
-from gen_epix.omopdb.domain.command import AddCohortTracesCommand
+from gen_epix.omopdb.domain.command import AddCohortTracesCommand, CohortCrudCommand
 from test.util.mock_compat import MagicMock, Mock
 
 
@@ -60,7 +62,7 @@ def test_add_traces_reads_in_chunks(monkeypatch: pytest.MonkeyPatch) -> None:
     case_id = uuid4()
     cmd = AddCohortTracesCommand(
         user=None,
-        traces={x: {"casedb_case_trace": {case_id: None}} for x in ids},
+        traces={x: {"casedb_case_trace": {case_id: NULL_ID}} for x in ids},
     )
     assert isinstance(cmd, AddTracesCommand)
 
@@ -82,7 +84,7 @@ def test_add_traces_in_uow_uses_given_uow_and_writes_only_changed_objects() -> N
         uow,
         None,
         omopdb_model.Cohort,
-        {x: {"casedb_case_trace": {case_id: None}} for x in ids},
+        {x: {"casedb_case_trace": {case_id: NULL_ID}} for x in ids},
     )
 
     service.repository.uow.assert_not_called()
@@ -92,3 +94,77 @@ def test_add_traces_in_uow_uses_given_uow_and_writes_only_changed_objects() -> N
     assert [x.cohort_id for x in update_call.kwargs["objs"]] == ids[:2]
     assert result.updated_ids == ids[:2]
     assert result.missing_ids == ids[2:]
+
+
+def _stored_cohort_service(stored: dict[UUID, dict[UUID, UUID]]) -> Mock:
+    """A service whose repository returns cohorts with the given stored traces."""
+    service = MagicMock()
+
+    def crud(uow, user_id, model_class, operation, **kwargs):  # type: ignore[no-untyped-def]
+        members = kwargs["filter"].members
+        return [
+            Mock(cohort_id=x, casedb_case_trace=dict(stored[x]))
+            for x in members
+            if x in stored
+        ]
+
+    service.repository.crud.side_effect = crud
+    return service
+
+
+def _cohort(cohort_id: UUID, trace_: dict[UUID, UUID]) -> omopdb_model.Cohort:
+    return omopdb_model.Cohort(
+        cohort_id=cohort_id,
+        cohort_definition_id=uuid4(),
+        subject_id=uuid4(),
+        cohort_start_date=date(2026, 10, 1),
+        cohort_end_date=date(2026, 10, 15),
+        casedb_case_trace=trace_,
+    )
+
+
+@pytest.mark.parametrize(
+    "operation", [CrudOperation.UPDATE_SOME, CrudOperation.UPSERT_SOME]
+)
+def test_keep_stored_traces_adds_incoming_entries_to_stored_ones(
+    operation: CrudOperation,
+) -> None:
+    stored_id, new_id = uuid4(), uuid4()
+    case_id1, case_id2, case_type_id1, case_type_id2 = (uuid4() for _ in range(4))
+    service = _stored_cohort_service({stored_id: {case_id1: case_type_id1}})
+    stored_cohort = _cohort(stored_id, {case_id2: case_type_id2})
+    new_cohort = _cohort(new_id, {case_id2: case_type_id2})
+    uow = Mock()
+    cmd = CohortCrudCommand(
+        user=None, operation=operation, objs=[stored_cohort, new_cohort]
+    )
+
+    trace.keep_stored_traces(service, uow, cmd, ["casedb_case_trace"])
+
+    assert stored_cohort.casedb_case_trace == {
+        case_id1: case_type_id1,
+        case_id2: case_type_id2,
+    }
+    assert new_cohort.casedb_case_trace == {case_id2: case_type_id2}
+    assert service.repository.crud.call_args.args[0] is uow
+
+
+@pytest.mark.parametrize(
+    "operation", [CrudOperation.CREATE_SOME, CrudOperation.DELETE_SOME]
+)
+def test_keep_stored_traces_leaves_other_operations_alone(
+    operation: CrudOperation,
+) -> None:
+    service = _stored_cohort_service({})
+    cohort_id = uuid4()
+    is_delete = operation == CrudOperation.DELETE_SOME
+    cmd = CohortCrudCommand(
+        user=None,
+        operation=operation,
+        objs=None if is_delete else [_cohort(cohort_id, {})],
+        obj_ids=[cohort_id] if is_delete else None,
+    )
+
+    trace.keep_stored_traces(service, Mock(), cmd, ["casedb_case_trace"])
+
+    service.repository.crud.assert_not_called()

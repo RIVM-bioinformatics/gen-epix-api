@@ -15,6 +15,7 @@ from uuid import UUID, uuid4
 import pytest
 
 from gen_epix.commondb.domain.enum import AppType, DevRepositoryConfig, UploadAction
+from gen_epix.commondb.domain.literal import NULL_ID
 from gen_epix.commondb.domain.util import get_app_cfgs
 from gen_epix.etl.enum import EtlStatus
 from gen_epix.fastapp.enum import CrudOperation
@@ -60,7 +61,7 @@ def _upload_person_with_specimen(
     ref_data: RefData,
     person_id: UUID,
     specimen_id: UUID,
-    seqdb_sample_trace: dict[UUID, UUID | None],
+    seqdb_sample_trace: dict[UUID, UUID],
     on_new: UploadAction = UploadAction.CREATE,
 ) -> model.PersonBatchUploadResult:
     person = model.PersonForUpload(  # type: ignore[call-arg]
@@ -132,7 +133,7 @@ def _create_cohort(env: Env, ref_data: RefData, person_id: UUID) -> model.Cohort
 
 
 class TestSpecimenTraces:
-    """Specimen.seqdb_sample_trace keeps every entry, including None scopes."""
+    """Specimen.seqdb_sample_trace keeps every entry, with NULL_ID as the scope."""
 
     def test_upload_stores_and_merges_entries_without_scope(
         self, env: Env, ref_data: RefData
@@ -141,10 +142,10 @@ class TestSpecimenTraces:
         sample_id1, sample_id2 = uuid4(), uuid4()
 
         created = _upload_person_with_specimen(
-            env, ref_data, person_id, specimen_id, {sample_id1: None}
+            env, ref_data, person_id, specimen_id, {sample_id1: NULL_ID}
         )
         updated = _upload_person_with_specimen(
-            env, ref_data, person_id, specimen_id, {sample_id2: None}
+            env, ref_data, person_id, specimen_id, {sample_id2: NULL_ID}
         )
         unchanged = _upload_person_with_specimen(
             env, ref_data, person_id, specimen_id, {}
@@ -155,7 +156,7 @@ class TestSpecimenTraces:
         assert not unchanged.has_errors()
         specimen = _read_one(env, ref_data, command.SpecimenCrudCommand, specimen_id)
         assert isinstance(specimen, model.Specimen)
-        assert specimen.seqdb_sample_trace == {sample_id1: None, sample_id2: None}
+        assert specimen.seqdb_sample_trace == {sample_id1: NULL_ID, sample_id2: NULL_ID}
 
     def test_add_specimen_traces_adds_and_reports_per_id(
         self, env: Env, ref_data: RefData
@@ -163,22 +164,22 @@ class TestSpecimenTraces:
         person_id, specimen_id = uuid4(), uuid4()
         sample_id1, sample_id2, missing_id = uuid4(), uuid4(), uuid4()
         _upload_person_with_specimen(
-            env, ref_data, person_id, specimen_id, {sample_id1: None}
+            env, ref_data, person_id, specimen_id, {sample_id1: NULL_ID}
         )
 
         first = env.app.handle(
             command.AddSpecimenTracesCommand(
                 user=ref_data.root_user,
                 traces={
-                    specimen_id: {"seqdb_sample_trace": {sample_id2: None}},
-                    missing_id: {"seqdb_sample_trace": {sample_id2: None}},
+                    specimen_id: {"seqdb_sample_trace": {sample_id2: NULL_ID}},
+                    missing_id: {"seqdb_sample_trace": {sample_id2: NULL_ID}},
                 },
             )
         )
         second = env.app.handle(
             command.AddSpecimenTracesCommand(
                 user=ref_data.root_user,
-                traces={specimen_id: {"seqdb_sample_trace": {sample_id2: None}}},
+                traces={specimen_id: {"seqdb_sample_trace": {sample_id2: NULL_ID}}},
             )
         )
 
@@ -188,15 +189,49 @@ class TestSpecimenTraces:
         assert second == model.TraceUpdateResult(unchanged_ids=[specimen_id])
         specimen = _read_one(env, ref_data, command.SpecimenCrudCommand, specimen_id)
         assert isinstance(specimen, model.Specimen)
-        assert specimen.seqdb_sample_trace == {sample_id1: None, sample_id2: None}
+        assert specimen.seqdb_sample_trace == {sample_id1: NULL_ID, sample_id2: NULL_ID}
         assert specimen.specimen_date == date(2026, 10, 1)
 
     def test_add_traces_rejects_other_fields(self, ref_data: RefData) -> None:
         with pytest.raises(ValueError, match="Not trace fields of Specimen"):
             command.AddSpecimenTracesCommand(
                 user=ref_data.root_user,
-                traces={uuid4(): {"specimen_date": {uuid4(): None}}},
+                traces={uuid4(): {"specimen_date": {uuid4(): NULL_ID}}},
             )
+
+    def test_add_traces_rejects_a_none_scope(self, ref_data: RefData) -> None:
+        """None would delete the entry in the sub field dict merge, so it is refused."""
+        with pytest.raises(ValueError, match="seqdb_sample_trace"):
+            command.AddSpecimenTracesCommand(
+                user=ref_data.root_user,
+                traces={uuid4(): {"seqdb_sample_trace": {uuid4(): None}}},  # type: ignore[dict-item]
+            )
+
+    def test_crud_update_without_trace_keeps_trace(
+        self, env: Env, ref_data: RefData
+    ) -> None:
+        person_id, specimen_id, sample_id = uuid4(), uuid4(), uuid4()
+        _upload_person_with_specimen(
+            env, ref_data, person_id, specimen_id, {sample_id: NULL_ID}
+        )
+        specimen = _read_one(env, ref_data, command.SpecimenCrudCommand, specimen_id)
+        assert isinstance(specimen, model.Specimen)
+        updated = specimen.model_copy(
+            update={"specimen_date": date(2026, 10, 2), "seqdb_sample_trace": {}}
+        )
+
+        env.app.handle(
+            command.SpecimenCrudCommand(
+                user=ref_data.root_user,
+                operation=CrudOperation.UPDATE_ONE,
+                objs=updated,
+            )
+        )
+
+        stored = _read_one(env, ref_data, command.SpecimenCrudCommand, specimen_id)
+        assert isinstance(stored, model.Specimen)
+        assert stored.specimen_date == date(2026, 10, 2)
+        assert stored.seqdb_sample_trace == {sample_id: NULL_ID}
 
 
 class TestCohortTraces:
@@ -261,6 +296,6 @@ class TestCohortTraces:
 def test_statuses_are_reported(env: Env, ref_data: RefData) -> None:
     """Sanity check that a person with a traced specimen is created."""
     result = _upload_person_with_specimen(
-        env, ref_data, uuid4(), uuid4(), {uuid4(): None}
+        env, ref_data, uuid4(), uuid4(), {uuid4(): NULL_ID}
     )
     assert result.persons[0].status == EtlStatus.CREATED

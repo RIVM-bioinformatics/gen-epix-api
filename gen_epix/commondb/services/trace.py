@@ -1,20 +1,19 @@
 """Implement the trace-field behavior shared by the apps.
 
 Each app registers a handler for its own `AddTracesCommand` subclasses that
-calls `add_traces` with its service, and mixes `AddOnlyFieldsCrudMixin` into the
-services that hold models with trace fields, so that CRUD updates keep them.
+calls `add_traces` with its service. The services that hold models with trace
+fields override `crud_repository` to call `keep_stored_traces` on CRUD updates,
+so that those keep the stored traces.
 """
 
 from collections.abc import Iterable
-from typing import Any, ClassVar
+from typing import Any, cast
 from uuid import UUID
 
 from gen_epix.commondb.domain.command.trace import AddTracesCommand
 from gen_epix.commondb.domain.model.trace import TraceUpdateResult
 from gen_epix.commondb.services.upload import BatchUploader
 from gen_epix.fastapp import BaseService, CrudCommand, CrudOperation, Model
-from gen_epix.fastapp.domain import Link
-from gen_epix.fastapp.model import ModelFieldProps
 from gen_epix.fastapp.unit_of_work import BaseUnitOfWork
 from gen_epix.filter import UuidSetFilter
 
@@ -97,13 +96,13 @@ def add_traces_in_uow(
     uow: BaseUnitOfWork,
     user_id: UUID | None,
     model_class: type[Model],
-    traces: dict[UUID, dict[str, dict[UUID, UUID | None]]],
+    traces: dict[UUID, dict[str, dict[UUID, UUID]]],
 ) -> TraceUpdateResult:
     """Add trace entries to the objects that exist, in a given unit of work.
 
     Only the trace fields change. The entries are merged with
-    `BatchUploader.add_to_sub_field_dict`, the same add-only merge a batch upload
-    applies to trace fields.
+    `BatchUploader.update_sub_field_dict`, the same merge a batch upload applies to
+    sub field dicts. Trace values are never None, so no entry is removed.
 
     Args:
         service: The service of the app that holds `model_class`.
@@ -136,7 +135,7 @@ def add_traces_in_uow(
             if trace is None:
                 trace = {}
                 setattr(obj, field_name, trace)
-            is_updated |= BatchUploader.add_to_sub_field_dict(trace, entries)
+            is_updated |= BatchUploader.update_sub_field_dict(trace, entries)
         if is_updated:
             updated_objs.append(obj)
             result.updated_ids.append(obj_id)
@@ -153,74 +152,50 @@ def add_traces_in_uow(
     return result
 
 
-class AddOnlyFieldsCrudMixin:
-    """Keeps the stored entries of add-only sub field dicts on CRUD updates.
+def keep_stored_traces(
+    service: BaseService[Any],
+    uow: BaseUnitOfWork,
+    cmd: CrudCommand,
+    field_names: Iterable[str],
+) -> None:
+    """Merge the stored entries of trace fields into the objects of a CRUD update.
 
     A CRUD update or upsert replaces the whole object, so a caller that does not
-    know an object's trace fields, such as a job that recomputes cohorts, would
-    otherwise wipe them. With this mixin, the stored entries of every field with
-    `ModelFieldProps.is_sub_field_dict_add_only` are merged into the incoming
-    objects first, in the same unit of work, with the add-only merge of
-    `BatchUploader.add_to_sub_field_dict`. The incoming entries are added; none
-    are removed.
+    know an object's traces, such as a job that recomputes cohorts, would otherwise
+    wipe them. Call this from `crud_repository`, so that the read is in the same
+    unit of work as the write. The incoming entries are added to the stored ones;
+    none are removed. Other operations are left alone.
 
-    Mix in before the service base class, and set `STORED_MODEL_FIELD_PROPS` to the
-    app's stored model field properties.
+    Args:
+        service: The service of the app that holds the command's model.
+        uow: The unit of work of the CRUD operation.
+        cmd: The CRUD command, whose objects get the stored entries.
+        field_names: The trace fields of the command's model.
     """
-
-    # Must be set in the service class
-    STORED_MODEL_FIELD_PROPS: ClassVar[
-        dict[type[Model], dict[str, ModelFieldProps]]
-    ] = {}
-
-    def crud_repository(
-        self,
-        uow: BaseUnitOfWork,
-        cmd: CrudCommand,
-        links: dict[int, Link] | None = None,
-    ) -> Any:
-        """Merge the stored add-only fields into updated objects, then call the parent."""
-        if cmd.is_update() or cmd.operation in _UPSERT_OPERATIONS:
-            self._merge_stored_add_only_fields(uow, cmd)
-        return super().crud_repository(uow, cmd, links=links)  # type: ignore[misc]
-
-    def _merge_stored_add_only_fields(
-        self, uow: BaseUnitOfWork, cmd: CrudCommand
-    ) -> None:
-        """Merge the stored entries of add-only fields into the command's objects."""
-        model_class = cmd.MODEL_CLASS
-        field_names = [
-            field_name
-            for field_name, field_props in self.STORED_MODEL_FIELD_PROPS.get(
-                model_class, {}
-            ).items()
-            if field_props.is_sub_field_dict_add_only
-        ]
-        if not field_names or cmd.objs is None:
-            return
-        assert model_class.ENTITY is not None
-        id_field_name = model_class.ENTITY.id_field_name
-        assert id_field_name is not None
-        objs = cmd.objs if isinstance(cmd.objs, list) else [cmd.objs]
-        obj_ids = {
-            obj_id
-            for obj_id in (getattr(x, id_field_name) for x in objs)
-            if obj_id is not None
-        }
-        if not obj_ids:
-            return
-        service: BaseService = self  # type: ignore[assignment]
-        stored_objs = read_by_ids(
-            service, uow, cmd.user.id if cmd.user else None, model_class, obj_ids
-        )
-        stored_obj_by_id = {getattr(x, id_field_name): x for x in stored_objs}
-        for obj in objs:
-            stored_obj = stored_obj_by_id.get(getattr(obj, id_field_name))
-            if stored_obj is None:
-                continue
-            for field_name in field_names:
-                merged = dict(getattr(stored_obj, field_name) or {})
-                BatchUploader.add_to_sub_field_dict(
-                    merged, getattr(obj, field_name) or {}
-                )
-                setattr(obj, field_name, merged)
+    if not (cmd.is_update() or cmd.operation in _UPSERT_OPERATIONS):
+        return
+    if cmd.objs is None:
+        return
+    model_class = cmd.MODEL_CLASS
+    assert model_class.ENTITY is not None
+    id_field_name = model_class.ENTITY.id_field_name
+    assert id_field_name is not None
+    objs = cmd.objs if isinstance(cmd.objs, list) else [cmd.objs]
+    obj_ids = {
+        obj_id
+        for obj_id in (getattr(x, id_field_name) for x in objs)
+        if obj_id is not None
+    }
+    if not obj_ids:
+        return
+    user_id = cast(UUID | None, cmd.user.id if cmd.user else None)
+    stored_objs = read_by_ids(service, uow, user_id, model_class, obj_ids)
+    stored_obj_by_id = {getattr(x, id_field_name): x for x in stored_objs}
+    for obj in objs:
+        stored_obj = stored_obj_by_id.get(getattr(obj, id_field_name))
+        if stored_obj is None:
+            continue
+        for field_name in field_names:
+            merged = dict(getattr(stored_obj, field_name) or {})
+            BatchUploader.update_sub_field_dict(merged, getattr(obj, field_name) or {})
+            setattr(obj, field_name, merged)

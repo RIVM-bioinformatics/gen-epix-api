@@ -990,9 +990,9 @@ class Specimen(Model, DataLineageMixin):
         default=None,
         description="User guidance:\nNot part of OMOP CDM. The id of the Organization that provided the data for this Specimen.\nETL conventions:\nNone",
     )
-    seqdb_sample_trace: dict[UUID, UUID | None] = Field(
+    seqdb_sample_trace: dict[UUID, UUID] = Field(
         default_factory=dict,
-        description=r"User guidance:\nNot part of OMOP CDM. The seqdb sample(s) that are the same physical sample as this specimen, as {sample_id: None}. Used to trace the specimen forward to seqdb; the samples trace back through Sample.omopdb_specimen_trace. The value is reserved for a scope and is currently None. UUID keys and non-null values are serialized as strings.\nETL conventions:\nNone",
+        description=r"User guidance:\nNot part of OMOP CDM. The seqdb sample(s) that are the same physical sample as this specimen, as {sample_id: NULL_ID}. Used to trace the specimen forward to seqdb; the samples trace back through Sample.omopdb_specimen_trace. The value is reserved for a scope and is currently NULL_ID (all zeros), meaning no scope. UUID keys and values are serialized as strings.\nETL conventions:\nNone",
     )
 
     @field_validator("seqdb_sample_trace", mode="before")
@@ -1002,9 +1002,9 @@ class Specimen(Model, DataLineageMixin):
         return {} if value is None else value
 
     @field_serializer("seqdb_sample_trace", mode="plain")
-    def _serialize_trace(self, value: dict[UUID, UUID | None]) -> dict[str, str | None]:
-        """Serialize trace UUID keys and non-null values as strings."""
-        return {str(x): None if y is None else str(y) for x, y in value.items()}
+    def _serialize_trace(self, value: dict[UUID, UUID]) -> dict[str, str]:
+        """Serialize trace UUID keys and values as strings."""
+        return {str(x): str(y) for x, y in value.items()}
 
     @field_validator(
         "specimen_concept_id",

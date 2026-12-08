@@ -95,7 +95,7 @@ class AddSpecimenTracesCommand(AddTracesCommand):
     """Represents a request to add entries to the trace fields of specimens.
 
     Specimen.seqdb_sample_trace holds the SEQDB samples that are the same physical
-    sample, as {sample_id: None}. Entries are only added, see AddTracesCommand.
+    sample, as {sample_id: NULL_ID}. Entries are only added, see AddTracesCommand.
     """
 
     MODEL_CLASS: ClassVar = model.Specimen

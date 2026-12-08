@@ -190,12 +190,10 @@ STORED_MODEL_FIELD_PROPS: dict[type[fastapp.Model], dict[str, ModelFieldProps]] 
         "omopdb_specimen_trace": ModelFieldProps(
             is_mutable_always=True,
             is_sub_field_dict=True,
-            is_sub_field_dict_add_only=True,
         ),
         "casedb_case_trace": ModelFieldProps(
             is_mutable_always=True,
             is_sub_field_dict=True,
-            is_sub_field_dict_add_only=True,
         ),
     },
     ReadSet: {

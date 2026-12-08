@@ -274,9 +274,9 @@ class Cohort(Model):
         default=None,
         description="User guidance:\nNot part of OMOP CDM. The primary key for this table.\nETL conventions:\nNone",
     )
-    casedb_case_trace: dict[UUID, UUID | None] = Field(
+    casedb_case_trace: dict[UUID, UUID] = Field(
         default_factory=dict,
-        description=r"User guidance:\nNot part of OMOP CDM. The casedb case(s) derived from this cohort, as {case_id: case_type_id}. Used to trace the cohort forward to casedb; the cases trace back through Case.omopdb_cohort_trace. None values are retained as null, and UUID keys and values are serialized as strings.\nETL conventions:\nNone",
+        description=r"User guidance:\nNot part of OMOP CDM. The casedb case(s) derived from this cohort, as {case_id: case_type_id}. Used to trace the cohort forward to casedb; the cases trace back through Case.omopdb_cohort_trace. UUID keys and values are serialized as strings.\nETL conventions:\nNone",
     )
 
     @field_validator("casedb_case_trace", mode="before")
@@ -286,9 +286,9 @@ class Cohort(Model):
         return {} if value is None else value
 
     @field_serializer("casedb_case_trace", mode="plain")
-    def _serialize_trace(self, value: dict[UUID, UUID | None]) -> dict[str, str | None]:
-        """Serialize trace UUID keys and non-null values as strings."""
-        return {str(x): None if y is None else str(y) for x, y in value.items()}
+    def _serialize_trace(self, value: dict[UUID, UUID]) -> dict[str, str]:
+        """Serialize trace UUID keys and values as strings."""
+        return {str(x): str(y) for x, y in value.items()}
 
 
 class Episode(Model, DataLineageMixin):
