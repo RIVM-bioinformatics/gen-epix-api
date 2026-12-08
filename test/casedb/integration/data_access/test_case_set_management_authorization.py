@@ -3,7 +3,7 @@
 import asyncio
 from pathlib import Path
 from typing import Any, get_args
-from uuid import uuid4
+from uuid import UUID, uuid4
 
 import httpx
 import pytest
@@ -11,7 +11,7 @@ from fastapi import FastAPI, Request
 
 from gen_epix.casedb.api.router import create_routers
 from gen_epix.casedb.config import CasedbAppCfg
-from gen_epix.casedb.domain import command, enum, model
+from gen_epix.casedb.domain import command, enum, exc, model
 from gen_epix.commondb.app_setup import create_fast_api
 from gen_epix.commondb.domain.enum import AppType, DevIdpConfig, DevRepositoryConfig
 from gen_epix.commondb.domain.util import set_env_variables
@@ -191,6 +191,137 @@ def test_http_sharing_and_membership_lifecycle(authorization_env):
 
 def test_http_case_set_access_through_created_in_collection(authorization_env):
     asyncio.run(_case_set_access_through_created_in_collection(authorization_env))
+
+
+@pytest.mark.parametrize(
+    ("case_readable", "case_set_readable", "case_set_writable"),
+    [
+        pytest.param(
+            False, False, False, id="case-unreadable-set-unreadable-unwritable"
+        ),
+        pytest.param(False, False, True, id="case-unreadable-set-unreadable-writable"),
+        pytest.param(False, True, False, id="case-unreadable-set-readable-unwritable"),
+        pytest.param(False, True, True, id="case-unreadable-set-readable-writable"),
+        pytest.param(True, False, False, id="case-readable-set-unreadable-unwritable"),
+        pytest.param(True, False, True, id="case-readable-set-unreadable-writable"),
+        pytest.param(True, True, False, id="case-readable-set-readable-unwritable"),
+        pytest.param(True, True, True, id="case-readable-set-readable-writable"),
+    ],
+)
+def test_org_user_case_set_member_independent_parent_access(
+    authorization_env: AuthorizationEnv,
+    case_readable: bool,
+    case_set_readable: bool,
+    case_set_writable: bool,
+) -> None:
+    env = authorization_env
+    root = env.get_root_user()
+    organization = env.get_obj(model.Organization, "org3")
+    user_name = (
+        f"matrix_{int(case_readable)}_{int(case_set_readable)}_{int(case_set_writable)}"
+    )
+    user = env.app.handle(
+        command.UserCrudCommand(
+            user=root,
+            operation=CrudOperation.CREATE_ONE,
+            objs=model.User(
+                key=f"{user_name}@example.invalid",
+                name=user_name,
+                organization_id=organization.id,
+                roles={enum.Role.ORG_USER.value},
+                is_active=True,
+            ),
+        )
+    )
+    assert isinstance(user, model.User)
+    env.set_obj(user)
+    env.create_user_access_case_policy(
+        root,
+        user,
+        "data_collection3",
+        "case_types",
+        read_col_set_or_str="columns" if case_readable else None,
+        read_case_set=case_set_readable,
+        write_case_set=case_set_writable,
+    )
+
+    case = _create_case(env)
+    assert case.id is not None
+    data_collection = env.get_obj(model.DataCollection, "data_collection3")
+    case_set_category = env.get_obj(model.CaseSetCategory, "Outbreak")
+    case_set_status = env.get_obj(model.CaseSetStatus, "Open")
+    assert isinstance(data_collection, model.DataCollection)
+    assert isinstance(case_set_category, model.CaseSetCategory)
+    assert isinstance(case_set_status, model.CaseSetStatus)
+    assert data_collection.id is not None
+    assert case_set_category.id is not None
+    assert case_set_status.id is not None
+
+    env.app.handle(
+        command.CaseDataCollectionLinkCrudCommand(
+            user=root,
+            operation=CrudOperation.CREATE_ONE,
+            objs=model.CaseDataCollectionLink(
+                case_id=case.id,
+                data_collection_id=data_collection.id,
+            ),
+        )
+    )
+    case_set = env.app.handle(
+        command.CreateCaseSetCommand(
+            user=root,
+            case_set=model.CaseSet(
+                case_type_id=case.case_type_id,
+                created_in_data_collection_id=data_collection.id,
+                case_set_category_id=case_set_category.id,
+                case_set_status_id=case_set_status.id,
+                name=f"{user_name}_set",
+                code=f"{user_name}_set",
+                description="Independent CaseSetMember parent-rights test",
+            ),
+            case_ids=set(),
+        )
+    )
+    assert isinstance(case_set, model.CaseSet)
+    assert case_set.id is not None
+
+    member = env.app.handle(
+        command.CaseSetMemberCrudCommand(
+            user=root,
+            operation=CrudOperation.CREATE_ONE,
+            objs=model.CaseSetMember(case_id=case.id, case_set_id=case_set.id),
+        )
+    )
+    assert isinstance(member, model.CaseSetMember)
+    assert member.id is not None
+
+    read_member = env.app.handle(
+        command.CaseSetMemberCrudCommand(
+            user=user,
+            operation=CrudOperation.READ_ONE,
+            obj_ids=member.id,
+        )
+    )
+    assert (read_member is not None) is (case_readable and case_set_readable)
+
+    env.app.handle(
+        command.CaseSetMemberCrudCommand(
+            user=root,
+            operation=CrudOperation.DELETE_ONE,
+            obj_ids=member.id,
+        )
+    )
+    create_command = command.CaseSetMemberCrudCommand(
+        user=user,
+        operation=CrudOperation.CREATE_ONE,
+        objs=model.CaseSetMember(case_id=case.id, case_set_id=case_set.id),
+    )
+    if case_readable and case_set_writable:
+        created_member = env.app.handle(create_command)
+        assert isinstance(created_member, model.CaseSetMember)
+    else:
+        with pytest.raises(exc.UnauthorizedAuthError):
+            env.app.handle(create_command)
 
 
 async def _case_set_access_through_created_in_collection(env):
@@ -438,6 +569,7 @@ async def _sharing_and_membership_lifecycle(env):
             [new_member],
             status=201,
         )
+
         members = await _post(client, "consumer", "case_set_members/query", selection)
         assert {member["case_id"] for member in members} == {
             str(first_case.id),
@@ -460,7 +592,7 @@ async def _sharing_and_membership_lifecycle(env):
             await _post(client, "outsider", "case_set_members/query", member_selection)
             == []
         )
-        await _post(
+        or_selected = await _post(
             client,
             "consumer",
             "case_set_members/query",
@@ -472,8 +604,15 @@ async def _sharing_and_membership_lifecycle(env):
                     _query("id", [case_set_id]),
                 ],
             },
-            status=422,
         )
+        assert [member["case_id"] for member in or_selected] == [str(second_case.id)]
+        selected_by_member_id = await _post(
+            client,
+            "consumer",
+            "case_set_members/query",
+            _query("id", [selected[0]["id"]]),
+        )
+        assert [member["id"] for member in selected_by_member_id] == [selected[0]["id"]]
         # Explicit membership-record ID reads still enforce the same permissions.
         assert (
             env.app.handle(
@@ -485,12 +624,12 @@ async def _sharing_and_membership_lifecycle(env):
             )
             == []
         )
-        for key, invert in (("case_id", True), ("case_set_id", True), ("id", False)):
+        for key in ("case_id", "case_set_id"):
             await _post(
                 client,
                 "consumer",
                 "case_set_members/query",
-                _query(key, [case_set_id], invert),
+                _query(key, [case_set_id], invert=True),
                 status=422,
             )
         for path, expected_status in (
@@ -501,3 +640,64 @@ async def _sharing_and_membership_lifecycle(env):
                 f"/v1/{path}", headers={"x-test-user": "consumer"}
             )
             assert response.status_code == expected_status, response.text
+
+        root = env.get_root_user()
+        all_members = env.app.handle(
+            command.CaseSetMemberCrudCommand(
+                user=root,
+                operation=CrudOperation.READ_ALL,
+                query_filter=UuidSetFilter(
+                    key="case_set_id", members=frozenset({UUID(case_set_id)})
+                ),
+            )
+        )
+        private_member = next(
+            member for member in all_members if member.case_id == private_case.id
+        )
+        second_member = next(
+            member for member in all_members if member.case_id == second_case.id
+        )
+
+        for user_name in ("reader", "outsider"):
+            response = await client.delete(
+                "/v1/case_set_members/batch",
+                params={"ids": str(second_member.id)},
+                headers={"x-test-user": user_name},
+            )
+            assert response.status_code == 403, response.text
+
+        mixed_response = await client.delete(
+            "/v1/case_set_members/batch",
+            params={"ids": f"{second_member.id},{private_member.id}"},
+            headers={"x-test-user": "consumer"},
+        )
+        assert mixed_response.status_code == 403, mixed_response.text
+        assert {
+            member.id
+            for member in env.app.handle(
+                command.CaseSetMemberCrudCommand(
+                    user=root,
+                    operation=CrudOperation.READ_ALL,
+                    query_filter=UuidSetFilter(
+                        key="case_set_id", members=frozenset({UUID(case_set_id)})
+                    ),
+                )
+            )
+        } == {member.id for member in all_members}
+
+        delete_response = await client.delete(
+            "/v1/case_set_members/batch",
+            params={"ids": str(second_member.id)},
+            headers={"x-test-user": "consumer"},
+        )
+        assert 200 <= delete_response.status_code < 300, delete_response.text
+        remaining_members = env.app.handle(
+            command.CaseSetMemberCrudCommand(
+                user=root,
+                operation=CrudOperation.READ_ALL,
+                query_filter=UuidSetFilter(
+                    key="case_set_id", members=frozenset({UUID(case_set_id)})
+                ),
+            )
+        )
+        assert second_member.id not in {member.id for member in remaining_members}

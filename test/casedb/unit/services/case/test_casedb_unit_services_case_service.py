@@ -1,7 +1,7 @@
 """Regression tests for case-set association selection in CaseService."""
 
 from contextlib import nullcontext
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from types import MethodType, SimpleNamespace
 from typing import Any, cast
 from uuid import uuid4
@@ -259,9 +259,7 @@ def test_retrieve_cases_by_empty_ids_rejects_date_filter() -> None:
     service: Any = object.__new__(CaseService)
     repository = MagicMock()
     service._repository = repository
-    date_filter = DatetimeRangeFilter(
-        key="timed_at", lower_bound=datetime.now(timezone.utc)
-    )
+    date_filter = DatetimeRangeFilter(key="timed_at", lower_bound=datetime.now(UTC))
 
     with pytest.raises(exc.InvalidArgumentsError, match="Cannot use datetime range"):
         CaseService._retrieve_cases_by_ids_or_case_type_filter(
@@ -309,7 +307,7 @@ def test_retrieve_cases_rejects_ids_with_date_filter_and_excessive_ids() -> None
             uuid4(),
             case_type_id,
             [uuid4()],
-            DatetimeRangeFilter(key="timed_at", lower_bound=datetime.now(timezone.utc)),
+            DatetimeRangeFilter(key="timed_at", lower_bound=datetime.now(UTC)),
         )
 
 
@@ -537,6 +535,36 @@ def test_retrieve_case_sets_with_content_right_filters_unrestricted_sets() -> No
     assert result == [accessible_set]
 
 
+def test_retrieve_case_sets_with_content_right_bounds_association_lookup() -> None:
+    service = cast(Any, object.__new__(CaseService))
+    service._repository = MagicMock()
+    case_set_id = uuid4()
+    user_id = uuid4()
+    uow = object()
+    case_set = _case_set(case_set_id=case_set_id)
+    service.repository.crud.return_value = [case_set]
+    service._retrieve_case_set_data_collections_map = MagicMock(return_value={})
+    service._validate_case_set_access = MagicMock(return_value=True)
+    case_abac = SimpleNamespace(
+        is_full_access=False,
+        get_combinations_with_access_right=MagicMock(return_value={}),
+    )
+
+    result = service._retrieve_case_sets_with_content_right(
+        uow,
+        user_id,
+        MagicMock(),
+        case_abac,
+        enum.CaseRight.READ_CASE_SET,
+        filter=UuidSetFilter(key="id", members=frozenset({case_set_id})),
+    )
+
+    assert result == [case_set]
+    service._retrieve_case_set_data_collections_map.assert_called_once_with(
+        uow, user_id, case_set_ids=[case_set_id]
+    )
+
+
 @pytest.mark.parametrize(
     ("right", "configured", "expected"),
     [
@@ -743,12 +771,15 @@ def test_filter_cases_by_access_drops_denied_cases_and_stops_at_weighted_limit()
     service._filter_case_content = MagicMock()
     cases = [_case(), _case(), _case()]
     cases[1].count = 2
+    case_ids = [case.id for case in cases]
+    uow = object()
+    user_id = uuid4()
 
     result, exceeded = service._filter_cases_by_access_and_content(
-        object(),
-        uuid4(),
+        uow,
+        user_id,
         enum.CaseRight.READ_CASE,
-        None,
+        case_ids,
         True,
         None,
         set(),
@@ -760,6 +791,9 @@ def test_filter_cases_by_access_drops_denied_cases_and_stops_at_weighted_limit()
 
     assert result == []
     assert exceeded
+    service._retrieve_case_data_collections_map.assert_called_once_with(
+        uow, user_id, case_ids=case_ids
+    )
     service._filter_case_content.assert_not_called()
 
 
@@ -795,7 +829,7 @@ def test_retrieve_cases_with_content_right_filters_and_calculates_date(
     cases = [_case()]
     filtered_cases = [cases[0]]
     date_filter = DatetimeRangeFilter(
-        key="", lower_bound=datetime(2026, 1, 1, tzinfo=timezone.utc)
+        key="", lower_bound=datetime(2026, 1, 1, tzinfo=UTC)
     )
     mappers = {uuid4(): str}
     service._validate_case_access_args = MagicMock()
@@ -835,7 +869,7 @@ def test_retrieve_cases_with_content_right_rejects_invalid_date_key() -> None:
     service._load_case_type = MagicMock(return_value=object())
     service._resolve_case_date_mappers_and_limits = MagicMock(return_value=({}, 0))
     date_filter = DatetimeRangeFilter(
-        key="wrong", lower_bound=datetime(2026, 1, 1, tzinfo=timezone.utc)
+        key="wrong", lower_bound=datetime(2026, 1, 1, tzinfo=UTC)
     )
 
     with pytest.raises(exc.InvalidArgumentsError):

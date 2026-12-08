@@ -94,9 +94,16 @@ Before calling work done, run `uv run python run.py test_all --include_e2e=False
 `run.py run_test` targets specific test folders via the `test/` directory tree.
 `make test` is a separate raw pytest invocation. Performance tests require the
 `performance` marker, and E2E tests require their external services/configuration.
+`test/end_to_end/casedb_seqdb_connection` also needs `cert/cert.pem` and
+`cert/key.pem`. They are gitignored, so a fresh clone or worktree lacks them;
+create them with `mkcert` as in the README's Installation section.
 
 CI currently runs pylint and mypy with `|| true`, so their output is reported
 but does not fail the workflow. Formatting and tests do fail their CI steps.
+
+`test_all` and CI exercise repositories on `DICT` and `SA_SQLITE` only; nothing
+in them connects to SQL Server. `run.py run_test` exits 0 even when tests fail:
+read the test summary in its output.
 
 For Docker-backed local services:
 
@@ -110,6 +117,20 @@ make restart-docker-teardown
 `make calculate-distances-performance-mssql` both delete the Docker database
 volumes; confirm before running either. The benchmark target also needs pyodbc
 and an installed SQL Server ODBC driver.
+
+To check `SA_SQL` behavior locally: run `make start-db`, create a throwaway
+database, and migrate it with
+`ALEMBIC_URL=<url> uv run alembic -c gen_epix/<app>/repositories/alembic.ini upgrade head`.
+Point the app at it with `<APP>_REPOSITORY__DEFAULTS__PROPS__DATABASE`, and set
+the `UID`/`PWD` variables for every app prefix as `test/conftest.py` does. Run
+the check, then drop the database and run `make stop-db`.
+
+- Connect to `127.0.0.1`, not `localhost`: Docker binds only to IPv4 (see the
+  `Makefile` header), and with `localhost` the ODBC driver can try named pipes.
+- Without `make` (for example on Windows), run the targets' commands directly:
+  `docker compose -f docker-compose.sql.yml up -d --wait lsp_sql`, then
+  `docker compose -f docker-compose.sql.yml run --rm init-db`; stop with
+  `docker compose -f docker-compose.sql.yml stop lsp_sql`.
 
 ## Running An App
 
@@ -148,9 +169,31 @@ and request policy failures.
       real deployed services with real credentials (see the Development Guide).
 - For command or authorization changes, test the command lifecycle and state
       the affected policy phase and trust implications.
-- For repository changes, test or justify parity across dictionary, SQLite, and
-      SQL implementations.
+- For changes to repositories, or to code or config that changes what is
+      stored (values a service computes and saves, defaults that reach the
+      database, migrations), test or justify parity across `DICT`, `SA_SQLITE`,
+      and `SA_SQL`.
+- The `SA_SQLITE_*` modes use the SQLite files tracked under `data/` directly.
+      A test, script or app run that stores data through them changes those
+      tracked files, which can break later tests. Copy the files first with
+      `app_cfg.copy_repository_files(<temporary dir>)`. For casedb, also copy
+      the embedded seqdb config's files, as
+      `test/casedb/integration/data_access/test_case_set_management_authorization.py`
+      does.
 - Avoid broad formatting or generated-report changes in focused patches.
+
+### Verification checklist
+
+`test_all` does not cover every check. Before calling work done, also run each
+check below that the change calls for, and report each as run or not run:
+
+| Change | Check |
+| --- | --- |
+| What is stored: repositories, values a service saves, defaults that reach the database, migrations | The `SA_SQL` check under Commands, in addition to tests on `DICT` and `SA_SQLITE` |
+| `test/end_to_end`, settings files, or app startup | `uv run python run.py run_test "test/end_to_end"` |
+| New or changed error codes | `uv run pytest test/general/code/test_general_error_code_unicity.py`; it is not in `test_all` and fails on existing duplicates, so compare with `dev` |
+| Dependencies, or modules that the client imports | The `client-install` job steps in `.github/workflows/main.yml` |
+| Any Python change | The review gates under Git and Jira workflow, plus pylint and mypy (advisory) on the changed files |
 
 ### Unit-test paths and filenames
 
@@ -229,6 +272,12 @@ source files when (a) modifying/debugging specific code, (b) the graph lacks the
 - Use the `create-skill` skill to add or change a skill.
 - To change how a shared skill behaves in this repository, add a `## Skill rules: <name>`
   section to this file. It may make the skill's safety rules stricter, never looser.
+
+## Skill rules: write-code
+
+- A design's or handoff plan's test list adds to the checks in this file; it
+  does not replace them. Before calling work done, report each item of the
+  verification checklist as run or not run, with the reason.
 
 ## Skill rules: implement-jira-issue
 

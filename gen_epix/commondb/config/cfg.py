@@ -1034,7 +1034,7 @@ class AppCfg(BaseAppCfg):
         if hasattr(self, "_cfg"):
             try:
                 settings_value = self._cfg["log"]["level"]  # type: ignore[index]
-            except KeyError, TypeError:
+            except (KeyError, TypeError):
                 settings_value = None
 
         source = "arg" if log_level is not None else "none"
