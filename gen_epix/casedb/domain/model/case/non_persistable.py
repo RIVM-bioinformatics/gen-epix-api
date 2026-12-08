@@ -246,8 +246,8 @@ class CaseOmopdbCohortTrace(Model):
     cohort_id: UUID = Field(
         description="The ID of the omopdb cohort linked to this case.",
     )
-    cohort_definition_id: UUID | None = Field(
-        description="The ID of the omopdb cohort definition of the cohort, the scope of the trace entry. None if the trace entry has no scope.",
+    cohort_definition_id: UUID = Field(
+        description="The ID of the omopdb cohort definition of the cohort, the scope of the trace entry.",
     )
 
     def is_null(self) -> bool:

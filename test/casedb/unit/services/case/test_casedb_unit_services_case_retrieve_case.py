@@ -1201,31 +1201,6 @@ class TestRetrieveCaseOmopdbCohortTracesByCaseType(BaseRetrieveCaseTestCase):
         ]
         assert self.repository.crud.call_count == 0
 
-    def test_trace_entry_without_scope_is_returned(self) -> None:
-        # 1. Input
-        cmd: command.RetrieveCaseOmopdbCohortTracesByCaseTypeCommand = (
-            command.RetrieveCaseOmopdbCohortTracesByCaseTypeCommand(
-                user=self.user, case_type_id=self.case_type_id
-            )
-        )
-
-        # 2. Mocks: a trace entry whose scope (cohort definition) is None
-        self.repository.read_fields = Mock(
-            return_value=[(self.case_id1, {self.cohort_id1: None})]
-        )
-
-        # 3. Execute
-        result: list[model.CaseOmopdbCohortTrace] = (
-            case_service_retrieve_case_omopdb_cohort_traces_by_case_type(
-                self.service, cmd
-            )
-        )
-
-        # 4. Verify
-        assert len(result) == 1
-        assert result[0].cohort_id == self.cohort_id1
-        assert result[0].cohort_definition_id is None
-
     def test_empty_cases_returns_empty_list(self) -> None:
         # 1. Input
         cmd: command.RetrieveCaseOmopdbCohortTracesByCaseTypeCommand = (
