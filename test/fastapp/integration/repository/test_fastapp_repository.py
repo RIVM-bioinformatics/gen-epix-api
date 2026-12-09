@@ -1,4 +1,5 @@
 import os
+from collections.abc import Callable, Iterator
 from pathlib import Path
 from typing import Any, ClassVar, cast
 
@@ -14,6 +15,7 @@ from gen_epix.fastapp.repositories.dict.repository import DictRepository
 from gen_epix.fastapp.repositories.sa.repository import SARepository
 from gen_epix.fastapp.repositories.sa.unit_of_work import SAUnitOfWork
 from gen_epix.fastapp.repository import BaseRepository
+from gen_epix.filter import RangeFilter
 
 pytestmark = pytest.mark.integration
 
@@ -24,7 +26,8 @@ class LifecycleRow(Base):
     __tablename__ = "repository_lifecycle"
     __table_args__: ClassVar[tuple[Any, ...]] = tuple()
 
-    id = sa.Column(sa.String, primary_key=True, nullable=False)
+    # A length: SQL Server cannot index VARCHAR(max), so it cannot be a primary key
+    id = sa.Column(sa.String(64), primary_key=True, nullable=False)
     value = sa.Column(sa.Integer, nullable=False)
 
 
@@ -43,13 +46,33 @@ LifecycleModel.ENTITY.set_model_class(LifecycleModel)
 LifecycleModel.ENTITY.set_db_model_class(LifecycleRow)
 
 
-def test_mssql_read_committed_uow() -> None:
-    """Check the SQL Server isolation level on the active transaction."""
-    url = os.environ.get("FASTAPP_MSSQL_TEST_URL")
-    if not url:
-        pytest.skip("Set FASTAPP_MSSQL_TEST_URL to run against SQL Server")
+# The local SQL Server from docker-compose.sql.yml (`make start-db`), with the
+# credentials test/conftest.py also uses. Its casedb database holds the test table.
+DEFAULT_MSSQL_TEST_URL = (
+    "mssql+pyodbc:///?odbc_connect=DRIVER={ODBC Driver 18 for SQL Server};"
+    "SERVER=127.0.0.1,1433;DATABASE=casedb;UID=sa;PWD=Your_password123;"
+    "TrustServerCertificate=yes"
+)
 
-    engine = sa.create_engine(url)
+
+@pytest.fixture(name="mssql_url", scope="module")
+def get_mssql_url() -> str:
+    """Return the SQL Server URL, skipping the test if that server is unreachable.
+
+    ``FASTAPP_MSSQL_TEST_URL`` overrides the local docker-compose SQL Server.
+    """
+    url = os.environ.get("FASTAPP_MSSQL_TEST_URL", DEFAULT_MSSQL_TEST_URL)
+    if exception := SARepository.test_connection(url, timeout=2):
+        pytest.skip(
+            f"SQL Server is unreachable ({exception}); run `make start-db` "
+            "or set FASTAPP_MSSQL_TEST_URL"
+        )
+    return url
+
+
+def test_mssql_read_committed_uow(mssql_url: str) -> None:
+    """Check the SQL Server isolation level on the active transaction."""
+    engine = sa.create_engine(mssql_url)
     try:
         repository = SARepository(engine, register_mappers=False)
         with repository.uow(isolation_level=IsolationLevel.READ_COMMITTED) as uow:
@@ -206,58 +229,183 @@ def test_repository_lifecycle(
         repository_class.clear_repository_content(entities=entities)
 
 
-@pytest.mark.parametrize("repository_class", [DictRepository, SARepository])
-def test_delete_all_in_batches_returns_counts(
-    repository_class: type[BaseRepository], tmp_path: Path
-) -> None:
-    """Delete in limited batches with the same counts and results in all backends."""
+DeleteAllRepositoryFactory = Callable[..., BaseRepository]
+
+
+@pytest.fixture(name="create_delete_all_repository", params=["dict", "sqlite", "mssql"])
+def get_create_delete_all_repository(
+    request: pytest.FixtureRequest, tmp_path: Path
+) -> Iterator[DeleteAllRepositoryFactory]:
+    """Return a factory for a repository holding rows id0..id<n_rows - 1>.
+
+    The row with id ``id<i>`` has value ``i``. The ``mssql`` backend creates the
+    table in the SQL Server of ``mssql_url`` and drops it again afterwards, and
+    is skipped when that server is unreachable.
+    """
+    backend: str = request.param
     entities = [LifecycleModel.ENTITY]
-    if repository_class is SARepository:
-        sqlite_file = tmp_path / "repository_delete_all_batches.sqlite"
-        repository = repository_class.create_repository(
-            entities=entities,
-            connection_string=f"sqlite:///{sqlite_file.as_posix()}",
-            recreate_sqlite_file=True,
-        )
-    else:
-        repository = repository_class.create_repository(entities=entities)
+    mssql_url: str | None = (
+        request.getfixturevalue("mssql_url") if backend == "mssql" else None
+    )
+    table = cast(sa.Table, LifecycleRow.__table__)
 
-    def delete_all(**kwargs: Any) -> Any:
-        with repository.uow() as uow:
-            return repository.crud(
-                uow, "user", LifecycleModel, CrudOperation.DELETE_ALL, **kwargs
+    def drop_mssql_table() -> None:
+        # Only this test's table: clear_repository_content drops every table in
+        # the schema, i.e. the whole casedb database
+        engine = sa.create_engine(cast(str, mssql_url))
+        try:
+            table.drop(engine, checkfirst=True)
+        finally:
+            engine.dispose()
+
+    repositories: list[BaseRepository] = []
+
+    def create(n_rows: int, **kwargs: Any) -> BaseRepository:
+        repository: BaseRepository
+        if backend == "dict":
+            repository = DictRepository.create_repository(entities=entities)
+        elif backend == "sqlite":
+            sqlite_file = tmp_path / "repository_delete_all.sqlite"
+            repository = SARepository.create_repository(
+                entities=entities,
+                connection_string=f"sqlite:///{sqlite_file.as_posix()}",
+                recreate_sqlite_file=True,
+                **kwargs,
             )
-
-    def read_ids() -> set[str]:
+        else:
+            drop_mssql_table()
+            repository = SARepository.create_repository(
+                entities=entities,
+                connection_string=mssql_url,
+                create_database_objects=True,
+                **kwargs,
+            )
+        repositories.append(repository)
         with repository.uow() as uow:
-            return {
-                obj.id
-                for obj in repository.crud(
-                    uow, "user", LifecycleModel, CrudOperation.READ_ALL
-                )
-            }
+            repository.crud(
+                uow,
+                "user",
+                LifecycleModel,
+                CrudOperation.CREATE_SOME,
+                objs=[LifecycleModel(id=f"id{i}", value=i) for i in range(n_rows)],
+            )
+        return repository
 
+    create.backend = backend  # type: ignore[attr-defined]
+    try:
+        yield create
+    finally:
+        for repository in repositories:
+            if isinstance(repository, SARepository):
+                repository._engine.dispose()  # pylint: disable=protected-access
+        if backend == "mssql":
+            drop_mssql_table()
+
+
+def _delete_all(repository: BaseRepository, **kwargs: Any) -> Any:
     with repository.uow() as uow:
-        repository.crud(
-            uow,
-            "user",
-            LifecycleModel,
-            CrudOperation.CREATE_SOME,
-            objs=[LifecycleModel(id=f"id{i}", value=i) for i in range(5)],
+        return repository.crud(
+            uow, "user", LifecycleModel, CrudOperation.DELETE_ALL, **kwargs
         )
 
-    # A limited batch deletes at most limit rows and reports their number
-    assert delete_all(limit=2, return_count=True) == 2
-    assert len(read_ids()) == 3
-    # Ids of a limited batch are those that were deleted
-    batch_ids = delete_all(limit=1, return_id=True)
-    assert len(batch_ids) == 1
-    assert len(read_ids()) == 2
-    assert not read_ids() & set(batch_ids)
-    # Without limit everything left is deleted and counted
-    assert delete_all(return_count=True) == 2
-    assert read_ids() == set()
+
+def _read_ids(repository: BaseRepository) -> set[str]:
+    with repository.uow() as uow:
+        return {
+            obj.id
+            for obj in repository.crud(
+                uow, "user", LifecycleModel, CrudOperation.READ_ALL
+            )
+        }
+
+
+def test_delete_all_in_batches_returns_ids(
+    create_delete_all_repository: DeleteAllRepositoryFactory,
+) -> None:
+    """Delete in limited batches with the same ids and results in all backends."""
+    repository = create_delete_all_repository(5)
+
+    # A limited batch deletes at most limit rows and returns their ids
+    batch_ids = _delete_all(repository, limit=2, return_id=True)
+    assert len(batch_ids) == 2
+    assert _read_ids(repository) == {f"id{i}" for i in range(5)} - set(batch_ids)
+    # Without return_id nothing is returned
+    assert _delete_all(repository, limit=1) is None
+    assert len(_read_ids(repository)) == 2
+    # Without limit everything left is deleted
+    assert len(_delete_all(repository, return_id=True)) == 2
+    assert _read_ids(repository) == set()
     # Nothing left
-    assert delete_all(limit=3, return_count=True) == 0
-    # Without return flags nothing is returned
-    assert delete_all(limit=3) is None
+    assert _delete_all(repository, limit=3, return_id=True) == []
+
+
+@pytest.mark.parametrize("python_side", [False, True], ids=["sql", "python"])
+def test_delete_all_with_filter_deletes_only_matching_rows(
+    create_delete_all_repository: DeleteAllRepositoryFactory, python_side: bool
+) -> None:
+    """A filtered delete, repository- or Python-side, deletes only matching rows."""
+    repository = create_delete_all_repository(10)
+    value_filter = RangeFilter(key="value", lower_bound=4)
+    filter_kwargs = (
+        {"obj_filter": value_filter} if python_side else {"filter": value_filter}
+    )
+    matching_ids = {f"id{i}" for i in range(4, 10)}
+
+    batch_ids = _delete_all(repository, limit=2, return_id=True, **filter_kwargs)
+    assert len(batch_ids) == 2
+    assert set(batch_ids) <= matching_ids
+    rest_ids = _delete_all(repository, return_id=True, **filter_kwargs)
+    assert set(batch_ids) | set(rest_ids) == matching_ids
+    assert len(rest_ids) == 4
+    assert _read_ids(repository) == {f"id{i}" for i in range(4)}
+
+
+@pytest.mark.parametrize("python_side", [False, True], ids=["sql", "python"])
+def test_sa_delete_all_with_filter_stays_below_parameter_limit(
+    create_delete_all_repository: DeleteAllRepositoryFactory, python_side: bool
+) -> None:
+    """A filtered delete_all of more rows than SQL Server's 2100-parameter limit.
+
+    LSP-4284. The SQL-side filter is the DELETE's own WHERE clause: one statement
+    whose parameters do not depend on the number of rows. The Python-side filter
+    deletes the selected ids in chunks of at most ``max_parameter_batch_size``.
+    """
+    if create_delete_all_repository.backend == "dict":  # type: ignore[attr-defined]
+        pytest.skip("Parameter limits only apply to SQL repositories")
+    n_rows = 2500
+    n_kept = 10
+    max_parameters = 1000
+    repository = create_delete_all_repository(
+        n_rows, max_parameter_batch_size=max_parameters
+    )
+    value_filter = RangeFilter(key="value", lower_bound=n_kept)
+    filter_kwargs = (
+        {"obj_filter": value_filter} if python_side else {"filter": value_filter}
+    )
+    delete_parameter_counts: list[int] = []
+
+    def count_delete_parameters(
+        conn: Any,
+        cursor: Any,
+        statement: str,
+        parameters: Any,
+        context: Any,
+        executemany: bool,
+    ) -> None:
+        if statement.lstrip().upper().startswith("DELETE"):
+            delete_parameter_counts.append(len(parameters))
+
+    engine = repository._engine  # type: ignore[attr-defined]  # pylint: disable=protected-access
+    sa.event.listen(engine, "before_cursor_execute", count_delete_parameters)
+    try:
+        deleted_ids = _delete_all(repository, return_id=True, **filter_kwargs)
+    finally:
+        sa.event.remove(engine, "before_cursor_execute", count_delete_parameters)
+
+    assert set(deleted_ids) == {f"id{i}" for i in range(n_kept, n_rows)}
+    assert _read_ids(repository) == {f"id{i}" for i in range(n_kept)}
+    if python_side:
+        assert len(delete_parameter_counts) == -(-(n_rows - n_kept) // max_parameters)
+        assert max(delete_parameter_counts) <= max_parameters
+    else:
+        assert delete_parameter_counts == [1]
