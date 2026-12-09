@@ -60,19 +60,21 @@ def _get_input_command(handle_command: Mock) -> Any:
     return handle_command.call_args.kwargs["input_command"]
 
 
-def test_retrieve_case_cohort_links_forwards_include_missing(
+def test_retrieve_case_omopdb_cohort_traces_forwards_include_missing(
     registered_case_endpoints: tuple[APIRouter, Mock],
 ) -> None:
     router, handle_command = registered_case_endpoints
-    endpoint = _get_endpoint(router, "/retrieve/case_cohort_links_by_case_type")
-    request_body = casedb_api_case.RetrieveCaseCohortLinksByCaseTypeRequestBody(
+    endpoint = _get_endpoint(router, "/retrieve/case_omopdb_cohort_traces_by_case_type")
+    request_body = casedb_api_case.RetrieveCaseOmopdbCohortTracesByCaseTypeRequestBody(
         case_type_id=uuid4(), include_missing=True
     )
 
     asyncio.run(endpoint(user=None, request_body=request_body))
 
     input_command = _get_input_command(handle_command)
-    assert isinstance(input_command, command.RetrieveCaseCohortLinksByCaseTypeCommand)
+    assert isinstance(
+        input_command, command.RetrieveCaseOmopdbCohortTracesByCaseTypeCommand
+    )
     assert input_command.include_missing is True
 
 

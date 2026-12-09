@@ -36,13 +36,15 @@ from gen_epix.casedb.domain.model.case import CaseBatchForUpload as CaseBatchFor
 from gen_epix.casedb.domain.model.case import (
     CaseBatchUploadResult as CaseBatchUploadResult,
 )
-from gen_epix.casedb.domain.model.case import CaseCohortLink as CaseCohortLink
 from gen_epix.casedb.domain.model.case import (
     CaseDataCollectionLink as CaseDataCollectionLink,
 )
 from gen_epix.casedb.domain.model.case import CaseDataIssue as CaseDataIssue
 from gen_epix.casedb.domain.model.case import CaseForUpload as CaseForUpload
 from gen_epix.casedb.domain.model.case import CaseIdentifier as CaseIdentifier
+from gen_epix.casedb.domain.model.case import (
+    CaseOmopdbCohortTrace as CaseOmopdbCohortTrace,
+)
 from gen_epix.casedb.domain.model.case import CaseQuery as CaseQuery
 from gen_epix.casedb.domain.model.case import CaseQueryResult as CaseQueryResult
 from gen_epix.casedb.domain.model.case import CaseRights as CaseRights
@@ -217,7 +219,14 @@ COMMON_MODEL_MAP: dict[type[fastapp.Model], type[fastapp.Model]] = {}
 # Additional field properties for models that have already been stored (persisted)
 STORED_MODEL_FIELD_PROPS: dict[type[fastapp.Model], dict[str, ModelFieldProps]] = {
     Case: {
-        "cohort": ModelFieldProps(is_mutable_always=True, is_sub_field_dict=True),
+        "omopdb_cohort_trace": ModelFieldProps(
+            is_mutable_always=True,
+            is_sub_field_dict=True,
+        ),
+        "seqdb_sample_trace": ModelFieldProps(
+            is_mutable_always=True,
+            is_sub_field_dict=True,
+        ),
         "content": ModelFieldProps(is_mutable_always=True, is_sub_field_dict=True),
         "created_in_data_collection_id": ModelFieldProps(),
         "timed_at": ModelFieldProps(is_mutable_always=True),

@@ -30,6 +30,7 @@ from gen_epix.commondb.domain.model import (
 )
 from gen_epix.commondb.domain.model import Outage as Outage
 from gen_epix.commondb.domain.model import Site as Site
+from gen_epix.commondb.domain.model import TraceUpdateResult as TraceUpdateResult
 from gen_epix.commondb.domain.model import UploadResult as UploadResult
 from gen_epix.commondb.domain.model import User as User
 from gen_epix.commondb.domain.model import UserInvitation as UserInvitation
@@ -169,6 +170,7 @@ SORTED_MODELS_BY_SERVICE_TYPE: dict[enum.ServiceType, list[type[fastapp.Model]]]
         SampleBatchForUpload,
         SampleUploadResult,
         SampleBatchUploadResult,
+        TraceUpdateResult,
     ],
 }
 
@@ -183,7 +185,17 @@ COMMON_MODEL_MAP: dict[type[fastapp.Model], type[fastapp.Model]] = {
 
 # Additional field properties for models that have already been stored (persisted)
 STORED_MODEL_FIELD_PROPS: dict[type[fastapp.Model], dict[str, ModelFieldProps]] = {
-    Sample: {"props": ModelFieldProps(is_mutable_always=True, is_sub_field_dict=True)},
+    Sample: {
+        "props": ModelFieldProps(is_mutable_always=True, is_sub_field_dict=True),
+        "omopdb_specimen_trace": ModelFieldProps(
+            is_mutable_always=True,
+            is_sub_field_dict=True,
+        ),
+        "casedb_case_trace": ModelFieldProps(
+            is_mutable_always=True,
+            is_sub_field_dict=True,
+        ),
+    },
     ReadSet: {
         "fwd_uri": ModelFieldProps(is_mutable_always=True),
         "rev_uri": ModelFieldProps(is_mutable_always=True),

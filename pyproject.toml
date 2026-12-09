@@ -45,7 +45,7 @@ dependencies = [
 server = [
     # For compatibility with apache-airflow-core 3.3.0 used in other repositories, fastapi must be pinned to <0.137.0
     # "fastapi[standard]==0.141.1",
-    "fastapi[standard]==0.165.2",
+    "fastapi[standard]==0.166.0",
     "gunicorn==27.0.*",
     "starlette==1.10.*",
     "sqlalchemy==2.0.54",
@@ -89,6 +89,12 @@ dev = [
     "types-setuptools==84.2.*",
     "types-python-dateutil==2.9.*",
     "uvicorn==0.56.0",
+]
+# ERM diagram generation (run.py other_general_generate_erm_diagrams). Not part of
+# dev: erdantic builds pygraphviz, which needs the system Graphviz headers
+# (libgraphviz-dev). Install with: uv sync --extra server --group erm
+erm = [
+    "erdantic==1.2.*",
 ]
 
 [project.urls]

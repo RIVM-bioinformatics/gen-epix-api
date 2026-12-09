@@ -101,15 +101,15 @@ class RetrieveCasesByIdRequestBody(PydanticBaseModel):
     )
 
 
-class RetrieveCaseCohortLinksByCaseTypeRequestBody(PydanticBaseModel):
+class RetrieveCaseOmopdbCohortTracesByCaseTypeRequestBody(PydanticBaseModel):
     """Docstring assigned programmatically."""  # noqa: D415
 
-    __doc__ = command.RetrieveCaseCohortLinksByCaseTypeCommand.__doc__
+    __doc__ = command.RetrieveCaseOmopdbCohortTracesByCaseTypeCommand.__doc__
     case_type_id: UUID = copy_model_field(
-        command.RetrieveCaseCohortLinksByCaseTypeCommand, "case_type_id"
+        command.RetrieveCaseOmopdbCohortTracesByCaseTypeCommand, "case_type_id"
     )
     include_missing: bool = copy_model_field(
-        command.RetrieveCaseCohortLinksByCaseTypeCommand, "include_missing"
+        command.RetrieveCaseOmopdbCohortTracesByCaseTypeCommand, "include_missing"
     )
 
 

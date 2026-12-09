@@ -39,7 +39,7 @@ class CasedbClient(CommondbClient):
             "/update_case_created_in_data_collection"
         ),
         command.RetrieveCasesByQueryCommand: "/retrieve/case_ids_by_query",
-        command.RetrieveCaseCohortLinksByCaseTypeCommand: "/retrieve/case_cohort_links_by_case_type",
+        command.RetrieveCaseOmopdbCohortTracesByCaseTypeCommand: "/retrieve/case_omopdb_cohort_traces_by_case_type",
         command.CaseTypeSetCaseTypeUpdateAssociationCommand: "/case_type_sets",
         command.ColSetColUpdateAssociationCommand: "/col_sets",
         command.RetrieveCompleteCaseTypeCommand: "/complete_case_types",
@@ -97,8 +97,8 @@ class CasedbClient(CommondbClient):
             self.retrieve_cases_by_query,
         )
         self.register_handler(
-            command.RetrieveCaseCohortLinksByCaseTypeCommand,
-            self.retrieve_case_cohort_links_by_case_type,
+            command.RetrieveCaseOmopdbCohortTracesByCaseTypeCommand,
+            self.retrieve_case_omopdb_cohort_traces_by_case_type,
         )
         self.register_handler(
             command.CaseTypeSetCaseTypeUpdateAssociationCommand,
@@ -156,12 +156,12 @@ class CasedbClient(CommondbClient):
             self.disease_etiological_agent_update_association,
         )
 
-    def retrieve_case_cohort_links_by_case_type(
+    def retrieve_case_omopdb_cohort_traces_by_case_type(
         self,
-        cmd: command.RetrieveCaseCohortLinksByCaseTypeCommand,
-    ) -> list[model.CaseCohortLink]:
-        """Retrieve cohort links for a given case type."""
-        request_body = api.RetrieveCaseCohortLinksByCaseTypeRequestBody(
+        cmd: command.RetrieveCaseOmopdbCohortTracesByCaseTypeCommand,
+    ) -> list[model.CaseOmopdbCohortTrace]:
+        """Retrieve the omopdb cohort traces of a given case type."""
+        request_body = api.RetrieveCaseOmopdbCohortTracesByCaseTypeRequestBody(
             case_type_id=cmd.case_type_id,
             include_missing=cmd.include_missing,
         )
@@ -170,7 +170,7 @@ class CasedbClient(CommondbClient):
             HttpMethod.POST,
             model=request_body,
         )
-        return [model.CaseCohortLink(**x) for x in response_body]
+        return [model.CaseOmopdbCohortTrace(**x) for x in response_body]
 
     def retrieve_cases_by_query(
         self,

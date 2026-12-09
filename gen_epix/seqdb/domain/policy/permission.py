@@ -85,6 +85,7 @@ class RoleGenerator(CommonRoleGenerator):
             (command.RetrieveSeqFastaCommand, PermissionTypeSet.E),
             (command.RetrieveSimilarProfilesCommand, PermissionTypeSet.E),
             (command.SampleCrudCommand, PermissionTypeSet.CRUD),
+            (command.AddSampleTracesCommand, PermissionTypeSet.E),
             (command.SampleDataCollectionLinkCrudCommand, PermissionTypeSet.CRUD),
             (command.SampleIdentifierCrudCommand, PermissionTypeSet.CRUD),
             (command.SeqCategoryCrudCommand, PermissionTypeSet.R),
