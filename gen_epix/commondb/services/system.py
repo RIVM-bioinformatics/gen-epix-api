@@ -143,11 +143,13 @@ class SystemService(BaseSystemService):
             n_batches = 0
             try:
                 while True:
-                    n_batch = self.app.handle(
-                        crud_command_class(
-                            operation=CrudOperation.DELETE_ALL,
-                            return_count=True,
-                            limit=batch_size,
+                    n_batch = len(
+                        self.app.handle(
+                            crud_command_class(
+                                operation=CrudOperation.DELETE_ALL,
+                                return_id=True,
+                                limit=batch_size,
+                            )
                         )
                     )
                     n_batches += 1

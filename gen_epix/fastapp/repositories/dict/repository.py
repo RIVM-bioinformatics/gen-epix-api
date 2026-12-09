@@ -831,13 +831,11 @@ class DictRepository(BaseRepository):
         filter: Filter | None = None,
         limit: int = 0,
         **kwargs: Any,
-    ) -> list[Hashable] | int | None:
+    ) -> list[Hashable] | None:
         """Delete all (or filtered) objects, at most ``limit`` when it is positive.
 
-        Returns the deleted ids with ``return_id``, their number with the
-        ``return_count`` keyword, otherwise None.
+        Returns the deleted ids with ``return_id``, otherwise None.
         """
-        return_count: bool = kwargs.pop("return_count", False)
         df = self._db[model_class]
         # Get any query filter
         query_filter: Filter | None = None
@@ -866,8 +864,6 @@ class DictRepository(BaseRepository):
         if limit > 0:
             obj_ids = obj_ids[:limit]
         self.delete_some(model_class, obj_ids)
-        if return_count:
-            return len(obj_ids)
         return obj_ids if return_id else None
 
     def exists_one(self, model_class: type[Model], obj_id: Hashable) -> bool:
