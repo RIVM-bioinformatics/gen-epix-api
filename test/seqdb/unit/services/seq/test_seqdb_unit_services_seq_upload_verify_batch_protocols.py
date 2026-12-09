@@ -21,14 +21,21 @@ from test.seqdb.unit.services.seq.test_seqdb_unit_services_seq_upload_verify_bat
 )
 
 _REPO_URI = "https://github.com/example/juno-assembly"
-_OTHER_REPO_URI = "https://github.com/example/other-pipeline"
-_PREFIX = "JUNO_ASSEMBLY"
+_OTHER_REPO_URI = "https://github.com/example/renamed-assembly"
+_PIPELINE = "JUNO_ASSEMBLY"
 _ANCHOR_HASH = "a" * 40
 _NEW_HASH = "b" * 40
+# The stored sets, by code
+_SET_IDS: dict[str, UUID] = {"SET.ONE": UUID(int=1), "SET.TWO": UUID(int=2)}
+_PROFILE: dict[str, Any] = {
+    "protocol_type": enum.ProtocolType.SEQ_PROFILE,
+    "seq_profile_type": enum.SeqProfileType.ALLELE,
+}
 
 
 class FakeProtocolRepository:
-    """In-memory protocol store standing in for repository.crud."""
+    """In-memory protocol and set store standing in for repository.crud and
+    repository.read_fields."""
 
     def __init__(self, stored: list[model.Protocol]) -> None:
         self.stored = list(stored)
@@ -62,19 +69,39 @@ class FakeProtocolRepository:
             return [stored_map[x] for x in obj_ids]
         raise NotImplementedError(operation)
 
+    @staticmethod
+    def read_fields(
+        uow: Any,
+        user_id: UUID | None,
+        model_class: type[model.Model],
+        field_names: list[str],
+        filter: Any = None,
+        **kwargs: Any,
+    ) -> list[tuple[UUID, str]]:
+        assert field_names == ["id", "code"]
+        return [(y, x) for x, y in _SET_IDS.items() if x in filter.members]
+
 
 def _protocol_fields(
-    code_prefix: str = _PREFIX,
-    git_commit_hash: str = _NEW_HASH,
+    pipeline_code: str = _PIPELINE,
+    git_commit_hash: str | None = _NEW_HASH,
+    set_code: str | None = "SET.ONE",
     **overrides: Any,
 ) -> dict[str, Any]:
+    """Return the fields of a batch protocol; set_code is used when its type has a set."""
+    protocol_type = overrides.get("protocol_type", enum.ProtocolType.ASSEMBLY)
+    set_field = model.Protocol.get_set_field(
+        protocol_type, overrides.get("seq_profile_type")
+    )
     fields: dict[str, Any] = {
-        "code": f"{code_prefix}.{git_commit_hash}",
-        "name": f"{code_prefix}.{git_commit_hash}",
-        "protocol_type": enum.ProtocolType.ASSEMBLY,
+        "pipeline_code": pipeline_code,
+        "name": f"{pipeline_code}.{git_commit_hash}",
+        "protocol_type": protocol_type,
         "git_repository_uri": _REPO_URI,
         "git_commit_hash": git_commit_hash,
     }
+    if set_field is not None:
+        fields[model.ProtocolForUpload.SET_CODE_FIELDS[set_field]] = set_code
     fields.update(overrides)
     return fields
 
@@ -84,7 +111,24 @@ def _batch_protocol(**kwargs: Any) -> model.ProtocolForUpload:
 
 
 def _stored_protocol(**kwargs: Any) -> model.Protocol:
+    """Return a stored protocol: derived code and id, set ids instead of set codes."""
     fields = _protocol_fields(**kwargs)
+    pipeline_code = fields.pop("pipeline_code")
+    set_code: str | None = None
+    for set_id_field, set_code_field in model.ProtocolForUpload.SET_CODE_FIELDS.items():
+        code = fields.pop(set_code_field, None)
+        if code is not None:
+            set_code = code
+            fields.setdefault(set_id_field, _SET_IDS[code])
+    fields.setdefault(
+        "code",
+        model.Protocol.derive_code(
+            pipeline_code,
+            fields["protocol_type"],
+            set_code,
+            fields["git_commit_hash"] or model.Protocol.FALLBACK_VERSION,
+        ),
+    )
     fields.setdefault("id", model.Protocol.derive_id(fields["code"]))
     return model.Protocol(**fields)
 
@@ -99,6 +143,7 @@ class BaseBatchProtocolTestCase(BaseUploadTestCase):
     def set_stored(self, *protocols: model.Protocol) -> FakeProtocolRepository:
         repository = FakeProtocolRepository(list(protocols))
         self.service.repository.crud.side_effect = repository.crud
+        self.service.repository.read_fields.side_effect = repository.read_fields
         return repository
 
     def create_command(
@@ -133,7 +178,7 @@ class BaseBatchProtocolTestCase(BaseUploadTestCase):
 
 @pytest.mark.scenario_ids("TC-11-13-01")
 class TestVerifyBatchProtocolsAccepted(BaseBatchProtocolTestCase):
-    """New protocols of a known pipeline are accepted and become pending."""
+    """New protocols of a known pipeline and set are accepted and become pending."""
 
     def test_no_protocols_reads_nothing(self) -> None:
         cmd, batch_result = self.create_command([])
@@ -181,38 +226,61 @@ class TestVerifyBatchProtocolsAccepted(BaseBatchProtocolTestCase):
         self.assertHasLogCode(batch_result, "d4278ece")
 
     @pytest.mark.parametrize(
-        "protocol_type, type_fields",
+        "type_fields, set_id_field",
         [
-            (enum.ProtocolType.ASSEMBLY, {}),
+            ({"protocol_type": enum.ProtocolType.ASSEMBLY}, None),
             (
-                enum.ProtocolType.SEQ_CLASSIFICATION,
-                {"seq_category_set_id": UUID(int=1)},
+                {"protocol_type": enum.ProtocolType.SEQ_CLASSIFICATION},
+                "seq_category_set_id",
             ),
+            (_PROFILE, "locus_set_id"),
             (
-                enum.ProtocolType.SEQ_PROFILE,
                 {
-                    "locus_set_id": UUID(int=2),
-                    "seq_profile_type": enum.SeqProfileType.ALLELE,
+                    "protocol_type": enum.ProtocolType.SEQ_PROFILE,
+                    "seq_profile_type": enum.SeqProfileType.SNP,
                 },
+                "ref_seq_id",
             ),
-            (enum.ProtocolType.AST_PREDICTION, {}),
+            ({"protocol_type": enum.ProtocolType.AST_PREDICTION}, None),
         ],
     )
-    def test_anchor_with_equal_type_dependent_fields_is_accepted(
-        self, protocol_type: enum.ProtocolType, type_fields: dict[str, Any]
+    def test_set_code_resolved_and_anchor_accepted(
+        self, type_fields: dict[str, Any], set_id_field: str | None
     ) -> None:
-        self.set_stored(_anchor(protocol_type=protocol_type, **type_fields))
-        protocol = _batch_protocol(protocol_type=protocol_type, **type_fields)
+        self.set_stored(_anchor(**type_fields))
+        protocol = _batch_protocol(**type_fields)
         cmd, batch_result = self.create_command([protocol], [protocol.id])
 
         success, pending = self.verify(cmd, batch_result)
 
         assert success
         assert pending == [protocol]
+        if set_id_field is not None:
+            assert getattr(protocol, set_id_field) == _SET_IDS["SET.ONE"]
 
-    def test_anchor_may_have_other_name_description_and_tag(self) -> None:
+    def test_same_commit_on_two_sets_is_accepted(self) -> None:
+        # One commit gives one protocol per set, as SeqSphere's profiles do
         self.set_stored(
-            _anchor(name="Other name", description="Other", git_commit_tag="v1")
+            _anchor(set_code="SET.ONE", **_PROFILE),
+            _anchor(set_code="SET.TWO", **_PROFILE),
+        )
+        one = _batch_protocol(set_code="SET.ONE", **_PROFILE)
+        two = _batch_protocol(set_code="SET.TWO", **_PROFILE)
+        cmd, batch_result = self.create_command([one, two], [one.id, two.id])
+
+        success, pending = self.verify(cmd, batch_result)
+
+        assert success
+        assert pending == [one, two]
+
+    def test_anchor_may_have_other_name_description_tag_and_repository(self) -> None:
+        self.set_stored(
+            _anchor(
+                name="Other name",
+                description="Other",
+                git_commit_tag="v1",
+                git_repository_uri=_OTHER_REPO_URI,
+            )
         )
         protocol = _batch_protocol()
         cmd, batch_result = self.create_command([protocol], [protocol.id])
@@ -222,13 +290,9 @@ class TestVerifyBatchProtocolsAccepted(BaseBatchProtocolTestCase):
         assert success
 
     def test_same_commit_of_other_type_is_no_conflict(self) -> None:
-        # The (type, git_commit_hash) uniqueness is per protocol type
         self.set_stored(
             _anchor(),
-            _stored_protocol(
-                code_prefix="JUNO_ASSEMBLY.QC",
-                protocol_type=enum.ProtocolType.AST_PREDICTION,
-            ),
+            _stored_protocol(protocol_type=enum.ProtocolType.AST_PREDICTION),
         )
         protocol = _batch_protocol()
         cmd, batch_result = self.create_command([protocol], [protocol.id])
@@ -250,6 +314,41 @@ class TestVerifyBatchProtocolsAccepted(BaseBatchProtocolTestCase):
         assert all(
             x.args[1] is None for x in self.service.repository.crud.call_args_list
         )
+
+
+@pytest.mark.scenario_ids("TC-11-13-01")
+class TestVerifyBatchProtocolsSetCodes(BaseBatchProtocolTestCase):
+    """A set code that names no stored set is a batch-level error."""
+
+    def test_unknown_set_code_is_rejected(self) -> None:
+        self.set_stored(_anchor(**_PROFILE))
+        protocol = _batch_protocol(set_code="SET.UNKNOWN", **_PROFILE)
+        cmd, batch_result = self.create_command([protocol], [protocol.id])
+
+        success, pending = self.verify(cmd, batch_result)
+
+        assert not success
+        assert pending == []
+        self.assertHasLogCode(batch_result, "b318eb37")
+
+    def test_set_id_of_other_set_is_rejected(self) -> None:
+        self.set_stored(_anchor(**_PROFILE))
+        protocol = _batch_protocol(locus_set_id=_SET_IDS["SET.TWO"], **_PROFILE)
+        cmd, batch_result = self.create_command([protocol], [protocol.id])
+
+        success, _ = self.verify(cmd, batch_result)
+
+        assert not success
+        self.assertHasLogCode(batch_result, "b318eb37")
+
+    def test_matching_set_id_is_accepted(self) -> None:
+        self.set_stored(_anchor(**_PROFILE))
+        protocol = _batch_protocol(locus_set_id=_SET_IDS["SET.ONE"], **_PROFILE)
+        cmd, batch_result = self.create_command([protocol], [protocol.id])
+
+        success, _ = self.verify(cmd, batch_result)
+
+        assert success
 
 
 @pytest.mark.scenario_ids("TC-11-13-01")
@@ -275,6 +374,7 @@ class TestVerifyBatchProtocolsAlreadyStored(BaseBatchProtocolTestCase):
                 name="Filled in by refdata",
                 description="Filled in by refdata",
                 git_commit_tag="v2.0.0",
+                git_repository_uri=_OTHER_REPO_URI,
                 props={"source": "refdata"},
             )
         )
@@ -299,12 +399,13 @@ class TestVerifyBatchProtocolsAlreadyStored(BaseBatchProtocolTestCase):
 
 @pytest.mark.scenario_ids("TC-11-13-01")
 class TestVerifyBatchProtocolsConflicts(BaseBatchProtocolTestCase):
-    """A stored protocol that matches but differs is a batch-level conflict."""
+    """A stored protocol that matches by id, code or commit key but differs is a
+    conflict."""
 
     def _assert_conflict(
         self, stored: model.Protocol, protocol: model.ProtocolForUpload
     ) -> None:
-        self.set_stored(_anchor(), stored)
+        self.set_stored(_anchor(**_PROFILE), stored)
         cmd, batch_result = self.create_command([protocol], [protocol.id])
 
         success, pending = self.verify(cmd, batch_result)
@@ -316,35 +417,52 @@ class TestVerifyBatchProtocolsConflicts(BaseBatchProtocolTestCase):
         assert not batch_result.samples[0].has_errors()
 
     def test_same_code_other_id(self) -> None:
-        self._assert_conflict(_stored_protocol(id=uuid4()), _batch_protocol())
-
-    def test_same_type_and_commit_other_code(self) -> None:
         self._assert_conflict(
-            _stored_protocol(code_prefix="JUNO_ASSEMBLY_V2"), _batch_protocol()
+            _stored_protocol(id=uuid4(), **_PROFILE), _batch_protocol(**_PROFILE)
         )
 
-    def test_same_id_other_locus_set(self) -> None:
-        profile_fields: dict[str, Any] = {
-            "protocol_type": enum.ProtocolType.SEQ_PROFILE,
-            "seq_profile_type": enum.SeqProfileType.ALLELE,
-        }
+    def test_same_code_other_locus_set(self) -> None:
         self._assert_conflict(
-            _stored_protocol(locus_set_id=UUID(int=1), **profile_fields),
-            _batch_protocol(locus_set_id=UUID(int=2), **profile_fields),
+            _stored_protocol(locus_set_id=_SET_IDS["SET.TWO"], **_PROFILE),
+            _batch_protocol(**_PROFILE),
         )
 
-    def test_same_id_other_repository(self) -> None:
+    def test_same_code_other_profile_type(self) -> None:
+        protocol = _batch_protocol(**_PROFILE)
         self._assert_conflict(
-            _stored_protocol(git_repository_uri=_OTHER_REPO_URI), _batch_protocol()
+            _stored_protocol(
+                code=protocol.code,
+                protocol_type=enum.ProtocolType.SEQ_PROFILE,
+                seq_profile_type=enum.SeqProfileType.MLVA,
+            ),
+            protocol,
         )
 
-    def test_two_new_protocols_of_same_type_and_commit(self) -> None:
-        self.set_stored(_anchor(), _anchor(code_prefix="JUNO_ASSEMBLY_V2"))
-        protocol1 = _batch_protocol()
-        protocol2 = _batch_protocol(code_prefix="JUNO_ASSEMBLY_V2")
-        cmd, batch_result = self.create_command(
-            [protocol1, protocol2], [protocol1.id, protocol2.id]
+    def test_same_commit_and_set_of_other_pipeline(self) -> None:
+        """Protocol CRUD allows one protocol per type, commit and set."""
+        self._assert_conflict(
+            _stored_protocol(pipeline_code="OTHER_PIPELINE", **_PROFILE),
+            _batch_protocol(**_PROFILE),
         )
+
+    def test_same_commit_and_set_twice_in_batch(self) -> None:
+        self.set_stored(_anchor(**_PROFILE), _anchor(pipeline_code="OTHER", **_PROFILE))
+        protocols = [
+            _batch_protocol(**_PROFILE),
+            _batch_protocol(pipeline_code="OTHER", **_PROFILE),
+        ]
+        cmd, batch_result = self.create_command(protocols, [x.id for x in protocols])
+
+        success, pending = self.verify(cmd, batch_result)
+
+        assert not success
+        assert pending == []
+        self.assertHasLogCode(batch_result, "963202a5")
+
+    def test_same_new_protocol_twice(self) -> None:
+        self.set_stored(_anchor())
+        protocol = _batch_protocol()
+        cmd, batch_result = self.create_command([protocol, protocol], [protocol.id])
 
         success, pending = self.verify(cmd, batch_result)
 
@@ -366,27 +484,24 @@ class TestVerifyBatchProtocolsConflicts(BaseBatchProtocolTestCase):
 
 @pytest.mark.scenario_ids("TC-11-13-01")
 class TestVerifyBatchProtocolsAnchor(BaseBatchProtocolTestCase):
-    """A new protocol without a stored protocol of the same pipeline is rejected."""
+    """A new protocol without a stored protocol of the same pipeline and set is
+    rejected."""
 
     @pytest.mark.parametrize(
         "stored",
         [
             pytest.param([], id="nothing_stored"),
-            pytest.param([_anchor(code_prefix="JUNO_ASM")], id="other_prefix"),
+            pytest.param([_anchor(pipeline_code="JUNO_ASM")], id="other_pipeline"),
             pytest.param(
-                [_anchor(git_repository_uri=_OTHER_REPO_URI)], id="other_repository"
+                [_anchor(pipeline_code="X_JUNO_ASSEMBLY")],
+                id="pipeline_code_containing_it",
             ),
             pytest.param(
                 [_anchor(protocol_type=enum.ProtocolType.AST_PREDICTION)],
                 id="other_type",
             ),
             pytest.param(
-                [
-                    _stored_protocol(
-                        code=f"{_PREFIX}.FALLBACK_DEFAULT", git_commit_hash=None
-                    )
-                ],
-                id="no_git_commit_hash",
+                [_stored_protocol(git_commit_hash=None)], id="no_git_commit_hash"
             ),
         ],
     )
@@ -402,12 +517,8 @@ class TestVerifyBatchProtocolsAnchor(BaseBatchProtocolTestCase):
         self.assertHasLogCode(batch_result, "97f7a4af")
 
     def test_anchor_with_other_locus_set_is_rejected(self) -> None:
-        profile_fields: dict[str, Any] = {
-            "protocol_type": enum.ProtocolType.SEQ_PROFILE,
-            "seq_profile_type": enum.SeqProfileType.ALLELE,
-        }
-        self.set_stored(_anchor(locus_set_id=UUID(int=1), **profile_fields))
-        protocol = _batch_protocol(locus_set_id=UUID(int=2), **profile_fields)
+        self.set_stored(_anchor(set_code="SET.ONE", **_PROFILE))
+        protocol = _batch_protocol(set_code="SET.TWO", **_PROFILE)
         cmd, batch_result = self.create_command([protocol], [protocol.id])
 
         success, _ = self.verify(cmd, batch_result)
@@ -417,12 +528,8 @@ class TestVerifyBatchProtocolsAnchor(BaseBatchProtocolTestCase):
 
     def test_anchor_with_other_seq_category_set_is_rejected(self) -> None:
         classification = enum.ProtocolType.SEQ_CLASSIFICATION
-        self.set_stored(
-            _anchor(protocol_type=classification, seq_category_set_id=UUID(int=1))
-        )
-        protocol = _batch_protocol(
-            protocol_type=classification, seq_category_set_id=UUID(int=2)
-        )
+        self.set_stored(_anchor(protocol_type=classification, set_code="SET.ONE"))
+        protocol = _batch_protocol(protocol_type=classification, set_code="SET.TWO")
         cmd, batch_result = self.create_command([protocol])
 
         success, _ = self.verify(cmd, batch_result)

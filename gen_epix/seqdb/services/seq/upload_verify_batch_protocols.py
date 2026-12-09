@@ -13,38 +13,55 @@ from typing import Any, cast
 from uuid import UUID
 
 from gen_epix import fastapp
+from gen_epix.commondb.domain.literal import NULL_ID
 from gen_epix.commondb.services import BatchUploader
 from gen_epix.fastapp.enum import CrudOperation
 from gen_epix.filter import (
     CompositeFilter,
+    ContainsStringFilter,
     LogicalOperator,
     StringSetFilter,
     UuidSetFilter,
 )
 from gen_epix.seqdb.domain import command, model
 
-# Fields that must be equal for a stored protocol to be the same as a batch protocol
+# Fields that must be equal for a stored protocol to be the same as a batch protocol.
+# The git_repository_uri only describes a protocol: a renamed repository keeps its
+# protocols.
 _SAME_PROTOCOL_FIELD_NAMES: tuple[str, ...] = (
     "id",
     "code",
     "protocol_type",
-    "git_repository_uri",
     "git_commit_hash",
     "ref_seq_id",
     "seq_category_set_id",
     "locus_set_id",
     "seq_profile_type",
 )
-# Fields that must be equal for a stored protocol to be of the same pipeline (the
-# anchor of a batch protocol), on top of the code prefix
+# Fields that must be equal for a stored protocol to be of the same pipeline and set
+# (the anchor of a batch protocol), on top of the pipeline code
 _SAME_PIPELINE_FIELD_NAMES: tuple[str, ...] = (
-    "git_repository_uri",
     "protocol_type",
     "ref_seq_id",
     "seq_category_set_id",
     "locus_set_id",
     "seq_profile_type",
 )
+# Fields that identify a protocol of a commit, as protocol CRUD enforces: one commit
+# gives one protocol per protocol type and set
+_COMMIT_KEY_FIELD_NAMES: tuple[str, ...] = (
+    "protocol_type",
+    "git_commit_hash",
+    "ref_seq_id",
+    "seq_category_set_id",
+    "locus_set_id",
+)
+# The set model of each set id field of a protocol
+_SET_MODEL_CLASSES: dict[str, type[model.Model]] = {
+    "locus_set_id": model.LocusSet,
+    "seq_category_set_id": model.SeqCategorySet,
+    "ref_seq_id": model.RefSeq,
+}
 
 
 def _verify_batch_protocols(
@@ -55,11 +72,12 @@ def _verify_batch_protocols(
 ) -> bool:
     """Verify the batch protocols and keep the accepted new ones as pending.
 
-    A batch protocol that is already stored as the same protocol is skipped. Any other
-    match with a stored protocol, by id, by code or by protocol type and git commit
-    hash, is a conflict. A new protocol needs a stored anchor of the same pipeline.
-    Conflicts and missing anchors are batch-level errors. See
-    docs/02b-Batch-Upload.md for where the pending protocols are used.
+    The set codes of the batch protocols are resolved to set ids first. A batch protocol
+    that is already stored as the same protocol is skipped. Any other match with a stored
+    protocol, by id, by code or by protocol type, commit and set, is a conflict. A new protocol needs a stored anchor of
+    the same pipeline and set. Unknown set codes, conflicts and missing anchors are
+    batch-level errors. See docs/02b-Batch-Upload.md for where the pending protocols are
+    used, and docs/02c-Protocols.md for the rules.
 
     Args:
         self: Batch uploader whose pending link objects receive the accepted protocols.
@@ -75,6 +93,8 @@ def _verify_batch_protocols(
         return True
     user_id = cmd.user.id if cmd.user else None
 
+    if not _resolve_set_codes(self, uow, user_id, protocols, batch_result):
+        return False
     stored_protocols = _read_matching_protocols(self, uow, user_id, protocols)
     success = True
     new_protocols: list[model.ProtocolForUpload] = []
@@ -157,13 +177,71 @@ def _read_protocols(
     ]
 
 
+def _resolve_set_codes(
+    self: BatchUploader,
+    uow: fastapp.BaseUnitOfWork,
+    user_id: UUID | None,
+    protocols: list[model.ProtocolForUpload],
+    batch_result: model.SampleBatchUploadResult,
+) -> bool:
+    """Fill in the set id of each batch protocol from its set code.
+
+    A set code that is not stored, or a given set id that is not the id of the set with
+    that code, is a batch-level error.
+
+    Returns:
+        Whether every set code was resolved.
+    """
+    success = True
+    for set_id_field, set_model_class in _SET_MODEL_CLASSES.items():
+        set_code_field = model.ProtocolForUpload.SET_CODE_FIELDS[set_id_field]
+        codes = {
+            cast(str, getattr(x, set_code_field))
+            for x in protocols
+            if getattr(x, set_code_field)
+        }
+        if not codes:
+            continue
+        code_id_map: dict[str, UUID] = {
+            row[1]: row[0]
+            for row in self.service.repository.read_fields(
+                uow,
+                user_id,
+                set_model_class,
+                ["id", "code"],
+                filter=StringSetFilter(key="code", members=frozenset(codes)),
+            )
+        }
+        for protocol in protocols:
+            set_code = getattr(protocol, set_code_field)
+            if not set_code:
+                continue
+            set_id = code_id_map.get(set_code)
+            given_set_id = getattr(protocol, set_id_field)
+            if set_id is None or given_set_id not in (None, NULL_ID, set_id):
+                success = False
+                batch_result.add_error(
+                    code="b318eb37",
+                    message=f"Batch protocol {_describe(protocol)} has "
+                    f"{set_code_field} {set_code}, which is not a stored "
+                    f"{set_model_class.__name__}"
+                    + ("" if set_id is None else f" with id {given_set_id}"),
+                )
+                continue
+            setattr(protocol, set_id_field, set_id)
+    return success
+
+
 def _read_matching_protocols(
     self: BatchUploader,
     uow: fastapp.BaseUnitOfWork,
     user_id: UUID | None,
     protocols: list[model.ProtocolForUpload],
 ) -> list[model.Protocol]:
-    """Read the stored protocols that match any batch protocol by id, code or hash."""
+    """Read the stored protocols that may match a batch protocol.
+
+    These are the ones with the id, the code or the git_commit_hash of a batch protocol.
+    """
     query_filter = CompositeFilter(
         operator=LogicalOperator.OR,
         filters=[
@@ -189,19 +267,18 @@ def _verify_new_protocols_unique(
     new_protocols: list[model.ProtocolForUpload],
     batch_result: model.SampleBatchUploadResult,
 ) -> bool:
-    """Reject new batch protocols that share their protocol type and git commit hash.
-
-    The protocol CRUD service rejects such a pair on create, so the upload does too.
-    """
-    counts = Counter((x.protocol_type, x.git_commit_hash) for x in new_protocols)
+    """Reject new batch protocols that share their code or their commit key."""
+    code_counts = Counter(x.code for x in new_protocols)
+    key_counts = Counter(_get_commit_key(x) for x in new_protocols)
     success = True
     for protocol in new_protocols:
-        if counts[(protocol.protocol_type, protocol.git_commit_hash)] > 1:
+        if code_counts[protocol.code] > 1 or key_counts[_get_commit_key(protocol)] > 1:
             success = False
             batch_result.add_error(
                 code="963202a5",
                 message=f"Batch protocol {_describe(protocol)} conflicts with another "
-                "batch protocol of the same protocol_type and git_commit_hash",
+                "batch protocol of the same code, or of the same protocol_type, "
+                "git_commit_hash and set",
             )
     return success
 
@@ -213,7 +290,7 @@ def _verify_anchors(
     new_protocols: list[model.ProtocolForUpload],
     batch_result: model.SampleBatchUploadResult,
 ) -> bool:
-    """Require a stored protocol of the same pipeline for each new batch protocol."""
+    """Require a stored protocol of the same pipeline and set for each new protocol."""
     if not new_protocols:
         return True
     candidates: list[model.Protocol] = self.service.repository.crud(  # type: ignore[assignment]
@@ -221,9 +298,12 @@ def _verify_anchors(
         user_id,
         model.Protocol,
         CrudOperation.READ_ALL,
-        filter=StringSetFilter(
-            key="git_repository_uri",
-            members=frozenset(cast(str, x.git_repository_uri) for x in new_protocols),
+        filter=CompositeFilter(
+            operator=LogicalOperator.OR,
+            filters=[
+                ContainsStringFilter(key="code", value=x)
+                for x in sorted({_get_pipeline_part(y.code) for y in new_protocols})
+            ],
         ),
     )
     success = True
@@ -234,23 +314,29 @@ def _verify_anchors(
         batch_result.add_error(
             code="97f7a4af",
             message=f"Batch protocol {_describe(protocol)} has no stored protocol of "
-            "the same pipeline: same git_repository_uri, protocol_type, code prefix, "
-            "ref_seq_id, seq_category_set_id, locus_set_id and seq_profile_type, with "
-            "a git_commit_hash. A new pipeline must be added as reference data first",
+            "the same pipeline and set: same pipeline code, protocol_type, "
+            "seq_profile_type, ref_seq_id, seq_category_set_id and locus_set_id, with a "
+            "git_commit_hash. A new pipeline or set must be added as reference data "
+            "first",
         )
     return success
 
 
 def _is_match(stored_protocol: model.Protocol, protocol: model.Protocol) -> bool:
-    """Return whether a stored protocol matches by id, code, or type and commit."""
+    """Return whether a stored protocol matches a batch protocol.
+
+    It matches by id, by code, or by commit key (protocol type, commit and set).
+    """
     return (
         stored_protocol.id == protocol.id
         or stored_protocol.code == protocol.code
-        or (
-            stored_protocol.protocol_type == protocol.protocol_type
-            and stored_protocol.git_commit_hash == protocol.git_commit_hash
-        )
+        or _get_commit_key(stored_protocol) == _get_commit_key(protocol)
     )
+
+
+def _get_commit_key(protocol: model.Protocol) -> tuple[Any, ...]:
+    """Return the fields that identify a protocol of a commit."""
+    return tuple(getattr(protocol, x) for x in _COMMIT_KEY_FIELD_NAMES)
 
 
 def _is_same_protocol(stored_protocol: model.Protocol, protocol: Any) -> bool:
@@ -262,10 +348,11 @@ def _is_same_protocol(stored_protocol: model.Protocol, protocol: Any) -> bool:
 
 
 def _is_anchor(stored_protocol: model.Protocol, protocol: Any) -> bool:
-    """Return whether a stored protocol is of the same pipeline as a batch protocol."""
+    """Return whether a stored protocol is of the same pipeline and set as a batch one."""
     return (
         stored_protocol.git_commit_hash is not None
-        and _get_code_prefix(stored_protocol.code) == _get_code_prefix(protocol.code)
+        and _get_pipeline_code(stored_protocol.code)
+        == _get_pipeline_code(protocol.code)
         and all(
             getattr(stored_protocol, x) == getattr(protocol, x)
             for x in _SAME_PIPELINE_FIELD_NAMES
@@ -273,9 +360,15 @@ def _is_anchor(stored_protocol: model.Protocol, protocol: Any) -> bool:
     )
 
 
-def _get_code_prefix(code: str) -> str:
-    """Return the code up to its last dot, the part shared by a pipeline's commits."""
-    return code.rpartition(".")[0]
+def _get_pipeline_code(code: str) -> str:
+    """Return the pipeline code of a protocol code: the part up to its first dot."""
+    return code.partition(".")[0]
+
+
+def _get_pipeline_part(code: str) -> str:
+    """Return the pipeline code and protocol type of a derived code, with a dot after."""
+    pipeline_code, protocol_type, _, _ = model.Protocol.split_code(code)
+    return f"{pipeline_code}.{protocol_type.name}."
 
 
 def _describe(protocol: model.Protocol) -> str:

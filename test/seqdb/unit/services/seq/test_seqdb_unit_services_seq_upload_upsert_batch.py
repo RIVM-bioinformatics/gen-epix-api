@@ -88,7 +88,7 @@ class TestConcurrentModificationError(BaseUploadTestCase):
 
 def _protocol_for_upload(git_commit_hash: str) -> model.ProtocolForUpload:
     return model.ProtocolForUpload(
-        code=f"JUNO_ASSEMBLY.{git_commit_hash}",
+        pipeline_code="JUNO_ASSEMBLY",
         protocol_type=model.enum.ProtocolType.ASSEMBLY,
         git_repository_uri="https://github.com/example/juno-assembly",
         git_commit_hash=git_commit_hash,
@@ -126,7 +126,7 @@ class TestCreateBatchProtocols(BaseUploadTestCase):
         assert operations == [CrudOperation.READ_ALL, CrudOperation.CREATE_SOME]
         created = self._crud_calls()[1][1]["objs"]
         assert [type(x) for x in created] == [model.Protocol]
-        assert created[0].model_dump() == protocol.model_dump()
+        assert created[0].model_dump() == protocol.to_protocol().model_dump()
         self.assertHasLogCode(batch_result, "a04e0236")
         assert "1 protocol(s) created" in str(batch_result.model_dump())
 
@@ -149,8 +149,7 @@ class TestCreateBatchProtocols(BaseUploadTestCase):
     def test_different_protocol_created_meanwhile_fails_the_batch(self) -> None:
         pending = _protocol_for_upload("a" * 40)
         stored = model.Protocol.model_validate(
-            pending.model_dump()
-            | {"git_repository_uri": "https://github.com/example/fork"}
+            pending.model_dump() | {"git_commit_hash": "c" * 40}
         )
         new = _protocol_for_upload("b" * 40)
         sample = self.create_sample_for_upload(sample_id=self.sample_id)
@@ -182,6 +181,21 @@ class TestCreateBatchProtocols(BaseUploadTestCase):
         assert operations == [CrudOperation.READ_ALL]
         assert "0 protocol(s) created" in str(batch_result.model_dump())
 
+    def test_created_meanwhile_from_renamed_repository_is_skipped(self) -> None:
+        """The repository URI only describes a protocol."""
+        pending = _protocol_for_upload("a" * 40)
+        stored = pending.to_protocol().model_copy(
+            update={"git_repository_uri": "https://github.com/example/renamed"}
+        )
+        sample = self.create_sample_for_upload(sample_id=self.sample_id)
+        cmd, batch_result = self.create_command_and_result_for_samples(sample)
+        self.batch_uploader.pending_link_objs = {model.Protocol: [pending]}
+        self.service.repository.crud.side_effect = [[stored]]
+
+        assert _create_batch_protocols(self.batch_uploader, cmd, batch_result, self.uow)
+
+        assert not batch_result.has_log_code("963202a5")
+
     def test_protocols_are_created_before_alleles(self) -> None:
         protocol = _protocol_for_upload("a" * 40)
         allele = model.AlleleForUpload(locus_id=uuid4(), seq="ACGT")
@@ -200,8 +214,7 @@ class TestCreateBatchProtocols(BaseUploadTestCase):
     def test_protocol_conflict_creates_no_alleles(self) -> None:
         pending = _protocol_for_upload("a" * 40)
         stored = model.Protocol.model_validate(
-            pending.model_dump()
-            | {"git_repository_uri": "https://github.com/example/fork"}
+            pending.model_dump() | {"git_commit_hash": "c" * 40}
         )
         allele = model.AlleleForUpload(locus_id=uuid4(), seq="ACGT")
         sample = self.create_sample_for_upload(sample_id=self.sample_id)

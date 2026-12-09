@@ -3,7 +3,7 @@
 Runs UploadSamplesCommand against empty DICT and SQLite SEQDB apps, directly and over
 HTTP. A batch protocol of a known pipeline is created in the same unit of work as the
 samples that reference it; a dry run, a conflict or a missing anchor stores nothing.
-Each test registers its own pipeline (a unique repository URI), so the anchors of one
+Each test registers its own pipeline (a unique pipeline code), so the anchors of one
 test never serve another in the package-scoped app.
 """
 
@@ -23,24 +23,34 @@ from test.seqdb.integration.upload_samples.ref_data import (
 )
 from test.seqdb.seqdb_test_client import SeqdbTestClient as Env
 
-_ASSEMBLY_PREFIX = "JUNO_ASSEMBLY"
-_PROFILE_PREFIX = "JUNO_WGMLST.SALM.CGMLST"
-
 
 def _git_commit_hash() -> str:
     return (uuid4().hex + uuid4().hex)[:40]
+
+
+def _pipeline_code() -> str:
+    return f"PIPELINE_{uuid4().hex.upper()}"
+
+
+@dataclass(frozen=True)
+class LocusSet:
+    """A stored locus set of one locus."""
+
+    id: UUID
+    code: str
+    locus_id: UUID
 
 
 @dataclass(frozen=True)
 class Pipeline:
     """Reference data of one pipeline, registered by REFDATA_ADMIN (here: root)."""
 
+    pipeline_code: str
     repo_uri: str
+    locus_set: LocusSet
     assembly_anchor: model.Protocol
     profile_anchor: model.Protocol
     distance_protocol: model.Protocol
-    locus_id: UUID
-    locus_set_id: UUID
 
 
 def _create_protocol(env: Env, protocol: model.Protocol) -> model.Protocol:
@@ -55,7 +65,7 @@ def _create_protocol(env: Env, protocol: model.Protocol) -> model.Protocol:
     return created
 
 
-def _create_locus_set(env: Env) -> tuple[UUID, UUID]:
+def _create_locus_set(env: Env) -> LocusSet:
     user = env.get_root_user()
     locus: model.Locus = env.app.handle(
         command.LocusCrudCommand(
@@ -70,79 +80,101 @@ def _create_locus_set(env: Env) -> tuple[UUID, UUID]:
             user=user,
             operation=CrudOperation.CREATE_ONE,
             objs=model.LocusSet(
-                code=f"locus_set_{uuid4().hex}",
+                code=f"TEST.CGMLST_{uuid4().hex}",
                 name=f"Locus set {uuid4().hex}",
                 locus_ids=[locus.id],
             ),
         )
     )
     assert locus_set.id is not None
-    return locus.id, locus_set.id
+    return LocusSet(locus_set.id, locus_set.code, locus.id)
 
 
-def _commit_fields(
-    prefix: str, git_commit_hash: str, repo_uri: str, **fields: Any
-) -> dict[str, Any]:
-    return {
-        "code": f"{prefix}.{git_commit_hash}",
-        "name": f"{prefix}.{git_commit_hash}",
-        "git_repository_uri": repo_uri,
-        "git_commit_hash": git_commit_hash,
-        **fields,
-    }
-
-
-def _assembly_fields(pipeline: Pipeline, git_commit_hash: str) -> dict[str, Any]:
-    return _commit_fields(
-        _ASSEMBLY_PREFIX,
-        git_commit_hash,
-        pipeline.repo_uri,
+def _assembly_protocol(
+    pipeline_code: str, git_commit_hash: str, repo_uri: str
+) -> model.ProtocolForUpload:
+    return model.ProtocolForUpload(
+        pipeline_code=pipeline_code,
         protocol_type=enum.ProtocolType.ASSEMBLY,
+        git_repository_uri=repo_uri,
+        git_commit_hash=git_commit_hash,
     )
 
 
-def _profile_fields(
-    pipeline: Pipeline, git_commit_hash: str, locus_set_id: UUID | None = None
-) -> dict[str, Any]:
-    return _commit_fields(
-        _PROFILE_PREFIX,
-        git_commit_hash,
-        pipeline.repo_uri,
+def _profile_protocol(
+    pipeline_code: str, git_commit_hash: str, repo_uri: str, locus_set_code: str
+) -> model.ProtocolForUpload:
+    return model.ProtocolForUpload(
+        pipeline_code=pipeline_code,
         protocol_type=enum.ProtocolType.SEQ_PROFILE,
         seq_profile_type=enum.SeqProfileType.ALLELE,
-        locus_set_id=locus_set_id or pipeline.locus_set_id,
+        locus_set_code=locus_set_code,
+        git_repository_uri=repo_uri,
+        git_commit_hash=git_commit_hash,
     )
+
+
+def _new_assembly(pipeline: Pipeline) -> model.ProtocolForUpload:
+    """A new commit of the pipeline's assembly protocol."""
+    return _assembly_protocol(
+        pipeline.pipeline_code, _git_commit_hash(), pipeline.repo_uri
+    )
+
+
+def _new_profile(
+    pipeline: Pipeline, git_commit_hash: str | None = None
+) -> model.ProtocolForUpload:
+    """A new commit of the pipeline's profile protocol on its locus set."""
+    return _profile_protocol(
+        pipeline.pipeline_code,
+        git_commit_hash or _git_commit_hash(),
+        pipeline.repo_uri,
+        pipeline.locus_set.code,
+    )
+
+
+def _to_stored(protocol: model.ProtocolForUpload, **update: Any) -> model.Protocol:
+    """The protocol as refdata would store it, with its set ids filled in."""
+    return protocol.to_protocol().model_copy(update={"name": protocol.code, **update})
+
+
+def _create_profile_anchor(
+    env: Env, pipeline_code: str, repo_uri: str, locus_set: LocusSet
+) -> model.Protocol:
+    anchor = _profile_protocol(
+        pipeline_code, _git_commit_hash(), repo_uri, locus_set.code
+    )
+    return _create_protocol(env, _to_stored(anchor, locus_set_id=locus_set.id))
 
 
 @pytest.fixture
 def pipeline(env: Env) -> Pipeline:
+    pipeline_code = _pipeline_code()
     repo_uri = f"https://github.com/example/pipeline-{uuid4().hex}"
-    locus_id, locus_set_id = _create_locus_set(env)
-    pipeline = Pipeline(repo_uri, None, None, None, locus_id, locus_set_id)  # type: ignore[arg-type]
+    locus_set = _create_locus_set(env)
     assembly_anchor = _create_protocol(
-        env, model.Protocol(**_assembly_fields(pipeline, _git_commit_hash()))
+        env,
+        _to_stored(_assembly_protocol(pipeline_code, _git_commit_hash(), repo_uri)),
     )
-    profile_anchor = _create_protocol(
-        env, model.Protocol(**_profile_fields(pipeline, _git_commit_hash()))
-    )
+    profile_anchor = _create_profile_anchor(env, pipeline_code, repo_uri, locus_set)
     distance_protocol = _create_protocol(
         env,
         model.Protocol(
             code=f"SEQ_DISTANCE.{uuid4().hex}",
             protocol_type=enum.ProtocolType.SEQ_DISTANCE,
             seq_distance_type=enum.SeqDistanceType.ALLELE_HAMMING,
-            locus_set_id=locus_set_id,
+            locus_set_id=locus_set.id,
             is_integer_distance=True,
             max_stored_distance=100.0,
         ),
     )
     return Pipeline(
+        pipeline_code,
         repo_uri,
+        locus_set,
         assembly_anchor,
         profile_anchor,
         distance_protocol,
-        locus_id,
-        locus_set_id,
     )
 
 
@@ -221,10 +253,10 @@ def _profile_sample(
     return sample
 
 
-def _allele(pipeline: Pipeline) -> model.AlleleForUpload:
+def _allele(locus_set: LocusSet) -> model.AlleleForUpload:
     seq = "".join("ACGT"[int(x, 16) % 4] for x in uuid4().hex)
     return model.AlleleForUpload(
-        seq=seq, seq_format=enum.SeqFormat.STR_DNA, locus_id=pipeline.locus_id
+        seq=seq, seq_format=enum.SeqFormat.STR_DNA, locus_id=locus_set.locus_id
     )
 
 
@@ -235,9 +267,7 @@ class TestNewProtocolIsRegistered:
     def test_protocol_and_sample_are_stored(
         self, env: Env, ref_data: SeqUploadRefData, pipeline: Pipeline
     ) -> None:
-        protocol = model.ProtocolForUpload(
-            **_assembly_fields(pipeline, _git_commit_hash())
-        )
+        protocol = _new_assembly(pipeline)
         sample = _seq_sample(ref_data, protocol.id)
 
         batch_result = _upload(env, [sample], [protocol])
@@ -246,6 +276,7 @@ class TestNewProtocolIsRegistered:
         assert batch_result.has_log_code("a04e0236")
         stored = _protocols_by_code(env, protocol.code)
         assert [x.id for x in stored] == [model.Protocol.derive_id(protocol.code)]
+        assert stored[0].code.startswith(f"{pipeline.pipeline_code}.ASSEMBLY.")
         assert stored[0].git_repository_uri == pipeline.repo_uri
         assert sample.sample is not None
         assert sample.sample.code in _stored_sample_codes(env)
@@ -253,9 +284,7 @@ class TestNewProtocolIsRegistered:
     def test_child_may_reference_the_protocol_by_code(
         self, env: Env, ref_data: SeqUploadRefData, pipeline: Pipeline
     ) -> None:
-        protocol = model.ProtocolForUpload(
-            **_assembly_fields(pipeline, _git_commit_hash())
-        )
+        protocol = _new_assembly(pipeline)
         sample = create_sample_for_upload(
             ref_data, f"by_code_{uuid4().hex[:8]}", {"protocol_code": protocol.code}
         )
@@ -265,12 +294,25 @@ class TestNewProtocolIsRegistered:
         assert batch_result.status == EtlStatus.CREATED
         assert len(_protocols_by_code(env, protocol.code)) == 1
 
+    def test_renamed_repository_is_accepted(
+        self, env: Env, ref_data: SeqUploadRefData, pipeline: Pipeline
+    ) -> None:
+        """The anchor is found by pipeline code; the repository URI is descriptive."""
+        protocol = _assembly_protocol(
+            pipeline.pipeline_code,
+            _git_commit_hash(),
+            f"https://github.com/example/renamed-{uuid4().hex}",
+        )
+
+        batch_result = _upload(env, [_seq_sample(ref_data, protocol.id)], [protocol])
+
+        assert batch_result.status == EtlStatus.CREATED
+        assert len(_protocols_by_code(env, protocol.code)) == 1
+
     def test_verify_only_stores_nothing(
         self, env: Env, ref_data: SeqUploadRefData, pipeline: Pipeline
     ) -> None:
-        protocol = model.ProtocolForUpload(
-            **_assembly_fields(pipeline, _git_commit_hash())
-        )
+        protocol = _new_assembly(pipeline)
         sample = _seq_sample(ref_data, protocol.id)
 
         batch_result = _upload(env, [sample], [protocol], verify_only=True)
@@ -284,9 +326,7 @@ class TestNewProtocolIsRegistered:
     def test_same_protocol_again_is_skipped(
         self, env: Env, ref_data: SeqUploadRefData, pipeline: Pipeline
     ) -> None:
-        protocol = model.ProtocolForUpload(
-            **_assembly_fields(pipeline, _git_commit_hash())
-        )
+        protocol = _new_assembly(pipeline)
         first = _upload(env, [_seq_sample(ref_data, protocol.id)], [protocol])
         assert first.status == EtlStatus.CREATED
 
@@ -300,12 +340,8 @@ class TestNewProtocolIsRegistered:
     def test_stored_protocol_filled_in_by_refdata_is_kept(
         self, env: Env, ref_data: SeqUploadRefData, pipeline: Pipeline
     ) -> None:
-        fields = _assembly_fields(pipeline, _git_commit_hash())
-        protocol = model.ProtocolForUpload(**fields)
-        _create_protocol(
-            env,
-            model.Protocol(id=protocol.id, **{**fields, "description": "From refdata"}),
-        )
+        protocol = _new_assembly(pipeline)
+        _create_protocol(env, _to_stored(protocol, description="From refdata"))
 
         batch_result = _upload(env, [_seq_sample(ref_data, protocol.id)], [protocol])
 
@@ -317,9 +353,7 @@ class TestNewProtocolIsRegistered:
     def test_refdata_update_after_upload_succeeds(
         self, env: Env, ref_data: SeqUploadRefData, pipeline: Pipeline
     ) -> None:
-        protocol = model.ProtocolForUpload(
-            **_assembly_fields(pipeline, _git_commit_hash())
-        )
+        protocol = _new_assembly(pipeline)
         _upload(env, [_seq_sample(ref_data, protocol.id)], [protocol])
         stored = _protocols_by_code(env, protocol.code)[0]
 
@@ -370,9 +404,8 @@ class TestRejectedProtocolStoresNothing:
     def test_same_code_other_id(
         self, env: Env, ref_data: SeqUploadRefData, pipeline: Pipeline
     ) -> None:
-        fields = _assembly_fields(pipeline, _git_commit_hash())
-        _create_protocol(env, model.Protocol(**fields))
-        protocol = model.ProtocolForUpload(**fields)
+        protocol = _new_assembly(pipeline)
+        _create_protocol(env, _to_stored(protocol, id=uuid4()))
 
         self._assert_rejected(env, ref_data, protocol, "963202a5", 1)
 
@@ -382,71 +415,55 @@ class TestRejectedProtocolStoresNothing:
         git_commit_hash = _git_commit_hash()
         _create_protocol(
             env,
-            model.Protocol(
-                **_commit_fields(
-                    "JUNO_ASSEMBLY_V2",
-                    git_commit_hash,
-                    pipeline.repo_uri,
-                    protocol_type=enum.ProtocolType.ASSEMBLY,
-                )
+            _to_stored(
+                _assembly_protocol(_pipeline_code(), git_commit_hash, pipeline.repo_uri)
             ),
         )
-        protocol = model.ProtocolForUpload(
-            **_assembly_fields(pipeline, git_commit_hash)
+        protocol = _assembly_protocol(
+            pipeline.pipeline_code, git_commit_hash, pipeline.repo_uri
         )
 
         self._assert_rejected(env, ref_data, protocol, "963202a5", 0)
 
-    def test_same_id_other_locus_set(
+    def test_same_code_other_locus_set(
         self, env: Env, ref_data: SeqUploadRefData, pipeline: Pipeline
     ) -> None:
-        git_commit_hash = _git_commit_hash()
-        _, other_locus_set_id = _create_locus_set(env)
-        stored_fields = _profile_fields(pipeline, git_commit_hash, other_locus_set_id)
-        _create_protocol(
-            env,
-            model.Protocol(
-                id=model.Protocol.derive_id(stored_fields["code"]), **stored_fields
-            ),
-        )
-        protocol = model.ProtocolForUpload(**_profile_fields(pipeline, git_commit_hash))
+        protocol = _new_profile(pipeline)
+        other_locus_set = _create_locus_set(env)
+        _create_protocol(env, _to_stored(protocol, locus_set_id=other_locus_set.id))
 
         self._assert_rejected(env, ref_data, protocol, "963202a5", 1)
 
-    def test_no_anchor_in_repository(
+    def test_unknown_set_code(
         self, env: Env, ref_data: SeqUploadRefData, pipeline: Pipeline
     ) -> None:
-        protocol = model.ProtocolForUpload(
-            **_commit_fields(
-                _ASSEMBLY_PREFIX,
-                _git_commit_hash(),
-                f"https://github.com/example/unknown-{uuid4().hex}",
-                protocol_type=enum.ProtocolType.ASSEMBLY,
-            )
+        protocol = _profile_protocol(
+            pipeline.pipeline_code,
+            _git_commit_hash(),
+            pipeline.repo_uri,
+            f"TEST.UNKNOWN_{uuid4().hex}",
+        )
+
+        self._assert_rejected(env, ref_data, protocol, "b318eb37", 0)
+
+    def test_no_anchor_for_pipeline_code(
+        self, env: Env, ref_data: SeqUploadRefData, pipeline: Pipeline
+    ) -> None:
+        protocol = _assembly_protocol(
+            _pipeline_code(), _git_commit_hash(), pipeline.repo_uri
         )
 
         self._assert_rejected(env, ref_data, protocol, "97f7a4af", 0)
 
-    def test_other_code_prefix(
+    def test_no_anchor_on_locus_set(
         self, env: Env, ref_data: SeqUploadRefData, pipeline: Pipeline
     ) -> None:
-        protocol = model.ProtocolForUpload(
-            **_commit_fields(
-                "JUNO_ASSEMBLY_NEW",
-                _git_commit_hash(),
-                pipeline.repo_uri,
-                protocol_type=enum.ProtocolType.ASSEMBLY,
-            )
-        )
-
-        self._assert_rejected(env, ref_data, protocol, "97f7a4af", 0)
-
-    def test_anchor_with_other_locus_set(
-        self, env: Env, ref_data: SeqUploadRefData, pipeline: Pipeline
-    ) -> None:
-        _, other_locus_set_id = _create_locus_set(env)
-        protocol = model.ProtocolForUpload(
-            **_profile_fields(pipeline, _git_commit_hash(), other_locus_set_id)
+        other_locus_set = _create_locus_set(env)
+        protocol = _profile_protocol(
+            pipeline.pipeline_code,
+            _git_commit_hash(),
+            pipeline.repo_uri,
+            other_locus_set.code,
         )
 
         self._assert_rejected(env, ref_data, protocol, "97f7a4af", 0)
@@ -459,10 +476,8 @@ class TestNewProfileProtocol:
     def test_profile_with_batch_protocol_is_stored(
         self, env: Env, ref_data: SeqUploadRefData, pipeline: Pipeline
     ) -> None:
-        protocol = model.ProtocolForUpload(
-            **_profile_fields(pipeline, _git_commit_hash())
-        )
-        allele = _allele(pipeline)
+        protocol = _new_profile(pipeline)
+        allele = _allele(pipeline.locus_set)
         sample = _profile_sample(ref_data, protocol.id, allele)
 
         batch_result = _upload(env, [sample], [protocol], alleles=[allele])
@@ -470,12 +485,46 @@ class TestNewProfileProtocol:
         assert batch_result.status == EtlStatus.CREATED
         assert batch_result.samples[0].seq_profiles is not None
         assert batch_result.samples[0].seq_profiles[0].status == EtlStatus.CREATED
+        stored = _protocols_by_code(env, protocol.code)
+        assert [x.locus_set_id for x in stored] == [pipeline.locus_set.id]
+
+    def test_one_commit_on_two_locus_sets(
+        self, env: Env, ref_data: SeqUploadRefData, pipeline: Pipeline
+    ) -> None:
+        """One commit gives a protocol per locus set, e.g. a cgMLST and a wgMLST."""
+        other_locus_set = _create_locus_set(env)
+        _create_profile_anchor(
+            env, pipeline.pipeline_code, pipeline.repo_uri, other_locus_set
+        )
+        git_commit_hash = _git_commit_hash()
+        protocols = [
+            _new_profile(pipeline, git_commit_hash),
+            _profile_protocol(
+                pipeline.pipeline_code,
+                git_commit_hash,
+                pipeline.repo_uri,
+                other_locus_set.code,
+            ),
+        ]
+        alleles = [_allele(pipeline.locus_set), _allele(other_locus_set)]
+        samples = [
+            _profile_sample(ref_data, x.id, y)
+            for x, y in zip(protocols, alleles, strict=True)
+        ]
+
+        batch_result = _upload(env, samples, protocols, alleles=alleles)
+
+        assert batch_result.status == EtlStatus.CREATED
+        assert protocols[0].id != protocols[1].id
+        assert [
+            [x.locus_set_id for x in _protocols_by_code(env, y.code)] for y in protocols
+        ] == [[pipeline.locus_set.id], [other_locus_set.id]]
 
     def test_distance_update_covers_the_new_protocol(
         self, env: Env, ref_data: SeqUploadRefData, pipeline: Pipeline
     ) -> None:
         assert pipeline.profile_anchor.id is not None
-        anchor_allele = _allele(pipeline)
+        anchor_allele = _allele(pipeline.locus_set)
         first = _upload(
             env,
             [_profile_sample(ref_data, pipeline.profile_anchor.id, anchor_allele)],
@@ -486,10 +535,8 @@ class TestNewProfileProtocol:
         assert first.status == EtlStatus.CREATED
         assert first.samples[0].seq_profiles is not None
         anchor_profile_id = first.samples[0].seq_profiles[0].id
-        protocol = model.ProtocolForUpload(
-            **_profile_fields(pipeline, _git_commit_hash())
-        )
-        allele = _allele(pipeline)
+        protocol = _new_profile(pipeline)
+        allele = _allele(pipeline.locus_set)
 
         second = _upload(
             env,
@@ -533,9 +580,7 @@ class TestOrgUserRegistersProtocol:
         pipeline: Pipeline,
         org_user: model.User,
     ) -> None:
-        protocol = model.ProtocolForUpload(
-            **_assembly_fields(pipeline, _git_commit_hash())
-        )
+        protocol = _new_assembly(pipeline)
 
         batch_result = _upload(
             env, [_seq_sample(ref_data, protocol.id)], [protocol], user=org_user
@@ -547,7 +592,7 @@ class TestOrgUserRegistersProtocol:
     def test_protocol_crud_create_is_refused(
         self, env: Env, pipeline: Pipeline, org_user: model.User
     ) -> None:
-        protocol = model.Protocol(**_assembly_fields(pipeline, _git_commit_hash()))
+        protocol = _to_stored(_new_assembly(pipeline))
 
         with pytest.raises(UnauthorizedAuthError):
             env.app.handle(

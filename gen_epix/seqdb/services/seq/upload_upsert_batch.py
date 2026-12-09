@@ -97,9 +97,7 @@ def _create_batch_protocols(
     if not success:
         return False
     new_protocols = [
-        model.Protocol.model_validate(x.model_dump())
-        for x in pending_protocols
-        if x.id not in stored_protocol_map
+        x.to_protocol() for x in pending_protocols if x.id not in stored_protocol_map
     ]
     if new_protocols:
         self.service.repository.crud(

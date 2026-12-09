@@ -8,7 +8,8 @@ Tests cover:
 - _validate_props
 - _validate_protocol_type_dependencies
 - Serializers (_serialize_protocol_type, _serialize_ref_seq_id)
-- derive_id and PROTOCOL_ID_NAMESPACE (reproducible protocol ids)
+- derive_id and ID_NAMESPACE (reproducible protocol ids)
+- get_set_field, derive_code and split_code (the code of a pipeline's protocol)
 
 Note: is_integer_distance and max_stored_distance have no default value in the
 Protocol model, so they must be passed explicitly even when None (for non-
@@ -30,7 +31,7 @@ from gen_epix.seqdb.domain.enum import (
     SeqDistanceType,
     SeqProfileType,
 )
-from gen_epix.seqdb.domain.model.seq.protocol import PROTOCOL_ID_NAMESPACE, Protocol
+from gen_epix.seqdb.domain.model.seq.protocol import Protocol
 
 # ---------------------------------------------------------------------------
 # Module-level sample values
@@ -381,7 +382,7 @@ class TestProtocolDeriveId:
     """Tests for the reproducible protocol id, Protocol.derive_id."""
 
     def test_namespace_is_pinned(self) -> None:
-        assert PROTOCOL_ID_NAMESPACE == UUID("d77819e2-1cdd-499d-b268-41fd06ecbc5a")
+        assert Protocol.ID_NAMESPACE == UUID("d77819e2-1cdd-499d-b268-41fd06ecbc5a")
 
     def test_pinned_example(self) -> None:
         assert Protocol.derive_id("JUNO_ASSEMBLY.FALLBACK_DEFAULT") == UUID(
@@ -390,7 +391,7 @@ class TestProtocolDeriveId:
 
     def test_is_uuid5_of_namespace_and_code(self) -> None:
         code = "SEQUENCING.ILLUMINA"
-        assert Protocol.derive_id(code) == uuid5(PROTOCOL_ID_NAMESPACE, code)
+        assert Protocol.derive_id(code) == uuid5(Protocol.ID_NAMESPACE, code)
 
     @pytest.mark.parametrize(
         "code_a, code_b",
@@ -404,9 +405,139 @@ class TestProtocolDeriveId:
         assert Protocol.derive_id(code_a) != Protocol.derive_id(code_b)
 
     def test_exported_from_model_package(self) -> None:
-        assert model.PROTOCOL_ID_NAMESPACE is PROTOCOL_ID_NAMESPACE
         assert model.Protocol.derive_id is Protocol.derive_id
 
     def test_not_enforced_on_protocol(self) -> None:
         protocol = _make_protocol(id=uuid4())
         assert protocol.id != Protocol.derive_id(protocol.code)
+
+
+# ---------------------------------------------------------------------------
+# get_set_field, derive_code, split_code
+# ---------------------------------------------------------------------------
+
+_HASH = "5ba7d3295ba7d3295ba7d3295ba7d3295ba7d329"
+
+
+class TestProtocolGetSetField:
+    """Tests for the set a pipeline's protocol is identified by."""
+
+    @pytest.mark.parametrize(
+        "protocol_type, seq_profile_type, expected",
+        [
+            (ProtocolType.SEQ_CLASSIFICATION, None, "seq_category_set_id"),
+            (ProtocolType.SEQ_PROFILE, SeqProfileType.ALLELE, "locus_set_id"),
+            (ProtocolType.SEQ_PROFILE, SeqProfileType.MLVA, "locus_set_id"),
+            (ProtocolType.SEQ_PROFILE, SeqProfileType.LOCUS, "locus_set_id"),
+            (ProtocolType.SEQ_PROFILE, SeqProfileType.SNP, "ref_seq_id"),
+            (ProtocolType.SEQ_PROFILE, SeqProfileType.KMER, None),
+            (ProtocolType.ASSEMBLY, None, None),
+            (ProtocolType.AST_PREDICTION, None, None),
+        ],
+    )
+    def test_set_field(
+        self,
+        protocol_type: ProtocolType,
+        seq_profile_type: SeqProfileType | None,
+        expected: str | None,
+    ) -> None:
+        assert Protocol.get_set_field(protocol_type, seq_profile_type) == expected
+
+
+class TestProtocolDeriveCode:
+    """Tests for Protocol.derive_code and Protocol.split_code."""
+
+    @pytest.mark.parametrize(
+        "pipeline_code, protocol_type, set_code, version, expected",
+        [
+            (
+                "JUNO_WGMLST",
+                ProtocolType.SEQ_PROFILE,
+                "SALM.CGMLST",
+                _HASH,
+                f"JUNO_WGMLST.SEQ_PROFILE.SALM.CGMLST.{_HASH}",
+            ),
+            (
+                "JUNO_ASSEMBLY",
+                ProtocolType.ASSEMBLY,
+                None,
+                _HASH,
+                f"JUNO_ASSEMBLY.ASSEMBLY.{_HASH}",
+            ),
+            (
+                "JUNO_TYPING",
+                ProtocolType.SEQ_CLASSIFICATION,
+                "SALM.SEROTYPE",
+                "FALLBACK_DEFAULT",
+                "JUNO_TYPING.SEQ_CLASSIFICATION.SALM.SEROTYPE.FALLBACK_DEFAULT",
+            ),
+            (
+                "PIPE2",
+                ProtocolType.SEQ_PROFILE,
+                "SALM.TYP.MLVA",
+                _HASH,
+                f"PIPE2.SEQ_PROFILE.SALM.TYP.MLVA.{_HASH}",
+            ),
+        ],
+    )
+    def test_derive_and_split(
+        self,
+        pipeline_code: str,
+        protocol_type: ProtocolType,
+        set_code: str | None,
+        version: str,
+        expected: str,
+    ) -> None:
+        code = Protocol.derive_code(pipeline_code, protocol_type, set_code, version)
+        assert code == expected
+        assert Protocol.split_code(code) == (
+            pipeline_code,
+            protocol_type,
+            set_code,
+            version,
+        )
+
+    def test_same_commit_other_set_gives_other_code(self) -> None:
+        cgmlst = Protocol.derive_code(
+            "PIPE", ProtocolType.SEQ_PROFILE, "SALM.CGMLST", _HASH
+        )
+        wgmlst = Protocol.derive_code(
+            "PIPE", ProtocolType.SEQ_PROFILE, "SALM.WGMLST", _HASH
+        )
+        assert Protocol.derive_id(cgmlst) != Protocol.derive_id(wgmlst)
+
+    @pytest.mark.parametrize(
+        "pipeline_code, set_code, version",
+        [
+            ("juno", None, _HASH),
+            ("JUNO.X", None, _HASH),
+            ("", None, _HASH),
+            ("JUNO", "SALM..CGMLST", _HASH),
+            ("JUNO", ".SALM", _HASH),
+            ("JUNO", "", _HASH),
+            ("JUNO", None, _HASH.upper()),
+            ("JUNO", None, _HASH[:-1]),
+            ("JUNO", None, "fallback_default"),
+        ],
+    )
+    def test_invalid_parts_raise(
+        self, pipeline_code: str, set_code: str | None, version: str
+    ) -> None:
+        with pytest.raises(ValueError):
+            Protocol.derive_code(
+                pipeline_code, ProtocolType.ASSEMBLY, set_code, version
+            )
+
+    @pytest.mark.parametrize(
+        "code",
+        [
+            "SEQUENCING.ILLUMINA",
+            "JUNO_ASSEMBLY.FALLBACK_DEFAULT",
+            f"JUNO_ASSEMBLY.{_HASH}",
+            f"JUNO_ASSEMBLY.NOT_A_TYPE.{_HASH}",
+            "JUNO_ASSEMBLY.ASSEMBLY.v1.2",
+        ],
+    )
+    def test_split_rejects_codes_not_derived(self, code: str) -> None:
+        with pytest.raises(ValueError):
+            Protocol.split_code(code)

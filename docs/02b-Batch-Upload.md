@@ -238,12 +238,12 @@ two kinds:
 | Field | Contents | Created with |
 |---|---|---|
 | `alleles` | New alleles referenced by the batch's allele profiles; the id is the sequence hash | `CREATE_SOME`, or `UPSERT_SOME` unless `on_exists=ERROR` |
-| `protocols` | New commit-derived protocols of known pipelines (`ProtocolForUpload`); rules in the `UploadSamplesCommand` docstring | `CREATE_SOME` only: an upload never updates a stored protocol |
+| `protocols` | New commits of known pipelines' protocols (`ProtocolForUpload`); rules in [SEQDB Protocols](./02c-Protocols.md) §6 | `CREATE_SOME` only: an upload never updates a stored protocol |
 
 Both are created at the start of the upsert, before the samples. `merge` combines them
 across batches and `subset` drops the ones no remaining child references. (Source:
-`gen_epix/seqdb/domain/model/seq/upload.py#L740-L784`; Source:
-`gen_epix/seqdb/domain/model/seq/upload.py#L920-L993`; Source:
+`gen_epix/seqdb/domain/model/seq/upload.py#L837-L880`; Source:
+`gen_epix/seqdb/domain/model/seq/upload.py#L925-L1090`; Source:
 `gen_epix/seqdb/services/seq/upload_upsert_batch.py#L15-L116`)
 
 ### Pending Link Objects
@@ -262,7 +262,7 @@ and are reset at the start of every upload. (Source:
 | Full protocol records | SEQDB | `_read_protocols` reads stored ids with `READ_SOME` and takes pending ones from memory; a pending id is never passed to `READ_SOME`, which raises on a missing id |
 
 (Source: `gen_epix/commondb/services/upload.py#L1872-L1963`; Source:
-`gen_epix/seqdb/services/seq/upload_verify_batch_protocols.py#L117-L156`)
+`gen_epix/seqdb/services/seq/upload_verify_batch_protocols.py#L138-L177`)
 
 ---
 
@@ -293,7 +293,8 @@ routes in general.
 
 ## 10. Worked Example: SEQDB Protocols in a Sample Upload
 
-A batch with one new juno-assembly commit protocol and a sample whose sequence uses it:
+A batch with a protocol for one new commit of a known assembly pipeline, and a sample whose
+sequence uses it:
 
 ```text
 upload_batch(cmd)
@@ -324,21 +325,24 @@ upload_batch(cmd)
 
 (Source: `gen_epix/seqdb/services/seq/upload.py#L37-L84`)
 
-**Step 1, `_verify_batch_protocols`.** One query reads the stored protocols that match any
-batch protocol by id, by code or by git commit hash. Per batch protocol:
+**Step 1, `_verify_batch_protocols`.** The set codes of the batch protocols are resolved to
+set ids first; an unknown set code is batch error `b318eb37`. Then one query reads the
+stored protocols that match any batch protocol by id, by code or by git commit hash. Per
+batch protocol:
 
 | Situation | Result |
 |---|---|
 | A stored protocol is the same protocol | Info `0f91a012`; not made pending, since the stored one is found anyway |
-| A stored protocol matches by id, code, or protocol type and git commit hash, but differs | Batch error `963202a5` |
-| No match, and a stored protocol of the same pipeline exists (the anchor) | Accepted: made pending. Info `d4278ece` if no child references it |
+| A stored protocol matches by id, by code, or by protocol type, git commit hash and set, but differs | Batch error `963202a5` |
+| No match, and a stored protocol of the same pipeline and set exists (the anchor) | Accepted: made pending. Info `d4278ece` if no child references it |
 | No match and no anchor | Batch error `97f7a4af` |
 
-Two new batch protocols with the same protocol type and git commit hash also conflict
-(`963202a5`), as in the protocol CRUD service. If any batch protocol is rejected, none is
-made pending, and the batch error stops the whole batch. (Source:
-`gen_epix/seqdb/services/seq/upload_verify_batch_protocols.py#L50-L114`; Source:
-`gen_epix/seqdb/services/seq/upload_verify_batch_protocols.py#L187-L272`)
+Two new batch protocols with the same code, or the same protocol type, git commit hash and
+set, also conflict (`963202a5`), as in the protocol CRUD service. What the same protocol,
+the set and the anchor are is in [SEQDB Protocols](./02c-Protocols.md) §5 and §6. If any
+batch protocol is rejected, none is made pending, and the batch error stops the whole
+batch. (Source: `gen_epix/seqdb/services/seq/upload_verify_batch_protocols.py#L67-L135`;
+Source: `gen_epix/seqdb/services/seq/upload_verify_batch_protocols.py#L180-L362`)
 
 **Upsert, `_create_batch_protocols`.** The pending ids are read again: a parallel upload may
 have created some since verification. Those are skipped if they are the same protocol, by
@@ -365,8 +369,8 @@ active one, so it reads the protocols created earlier in the same upload. (Sourc
 - `gen_epix/commondb/services/upload.py#L30-L2500`
 - `gen_epix/fastapp/model.py#L619-L640`
 - `gen_epix/seqdb/services/seq/upload.py#L20-L97`
-- `gen_epix/seqdb/domain/model/seq/upload.py#L55-L993`
-- `gen_epix/seqdb/services/seq/upload_verify_batch_protocols.py#L1-L287`
+- `gen_epix/seqdb/domain/model/seq/upload.py#L55-L1090`
+- `gen_epix/seqdb/services/seq/upload_verify_batch_protocols.py#L1-L379`
 - `gen_epix/seqdb/services/seq/upload_upsert_batch.py#L15-L116`
 - `gen_epix/casedb/services/case/upload.py#L37-L613`
 - `gen_epix/omopdb/services/omop/upload.py#L21-L130`

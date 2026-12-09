@@ -14,6 +14,7 @@ Gen-EpiX is the backend of a genomic epidemiology platform. It includes four Fas
 | 02 | [Architecture](./02-Architecture.md) | Principles, system composition, app variants, layering, command model |
 | 02a | [Fastapp Framework](./02a-Fastapp-Framework.md) | Full framework internals reference (domain, model, app, services, repositories) |
 | 02b | [Batch Upload](./02b-Batch-Upload.md) | Upload commands: payload, options, verification, upsert, results, adding an upload |
+| 02c | [SEQDB Protocols](./02c-Protocols.md) | Protocol identity (pipeline × set × version), derived codes and ids, uniqueness, what an upload may register |
 | 03 | [Security](./03-Security.md) | Authentication pipeline, authorization model, trust boundaries, risk modes |
 | 04 | [API Surface](./04-API-Surface.md) | Endpoint families, contracts, CRUD generation, OpenAPI |
 | 05 | [Configuration & Runtime](./05-Configuration-and-Runtime.md) | Settings model, Dynaconf, IDP/repo modes, startup lifecycle, logging |
@@ -46,6 +47,7 @@ Gen-EpiX is the backend of a genomic epidemiology platform. It includes four Fas
 
 For framework internals, read [02a-Fastapp-Framework](./02a-Fastapp-Framework.md) after chapter 02.
 For how upload commands verify and store a batch, read [02b-Batch-Upload](./02b-Batch-Upload.md) after chapter 02.
+For how SEQDB protocols are identified and versioned, read [02c-Protocols](./02c-Protocols.md) after 02b.
 For a full app assembly walkthrough, read [08a-App-Composition-Walkthrough](./08a-App-Composition-Walkthrough.md) after chapter 08.
 
 ---

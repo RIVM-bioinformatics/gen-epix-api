@@ -3,7 +3,7 @@
 import datetime
 import json
 from collections.abc import Iterable, Sequence
-from typing import Any, ClassVar, Self
+from typing import Any, ClassVar, Self, cast
 from uuid import UUID
 
 from pydantic import Field, computed_field, model_validator
@@ -478,30 +478,102 @@ class AlleleForUpload(Allele):
 
 
 class ProtocolForUpload(Protocol):
-    """Represents a new commit-derived protocol of a known pipeline, for upload.
+    """Represents a new commit of a known pipeline's protocol, for upload.
 
     A sample upload registers it in the same unit of work as its samples. Whether the
     upload accepts it, given the protocols already stored, is decided by the upload
     itself (see UploadSamplesCommand); this model only checks the protocol on its own.
 
-    Model validation: git_repository_uri and git_commit_hash are required, the
-    protocol type must be in ProtocolTypeSet.REGISTRABLE_IN_UPLOAD, and the code must
-    be ``<prefix>.<git_commit_hash>`` with a non-empty prefix. The id must equal
-    Protocol.derive_id(code); a null id is replaced by it.
+    The protocol is given by its parts: the pipeline code, the protocol type, the code of
+    the set its results are expressed against (see Protocol.get_set_field) and the git
+    commit hash. The code and the id follow from them (Protocol.derive_code and
+    Protocol.derive_id). The upload resolves the set code to the set's id.
+
+    Model validation: git_repository_uri and git_commit_hash are required, and the
+    protocol type must be in ProtocolTypeSet.REGISTRABLE_IN_UPLOAD. The set code of the
+    protocol type's set field is required, and no other set may be given. An empty code
+    and a null id are derived; a given code or id must equal the derived one.
     """
 
     ENTITY: ClassVar = Protocol.model_entity().clone(update={"persistable": False})
     NAME: ClassVar = "ProtocolForUpload"
+    # The set code field of each set id field
+    SET_CODE_FIELDS: ClassVar[dict[str, str]] = {
+        "locus_set_id": "locus_set_code",
+        "seq_category_set_id": "seq_category_set_code",
+        "ref_seq_id": "ref_seq_code",
+    }
 
     id: UUID = Field(
         default=NULL_ID,
         description="The UUID of the protocol. Must equal Protocol.derive_id(code). If "
         "the null ID is put, it is derived from the code.",
     )
+    code: str = Field(
+        default="",
+        description="The code of the protocol. Must equal Protocol.derive_code of the "
+        "protocol's parts. If empty, it is derived from them.",
+        max_length=255,
+    )
+    pipeline_code: str = Field(
+        description="The stable code of the pipeline, the first part of the protocol "
+        "code. It does not change when the pipeline's repository is renamed.",
+        max_length=255,
+    )
+    locus_set_code: str | None = Field(
+        default=None,
+        description="The code of the locus set, for a locus-based SEQ_PROFILE protocol. "
+        "The upload resolves it to locus_set_id.",
+        max_length=255,
+    )
+    seq_category_set_code: str | None = Field(
+        default=None,
+        description="The code of the seq category set, for a SEQ_CLASSIFICATION "
+        "protocol. The upload resolves it to seq_category_set_id.",
+        max_length=255,
+    )
+    ref_seq_code: str | None = Field(
+        default=None,
+        description="The code of the reference sequence, for a reference-based "
+        "SEQ_PROFILE protocol. The upload resolves it to ref_seq_id.",
+        max_length=255,
+    )
+
+    @model_validator(mode="before")
+    @classmethod
+    def _fill_set_id_placeholder(cls, data: Any) -> Any:
+        """Put the null id in a set id field whose set is given by code.
+
+        Protocol requires the set id of some protocol types; the upload fills it in from
+        the code.
+        """
+        if not isinstance(data, dict):
+            return data
+        data = dict(data)
+        for set_id_field, set_code_field in cls.SET_CODE_FIELDS.items():
+            if data.get(set_code_field) and data.get(set_id_field) is None:
+                data[set_id_field] = NULL_ID
+        return data
+
+    def get_set_code(self) -> str | None:
+        """Return the code of the set this protocol is identified by, None if none."""
+        set_field = self.get_set_field(self.protocol_type, self.seq_profile_type)
+        if set_field is None:
+            return None
+        return cast(str | None, getattr(self, self.SET_CODE_FIELDS[set_field]))
+
+    def get_derived_code(self) -> str:
+        """Return the code derived from this protocol's parts."""
+        return self.derive_code(
+            self.pipeline_code,
+            self.protocol_type,
+            self.get_set_code(),
+            cast(str, self.git_commit_hash),
+        )
 
     @model_validator(mode="after")
     def _validate_registrable(self) -> Self:
-        """Require a commit-derived protocol of a registrable type and derive its id."""
+        """Require a commit of a registrable type, and derive its code and id."""
         if self.git_repository_uri is None or self.git_commit_hash is None:
             raise ValueError(
                 "git_repository_uri and git_commit_hash must be filled for a protocol "
@@ -512,11 +584,30 @@ class ProtocolForUpload(Protocol):
                 f"Protocols of type {self.protocol_type.name} cannot be registered by "
                 "an upload."
             )
-        prefix, _, suffix = self.code.rpartition(".")
-        if not prefix or suffix != self.git_commit_hash:
+        set_field = self.get_set_field(self.protocol_type, self.seq_profile_type)
+        for set_id_field, set_code_field in self.SET_CODE_FIELDS.items():
+            if set_id_field == set_field:
+                if not getattr(self, set_code_field):
+                    raise ValueError(
+                        f"{set_code_field} must be filled for a protocol for upload of "
+                        f"type {self.protocol_type.name}."
+                    )
+            elif (
+                getattr(self, set_code_field) is not None
+                or getattr(self, set_id_field) is not None
+            ):
+                raise ValueError(
+                    f"{set_code_field} and {set_id_field} must be empty for a protocol "
+                    f"for upload of type {self.protocol_type.name}: its set is "
+                    f"{set_field or 'none'}."
+                )
+        derived_code = self.get_derived_code()
+        if not self.code:
+            self.code = derived_code
+        elif self.code != derived_code:
             raise ValueError(
-                f"Protocol code {self.code} must be <prefix>.<git_commit_hash>, with "
-                f"git_commit_hash {self.git_commit_hash}."
+                f"Protocol code {self.code} must equal {derived_code}, derived from its "
+                "pipeline_code, protocol_type, set code and git_commit_hash."
             )
         derived_id = self.derive_id(self.code)
         if self.id == NULL_ID:
@@ -527,6 +618,12 @@ class ProtocolForUpload(Protocol):
                 f"{self.code}."
             )
         return self
+
+    def to_protocol(self) -> Protocol:
+        """Return the protocol to store, without the upload-only fields."""
+        return Protocol.model_validate(
+            self.model_dump(include=set(Protocol.model_fields))
+        )
 
 
 class SeqClassificationForUpload(SeqClassification, ValidateRefDataIdCodeMixin):

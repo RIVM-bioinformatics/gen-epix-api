@@ -44,9 +44,6 @@ from gen_epix.fastapp.services.auth import IdentityProvider as IdentityProvider
 from gen_epix.fastapp.services.auth import IDPUser as IDPUser
 from gen_epix.seqdb.domain import enum
 from gen_epix.seqdb.domain.model.file import File as File
-from gen_epix.seqdb.domain.model.seq import (
-    PROTOCOL_ID_NAMESPACE as PROTOCOL_ID_NAMESPACE,
-)
 from gen_epix.seqdb.domain.model.seq import Allele as Allele
 from gen_epix.seqdb.domain.model.seq import AlleleForUpload as AlleleForUpload
 from gen_epix.seqdb.domain.model.seq import AstMeasurement as AstMeasurement

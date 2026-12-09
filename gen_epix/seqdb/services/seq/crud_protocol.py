@@ -43,12 +43,18 @@ def seq_service_crud_protocol(
 def _validate_protocol_creation(
     service: BaseSeqService, user_id: UUID | None, protocols: list[model.Protocol]
 ) -> None:
-    """Reject duplicate protocol type and commit-hash pairs."""
+    """Reject a second protocol of the same commit, protocol type and set.
+
+    One commit may give several protocols of one type, one per set its results are
+    expressed against (see docs/02c-Protocols.md), but not two for the same set.
+    """
     commit_hashes = {
         protocol.git_commit_hash
         for protocol in protocols
         if protocol.git_commit_hash is not None
     }
+    if not commit_hashes:
+        return
     with service.repository.uow() as uow:
         existing_protocols: list[model.Protocol] = service.repository.crud(
             uow,
@@ -59,14 +65,23 @@ def _validate_protocol_creation(
                 key="git_commit_hash", members=frozenset(commit_hashes)
             ),
         )
-    seen: set[tuple[ProtocolType, str]] = set()
+    seen: set[tuple[ProtocolType, str, UUID | None, UUID | None, UUID | None]] = set()
     for protocol in existing_protocols + protocols:
         if protocol.git_commit_hash is None:
             continue
-        identifier = (protocol.protocol_type, protocol.git_commit_hash)
+        identifier = (
+            protocol.protocol_type,
+            protocol.git_commit_hash,
+            protocol.ref_seq_id,
+            protocol.seq_category_set_id,
+            protocol.locus_set_id,
+        )
         if identifier in seen:
             raise ValueError(
-                f"Protocol with protocol_type {protocol.protocol_type} and git_commit_hash {protocol.git_commit_hash} already exists, cannot create another"
+                f"Protocol with protocol_type {protocol.protocol_type}, git_commit_hash "
+                f"{protocol.git_commit_hash}, ref_seq_id {protocol.ref_seq_id}, "
+                f"seq_category_set_id {protocol.seq_category_set_id} and locus_set_id "
+                f"{protocol.locus_set_id} already exists, cannot create another"
             )
         seen.add(identifier)
 

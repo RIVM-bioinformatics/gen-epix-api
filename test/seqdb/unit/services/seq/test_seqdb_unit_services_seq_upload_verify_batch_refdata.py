@@ -765,9 +765,10 @@ class TestAlleleProfiles(BaseSnpUploadTestCase):
         """
         locus_set_id = uuid4()
         protocol = model.ProtocolForUpload(
-            code="JUNO_WGMLST.SALM.CGMLST." + "a" * 40,
+            pipeline_code="JUNO_WGMLST",
             protocol_type=enum.ProtocolType.SEQ_PROFILE,
             seq_profile_type=enum.SeqProfileType.ALLELE,
+            locus_set_code="SALM.CGMLST",
             locus_set_id=locus_set_id,
             git_repository_uri="https://github.com/example/juno-cgmlst",
             git_commit_hash="a" * 40,

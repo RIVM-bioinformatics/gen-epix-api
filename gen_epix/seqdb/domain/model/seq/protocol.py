@@ -1,10 +1,11 @@
 """Define seqdb domain models for domain.model.seq.protocol."""
 
 import json
+import re
 import string
 from datetime import datetime, timezone
 from enum import IntEnum
-from typing import Annotated, Any, ClassVar, Final, Self
+from typing import Annotated, Any, ClassVar, Self
 from urllib.parse import urlparse
 from uuid import UUID, uuid5
 
@@ -26,33 +27,6 @@ from gen_epix.seqdb.domain.model.seq.category import SeqCategorySet
 from gen_epix.seqdb.domain.model.seq.locus import LocusSet
 from gen_epix.seqdb.domain.model.seq.ref_seq import RefSeq
 
-# Namespace of the reproducible protocol ids, see Protocol.derive_id. Changing it changes
-# every protocol id.
-PROTOCOL_ID_NAMESPACE: Final[UUID] = UUID("d77819e2-1cdd-499d-b268-41fd06ecbc5a")
-
-
-def _create_field_description(
-    required_protocol_types: frozenset[ProtocolType],
-    optional_protocol_types: frozenset[ProtocolType],
-) -> str:
-    """Helper function to create field descriptions based on protocol type dependencies."""
-    description = ""
-    if required_protocol_types:
-        description += (
-            "Required for protocols of type "
-            + ", ".join(sorted(x.name for x in required_protocol_types))
-            + "."
-        )
-        if optional_protocol_types:
-            description += " "
-    if optional_protocol_types:
-        description += (
-            "Optional for protocols of type "
-            + ", ".join(sorted(x.name for x in optional_protocol_types))
-            + "."
-        )
-    return description
-
 
 class Protocol(Model):
     """Represents an analytical method for deriving results from source data.
@@ -71,7 +45,51 @@ class Protocol(Model):
 
     Model serialization: Enum fields are emitted as integer values and linked
     reference-sequence and locus-set identifiers are emitted as strings.
+
+    A protocol of a versioned pipeline is identified by its pipeline, the set its results
+    are expressed against and the version, in its code (see derive_code). See
+    docs/02c-Protocols.md.
     """
+
+    # Namespace of the reproducible protocol ids, see derive_id. Changing it changes
+    # every protocol id.
+    ID_NAMESPACE: ClassVar[UUID] = UUID("d77819e2-1cdd-499d-b268-41fd06ecbc5a")
+    # The version part of the code of a pipeline's protocol for results without a known
+    # commit, in place of the git commit hash
+    FALLBACK_VERSION: ClassVar[str] = "FALLBACK_DEFAULT"
+    # A pipeline code: upper case, digits and underscores, no dots
+    PIPELINE_CODE_PATTERN: ClassVar[re.Pattern[str]] = re.compile(r"[A-Z][A-Z0-9_]*")
+    # A set code: dot-separated parts of letters, digits, underscores and hyphens
+    SET_CODE_PATTERN: ClassVar[re.Pattern[str]] = re.compile(
+        r"[A-Za-z0-9_-]+(?:\.[A-Za-z0-9_-]+)*"
+    )
+    # A version: a lower-case git commit hash, or FALLBACK_VERSION
+    VERSION_PATTERN: ClassVar[re.Pattern[str]] = re.compile(
+        r"[0-9a-f]{40}|FALLBACK_DEFAULT"
+    )
+
+    @staticmethod
+    def _create_field_description(
+        required_protocol_types: frozenset[ProtocolType],
+        optional_protocol_types: frozenset[ProtocolType],
+    ) -> str:
+        """Create a field description from the protocol types that need the field."""
+        description = ""
+        if required_protocol_types:
+            description += (
+                "Required for protocols of type "
+                + ", ".join(sorted(x.name for x in required_protocol_types))
+                + "."
+            )
+            if optional_protocol_types:
+                description += " "
+        if optional_protocol_types:
+            description += (
+                "Optional for protocols of type "
+                + ", ".join(sorted(x.name for x in optional_protocol_types))
+                + "."
+            )
+        return description
 
     ENTITY: ClassVar = Entity(
         snake_case_plural_name="protocols",
@@ -211,9 +229,9 @@ class Protocol(Model):
     def derive_id(code: str) -> UUID:
         """Return the reproducible id of the protocol with this code.
 
-        The id is the uuid5 of the code, as given, in PROTOCOL_ID_NAMESPACE. The model
-        itself does not require its id to equal it; uploads and reference data that need
-        reproducible ids enforce it.
+        The id is the uuid5 of the code, as given, in ID_NAMESPACE. The model itself does
+        not require its id to equal it; uploads and reference data that need reproducible
+        ids enforce it.
 
         Args:
             code: The protocol code, used as-is.
@@ -221,7 +239,103 @@ class Protocol(Model):
         Returns:
             The id derived from the code.
         """
-        return uuid5(PROTOCOL_ID_NAMESPACE, code)
+        return uuid5(Protocol.ID_NAMESPACE, code)
+
+    @staticmethod
+    def get_set_field(
+        protocol_type: ProtocolType, seq_profile_type: SeqProfileType | None
+    ) -> str | None:
+        """Return the field of the set a versioned pipeline's protocol is identified by.
+
+        It is the set the protocol's results are expressed against: the seq category set
+        of a classification, the locus set of a locus-based profile and the reference
+        sequence of a reference-based profile. Other protocol types are identified without
+        a set.
+
+        Args:
+            protocol_type: The protocol type.
+            seq_profile_type: The profile type, for a SEQ_PROFILE protocol.
+
+        Returns:
+            ``seq_category_set_id``, ``locus_set_id``, ``ref_seq_id`` or None.
+        """
+        if protocol_type == ProtocolType.SEQ_CLASSIFICATION:
+            return "seq_category_set_id"
+        if protocol_type == ProtocolType.SEQ_PROFILE:
+            if seq_profile_type in enum.SeqProfileTypeSet.LOCUS_SET_BASED.value:
+                return "locus_set_id"
+            if seq_profile_type in enum.SeqProfileTypeSet.REF_SEQ_BASED.value:
+                return "ref_seq_id"
+        return None
+
+    @staticmethod
+    def derive_code(
+        pipeline_code: str,
+        protocol_type: ProtocolType,
+        set_code: str | None,
+        version: str,
+    ) -> str:
+        """Return the code of one version of a pipeline's protocol for one set.
+
+        The code is ``<pipeline_code>.<PROTOCOL_TYPE>[.<set_code>].<version>``. The parts
+        are the protocol's identity: one commit of a pipeline gives one protocol per
+        protocol type and set it produces results for. See docs/02c-Protocols.md.
+
+        Args:
+            pipeline_code: The stable code of the pipeline, matching PIPELINE_CODE_PATTERN.
+            protocol_type: The protocol type.
+            set_code: The code of the set the protocol is identified by (see
+                get_set_field), or None for a protocol type identified without one.
+            version: The lower-case git commit hash, or FALLBACK_VERSION.
+
+        Returns:
+            The protocol code.
+
+        Raises:
+            ValueError: A part does not match its pattern.
+        """
+        if not Protocol.PIPELINE_CODE_PATTERN.fullmatch(pipeline_code):
+            raise ValueError(
+                f"Pipeline code {pipeline_code!r} must be upper case letters, digits and "
+                "underscores, starting with a letter."
+            )
+        if set_code is not None and not Protocol.SET_CODE_PATTERN.fullmatch(set_code):
+            raise ValueError(
+                f"Set code {set_code!r} must be dot-separated parts of letters, digits, "
+                "underscores and hyphens."
+            )
+        if not Protocol.VERSION_PATTERN.fullmatch(version):
+            raise ValueError(
+                f"Version {version!r} must be a lower-case 40-character git commit hash "
+                f"or {Protocol.FALLBACK_VERSION}."
+            )
+        parts = [pipeline_code, protocol_type.name, set_code, version]
+        return ".".join(x for x in parts if x is not None)
+
+    @staticmethod
+    def split_code(code: str) -> tuple[str, ProtocolType, str | None, str]:
+        """Split a code made by derive_code into its parts.
+
+        Args:
+            code: The protocol code.
+
+        Returns:
+            The pipeline code, protocol type, set code (None if absent) and version.
+
+        Raises:
+            ValueError: The code was not made by derive_code.
+        """
+        parts = code.split(".")
+        if len(parts) < 3 or parts[1] not in ProtocolType.__members__:
+            raise ValueError(
+                f"Protocol code {code!r} is not <pipeline_code>.<PROTOCOL_TYPE>"
+                "[.<set_code>].<version>."
+            )
+        set_code = ".".join(parts[2:-1]) or None
+        protocol_type = ProtocolType[parts[1]]
+        if Protocol.derive_code(parts[0], protocol_type, set_code, parts[-1]) != code:
+            raise ValueError(f"Protocol code {code!r} is not a derived protocol code.")
+        return parts[0], protocol_type, set_code, parts[-1]
 
     @field_validator("valid_start_datetime", "valid_end_datetime", mode="before")
     @classmethod
