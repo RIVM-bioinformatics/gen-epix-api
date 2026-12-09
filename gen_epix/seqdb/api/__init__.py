@@ -4,6 +4,9 @@
 from gen_epix.commondb.api import (
     UpdateUserOwnOrganizationRequestBody as UpdateUserOwnOrganizationRequestBody,
 )
+from gen_epix.commondb.api.trace_schema import (
+    AddTracesRequestBody as AddTracesRequestBody,
+)
 from gen_epix.seqdb.api.file_schema import (
     CreateFileRequestBody as CreateFileRequestBody,
 )

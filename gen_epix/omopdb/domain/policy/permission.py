@@ -82,6 +82,8 @@ class RoleGenerator(CommonRoleGenerator):
             (command.RetrievePersonsByIdCommand, PermissionTypeSet.E),
             (command.RetrievePersonsByQueryCommand, PermissionTypeSet.E),
             (command.RetrieveSpecimenIdsByCohortIdsCommand, PermissionTypeSet.E),
+            (command.AddCohortTracesCommand, PermissionTypeSet.E),
+            (command.AddSpecimenTracesCommand, PermissionTypeSet.E),
             (command.UploadPersonsCommand, PermissionTypeSet.E),
             (command.SourceToConceptMapCrudCommand, PermissionTypeSet.CRUD),
             (command.SpecimenCrudCommand, PermissionTypeSet.CRUD),
