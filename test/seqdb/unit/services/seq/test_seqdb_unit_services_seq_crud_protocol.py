@@ -4,7 +4,7 @@ from uuid import uuid4
 
 import pytest
 
-from gen_epix.seqdb.domain.enum import ProtocolType
+from gen_epix.seqdb.domain.enum import ProtocolType, SeqProfileType
 from gen_epix.seqdb.domain.model.seq.protocol import Protocol
 from gen_epix.seqdb.services.seq.crud_protocol import (
     _validate_protocol_creation,
@@ -58,6 +58,31 @@ def test_protocol_creation_allows_same_hash_for_different_types() -> None:
             )
         ],
     )
+
+
+def _allele_protocol(locus_set_id) -> Protocol:
+    return Protocol(
+        code=f"protocol-{uuid4()}",
+        protocol_type=ProtocolType.SEQ_PROFILE,
+        seq_profile_type=SeqProfileType.ALLELE,
+        locus_set_id=locus_set_id,
+        git_commit_hash=_COMMIT_HASH,
+    )
+
+
+def test_protocol_creation_allows_same_commit_on_another_set() -> None:
+    """One commit may give a protocol per set its profiles are on."""
+    service = _service([_allele_protocol(uuid4())])
+
+    _validate_protocol_creation(service, None, [_allele_protocol(uuid4())])
+
+
+def test_protocol_creation_rejects_same_commit_on_the_same_set() -> None:
+    locus_set_id = uuid4()
+    service = _service([_allele_protocol(locus_set_id)])
+
+    with pytest.raises(ValueError, match="already exists"):
+        _validate_protocol_creation(service, None, [_allele_protocol(locus_set_id)])
 
 
 def test_protocol_update_rejects_protocol_type_change() -> None:
