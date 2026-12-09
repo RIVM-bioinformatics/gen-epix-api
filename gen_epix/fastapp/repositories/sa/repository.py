@@ -1258,7 +1258,11 @@ class SARepository(BaseRepository):
             if session.get_bind().dialect.delete_returning:
                 return [row[0] for row in session.execute(stmt.returning(id_column))]
             # Dialect without DELETE ... RETURNING: read the ids with the same WHERE
-            # clause, in the same transaction, then delete
+            # clause, in the same transaction, then delete. Best effort, and not
+            # covered by tests: every dialect we support has RETURNING. The ids may
+            # differ from the deleted rows: with a limit the subquery has no ORDER
+            # BY, so the two statements may pick different rows, and rows inserted
+            # by another transaction between them are deleted but not returned.
             select_stmt = select(id_column)
             if stmt.whereclause is not None:
                 select_stmt = select_stmt.where(stmt.whereclause)
