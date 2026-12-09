@@ -94,7 +94,7 @@ There are no per-app test subcommands. To run one app or scope, give its path to
 | `other_general_run_mypy` | Run mypy alone using repository `mypy.ini` settings. |
 | `other_general_analyse_pylint_code_impact` | Analyse relative impact of pylint codes across the codebase. |
 | `other_general_generate_uuids` | Generate a grid of UUIDs (benchmarking utility). |
-| `other_general_generate_erm_diagrams` | Generate entity-relationship diagrams into `docs/assets/erm/`. |
+| `other_general_generate_erm_diagrams` | Generate entity-relationship diagrams (Mermaid `.md` and Graphviz `.png`) into `docs/erm/`. Needs the `erm` dependency group: `uv sync --extra server --group erm`, which builds pygraphviz against the system Graphviz headers (`libgraphviz-dev`). |
 | `other_casedb_parse_user_journey_from_debug_log` | Parse a debug log into an Excel report and a pickled user-journey object. |
 | `other_oauth_server_start` | Start the local OAuth test server. |
 

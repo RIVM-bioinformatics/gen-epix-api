@@ -155,14 +155,14 @@ class TestNonCrudHandlers:
         assert params == {"case_type_id": str(case_type_id)}
         assert result == model.CompleteCaseType(**data)
 
-    def test_retrieve_case_cohort_links_by_case_type(
+    def test_retrieve_case_omopdb_cohort_traces_by_case_type(
         self, app: CasedbClient, mock_client: Any
     ) -> None:
         case_type_id = uuid4()
         case_id = uuid4()
         cohort_id = uuid4()
         cohort_definition_id = uuid4()
-        cmd = command.RetrieveCaseCohortLinksByCaseTypeCommand(
+        cmd = command.RetrieveCaseOmopdbCohortTracesByCaseTypeCommand(
             user=None, case_type_id=case_type_id, include_missing=True
         )
         data: list[dict[str, Any]] = [
@@ -174,17 +174,19 @@ class TestNonCrudHandlers:
         ]
         mock_client.request.return_value = _mock_response(data)
 
-        result = app.retrieve_case_cohort_links_by_case_type(cmd)
+        result = app.retrieve_case_omopdb_cohort_traces_by_case_type(cmd)
 
         method, url = mock_client.request.call_args.args
         json_body = mock_client.request.call_args.kwargs["json"]
         assert method == "POST"
-        assert url == app._routes[command.RetrieveCaseCohortLinksByCaseTypeCommand]
+        assert (
+            url == app._routes[command.RetrieveCaseOmopdbCohortTracesByCaseTypeCommand]
+        )
         assert json_body == {
             "case_type_id": str(case_type_id),
             "include_missing": True,
         }
-        assert result == [model.CaseCohortLink(**data[0])]
+        assert result == [model.CaseOmopdbCohortTrace(**data[0])]
 
     def test_create_case_set(self, app: CasedbClient, mock_client: Any) -> None:
         case_set = model.CaseSet(

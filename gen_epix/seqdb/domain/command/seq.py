@@ -13,7 +13,7 @@ from uuid import UUID
 
 from pydantic import Field, field_validator, model_validator
 
-from gen_epix.commondb.domain.command import Command, CrudCommand
+from gen_epix.commondb.domain.command import AddTracesCommand, Command, CrudCommand
 from gen_epix.commondb.domain.command.base import UploadBatchCommandMixin
 from gen_epix.seqdb.domain import enum, model
 
@@ -270,6 +270,21 @@ class RetrieveSamplesByIdCommand(Command):
         if len(set(sample_ids)) != len(sample_ids):
             raise ValueError("sample_ids must be unique")
         return sample_ids
+
+
+class AddSampleTracesCommand(AddTracesCommand):
+    """Represents a request to add entries to the trace fields of samples.
+
+    Sample.omopdb_specimen_trace holds the OMOPDB specimens that are the same
+    physical sample, as {specimen_id: person_id}. Sample.casedb_case_trace holds
+    the CASEDB cases derived from the sample, as {case_id: case_type_id}. Entries
+    are only added, see AddTracesCommand.
+    """
+
+    MODEL_CLASS: ClassVar = model.Sample
+    TRACE_FIELD_NAMES: ClassVar = frozenset(
+        {"omopdb_specimen_trace", "casedb_case_trace"}
+    )
 
 
 class RetrieveSampleIdentifiersByIdCommand(Command):

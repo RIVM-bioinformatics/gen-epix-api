@@ -159,8 +159,8 @@ class BaseCaseService(BaseService[BaseCaseRepository]):
         f(command.RetrieveCaseTypeStatsCommand, self.retrieve_case_stats)
         f(command.RetrieveCasesByQueryCommand, self.retrieve_cases_by_query)
         f(
-            command.RetrieveCaseCohortLinksByCaseTypeCommand,
-            self.retrieve_case_cohort_links_by_case_type,
+            command.RetrieveCaseOmopdbCohortTracesByCaseTypeCommand,
+            self.retrieve_case_omopdb_cohort_traces_by_case_type,
         )
         f(command.RetrieveCasesByIdCommand, self.retrieve_cases_by_id)
         f(command.RetrieveCaseRightsCommand, self.retrieve_case_or_set_rights)
@@ -811,16 +811,16 @@ class BaseCaseService(BaseService[BaseCaseRepository]):
         raise NotImplementedError()
 
     @abc.abstractmethod
-    def retrieve_case_cohort_links_by_case_type(
-        self, cmd: command.RetrieveCaseCohortLinksByCaseTypeCommand
-    ) -> list[model.CaseCohortLink]:
-        """Retrieve case-cohort links for a case type.
+    def retrieve_case_omopdb_cohort_traces_by_case_type(
+        self, cmd: command.RetrieveCaseOmopdbCohortTracesByCaseTypeCommand
+    ) -> list[model.CaseOmopdbCohortTrace]:
+        """Retrieve the omopdb cohort traces of a case type.
 
         Args:
             cmd: Command identifying the case type.
 
         Returns:
-            Case-cohort links belonging to the requested case type.
+            One item per omopdb cohort trace entry of the cases of the case type.
 
         Raises:
             NotImplementedError: Always, until a concrete service implements the

@@ -7,7 +7,7 @@ association, rights, caching, and content-filtering helpers.
 
 import datetime
 from collections.abc import Callable, Iterable, Set
-from typing import cast
+from typing import Any, cast
 from uuid import UUID
 
 from cachetools import cached
@@ -75,7 +75,7 @@ from gen_epix.casedb.services.case.read_association_with_valid_ids import (
     case_service_read_association_with_valid_ids,
 )
 from gen_epix.casedb.services.case.retrieve_case import (
-    case_service_retrieve_case_cohort_links_by_case_type,
+    case_service_retrieve_case_omopdb_cohort_traces_by_case_type,
     case_service_retrieve_cases_by_id,
     case_service_retrieve_cases_by_query,
 )
@@ -103,7 +103,9 @@ from gen_epix.casedb.services.case.update_case_created_in_data_collection import
     case_service_update_case_created_in_data_collection,
 )
 from gen_epix.casedb.services.case.upload import case_service_upload_cases
-from gen_epix.fastapp import BaseUnitOfWork, CrudOperation
+from gen_epix.commondb.services.trace import keep_stored_traces
+from gen_epix.fastapp import BaseUnitOfWork, CrudCommand, CrudOperation
+from gen_epix.fastapp.domain import Link
 from gen_epix.filter import Filter, LogicalOperator, UuidSetFilter
 from gen_epix.filter.composite import CompositeFilter
 from gen_epix.filter.datetime_range import DatetimeRangeFilter
@@ -125,6 +127,7 @@ class CaseService(BaseCaseService):
     seqdb collaboration is performed through application commands. Those remote
     operations are not atomic with casedb repository units of work. Complete case
     types are cached by case type and user for the inherited cache lifetime.
+    CRUD updates keep the stored trace fields of cases.
 
     Attributes:
         role_map: Mapping of application roles by identifier.
@@ -134,6 +137,22 @@ class CaseService(BaseCaseService):
     _RETRIEVE_COMPLETE_CASE_TYPE_CACHE = (
         BaseCaseService._RETRIEVE_COMPLETE_CASE_TYPE_CACHE
     )
+
+    def crud_repository(
+        self,
+        uow: BaseUnitOfWork,
+        cmd: CrudCommand,
+        links: dict[int, Link] | None = None,
+    ) -> Any:
+        """Keep the stored traces on a CRUD update of cases, then run the CRUD.
+
+        See `keep_stored_traces`.
+        """
+        if isinstance(cmd, command.CaseCrudCommand):
+            keep_stored_traces(
+                self, uow, cmd, ["omopdb_cohort_trace", "seqdb_sample_trace"]
+            )
+        return super().crud_repository(uow, cmd, links=links)
 
     def upload_cases(
         self, cmd: command.UploadCasesCommand
@@ -295,19 +314,19 @@ class CaseService(BaseCaseService):
         """
         return case_service_retrieve_cases_by_query(self, cmd)
 
-    def retrieve_case_cohort_links_by_case_type(
-        self, cmd: command.RetrieveCaseCohortLinksByCaseTypeCommand
-    ) -> list[model.CaseCohortLink]:
-        """Retrieve cohort links for every case of one case type.
+    def retrieve_case_omopdb_cohort_traces_by_case_type(
+        self, cmd: command.RetrieveCaseOmopdbCohortTracesByCaseTypeCommand
+    ) -> list[model.CaseOmopdbCohortTrace]:
+        """Retrieve the omopdb cohort traces of every case of one case type.
 
         Args:
-            cmd: Case type and whether cases without cohort metadata are included.
+            cmd: Case type and whether cases without a cohort trace are included.
 
         Returns:
-            Case-to-cohort links, with null placeholders for missing links when
-            requested.
+            One item per cohort trace entry, with null placeholders for cases
+            without a trace when requested.
         """
-        return case_service_retrieve_case_cohort_links_by_case_type(self, cmd)
+        return case_service_retrieve_case_omopdb_cohort_traces_by_case_type(self, cmd)
 
     def retrieve_cases_by_id(
         self, cmd: command.RetrieveCasesByIdCommand
@@ -611,8 +630,16 @@ class CaseService(BaseCaseService):
             )
         if case_abac.is_full_access:
             return case_sets
+        case_set_ids_for_map = case_set_ids
+        if (
+            case_set_ids_for_map is None
+            and isinstance(filter, UuidSetFilter)
+            and filter.key == "id"
+            and not filter.invert
+        ):
+            case_set_ids_for_map = list(filter.members)
         case_set_data_collections = self._retrieve_case_set_data_collections_map(
-            uow, user_id
+            uow, user_id, case_set_ids=case_set_ids_for_map
         )
         has_access = case_abac.get_combinations_with_access_right(right)
         filtered_case_sets: list[model.CaseSet] = []
@@ -892,7 +919,9 @@ class CaseService(BaseCaseService):
                 configured.
             AssertionError: If an accessible case has no permitted content columns.
         """
-        case_data_collections = self._retrieve_case_data_collections_map(uow, user_id)
+        case_data_collections = self._retrieve_case_data_collections_map(
+            uow, user_id, case_ids=case_ids
+        )
         filtered_cases: list[model.Case] = []
         count = 0
         is_max_results_exceeded = False

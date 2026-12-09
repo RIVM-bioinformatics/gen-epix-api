@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "Gen-EpiX"
-version = "11.1.0"
+version = "11.2.0"
 authors = [
     { name="RIVM-bioinformatics", email="ids-bioinformatics@rivm.nl" },
 ]
@@ -26,7 +26,7 @@ requires-python = ">=3.14"
 # Running an application additionally needs the `server` extra below.
 dependencies = [
     "httpx==0.29.0",
-    "httpx2==2.16.2",
+    "httpx2==2.18.1",
     "pyjwt==2.15.1",
     "urllib3==2.8.0",
     "pydantic==2.14.4",
@@ -45,14 +45,14 @@ dependencies = [
 server = [
     # For compatibility with apache-airflow-core 3.3.0 used in other repositories, fastapi must be pinned to <0.137.0
     # "fastapi[standard]==0.141.1",
-    "fastapi[standard]==0.165.0",
+    "fastapi[standard]==0.165.2",
     "gunicorn==27.0.*",
     "starlette==1.10.*",
     "sqlalchemy==2.0.54",
     "sqlalchemy_utils==0.43.0",
     "alembic==1.20.1",
     "slowapi==0.1.10",
-    "cryptography==50.0.2",
+    "cryptography==51.0.1",
     "oauthlib==4.0.1",
     "python-multipart==0.0.34",
     "scipy==1.18.1",
@@ -66,19 +66,19 @@ server = [
 
 [dependency-groups]
 dev = [
-    "pandas==3.1.1",
+    "pandas==3.1.2",
     "polars==2.2.0",
-    "xlsxwriter==3.3.4",
+    "xlsxwriter==3.3.5",
     "pytest",
     "pytest-asyncio",
-    "pytest-gremlins==1.15.0",
+    "pytest-gremlins==1.15.1",
     "pytest-xdist",
     "pytest-mock==3.17.*",
     "pytest-dependency==0.6.*",
     "ruff==0.17.*",
     "pylint==4.1.*",
     "mypy==2.4.*",
-    "coverage==7.17.5",
+    "coverage==7.18.0",
     "pyinstrument==5.1.*",
     "Jinja2>=3.1.6,<4",
     "plotly>=6,<8",
@@ -88,7 +88,13 @@ dev = [
     "types-PyYAML==6.0.*",
     "types-setuptools==84.2.*",
     "types-python-dateutil==2.9.*",
-    "uvicorn==0.55.0",
+    "uvicorn==0.56.0",
+]
+# ERM diagram generation (run.py other_general_generate_erm_diagrams). Not part of
+# dev: erdantic builds pygraphviz, which needs the system Graphviz headers
+# (libgraphviz-dev). Install with: uv sync --extra server --group erm
+erm = [
+    "erdantic==1.2.*",
 ]
 
 [project.urls]
@@ -130,6 +136,10 @@ disable = [
 line-length = 88
 target-version = "py314"
 extend-exclude = ["**/*.md"]
+
+[tool.ruff.per-file-target-version]
+# Keep package syntax compatible with the Airflow Python 3.13 worker.
+"gen_epix/**/*.py" = "py313"
 
 [tool.ruff.lint]
 extend-select = ["D205"]

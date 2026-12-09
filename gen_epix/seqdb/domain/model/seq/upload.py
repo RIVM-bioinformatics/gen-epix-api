@@ -212,7 +212,7 @@ class SeqProfileForUpload(SeqProfile, IdentifiersMixin, ValidateRefDataIdCodeMix
             profile_type = enum.SeqProfileType(
                 validate_int_enum_value(enum.SeqProfileType, profile_type_value)
             )
-        except KeyError, ValueError:
+        except (KeyError, ValueError):
             return value
 
         representation_fields = {

@@ -35,6 +35,7 @@ class SeqdbClient(CommondbClient):
         command.UpdateSeqDistancesCommand: "/update/seq_distances",
         command.UploadSamplesCommand: "/upload/samples",
         command.RetrieveSampleIdentifiersByIdCommand: "/retrieve/sample_identifiers_by_ids",
+        command.AddSampleTracesCommand: "/add/sample_traces",
         command.RetrieveSamplesByIdCommand: "/retrieve/samples_by_ids",
         command.RetrieveSamplesByQueryCommand: "/retrieve/sample_ids_by_query",
         command.RetrieveSeqDistanceLastModifiedCommand: (
@@ -48,6 +49,7 @@ class SeqdbClient(CommondbClient):
         command.UploadSamplesCommand: 45.0,
         command.UpdateSeqDistancesCommand: 300.0,
         command.RetrieveSampleIdentifiersByIdCommand: 45.0,
+        command.AddSampleTracesCommand: 45.0,
         command.RetrieveSamplesByIdCommand: 45.0,
         command.RetrieveSamplesByQueryCommand: 45.0,
         command.LocusCrudCommand: 45.0,
@@ -109,6 +111,10 @@ class SeqdbClient(CommondbClient):
         self.register_handler(
             command.RetrieveSampleIdentifiersByIdCommand,
             self.retrieve_sample_identifiers_by_id,
+        )
+        self.register_handler(
+            command.AddSampleTracesCommand,
+            self.add_sample_traces,
         )
         self.register_handler(
             command.RetrieveSamplesByIdCommand,
@@ -237,6 +243,17 @@ class SeqdbClient(CommondbClient):
             cmd, HttpMethod.POST, model=request_body
         )  # type: ignore[assignment]
         return [model.SampleIdentifier(**x) for x in response_body]
+
+    def add_sample_traces(
+        self,
+        cmd: command.AddSampleTracesCommand,
+    ) -> model.TraceUpdateResult:
+        """Add trace entries to samples."""
+        request_body = api.AddTracesRequestBody(traces=cmd.traces)
+        response_body: dict[str, Any] = self.request(  # type: ignore[assignment]
+            cmd, HttpMethod.POST, model=request_body
+        )
+        return model.TraceUpdateResult(**response_body)
 
     def retrieve_samples_by_query(
         self,
