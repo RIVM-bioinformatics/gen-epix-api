@@ -120,6 +120,7 @@ from gen_epix.commondb.domain.command.system import (
 from gen_epix.commondb.domain.command.system import (
     RetrieveOutagesCommand as RetrieveOutagesCommand,
 )
+from gen_epix.commondb.domain.command.trace import AddTracesCommand as AddTracesCommand
 from gen_epix.fastapp.services.auth import (
     GetIdentityProvidersCommand as GetIdentityProvidersCommand,
 )

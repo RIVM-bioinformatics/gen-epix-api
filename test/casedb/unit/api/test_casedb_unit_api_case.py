@@ -1,6 +1,7 @@
 import base64
 from collections.abc import Callable
 from functools import partial
+from test.util.mock_compat import Mock
 from typing import Any
 from unittest.mock import AsyncMock
 from uuid import uuid4
@@ -14,7 +15,6 @@ from fastapi.testclient import TestClient
 from gen_epix.casedb.api import case as casedb_api_case
 from gen_epix.casedb.domain import command
 from gen_epix.seqdb.domain import enum as seqdb_enum
-from test.util.mock_compat import Mock
 
 
 @pytest.fixture
@@ -62,19 +62,21 @@ def _get_input_command(handle_command: Mock) -> Any:
     return handle_command.call_args.kwargs["input_command"]
 
 
-def test_retrieve_case_cohort_links_forwards_include_missing(
+def test_retrieve_case_omopdb_cohort_traces_forwards_include_missing(
     registered_case_endpoints: tuple[APIRouter, Mock],
 ) -> None:
     router, handle_command = registered_case_endpoints
-    endpoint = _get_endpoint(router, "/retrieve/case_cohort_links_by_case_type")
-    request_body = casedb_api_case.RetrieveCaseCohortLinksByCaseTypeRequestBody(
+    endpoint = _get_endpoint(router, "/retrieve/case_omopdb_cohort_traces_by_case_type")
+    request_body = casedb_api_case.RetrieveCaseOmopdbCohortTracesByCaseTypeRequestBody(
         case_type_id=uuid4(), include_missing=True
     )
 
     endpoint(user=None, request_body=request_body)
 
     input_command = _get_input_command(handle_command)
-    assert isinstance(input_command, command.RetrieveCaseCohortLinksByCaseTypeCommand)
+    assert isinstance(
+        input_command, command.RetrieveCaseOmopdbCohortTracesByCaseTypeCommand
+    )
     assert input_command.include_missing is True
 
 

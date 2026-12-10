@@ -1,6 +1,19 @@
 """Check upload result identifiers and model fields."""
 
 from datetime import UTC, datetime
+from test.commondb.unit.upload.model import (
+    Child1,
+    Child1ForUpload,
+    Child2,
+    Child2ForUpload,
+    Parent,
+    ParentBatchForUpload,
+    ParentBatchUploadResult,
+)
+from test.commondb.unit.upload.model import ParentForUpload as FixtureParentForUpload
+from test.commondb.unit.upload.model import (
+    ParentUploadResult as FixtureParentUploadResult,
+)
 from typing import Any, ClassVar, get_args
 from uuid import UUID, uuid4
 
@@ -25,19 +38,6 @@ from gen_epix.fastapp.domain import Entity, create_links
 from gen_epix.fastapp.enum import LogLevel
 from gen_epix.omopdb.domain.model import PersonUploadResult
 from gen_epix.seqdb.domain.model import SampleUploadResult
-from test.commondb.unit.upload.model import (
-    Child1,
-    Child1ForUpload,
-    Child2,
-    Child2ForUpload,
-    Parent,
-    ParentBatchForUpload,
-    ParentBatchUploadResult,
-)
-from test.commondb.unit.upload.model import ParentForUpload as FixtureParentForUpload
-from test.commondb.unit.upload.model import (
-    ParentUploadResult as FixtureParentUploadResult,
-)
 
 
 @pytest.mark.parametrize(
@@ -863,3 +863,53 @@ def test_child_identifier_results_survive_serialization() -> None:
     assert restored_child.has_log_code("d8f21b6a")
     assert restored_child.identifiers is not None
     assert restored_child.identifiers[0].has_log_code("0561ecd7")
+
+
+def _make_rolled_back_result() -> FixtureParentUploadResult:
+    """A parent result with a stored result of each kind in its tree."""
+    return FixtureParentUploadResult(
+        status=EtlStatus.CREATED,
+        identifiers=[UploadResult(status=EtlStatus.CREATED)],
+        children2=[
+            UploadResultWithIdentifiers(
+                status=EtlStatus.UPDATED,
+                identifiers=[UploadResult(status=EtlStatus.CREATED)],
+            ),
+            UploadResultWithIdentifiers(status=EtlStatus.SKIPPED),
+        ],
+    )
+
+
+def test_mark_rolled_back_fails_every_stored_result() -> None:
+    parent_result = _make_rolled_back_result()
+
+    parent_result.mark_rolled_back()
+
+    assert parent_result.children2 is not None
+    stored_results = [
+        parent_result,
+        *(parent_result.identifiers or []),
+        parent_result.children2[0],
+        *(parent_result.children2[0].identifiers or []),
+    ]
+    for result in stored_results:
+        assert result.status == EtlStatus.FAILED
+        assert result.has_log_code("70eb9e8b")
+    skipped_result = parent_result.children2[1]
+    assert skipped_result.status == EtlStatus.SKIPPED
+    assert not skipped_result.has_log_code("70eb9e8b")
+
+
+def test_mark_rolled_back_without_children_leaves_child_results() -> None:
+    parent_result = _make_rolled_back_result()
+
+    parent_result.mark_rolled_back(include_children=False)
+
+    assert parent_result.status == EtlStatus.FAILED
+    assert parent_result.identifiers is not None
+    assert parent_result.identifiers[0].status == EtlStatus.FAILED
+    assert parent_result.children2 is not None
+    child_result = parent_result.children2[0]
+    assert child_result.status == EtlStatus.UPDATED
+    assert child_result.identifiers is not None
+    assert child_result.identifiers[0].status == EtlStatus.CREATED

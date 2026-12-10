@@ -1,5 +1,7 @@
 """Unit tests for the casedb Seqdb service base class."""
 
+from test.util.mock_compat import Mock, call
+
 import pytest
 
 import gen_epix.seqdb.domain.command as seqdb_command
@@ -7,12 +9,12 @@ from gen_epix.casedb.domain import command
 from gen_epix.casedb.domain.enum import ServiceType
 from gen_epix.casedb.domain.service import seqdb
 from gen_epix.casedb.domain.service.seqdb import BaseSeqdbService
-from test.util.mock_compat import Mock, call
 
 ABSTRACT_METHODS = {
     "retrieve_phylogenetic_tree",
     "retrieve_genetic_sequence_fasta_by_id",
     "upload_samples",
+    "add_sample_traces",
     "create_file",
     "retrieve_similar_profiles",
     "retrieve_seq_distances_by_seq_profiles",
@@ -28,6 +30,7 @@ HANDLER_BINDINGS = [
         "retrieve_genetic_sequence_fasta_by_id",
     ),
     (seqdb_command.UploadSamplesCommand, "upload_samples"),
+    (seqdb_command.AddSampleTracesCommand, "add_sample_traces"),
     (seqdb_command.CreateFileCommand, "create_file"),
     (seqdb_command.ProtocolCrudCommand, "crud"),
     (seqdb_command.ReadSetCrudCommand, "crud"),
@@ -49,6 +52,9 @@ class _SeqdbService(BaseSeqdbService):
         return []
 
     def upload_samples(self, cmd):  # type: ignore[no-untyped-def]
+        return None
+
+    def add_sample_traces(self, cmd):  # type: ignore[no-untyped-def]
         return None
 
     def create_file(self, cmd):  # type: ignore[no-untyped-def]

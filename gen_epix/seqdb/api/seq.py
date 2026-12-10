@@ -8,6 +8,7 @@ from uuid import UUID
 from fastapi import APIRouter, FastAPI
 from fastapi.responses import StreamingResponse
 
+from gen_epix.commondb.api.trace_schema import AddTracesRequestBody
 from gen_epix.commondb.app_impl_details import AppImplDetails
 from gen_epix.fastapp import App
 from gen_epix.fastapp.api import CrudEndpointGenerator
@@ -362,6 +363,26 @@ def create_seq_endpoints(
                 user=user,
                 **request_body.model_dump(exclude={"user"}),
             ),
+        )
+        return retval
+
+    @router.post(
+        "/add/sample_traces",
+        operation_id="add__sample_traces",
+        name="AddSampleTraces",
+        description=command.AddSampleTracesCommand.__doc__,
+    )
+    async def add__sample_traces(
+        user: registered_user_dependency,  # type: ignore[valid-type]
+        request_body: AddTracesRequestBody,
+    ) -> model.TraceUpdateResult:
+        """See router description."""
+        retval: model.TraceUpdateResult = _handle_seq_command(
+            app,
+            handle_exception,
+            "6e0f93b7",
+            user,
+            command.AddSampleTracesCommand(user=user, traces=request_body.traces),
         )
         return retval
 

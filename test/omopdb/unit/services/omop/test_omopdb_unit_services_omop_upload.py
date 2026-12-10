@@ -68,6 +68,7 @@ the OMOP person domain:
 """
 
 from datetime import date, datetime, timezone
+from test.util.mock_compat import Mock
 from uuid import UUID, uuid4
 
 import pytest
@@ -103,7 +104,6 @@ from gen_epix.omopdb.domain.model import (
 )
 from gen_epix.omopdb.services.omop.base import BaseOmopService
 from gen_epix.omopdb.services.omop.upload import PersonBatchUploader
-from test.util.mock_compat import Mock
 
 # ---------------------------------------------------------------------------
 # Base test case
@@ -180,13 +180,18 @@ class BasePersonUploadTestCase:
         # Default ModelFieldProps(is_mutable_always=False) would reject any
         # update to fields that already have values, which is not what we want
         # to test here (upload flow, not field mutability).
-        self.batch_uploader.stored_model_field_props[Person] = {
-            field_name: ModelFieldProps(is_mutable_always=True)
-            for field_name in Person.model_fields
-        }
-        self.batch_uploader.stored_model_field_props[Specimen] = {
-            field_name: ModelFieldProps(is_mutable_always=True)
-            for field_name in Specimen.model_fields
+        # The props are replaced on a copy: the uploader holds the app's global
+        # STORED_MODEL_FIELD_PROPS, which other tests in the same run rely on.
+        self.batch_uploader.stored_model_field_props = {
+            **self.batch_uploader.stored_model_field_props,
+            Person: {
+                field_name: ModelFieldProps(is_mutable_always=True)
+                for field_name in Person.model_fields
+            },
+            Specimen: {
+                field_name: ModelFieldProps(is_mutable_always=True)
+                for field_name in Specimen.model_fields
+            },
         }
 
     # -- Factory helpers -----------------------------------------------------

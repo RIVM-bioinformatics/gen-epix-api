@@ -1776,13 +1776,21 @@ class SARepository(BaseRepository):
             sql_select = SARepository._select_with_id_join(
                 mapper, session, obj_ids, max_ids_in_clause=max_ids_in_clause
             )
+            rows = [x[0] for x in session.execute(sql_select).all()]
         else:
-            sql_select = select(row_class).where(
-                mapper.get_row_id_column().in_(obj_ids)
-            )
-
-        rows = session.execute(sql_select).all()
-        rows = [x[0] for x in rows]
+            # One IN per chunk of IDs, in the caller's session (and so in its
+            # transaction): SQL Server refuses a statement with more than 2100
+            # parameters, which a single IN over all IDs would exceed.
+            id_column = mapper.get_row_id_column()
+            rows = []
+            for chunk_start in range(0, len(obj_ids), max_ids_in_clause):
+                chunk_ids = obj_ids[chunk_start : chunk_start + max_ids_in_clause]
+                rows.extend(
+                    x[0]
+                    for x in session.execute(
+                        select(row_class).where(id_column.in_(chunk_ids))
+                    ).all()
+                )
         # Further process rows
         row_ids = [mapper.get_row_id(x) for x in rows]
         SARepository._in_session_verify_retrieved_ids(mapper, obj_ids, row_ids)

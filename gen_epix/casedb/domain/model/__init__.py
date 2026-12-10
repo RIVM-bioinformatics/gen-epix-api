@@ -36,13 +36,15 @@ from gen_epix.casedb.domain.model.case import CaseBatchForUpload as CaseBatchFor
 from gen_epix.casedb.domain.model.case import (
     CaseBatchUploadResult as CaseBatchUploadResult,
 )
-from gen_epix.casedb.domain.model.case import CaseCohortLink as CaseCohortLink
 from gen_epix.casedb.domain.model.case import (
     CaseDataCollectionLink as CaseDataCollectionLink,
 )
 from gen_epix.casedb.domain.model.case import CaseDataIssue as CaseDataIssue
 from gen_epix.casedb.domain.model.case import CaseForUpload as CaseForUpload
 from gen_epix.casedb.domain.model.case import CaseIdentifier as CaseIdentifier
+from gen_epix.casedb.domain.model.case import (
+    CaseOmopdbCohortTrace as CaseOmopdbCohortTrace,
+)
 from gen_epix.casedb.domain.model.case import CaseQuery as CaseQuery
 from gen_epix.casedb.domain.model.case import CaseQueryResult as CaseQueryResult
 from gen_epix.casedb.domain.model.case import CaseRights as CaseRights
@@ -129,86 +131,88 @@ from gen_epix.fastapp.services.auth import IDPUser as IDPUser
 from gen_epix.util import add_parent_class_docs
 
 # List up model classes per service and sorted according to links topology
-SORTED_MODELS_BY_SERVICE_TYPE: dict[enum.ServiceType, list[type[fastapp.Model]]] = {  # pyright: ignore[reportAssignmentType]
-    # Common models
-    enum.ServiceType.AUTH: list(
-        _COMMON_SORTED_MODELS_BY_SERVICE_TYPE[common_enum.ServiceType.AUTH]
-    ),
-    enum.ServiceType.SYSTEM: list(
-        _COMMON_SORTED_MODELS_BY_SERVICE_TYPE[common_enum.ServiceType.SYSTEM]
-    ),
-    enum.ServiceType.RBAC: list(
-        _COMMON_SORTED_MODELS_BY_SERVICE_TYPE[common_enum.ServiceType.RBAC]
-    ),
-    enum.ServiceType.ORGANIZATION: list(
-        _COMMON_SORTED_MODELS_BY_SERVICE_TYPE[common_enum.ServiceType.ORGANIZATION]
-    ),
-    # Specific models
-    enum.ServiceType.ONTOLOGY: [
-        ConceptSet,
-        Concept,
-        ConceptRelation,
-        Disease,
-        EtiologicalAgent,
-        Etiology,
-    ],
-    enum.ServiceType.GEO: [
-        RegionSet,
-        Region,
-        RegionRelation,
-        RegionSetShape,
-    ],
-    enum.ServiceType.SEQDB: [
-        PhylogeneticTree,
-    ],
-    enum.ServiceType.CASE: [
-        TreeAlgorithmClass,
-        TreeAlgorithm,
-        GeneticDistanceProtocol,
-        RefDim,
-        RefCol,
-        CaseTypeSetCategory,
-        CaseType,
-        CaseTypeSet,
-        CaseTypeSetMember,
-        Dim,
-        Col,
-        ColSet,
-        ColSetMember,
-        CompleteCaseType,
-        Case,
-        CaseIdentifier,
-        CaseSetCategory,
-        CaseSetStatus,
-        CaseSet,
-        CaseSetMember,
-        CaseDataCollectionLink,
-        CaseSetDataCollectionLink,
-        RefDataAccess,
-        ReadSetForUpload,
-        SeqForUpload,
-        CaseForUpload,
-        CaseBatchForUpload,
-        CaseUploadResult,
-        CaseBatchUploadResult,
-        CaseStats,
-        CaseQuery,
-        CaseQueryResult,
-        CaseSetQuery,
-        CaseRights,
-        CaseSetRights,
-        CaseSeqDistance,
-    ],
-    enum.ServiceType.ABAC: list(
-        _COMMON_SORTED_MODELS_BY_SERVICE_TYPE[common_enum.ServiceType.ABAC]
-    )
-    + [
-        OrganizationAccessCasePolicy,
-        OrganizationShareCasePolicy,
-        UserAccessCasePolicy,
-        UserShareCasePolicy,
-    ],
-}
+SORTED_MODELS_BY_SERVICE_TYPE: dict[enum.ServiceType, list[type[fastapp.Model]]] = (
+    {  # pyright: ignore[reportAssignmentType]
+        # Common models
+        enum.ServiceType.AUTH: list(
+            _COMMON_SORTED_MODELS_BY_SERVICE_TYPE[common_enum.ServiceType.AUTH]
+        ),
+        enum.ServiceType.SYSTEM: list(
+            _COMMON_SORTED_MODELS_BY_SERVICE_TYPE[common_enum.ServiceType.SYSTEM]
+        ),
+        enum.ServiceType.RBAC: list(
+            _COMMON_SORTED_MODELS_BY_SERVICE_TYPE[common_enum.ServiceType.RBAC]
+        ),
+        enum.ServiceType.ORGANIZATION: list(
+            _COMMON_SORTED_MODELS_BY_SERVICE_TYPE[common_enum.ServiceType.ORGANIZATION]
+        ),
+        # Specific models
+        enum.ServiceType.ONTOLOGY: [
+            ConceptSet,
+            Concept,
+            ConceptRelation,
+            Disease,
+            EtiologicalAgent,
+            Etiology,
+        ],
+        enum.ServiceType.GEO: [
+            RegionSet,
+            Region,
+            RegionRelation,
+            RegionSetShape,
+        ],
+        enum.ServiceType.SEQDB: [
+            PhylogeneticTree,
+        ],
+        enum.ServiceType.CASE: [
+            TreeAlgorithmClass,
+            TreeAlgorithm,
+            GeneticDistanceProtocol,
+            RefDim,
+            RefCol,
+            CaseTypeSetCategory,
+            CaseType,
+            CaseTypeSet,
+            CaseTypeSetMember,
+            Dim,
+            Col,
+            ColSet,
+            ColSetMember,
+            CompleteCaseType,
+            Case,
+            CaseIdentifier,
+            CaseSetCategory,
+            CaseSetStatus,
+            CaseSet,
+            CaseSetMember,
+            CaseDataCollectionLink,
+            CaseSetDataCollectionLink,
+            RefDataAccess,
+            ReadSetForUpload,
+            SeqForUpload,
+            CaseForUpload,
+            CaseBatchForUpload,
+            CaseUploadResult,
+            CaseBatchUploadResult,
+            CaseStats,
+            CaseQuery,
+            CaseQueryResult,
+            CaseSetQuery,
+            CaseRights,
+            CaseSetRights,
+            CaseSeqDistance,
+        ],
+        enum.ServiceType.ABAC: list(
+            _COMMON_SORTED_MODELS_BY_SERVICE_TYPE[common_enum.ServiceType.ABAC]
+        )
+        + [
+            OrganizationAccessCasePolicy,
+            OrganizationShareCasePolicy,
+            UserAccessCasePolicy,
+            UserShareCasePolicy,
+        ],
+    }
+)
 
 SORTED_SERVICE_TYPES = tuple(SORTED_MODELS_BY_SERVICE_TYPE.keys())
 
@@ -217,7 +221,14 @@ COMMON_MODEL_MAP: dict[type[fastapp.Model], type[fastapp.Model]] = {}
 # Additional field properties for models that have already been stored (persisted)
 STORED_MODEL_FIELD_PROPS: dict[type[fastapp.Model], dict[str, ModelFieldProps]] = {
     Case: {
-        "cohort": ModelFieldProps(is_mutable_always=True, is_sub_field_dict=True),
+        "omopdb_cohort_trace": ModelFieldProps(
+            is_mutable_always=True,
+            is_sub_field_dict=True,
+        ),
+        "seqdb_sample_trace": ModelFieldProps(
+            is_mutable_always=True,
+            is_sub_field_dict=True,
+        ),
         "content": ModelFieldProps(is_mutable_always=True, is_sub_field_dict=True),
         "created_in_data_collection_id": ModelFieldProps(),
         "timed_at": ModelFieldProps(is_mutable_always=True),

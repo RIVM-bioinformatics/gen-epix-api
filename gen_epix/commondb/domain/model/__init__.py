@@ -66,6 +66,7 @@ from gen_epix.commondb.domain.model.system import (
 )
 from gen_epix.commondb.domain.model.system import Outage as Outage
 from gen_epix.commondb.domain.model.system import PackageMetadata as PackageMetadata
+from gen_epix.commondb.domain.model.trace import TraceUpdateResult as TraceUpdateResult
 from gen_epix.commondb.domain.model.upload import (
     BaseBatchForUpload as BaseBatchForUpload,
 )

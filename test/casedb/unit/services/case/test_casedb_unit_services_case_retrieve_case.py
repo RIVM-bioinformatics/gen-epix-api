@@ -8,6 +8,7 @@ using typed variables, explicit mocking, and clear structure.
 from dataclasses import dataclass
 from datetime import date, datetime, timezone
 from decimal import Decimal
+from test.util.mock_compat import Mock
 from typing import Any, Callable, cast
 from uuid import UUID, uuid4
 
@@ -17,7 +18,7 @@ from gen_epix.casedb.domain import command, enum, exc, model
 from gen_epix.casedb.domain.policy import BaseCaseAbacPolicy
 from gen_epix.casedb.services.case.base import BaseCaseService
 from gen_epix.casedb.services.case.retrieve_case import (
-    case_service_retrieve_case_cohort_links_by_case_type,
+    case_service_retrieve_case_omopdb_cohort_traces_by_case_type,
     case_service_retrieve_cases_by_id,
     case_service_retrieve_cases_by_query,
 )
@@ -39,7 +40,6 @@ from gen_epix.filter.partial_date_range import PartialDateRangeFilter
 from gen_epix.filter.regex import RegexFilter
 from gen_epix.filter.string_set import StringSetFilter
 from gen_epix.filter.uuid_set import UuidSetFilter
-from test.util.mock_compat import Mock
 
 
 @dataclass(frozen=True)
@@ -1159,14 +1159,14 @@ class TestRetrieveCasesById(BaseRetrieveCaseTestCase):
 
 
 @pytest.mark.scenario_ids("TC-SEC-29-02")
-class TestRetrieveCaseCohortLinksByCaseType(BaseRetrieveCaseTestCase):
-    """Tests covering case_service_retrieve_case_cohort_links_by_case_type."""
+class TestRetrieveCaseOmopdbCohortTracesByCaseType(BaseRetrieveCaseTestCase):
+    """Tests covering case_service_retrieve_case_omopdb_cohort_traces_by_case_type."""
 
     def test_happy_path_returns_all_with_identity_cohort_mapping(self) -> None:
         # Only case IDs are fetched (read_fields); no full Case objects loaded.
         # 1. Input
-        cmd: command.RetrieveCaseCohortLinksByCaseTypeCommand = (
-            command.RetrieveCaseCohortLinksByCaseTypeCommand(
+        cmd: command.RetrieveCaseOmopdbCohortTracesByCaseTypeCommand = (
+            command.RetrieveCaseOmopdbCohortTracesByCaseTypeCommand(
                 user=self.user, case_type_id=self.case_type_id
             )
         )
@@ -1180,8 +1180,10 @@ class TestRetrieveCaseCohortLinksByCaseType(BaseRetrieveCaseTestCase):
         )
 
         # 3. Execute
-        result: list[model.CaseCohortLink] = (
-            case_service_retrieve_case_cohort_links_by_case_type(self.service, cmd)
+        result: list[model.CaseOmopdbCohortTrace] = (
+            case_service_retrieve_case_omopdb_cohort_traces_by_case_type(
+                self.service, cmd
+            )
         )
 
         # 4. Verify: two entries, identity mapping, no full-case or CaseType lookup
@@ -1193,12 +1195,16 @@ class TestRetrieveCaseCohortLinksByCaseType(BaseRetrieveCaseTestCase):
         assert result[1].cohort_id == self.cohort_id2
         assert result[1].cohort_definition_id == self.cohort_definition_id2
         assert self.repository.read_fields.call_count == 1
+        assert self.repository.read_fields.call_args.kwargs["field_names"] == [
+            "id",
+            "omopdb_cohort_trace",
+        ]
         assert self.repository.crud.call_count == 0
 
     def test_empty_cases_returns_empty_list(self) -> None:
         # 1. Input
-        cmd: command.RetrieveCaseCohortLinksByCaseTypeCommand = (
-            command.RetrieveCaseCohortLinksByCaseTypeCommand(
+        cmd: command.RetrieveCaseOmopdbCohortTracesByCaseTypeCommand = (
+            command.RetrieveCaseOmopdbCohortTracesByCaseTypeCommand(
                 user=self.user, case_type_id=self.case_type_id
             )
         )
@@ -1207,8 +1213,10 @@ class TestRetrieveCaseCohortLinksByCaseType(BaseRetrieveCaseTestCase):
         self.repository.read_fields = Mock(return_value=[])
 
         # 3. Execute
-        result: list[model.CaseCohortLink] = (
-            case_service_retrieve_case_cohort_links_by_case_type(self.service, cmd)
+        result: list[model.CaseOmopdbCohortTrace] = (
+            case_service_retrieve_case_omopdb_cohort_traces_by_case_type(
+                self.service, cmd
+            )
         )
 
         # 4. Verify
@@ -1272,8 +1280,8 @@ def test_mapping_branches_text_col_type() -> None:
     base.setup_method()
 
     col_type: enum.ColType = enum.ColType.TEXT
-    filter_factory: Callable[[BaseRetrieveCaseTestCase, UUID], Any] = lambda self, key: (
-        self.create_typed_string_set_filter(key, {"alpha"})
+    filter_factory: Callable[[BaseRetrieveCaseTestCase, UUID], Any] = (
+        lambda self, key: (self.create_typed_string_set_filter(key, {"alpha"}))
     )
     value_factory: Callable[[], str] = lambda: "alpha"
 

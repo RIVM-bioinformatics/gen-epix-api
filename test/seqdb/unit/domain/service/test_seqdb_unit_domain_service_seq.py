@@ -1,12 +1,12 @@
 """Verify the abstract seqdb sequence-service handler contract."""
 
 import inspect
+from test.util.mock_compat import MagicMock, call
 
 import pytest
 
 from gen_epix.seqdb.domain import command
 from gen_epix.seqdb.domain.service.seq import BaseSeqService
-from test.util.mock_compat import MagicMock, call
 
 
 def test_register_handlers_binds_sequence_commands_to_service_methods():
@@ -25,6 +25,7 @@ def test_register_handlers_binds_sequence_commands_to_service_methods():
             command.RetrieveSampleIdentifiersByIdCommand,
             "retrieve_sample_identifiers_by_id",
         ),
+        (command.AddSampleTracesCommand, "add_sample_traces"),
         (
             command.RetrieveSeqDistancesBySeqProfilesCommand,
             "retrieve_seq_distances_by_seq_profiles",

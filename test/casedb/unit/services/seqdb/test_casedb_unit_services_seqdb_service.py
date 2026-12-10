@@ -1,5 +1,6 @@
 """Unit tests for casedb's seqdb service composition."""
 
+from test.util.mock_compat import Mock, patch
 from uuid import uuid4
 
 import pytest
@@ -10,7 +11,6 @@ from gen_epix.fastapp import exc
 from gen_epix.seqdb.domain import command as seqdb_command
 from gen_epix.seqdb.domain import enum as seqdb_enum
 from gen_epix.seqdb.domain import model as seqdb_model
-from test.util.mock_compat import Mock, patch
 
 
 def test_lowercase_client_type_is_rejected() -> None:
@@ -65,3 +65,24 @@ def test_retrieve_seq_distances_uses_functional_user() -> None:
     assert forwarded_cmd.user is seqdb_user
     assert forwarded_cmd.seq_profile_ids == cmd.seq_profile_ids
     assert forwarded_cmd.protocol_id == cmd.protocol_id
+
+
+def test_add_sample_traces_uses_functional_user_and_restores_user() -> None:
+    seqdb_user = Mock()
+    service_mock = Mock(spec=SeqdbService)
+    service_mock.seqdb_user = seqdb_user
+    result = seqdb_model.TraceUpdateResult(updated_ids=[uuid4()])
+    users_seen = []
+    service_mock.seqdb_app.handle.side_effect = lambda x: (
+        users_seen.append(x.user) or result
+    )
+    sample_id = uuid4()
+    cmd = seqdb_command.AddSampleTracesCommand(
+        user=None, traces={sample_id: {"casedb_case_trace": {uuid4(): uuid4()}}}
+    )
+
+    actual = SeqdbService.add_sample_traces(service_mock, cmd)
+
+    assert actual is result
+    assert users_seen == [seqdb_user]
+    assert cmd.user is None

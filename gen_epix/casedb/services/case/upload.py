@@ -22,6 +22,7 @@ from gen_epix.commondb.domain.enum import DataIssueType, RoleSet
 from gen_epix.commondb.domain.literal import NULL_ID
 from gen_epix.commondb.domain.model.organization import IdentifierForUpload
 from gen_epix.commondb.domain.model.upload import BaseBatchUploadResult
+from gen_epix.commondb.services.trace import add_traces_in_uow
 from gen_epix.commondb.services.upload import BatchUploader
 from gen_epix.etl.enum import EtlStatus
 from gen_epix.fastapp.enum import CrudOperation
@@ -140,6 +141,19 @@ class CaseBatchUploader(BatchUploader):
 
         return success
 
+    def mark_rolled_back(self, batch_result: BaseBatchUploadResult) -> None:
+        """Mark the case results after the case unit of work was rolled back.
+
+        Only the cases and their identifiers are marked. The read sets and seqs
+        are stored by SEQDB in its own transaction, which the rollback does not
+        undo, so their results stay as they are.
+
+        Args:
+            batch_result: The case batch result, after the rollback.
+        """
+        for case_result in batch_result.get_parent_results():
+            case_result.mark_rolled_back(include_children=False)
+
     def upsert_batch(
         self,
         cmd: UploadBatchCommandMixin,
@@ -179,8 +193,7 @@ class CaseBatchUploader(BatchUploader):
             # Get content of existing cases, keyed by case id to avoid relying on
             # result ordering from the DB.
             case_ids: list[UUID] = [
-                x.id
-                for x in cases_for_validation  # type: ignore[misc]
+                x.id for x in cases_for_validation  # type: ignore[misc]
             ]
             existing_content_by_id: dict[UUID, dict] = {
                 row[0]: {
@@ -281,7 +294,13 @@ class CaseBatchUploader(BatchUploader):
         curr_success = True
         if success:
             # Only upload samples if case upload succeeded
-            curr_success = self.upload_samples(cmd, batch_result, False)
+            sample_ids_by_case_index: dict[int, set[UUID]] = {}
+            curr_success = self.upload_samples(
+                cmd,
+                batch_result,
+                False,
+                sample_ids_by_case_index=sample_ids_by_case_index,
+            )
             if curr_success:
                 # The upload of samples may have updated the case content with IDs of created read sets and seqs, so the cases in the database need to be updated with the new content.
                 for case_for_upload, case_only_for_upload in zip(
@@ -302,8 +321,65 @@ class CaseBatchUploader(BatchUploader):
                             False  # TODO: Check if this fixes the actual bug
                         )
                 success &= super().upsert_batch(cases_only_cmd, batch_result, uow)
+                self._add_traces_to_skipped_cases(
+                    cmd, batch_result, uow, sample_ids_by_case_index
+                )
         success &= curr_success
         return success
+
+    def _add_traces_to_skipped_cases(
+        self,
+        cmd: command.UploadCasesCommand,
+        batch_result: model.CaseBatchUploadResult,
+        uow: BaseUnitOfWork,
+        sample_ids_by_case_index: dict[int, set[UUID]],
+    ) -> None:
+        """Add the sample traces of existing cases that the upload skipped.
+
+        With `on_exists=SKIP`, an existing case is not written, while its samples
+        are still stored with the case in Sample.casedb_case_trace. Without this
+        step, the sample would point to the case but the case not back to the
+        sample. Only Case.seqdb_sample_trace gets the samples that trace to the
+        case (see `_trace_cases_to_samples`), in the case unit of work; the rest of
+        the skipped case stays untouched as `on_exists=SKIP` demands.
+
+        Args:
+            cmd: The case upload command.
+            batch_result: The case batch result, after the case upserts.
+            uow: The case unit of work.
+            sample_ids_by_case_index: Per case index, the samples that trace to it.
+        """
+        traces: dict[UUID, dict[str, dict[UUID, UUID]]] = {}
+        for case_index, sample_ids in sample_ids_by_case_index.items():
+            case = cmd.case_batch.cases[case_index].case
+            case_result = batch_result.cases[case_index]
+            if (
+                case is None
+                or not sample_ids
+                or case_result.status != EtlStatus.SKIPPED
+                or case_result.is_new
+                or self.is_null(case_result.id)
+            ):
+                continue
+            assert case_result.id is not None
+            traces[case_result.id] = {
+                "seqdb_sample_trace": dict.fromkeys(sample_ids, NULL_ID)
+            }
+        if not traces:
+            return
+        trace_result = add_traces_in_uow(
+            self.service,
+            uow,
+            None if cmd.user is None else cmd.user.id,
+            model.Case,
+            traces,
+        )
+        if trace_result.missing_ids:
+            batch_result.add_warning(
+                "9d27c4e1",
+                f"Skipped cases not found when adding their sample traces: "
+                f"{sorted(str(x) for x in trace_result.missing_ids)}",
+            )
 
     def _validate_merged_content(
         self,
@@ -367,6 +443,7 @@ class CaseBatchUploader(BatchUploader):
         cmd: command.UploadCasesCommand,
         batch_result: model.CaseBatchUploadResult,
         verify_only: bool,
+        sample_ids_by_case_index: dict[int, set[UUID]] | None = None,
     ) -> bool:
         """Verify or upload seqdb samples and map results back to cases.
 
@@ -377,6 +454,8 @@ class CaseBatchUploader(BatchUploader):
             cmd: Case upload command containing read sets and sequences.
             batch_result: Case batch result receiving mapped seqdb outcomes.
             verify_only: Whether seqdb should verify without persisting samples.
+            sample_ids_by_case_index: If given, receives per case index the
+                samples added to its Case.seqdb_sample_trace.
 
         Returns:
             Whether sample preparation and seqdb handling completed without failures.
@@ -425,7 +504,133 @@ class CaseBatchUploader(BatchUploader):
                 sample_result.seqs,
             )
 
+        if not verify_only:
+            missing_sample_ids = self._add_traces_to_skipped_samples(
+                cmd, batch_result, upload_samples_cmd, seqdb_retval
+            )
+            self._trace_cases_to_samples(
+                cmd,
+                upload_samples_cmd,
+                seqdb_retval,
+                missing_sample_ids,
+                sample_ids_by_case_index,
+            )
         return success
+
+    def _trace_cases_to_samples(
+        self,
+        cmd: command.UploadCasesCommand,
+        upload_samples_cmd: seqdb_command.UploadSamplesCommand,
+        seqdb_retval: seqdb_model.SampleBatchUploadResult,
+        missing_sample_ids: set[UUID],
+        sample_ids_by_case_index: dict[int, set[UUID]] | None,
+    ) -> None:
+        """Add each sample to Case.seqdb_sample_trace of the cases it traces to.
+
+        A case gets a sample, as {sample_id: NULL_ID}, exactly when the sample's
+        Sample.casedb_case_trace entry for that case was stored, so both directions
+        match. That is so when the sample was created or updated, or when it existed
+        and was skipped: then the entry was already stored (identical content) or
+        added by `_add_traces_to_skipped_samples` (`on_exists=SKIP`). Whether the
+        read sets and seqs of the case were stored does not matter: with
+        `on_new=SKIP`, a new child is left out while its existing sample is still
+        updated with the trace.
+
+        Args:
+            cmd: The case upload command, whose cases get the traces.
+            upload_samples_cmd: The sample upload command sent to SEQDB.
+            seqdb_retval: The SEQDB result of that command.
+            missing_sample_ids: Skipped samples whose trace could not be added.
+            sample_ids_by_case_index: If given, receives per case index the
+                samples added to its trace.
+        """
+        case_indices_by_id: dict[UUID, list[int]] = defaultdict(list)
+        for case_index, case_for_upload in enumerate(cmd.case_batch.cases):
+            case = case_for_upload.case
+            if case is not None and not self.is_null(case.id):
+                assert case.id is not None
+                case_indices_by_id[case.id].append(case_index)
+        for sample_for_upload, sample_result in zip(
+            upload_samples_cmd.sample_batch.samples, seqdb_retval.samples
+        ):
+            sample = sample_for_upload.sample
+            sample_id = sample_result.id
+            if (
+                sample is None
+                or sample_id is None
+                or self.is_null(sample_id)
+                or sample_id in missing_sample_ids
+                or not self._is_case_trace_of_sample_stored(sample_result)
+            ):
+                continue
+            for case_id in sample.casedb_case_trace:
+                for case_index in case_indices_by_id.get(case_id, []):
+                    case = cmd.case_batch.cases[case_index].case
+                    assert case is not None
+                    case.seqdb_sample_trace.setdefault(sample_id, NULL_ID)
+                    if sample_ids_by_case_index is not None:
+                        sample_ids_by_case_index.setdefault(case_index, set()).add(
+                            sample_id
+                        )
+
+    @staticmethod
+    def _is_case_trace_of_sample_stored(
+        sample_result: seqdb_model.SampleUploadResult,
+    ) -> bool:
+        """Whether the sample upload stored the sample with its case trace."""
+        if sample_result.status in (EtlStatus.CREATED, EtlStatus.UPDATED):
+            return True
+        return sample_result.status == EtlStatus.SKIPPED and not sample_result.is_new
+
+    def _add_traces_to_skipped_samples(
+        self,
+        cmd: command.UploadCasesCommand,
+        batch_result: model.CaseBatchUploadResult,
+        upload_samples_cmd: seqdb_command.UploadSamplesCommand,
+        seqdb_retval: seqdb_model.SampleBatchUploadResult,
+    ) -> set[UUID]:
+        """Add the case traces of existing samples that the upload skipped.
+
+        With `on_exists=SKIP`, an existing sample is not written, so the
+        Sample.casedb_case_trace entries built for it are lost, while its new
+        read sets and seqs are still stored and their cases get the sample in
+        Case.seqdb_sample_trace. Without this step, the case would point to the
+        sample but the sample not back to the case. The entries are added with
+        `AddSampleTracesCommand`, which changes only the trace field, so the rest
+        of the skipped sample stays untouched as `on_exists=SKIP` demands.
+
+        Returns:
+            The skipped samples that no longer exist, so got no traces.
+        """
+        traces: dict[UUID, dict[str, dict[UUID, UUID]]] = {}
+        for sample_for_upload, sample_result in zip(
+            upload_samples_cmd.sample_batch.samples, seqdb_retval.samples
+        ):
+            sample = sample_for_upload.sample
+            if (
+                sample is None
+                or not sample.casedb_case_trace
+                or sample_result.status != EtlStatus.SKIPPED
+                or sample_result.is_new
+                or self.is_null(sample_result.id)
+            ):
+                continue
+            assert sample_result.id is not None
+            traces[sample_result.id] = {
+                "casedb_case_trace": dict(sample.casedb_case_trace)
+            }
+        if not traces:
+            return set()
+        trace_result: seqdb_model.TraceUpdateResult = self.service.app.handle(
+            seqdb_command.AddSampleTracesCommand(user=cmd.user, traces=traces)
+        )
+        if trace_result.missing_ids:
+            batch_result.add_warning(
+                "3f9b6d20",
+                f"Skipped samples not found when adding their case traces: "
+                f"{sorted(str(x) for x in trace_result.missing_ids)}",
+            )
+        return set(trace_result.missing_ids)
 
     @staticmethod
     def _map_one_child_result_collection(
@@ -1043,6 +1248,31 @@ class CaseBatchUploader(BatchUploader):
         sample_case_index_map[sample_index] = case_index
         return sample_index
 
+    def _trace_sample_to_case(
+        self,
+        sample_for_upload: seqdb_model.SampleForUpload,
+        case: model.Case | None,
+        case_result: model.CaseUploadResult,
+    ) -> None:
+        """Add the case to Sample.casedb_case_trace, as {case_id: case_type_id}.
+
+        A sample shared by several cases of the batch gets each of them. A case
+        without an ID yet (a new case during verification) is not traced; the
+        upload that follows the case upsert traces it. A case that is not stored
+        is not traced either: a failed case, or a new case left out by
+        `on_new=SKIP`, which can come with its own ID. Trace entries are never
+        removed, so an entry for a case that does not exist would stay.
+        """
+        sample = sample_for_upload.sample
+        if case is None or sample is None or self.is_null(case.id):
+            return
+        if case_result.status == EtlStatus.FAILED or (
+            case_result.is_new and case_result.status == EtlStatus.SKIPPED
+        ):
+            return
+        assert case.id is not None
+        sample.casedb_case_trace[case.id] = case.case_type_id
+
     def _append_read_sets_for_sample_upload(
         self,
         cmd: command.UploadCasesCommand,
@@ -1076,6 +1306,9 @@ class CaseBatchUploader(BatchUploader):
             if sample_index is None:
                 return False
             sample_for_upload = samples_for_upload[sample_index]
+            self._trace_sample_to_case(
+                sample_for_upload, case_for_upload.case, case_result
+            )
             assert sample_for_upload.read_sets is not None
             # Add read set
             sample_for_upload.read_sets.append(
@@ -1131,6 +1364,9 @@ class CaseBatchUploader(BatchUploader):
             if sample_index is None:
                 return False
             sample_for_upload = samples_for_upload[sample_index]
+            self._trace_sample_to_case(
+                sample_for_upload, case_for_upload.case, case_result
+            )
             assert sample_for_upload.seqs is not None
             # Add sequence
             sample_for_upload.seqs.append(

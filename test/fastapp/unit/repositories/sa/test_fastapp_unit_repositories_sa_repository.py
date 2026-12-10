@@ -5,6 +5,7 @@ from collections.abc import Iterable, Iterator
 from contextlib import nullcontext
 from enum import Enum
 from pathlib import Path
+from test.util.mock_compat import Mock
 from typing import Any, ClassVar, cast
 
 import pytest
@@ -35,7 +36,6 @@ from gen_epix.filter import (
     NumberSetFilter,
     StringSetFilter,
 )
-from test.util.mock_compat import Mock
 
 Base: Any = declarative_base()
 
@@ -365,6 +365,59 @@ def test_in_session_read_some_optimized_sqlite_path(repo: SARepository) -> None:
 
     assert row_ids == ["id-1", "id-2"]
     assert {row.id for row in rows} == {"id-1", "id-2"}
+
+
+def _capture_select_parameter_counts(engine: sa.Engine) -> list[int]:
+    """Record the number of bound parameters of each SELECT run on the engine."""
+    counts: list[int] = []
+
+    @sa.event.listens_for(engine, "before_cursor_execute")
+    def _record(conn, cursor, statement, parameters, context, executemany):  # type: ignore[no-untyped-def]
+        if statement.lstrip().upper().startswith("SELECT"):
+            counts.append(len(parameters))
+
+    return counts
+
+
+def test_read_some_and_update_some_read_ids_in_chunks(
+    repo: SARepository, engine: sa.Engine
+) -> None:
+    # SQL Server refuses more than 2100 parameters in one statement, so the IDs
+    # are read in chunks of max_parameter_batch_size, within one session
+    repo._max_parameters_in_clause = 2  # pylint: disable=protected-access
+    repo.create_some(RepoModel, "user", [_make_obj(i) for i in range(5)])
+    ids = [f"id-{i}" for i in range(5)]
+    counts = _capture_select_parameter_counts(engine)
+
+    read_some = cast(list[RepoModel], repo.read_some(RepoModel, ids))
+    read_counts = list(counts)
+    counts.clear()
+    updated = cast(
+        list[RepoModel],
+        repo.update_some(
+            RepoModel, "user", [_make_obj(i, value=10 + i) for i in range(5)]
+        ),
+    )
+
+    assert [x.id for x in read_some] == ids
+    assert read_counts == [2, 2, 1]
+    assert sorted(x.value for x in updated) == [10, 11, 12, 13, 14]
+    assert counts == [2, 2, 1]
+    assert [cast(RepoModel, repo.read_one(RepoModel, x)).value for x in ids] == [
+        10,
+        11,
+        12,
+        13,
+        14,
+    ]
+
+
+def test_read_some_reports_missing_ids_across_chunks(repo: SARepository) -> None:
+    repo._max_parameters_in_clause = 2  # pylint: disable=protected-access
+    repo.create_some(RepoModel, "user", [_make_obj(i) for i in range(3)])
+
+    with pytest.raises(exc.InvalidIdsError, match="missing-id"):
+        repo.read_some(RepoModel, ["id-0", "id-1", "id-2", "missing-id"])
 
 
 def test_exists_some_accepts_generator_ids_in_input_order(repo: SARepository) -> None:

@@ -444,6 +444,7 @@ erDiagram
         date cohort_start_date
         date cohort_end_date
         UUID cohort_id PK
+        dict[UUID, UUID] casedb_case_trace
     }
 
     Contact {
@@ -793,6 +794,7 @@ erDiagram
         UUID derived_from_specimen_id
         UUID derived_from_specimen_concept_id FK
         UUID provided_by_organization_id
+        dict[UUID, UUID] seqdb_sample_trace
     }
 
     Death {

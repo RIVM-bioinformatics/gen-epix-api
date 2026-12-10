@@ -6,10 +6,12 @@ from collections.abc import Callable
 from typing import Any, NoReturn
 
 from dynaconf import Dynaconf
-from fastapi import FastAPI, Response
+from fastapi import FastAPI, Request, Response
 from fastapi.concurrency import asynccontextmanager
+from fastapi.encoders import jsonable_encoder
 from fastapi.middleware.gzip import GZipMiddleware
-from fastapi.responses import RedirectResponse
+from fastapi.responses import JSONResponse, RedirectResponse
+from pydantic import ValidationError
 from slowapi import _rate_limit_exceeded_handler
 from slowapi.errors import RateLimitExceeded
 from slowapi.middleware import SlowAPIMiddleware
@@ -138,6 +140,16 @@ def create_fast_api(
             logger=api_logger,
         )
 
+    # A command that a route builds from a valid request body can still fail its
+    # own validation, e.g. a validator that the request model does not copy.
+    # FastAPI only turns errors in the request body itself into 422, so without
+    # this handler such a client error would surface as a 500. Errors raised while
+    # a command is handled are already turned into HTTP errors by the route's
+    # exception handling, so this handler does not hide server-side bugs.
+    fast_api.add_exception_handler(
+        ValidationError, _create_validation_error_handler(api_logger)
+    )
+
     # Add routers
     app_handle_exception = handle_exception or generate_handle_exception_function(
         app=app, logger=api_logger
@@ -173,3 +185,40 @@ def create_fast_api(
         setattr(fast_api, "openapi", custom_openapi_fn)
 
     return fast_api
+
+
+def _create_validation_error_handler(
+    logger: logging.Logger | None,
+) -> Callable[[Request, Exception], Any]:
+    """Create a handler that answers an unhandled pydantic ValidationError with 422.
+
+    The response has the same shape as FastAPI's own request validation errors,
+    without the input values.
+
+    Args:
+        logger: Optional logger that receives a warning per handled error.
+
+    Returns:
+        An exception handler for `FastAPI.add_exception_handler`.
+    """
+
+    async def handle_validation_error(
+        request: Request, exception: Exception
+    ) -> JSONResponse:
+        """Return the validation errors of the exception as a 422 response."""
+        assert isinstance(exception, ValidationError)
+        errors = exception.errors(
+            include_url=False, include_context=False, include_input=False
+        )
+        if logger:
+            logger.warning(
+                "Validation error in %s %s: %s",
+                request.method,
+                request.url.path,
+                errors,
+            )
+        return JSONResponse(
+            status_code=422, content={"detail": jsonable_encoder(errors)}
+        )
+
+    return handle_validation_error

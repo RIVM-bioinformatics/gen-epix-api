@@ -2,6 +2,7 @@
 
 from contextlib import nullcontext
 from datetime import UTC, datetime
+from test.util.mock_compat import MagicMock, Mock, patch
 from types import MethodType, SimpleNamespace
 from typing import Any, cast
 from uuid import uuid4
@@ -11,13 +12,14 @@ import pytest
 from gen_epix.casedb.domain import command, enum, exc, model
 from gen_epix.casedb.domain.policy import BaseCaseAbacPolicy
 from gen_epix.casedb.services.case import service as case_service_module
+from gen_epix.casedb.services.case.base import BaseCaseService
 from gen_epix.casedb.services.case.service import CaseService
+from gen_epix.fastapp import CrudOperation
 from gen_epix.fastapp.unit_of_work import BaseUnitOfWork
 from gen_epix.filter.composite import CompositeFilter
 from gen_epix.filter.datetime_range import DatetimeRangeFilter
 from gen_epix.filter.equals_uuid import EqualsUuidFilter
 from gen_epix.filter.uuid_set import UuidSetFilter
-from test.util.mock_compat import MagicMock, Mock, patch
 
 
 def _case(case_id=None, created_in_data_collection_id=None):
@@ -368,8 +370,8 @@ def test_validate_case_access_args_rejects_invalid_right_and_incompatible_date()
         ("retrieve_case_stats", "case_service_retrieve_case_stats"),
         ("retrieve_cases_by_query", "case_service_retrieve_cases_by_query"),
         (
-            "retrieve_case_cohort_links_by_case_type",
-            "case_service_retrieve_case_cohort_links_by_case_type",
+            "retrieve_case_omopdb_cohort_traces_by_case_type",
+            "case_service_retrieve_case_omopdb_cohort_traces_by_case_type",
         ),
         ("retrieve_cases_by_id", "case_service_retrieve_cases_by_id"),
         ("retrieve_phylogenetic_tree", "case_service_retrieve_phylogenetic_tree"),
@@ -992,3 +994,41 @@ def test_nonempty_case_set_selection_keeps_both_endpoint_filters(association_ser
         "case_set_id": frozenset({case_set_id}),
         "data_collection_id": frozenset({collection_id}),
     }
+
+
+@pytest.mark.parametrize(
+    "cmd, expected_field_names",
+    [
+        (
+            command.CaseCrudCommand(user=None, operation=CrudOperation.READ_ALL),
+            ["omopdb_cohort_trace", "seqdb_sample_trace"],
+        ),
+        (
+            command.CaseTypeCrudCommand(user=None, operation=CrudOperation.READ_ALL),
+            None,
+        ),
+    ],
+    ids=["case", "other-model"],
+)
+def test_crud_repository_keeps_the_stored_traces_of_cases(
+    monkeypatch: pytest.MonkeyPatch,
+    cmd: command.CrudCommand,
+    expected_field_names: list[str] | None,
+) -> None:
+    service = object.__new__(CaseService)
+    keep_stored_traces = Mock()
+    base_crud_repository = Mock(return_value="result")
+    monkeypatch.setattr(case_service_module, "keep_stored_traces", keep_stored_traces)
+    monkeypatch.setattr(BaseCaseService, "crud_repository", base_crud_repository)
+    uow = Mock()
+
+    result = service.crud_repository(uow, cmd)
+
+    assert result == "result"
+    base_crud_repository.assert_called_once_with(uow, cmd, links=None)
+    if expected_field_names is None:
+        keep_stored_traces.assert_not_called()
+    else:
+        keep_stored_traces.assert_called_once_with(
+            service, uow, cmd, expected_field_names
+        )
