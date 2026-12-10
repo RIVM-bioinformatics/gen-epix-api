@@ -1,2 +1,3 @@
-[log]
-level = "DEBUG"
+# Overrides for AppCfg.DEFAULT_SETTINGS not covered by a more specificAdd a comment on  line L1Add diff commentMarkdown input:  edit mode selected.WritePreviewHeadingBold(control b) control⌃ bBItalic(control i) control⌃ iIQuote(control shift right angle bracket) control⌃ shift⇧ right angle bracket>Code(control e) control⌃ eELink(control k) control⌃ kKUnordered list(control 8) control⌃ 88Numbered list(control shift ampersand) control⌃ shift⇧ ampersand&Task list(control shift l) control⌃ shift⇧ lLMentionReferenceSlash commandsMore itemsSaved repliesPaste, drop, or click to add filesCancelCommentStart a review
+# settings file. Intentionally empty: every current app/api/log/service
+# value already matches the hardcoded default.
