@@ -76,7 +76,7 @@ dev = [
     "pytest-mock==3.17.*",
     "pytest-dependency==0.6.*",
     "ruff==0.17.*",
-    "pylint==4.1.*",
+    "pylint==4.2.*",
     "mypy==2.4.*",
     "coverage==7.18.0",
     "pyinstrument==5.1.*",
