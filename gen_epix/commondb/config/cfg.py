@@ -303,13 +303,16 @@ class AppCfg(BaseAppCfg):
             "organization": {
                 "module": _SERVICES_MODULE,
                 "class_name": "OrganizationService",
+                "props": {
+                    # Invitation lifetimes in seconds: keyed (key set) and
+                    # open (no key) invitations
+                    "user_invitation_time_to_live": 604800,  # 7 days
+                    "open_user_invitation_time_to_live": 259200,  # 3 days
+                },
             },
             "rbac": {
                 "module": _SERVICES_MODULE,
                 "class_name": "RbacService",
-                "props": {
-                    "user_invitation_time_to_live": 604800
-                },  # one week, in seconds
             },
             "system": {
                 "module": _SERVICES_MODULE,

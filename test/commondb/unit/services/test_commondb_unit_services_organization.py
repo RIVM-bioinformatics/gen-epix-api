@@ -5,7 +5,9 @@ The tests verify that anonymizing a user anonymizes personal information while
 preserving a deterministic, organization-scoped user key.
 """
 
+import re
 from datetime import datetime, timedelta, timezone
+from typing import cast
 from uuid import UUID, uuid4
 
 import pytest
@@ -72,6 +74,12 @@ def _make_service() -> OrganizationService:
     service.user_invitation_class = model.UserInvitation
     service.user_invitation_constraints_class = model.UserInvitationConstraints
     service._props = {}
+    service._user_invitation_time_to_live = (
+        OrganizationService.DEFAULT_USER_INVITATION_TIME_TO_LIVE
+    )
+    service._open_user_invitation_time_to_live = (
+        OrganizationService.DEFAULT_OPEN_USER_INVITATION_TIME_TO_LIVE
+    )
     service._logger = None
     service._id_factory = Mock(
         return_value=UUID("550e8400-e29b-41d4-a716-446655440010")
@@ -473,7 +481,7 @@ def test_invite_user_replaces_old_invites_and_persists_metadata() -> None:
         return None
 
     service.repository.crud.side_effect = crud
-    service._props = {"user_invitation_time_to_live": 120}
+    service._user_invitation_time_to_live = 120
     started_at = datetime.now(timezone.utc)
     cmd = command.InviteUserCommand(
         user=user,
@@ -520,6 +528,157 @@ def test_invite_user_does_not_read_existing_invites_for_keyless_invite() -> None
         call.args[3] != CrudOperation.READ_ALL
         for call in service.repository.crud.call_args_list
     )
+
+
+def test_invite_user_uses_open_lifetime_for_keyless_invite() -> None:
+    service = _make_service()
+    cast(Mock, service.repository).crud.side_effect = (
+        lambda _uow, _user_id, _model_class, operation, objs=None, **_kwargs: (
+            objs if operation == CrudOperation.CREATE_ONE else True
+        )
+    )
+    service._user_invitation_time_to_live = 120
+    service._open_user_invitation_time_to_live = 60
+    started_at = datetime.now(timezone.utc)
+    cmd = command.InviteUserCommand(
+        user=_make_user(),
+        key=None,
+        roles={"COMMONDB_USER"},
+        organization_id=_ORGANIZATION_ID,
+    )
+
+    invitation = service.invite_user(cmd)
+
+    assert invitation.key is None
+    assert started_at + timedelta(seconds=60) <= invitation.expires_at
+    assert invitation.expires_at <= datetime.now(timezone.utc) + timedelta(seconds=60)
+
+
+def test_service_initialization_parses_invitation_lifetimes() -> None:
+    app = Mock()
+    app.impl.get_mapped_class.side_effect = lambda model_class: model_class
+    app.generate_id.return_value = "service-id"
+    app.generate_timestamp.return_value = datetime.now(timezone.utc)
+
+    service = OrganizationService(
+        app,
+        register_handlers=False,
+        user_invitation_time_to_live="172800",
+        open_user_invitation_time_to_live=129600,
+    )
+
+    assert service._user_invitation_time_to_live == 172800
+    assert service._open_user_invitation_time_to_live == 129600
+    assert service.props == {}
+
+
+def test_service_initialization_defaults_invitation_lifetimes() -> None:
+    app = Mock()
+    app.impl.get_mapped_class.side_effect = lambda model_class: model_class
+    app.generate_id.return_value = "service-id"
+    app.generate_timestamp.return_value = datetime.now(timezone.utc)
+
+    service = OrganizationService(app, register_handlers=False)
+
+    assert service._user_invitation_time_to_live == 7 * 24 * 3600
+    assert service._open_user_invitation_time_to_live == 3 * 24 * 3600
+
+
+@pytest.mark.parametrize(
+    "setting_name",
+    ["user_invitation_time_to_live", "open_user_invitation_time_to_live"],
+)
+def test_service_initialization_rejects_invalid_invitation_lifetime(
+    setting_name: str,
+) -> None:
+    app = Mock()
+
+    with pytest.raises(exc.InitializationServiceError, match=setting_name):
+        OrganizationService(app, register_handlers=False, **{setting_name: "1.5"})
+
+    app.register_cache_invalidator.assert_not_called()
+
+
+@pytest.mark.parametrize(
+    ("value", "expected"),
+    [
+        (None, 999),
+        (172800, 172800),
+        ("172800", 172800),
+        (" 172800 ", 172800),
+        (1, 1),
+        (OrganizationService.MAX_TIME_TO_LIVE, OrganizationService.MAX_TIME_TO_LIVE),
+        (
+            str(OrganizationService.MAX_TIME_TO_LIVE),
+            OrganizationService.MAX_TIME_TO_LIVE,
+        ),
+    ],
+)
+@pytest.mark.parametrize(
+    "setting_name",
+    ["user_invitation_time_to_live", "open_user_invitation_time_to_live"],
+)
+def test_parse_time_to_live_accepts_valid_values(
+    setting_name: str, value: object, expected: int
+) -> None:
+    assert OrganizationService._parse_time_to_live(setting_name, value, 999) == (
+        expected
+    )
+
+
+@pytest.mark.parametrize(
+    "value",
+    [
+        True,
+        False,
+        1.5,
+        172800.0,
+        "abc",
+        "1.5",
+        "",
+        "   ",
+        "1e5",
+        "0x10",
+        "1_000",
+        chr(0x0661) + chr(0x0662),  # Arabic-Indic digits
+        "9" * 5000,
+        [172800],
+        0,
+        "0",
+        -1,
+        "-1",
+        10**12,
+        OrganizationService.MAX_TIME_TO_LIVE + 1,
+        str(OrganizationService.MAX_TIME_TO_LIVE + 1),
+    ],
+)
+@pytest.mark.parametrize(
+    "setting_name",
+    ["user_invitation_time_to_live", "open_user_invitation_time_to_live"],
+)
+def test_parse_time_to_live_rejects_invalid_values(
+    setting_name: str, value: object
+) -> None:
+    with pytest.raises(
+        exc.InitializationServiceError,
+        match=re.escape(f"service.organization.props.{setting_name}"),
+    ):
+        OrganizationService._parse_time_to_live(setting_name, value, 999)
+
+
+def test_max_time_to_live_cannot_overflow_invitation_expiry() -> None:
+    # Every invitation issued before this date can add the largest accepted
+    # lifetime without passing datetime.max.
+    latest_safe_issue_date = datetime.max - timedelta(
+        seconds=OrganizationService.MAX_TIME_TO_LIVE
+    )
+
+    assert latest_safe_issue_date.year >= 8999
+    assert (
+        latest_safe_issue_date + timedelta(seconds=OrganizationService.MAX_TIME_TO_LIVE)
+        == datetime.max
+    )
+    assert OrganizationService.MAX_TIME_TO_LIVE < 10**12
 
 
 def test_retrieve_invite_user_constraints_passes_policy_context() -> None:

@@ -1,5 +1,6 @@
 """Implement commondb organization, invitation, and user lifecycle operations."""
 
+import re
 from datetime import datetime, timedelta, timezone
 from typing import Any, ClassVar
 from uuid import UUID
@@ -15,11 +16,24 @@ from gen_epix.fastapp.model import CrudCommand
 
 
 class OrganizationService(BaseOrganizationService):
-    """Encapsulates handling of organization records, invitations, user updates, and anonymization."""
+    """Encapsulates handling of organization records, invitations, user updates, and anonymization.
 
-    DEFAULT_CFG = {
-        "user_invitation_time_to_live": 86400,  # 1 day
-    }
+    Attributes:
+        DEFAULT_USER_INVITATION_TIME_TO_LIVE: Lifetime in seconds of a keyed
+            invitation when service.organization.props does not set one.
+        DEFAULT_OPEN_USER_INVITATION_TIME_TO_LIVE: Lifetime in seconds of an
+            open invitation when service.organization.props does not set one.
+        MAX_TIME_TO_LIVE: Largest lifetime in seconds that the service accepts.
+    """
+
+    DEFAULT_USER_INVITATION_TIME_TO_LIVE: ClassVar[int] = 7 * 24 * 3600  # 7 days
+    DEFAULT_OPEN_USER_INVITATION_TIME_TO_LIVE: ClassVar[int] = 3 * 24 * 3600  # 3 days
+
+    # Technical limit, not a policy cap: invite_user adds the lifetime to the
+    # current time, and the result must stay below datetime.max (year 9999).
+    # A fixed bound, not one checked at startup, keeps every accepted value
+    # safe for invitations issued until about the year 9000.
+    MAX_TIME_TO_LIVE: ClassVar[int] = 1000 * 365 * 24 * 3600
 
     CACHE_INVALIDATION_COMMANDS: tuple[type[Command], ...] = (
         command.UserCrudCommand,
@@ -30,14 +44,38 @@ class OrganizationService(BaseOrganizationService):
     def __init__(
         self,
         app: App,
+        user_invitation_time_to_live: int | str | None = None,
+        open_user_invitation_time_to_live: int | str | None = None,
         **kwargs: Any,
     ) -> None:
-        """Initialize mapped user models and cache invalidation handlers.
+        """Initialize invitation lifetimes, mapped user models and cache invalidation.
 
         Args:
             app: Application that owns this service.
+            user_invitation_time_to_live: Lifetime in seconds of a keyed
+                invitation, i.e. one that only the user with that key can
+                accept. A string must hold an integer. None selects
+                DEFAULT_USER_INVITATION_TIME_TO_LIVE.
+            open_user_invitation_time_to_live: Lifetime in seconds of an open
+                invitation, i.e. one without a key that any user who can sign in
+                can accept. A string must hold an integer. None selects
+                DEFAULT_OPEN_USER_INVITATION_TIME_TO_LIVE.
             **kwargs: Additional base-service configuration.
+
+        Raises:
+            InitializationServiceError: If a lifetime is not a positive integer
+                number of seconds of at most MAX_TIME_TO_LIVE.
         """
+        self._user_invitation_time_to_live: int = self._parse_time_to_live(
+            "user_invitation_time_to_live",
+            user_invitation_time_to_live,
+            self.DEFAULT_USER_INVITATION_TIME_TO_LIVE,
+        )
+        self._open_user_invitation_time_to_live: int = self._parse_time_to_live(
+            "open_user_invitation_time_to_live",
+            open_user_invitation_time_to_live,
+            self.DEFAULT_OPEN_USER_INVITATION_TIME_TO_LIVE,
+        )
         super().__init__(app, **kwargs)
 
         for command_class in self.CACHE_INVALIDATION_COMMANDS:
@@ -52,6 +90,76 @@ class OrganizationService(BaseOrganizationService):
         self.user_invitation_constraints_class: type[
             model.UserInvitationConstraints
         ] = app_impl.get_mapped_class(model.UserInvitationConstraints)
+
+    @staticmethod
+    def _parse_time_to_live(name: str, value: object, default: int) -> int:
+        """Validate a configured invitation lifetime and convert it to seconds.
+
+        Args:
+            name: Name of the setting under service.organization.props, used in
+                the error message.
+            value: Configured value: None, an int, or a string that holds an
+                integer.
+            default: Lifetime in seconds to use when value is None.
+
+        Returns:
+            The lifetime in seconds.
+
+        Raises:
+            InitializationServiceError: If value is a bool, a float, another
+                type, or a string that does not hold an integer, or if the
+                lifetime is not positive or exceeds MAX_TIME_TO_LIVE.
+        """
+        if value is None:
+            return default
+        try:
+            time_to_live = OrganizationService._convert_time_to_live(value)
+        except (ValueError, TypeError, OverflowError) as exception:
+            raise exc.InitializationServiceError(
+                "c269307e",
+                f"Invalid value for service.organization.props.{name}: "
+                f"{value!r} is not an integer number of seconds",
+            ) from exception
+        if time_to_live <= 0:
+            raise exc.InitializationServiceError(
+                "1a03ed8d",
+                f"Invalid value for service.organization.props.{name}: "
+                f"{time_to_live} must be greater than 0",
+            )
+        if time_to_live > OrganizationService.MAX_TIME_TO_LIVE:
+            raise exc.InitializationServiceError(
+                "b0847ee5",
+                f"Invalid value for service.organization.props.{name}: "
+                f"{time_to_live} exceeds the technical maximum of "
+                f"{OrganizationService.MAX_TIME_TO_LIVE}",
+            )
+        return time_to_live
+
+    @staticmethod
+    def _convert_time_to_live(value: object) -> int:
+        """Convert an int, or a string that holds an integer, to an int.
+
+        Args:
+            value: Value to convert.
+
+        Returns:
+            The integer value.
+
+        Raises:
+            TypeError: If value is a bool or neither an int nor a string.
+            ValueError: If value is a string that does not hold an integer.
+        """
+        # bool is a subclass of int, so reject it before the int check
+        if isinstance(value, bool):
+            raise TypeError(f"Expected an integer, got a bool: {value!r}")
+        if isinstance(value, int):
+            return value
+        if isinstance(value, str):
+            stripped_value = value.strip()
+            if not re.fullmatch("-?[0-9]+", stripped_value):
+                raise ValueError(f"Expected an integer string, got {value!r}")
+            return int(stripped_value)
+        raise TypeError(f"Expected an integer, got {type(value).__name__}")
 
     def crud(
         self,
@@ -127,8 +235,10 @@ class OrganizationService(BaseOrganizationService):
     ) -> model.UserInvitation:
         """Create an invitation after validating the inviter and target organization.
 
-        Replaces prior key-based invitations for the same user key and assigns a
-        configured expiration time.
+        Replaces prior key-based invitations for the same user key. The
+        invitation expires after the configured lifetime: the open invitation
+        lifetime when the command has no key, otherwise the keyed invitation
+        lifetime.
 
         Args:
             cmd: Invitation command containing the target key, roles, and organization.
@@ -206,7 +316,12 @@ class OrganizationService(BaseOrganizationService):
                         CrudOperation.DELETE_SOME,
                         obj_ids=[x.id for x in user_invitations],
                     )
-            # Create user invitation
+            # Create user invitation; an open invitation (no key) has its own lifetime
+            time_to_live = (
+                self._open_user_invitation_time_to_live
+                if key is None
+                else self._user_invitation_time_to_live
+            )
             user_invitation = self.user_invitation_class(
                 id=self.generate_id(),  # type: ignore[arg-type]
                 key=key,
@@ -217,13 +332,7 @@ class OrganizationService(BaseOrganizationService):
                 organization_id=organization_id,
                 invited_by_user_id=user.id,
                 token=self.generate_user_invitation_token(),
-                expires_at=datetime.now(timezone.utc)
-                + timedelta(
-                    seconds=self.props.get(
-                        "user_invitation_time_to_live",
-                        OrganizationService.DEFAULT_CFG["user_invitation_time_to_live"],
-                    )
-                ),
+                expires_at=datetime.now(timezone.utc) + timedelta(seconds=time_to_live),
             )
             user_invitation_in_db: model.UserInvitation = self.repository.crud(
                 uow,
