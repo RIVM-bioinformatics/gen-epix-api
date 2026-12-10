@@ -90,6 +90,24 @@ combinations thereof:
 9.3.3 Both identifier issuer ID (any except NULL_ID) and code provided and do not match: error
 """
 
+from test.commondb.unit.upload.model import (
+    Child1,
+    Child1ForUpload,
+    Child2,
+    Child2ForUpload,
+    Child2Identifier,
+    Parent,
+    ParentBatchForUpload,
+    ParentBatchUploader,
+    ParentBatchUploadResult,
+    ParentForUpload,
+    ParentIdentifier,
+)
+from test.commondb.unit.upload.model import (
+    ParentUploadResult as FixtureParentUploadResult,
+)
+from test.commondb.unit.upload.model import Ref1, Ref2, UploadParentsCommand
+from test.util.mock_compat import Mock
 from typing import Any
 from uuid import UUID, uuid4
 
@@ -116,26 +134,6 @@ from gen_epix.fastapp.exc import DuplicateIdsError
 from gen_epix.fastapp.model import Model, ModelFieldProps
 from gen_epix.fastapp.service import BaseService
 from gen_epix.fastapp.unit_of_work import BaseUnitOfWork
-from test.commondb.unit.upload.model import (
-    Child1,
-    Child1ForUpload,
-    Child2,
-    Child2ForUpload,
-    Child2Identifier,
-    Parent,
-    ParentBatchForUpload,
-    ParentBatchUploader,
-    ParentBatchUploadResult,
-    ParentForUpload,
-    ParentIdentifier,
-    Ref1,
-    Ref2,
-    UploadParentsCommand,
-)
-from test.commondb.unit.upload.model import (
-    ParentUploadResult as FixtureParentUploadResult,
-)
-from test.util.mock_compat import Mock
 
 
 class BaseUploadTestCase:

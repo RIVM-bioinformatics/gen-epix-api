@@ -8,6 +8,7 @@ using typed variables, explicit mocking, and clear structure.
 from dataclasses import dataclass
 from datetime import date, datetime, timezone
 from decimal import Decimal
+from test.util.mock_compat import Mock
 from typing import Any, Callable, cast
 from uuid import UUID, uuid4
 
@@ -39,7 +40,6 @@ from gen_epix.filter.partial_date_range import PartialDateRangeFilter
 from gen_epix.filter.regex import RegexFilter
 from gen_epix.filter.string_set import StringSetFilter
 from gen_epix.filter.uuid_set import UuidSetFilter
-from test.util.mock_compat import Mock
 
 
 @dataclass(frozen=True)
@@ -1280,8 +1280,8 @@ def test_mapping_branches_text_col_type() -> None:
     base.setup_method()
 
     col_type: enum.ColType = enum.ColType.TEXT
-    filter_factory: Callable[[BaseRetrieveCaseTestCase, UUID], Any] = lambda self, key: (
-        self.create_typed_string_set_filter(key, {"alpha"})
+    filter_factory: Callable[[BaseRetrieveCaseTestCase, UUID], Any] = (
+        lambda self, key: (self.create_typed_string_set_filter(key, {"alpha"}))
     )
     value_factory: Callable[[], str] = lambda: "alpha"
 

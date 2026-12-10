@@ -1,6 +1,19 @@
 """Check upload result identifiers and model fields."""
 
 from datetime import UTC, datetime
+from test.commondb.unit.upload.model import (
+    Child1,
+    Child1ForUpload,
+    Child2,
+    Child2ForUpload,
+    Parent,
+    ParentBatchForUpload,
+    ParentBatchUploadResult,
+)
+from test.commondb.unit.upload.model import ParentForUpload as FixtureParentForUpload
+from test.commondb.unit.upload.model import (
+    ParentUploadResult as FixtureParentUploadResult,
+)
 from typing import Any, ClassVar, get_args
 from uuid import UUID, uuid4
 
@@ -25,19 +38,6 @@ from gen_epix.fastapp.domain import Entity, create_links
 from gen_epix.fastapp.enum import LogLevel
 from gen_epix.omopdb.domain.model import PersonUploadResult
 from gen_epix.seqdb.domain.model import SampleUploadResult
-from test.commondb.unit.upload.model import (
-    Child1,
-    Child1ForUpload,
-    Child2,
-    Child2ForUpload,
-    Parent,
-    ParentBatchForUpload,
-    ParentBatchUploadResult,
-)
-from test.commondb.unit.upload.model import ParentForUpload as FixtureParentForUpload
-from test.commondb.unit.upload.model import (
-    ParentUploadResult as FixtureParentUploadResult,
-)
 
 
 @pytest.mark.parametrize(

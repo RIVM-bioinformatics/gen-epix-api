@@ -5,6 +5,7 @@ from collections.abc import Iterable, Iterator
 from contextlib import nullcontext
 from enum import Enum
 from pathlib import Path
+from test.util.mock_compat import Mock
 from typing import Any, ClassVar, cast
 
 import pytest
@@ -35,7 +36,6 @@ from gen_epix.filter import (
     NumberSetFilter,
     StringSetFilter,
 )
-from test.util.mock_compat import Mock
 
 Base: Any = declarative_base()
 

@@ -1,6 +1,7 @@
 """Unit tests for the sequence service."""
 
 from collections.abc import Iterable
+from test.util.mock_compat import Mock
 from typing import Self, cast
 from uuid import UUID, uuid4
 
@@ -11,7 +12,6 @@ from gen_epix.seqdb.domain import command
 from gen_epix.seqdb.domain.service import BaseSeqService
 from gen_epix.seqdb.services.seq import service as seq_service_module
 from gen_epix.seqdb.services.seq.service import SeqService
-from test.util.mock_compat import Mock
 
 
 class _RepositoryStub:
