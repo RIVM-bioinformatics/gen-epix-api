@@ -1,3 +1,4 @@
+from test.util.mock_compat import Mock
 from uuid import UUID, uuid4
 
 import pytest
@@ -7,7 +8,6 @@ from gen_epix.commondb.domain.literal import NULL_ID
 from gen_epix.commondb.domain.model.organization import IdentifierForUpload, User
 from gen_epix.commondb.domain.model.trace import TraceUpdateResult
 from gen_epix.commondb.domain.model.upload import UploadResult
-from test.util.mock_compat import Mock
 
 
 @pytest.fixture
@@ -1351,9 +1351,7 @@ def test_mark_rolled_back_leaves_seqdb_children_of_cases(
     assert read_set_result.status == case_upload.EtlStatus.CREATED
 
 
-def _make_traced_sample_upload(
-    status: case_upload.EtlStatus, is_new: bool
-) -> tuple[
+def _make_traced_sample_upload(status: case_upload.EtlStatus, is_new: bool) -> tuple[
     case_upload.command.UploadCasesCommand,
     case_upload.seqdb_command.UploadSamplesCommand,
     case_upload.seqdb_model.SampleBatchUploadResult,

@@ -68,6 +68,7 @@ the OMOP person domain:
 """
 
 from datetime import date, datetime, timezone
+from test.util.mock_compat import Mock
 from uuid import UUID, uuid4
 
 import pytest
@@ -103,7 +104,6 @@ from gen_epix.omopdb.domain.model import (
 )
 from gen_epix.omopdb.services.omop.base import BaseOmopService
 from gen_epix.omopdb.services.omop.upload import PersonBatchUploader
-from test.util.mock_compat import Mock
 
 # ---------------------------------------------------------------------------
 # Base test case

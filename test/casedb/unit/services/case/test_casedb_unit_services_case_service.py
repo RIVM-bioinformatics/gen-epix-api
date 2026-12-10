@@ -2,6 +2,7 @@
 
 from contextlib import nullcontext
 from datetime import UTC, datetime
+from test.util.mock_compat import MagicMock, Mock, patch
 from types import MethodType, SimpleNamespace
 from typing import Any, cast
 from uuid import uuid4
@@ -19,7 +20,6 @@ from gen_epix.filter.composite import CompositeFilter
 from gen_epix.filter.datetime_range import DatetimeRangeFilter
 from gen_epix.filter.equals_uuid import EqualsUuidFilter
 from gen_epix.filter.uuid_set import UuidSetFilter
-from test.util.mock_compat import MagicMock, Mock, patch
 
 
 def _case(case_id=None, created_in_data_collection_id=None):

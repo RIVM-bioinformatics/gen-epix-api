@@ -1,6 +1,7 @@
 """Unit tests for the Casedb case service base class."""
 
 import inspect
+from test.util.mock_compat import MagicMock
 from uuid import uuid4
 
 import pytest
@@ -8,7 +9,6 @@ import pytest
 from gen_epix.casedb.domain import command, model
 from gen_epix.casedb.domain.enum import ServiceType
 from gen_epix.casedb.domain.service.case import BaseCaseService
-from test.util.mock_compat import MagicMock
 
 _ABSTRACT_NAMES = sorted(BaseCaseService.__abstractmethods__)
 
