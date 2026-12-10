@@ -1,8 +1,11 @@
-"""Verify FastAPI setup preserves caller-owned OpenAPI options."""
+"""Verify FastAPI setup: OpenAPI options, validation errors and response headers."""
 
-from test.util.mock_compat import Mock
+import copy
+
+import pytest
 
 from gen_epix.commondb import app_setup
+from test.util.mock_compat import Mock
 
 
 def test_create_fast_api_does_not_mutate_openapi_kwargs(monkeypatch) -> None:
@@ -77,3 +80,59 @@ def test_create_fast_api_answers_validation_error_in_route_with_422() -> None:
     assert detail[0]["loc"] == ["ids"]
     assert "ids must be unique" in detail[0]["msg"]
     assert "input" not in detail[0]
+
+
+@pytest.mark.parametrize(
+    ("path", "header_block"),
+    [
+        ("/v1/ping", "general"),
+        ("/docs", "openapi"),
+        ("/redoc", "openapi"),
+        ("/docs/oauth2-redirect", "auth"),
+    ],
+)
+def test_create_fast_api_sends_default_cache_control_under_its_standard_name(
+    monkeypatch, path: str, header_block: str
+) -> None:
+    """Send the default no-cache, no-store policy as a Cache-Control header.
+
+    A header block key is sent as the header name, so a key spelled
+    "CacheControl" reached clients as an unknown "cachecontrol" header that
+    browsers and proxies ignore.
+    """
+    from fastapi import APIRouter
+    from fastapi.testclient import TestClient
+
+    from gen_epix.commondb.config.cfg import AppCfg
+
+    monkeypatch.setenv("RATELIMIT_ENABLED", "0")
+    router = APIRouter()
+
+    @router.get("/ping")
+    async def ping() -> dict[str, bool]:
+        return {"ok": True}
+
+    http_header = copy.deepcopy(AppCfg.DEFAULT_SETTINGS["api"]["http_header"])
+    app = Mock(
+        cfg={
+            "api": {
+                "default_route": "/v1",
+                "route": {"v1": "/v1"},
+                "http_header": http_header,
+            }
+        }
+    )
+    fast_api = app_setup.create_fast_api(
+        app=app,
+        create_routers_fn=lambda **kwargs: [router],
+        handle_exception=Mock(),
+        debug=False,
+    )
+
+    response = TestClient(fast_api).get(path)
+
+    assert response.status_code == 200
+    assert response.headers.get_list("cache-control") == ["no-cache, no-store"]
+    assert "cachecontrol" not in response.headers
+    for name, value in http_header[header_block].items():
+        assert response.headers.get_list(name) == [value], name
