@@ -228,7 +228,7 @@ class AppCfg(BaseAppCfg):
             "gzip_response_minimum_size": 1024,
             "http_header": {
                 "general": {
-                    "CacheControl": _HTTP_HEADER_NO_CACHE,
+                    "Cache-Control": _HTTP_HEADER_NO_CACHE,
                     "Content-Security-Policy": "default-src 'none'; frame-ancestors 'none'; sandbox",
                     "Content-Security-Policy-Report-Only": "default-src 'none'; frame-ancestors 'none'; sandbox",
                     "Cross-Origin-Opener-Policy": "same-origin",
@@ -241,7 +241,7 @@ class AppCfg(BaseAppCfg):
                     "X-XSS-Protection": _HTTP_HEADER_XSS_PROTECTION,
                 },
                 "openapi": {
-                    "CacheControl": _HTTP_HEADER_NO_CACHE,
+                    "Cache-Control": _HTTP_HEADER_NO_CACHE,
                     "Expires": "0",
                     "Pragma": "no-cache",
                     "Referrer-Policy": "strict-origin-when-cross-origin",
@@ -251,7 +251,7 @@ class AppCfg(BaseAppCfg):
                     "X-XSS-Protection": _HTTP_HEADER_XSS_PROTECTION,
                 },
                 "auth": {
-                    "CacheControl": _HTTP_HEADER_NO_CACHE,
+                    "Cache-Control": _HTTP_HEADER_NO_CACHE,
                     "Expires": "0",
                     "Pragma": "no-cache",
                     "Strict-Transport-Security": _HTTP_HEADER_HSTS,

@@ -92,6 +92,9 @@ def _read_config(
         "service_root_token_time_to_live": auth_service_any._root_token_time_to_live,
         "service_jwt_leeway_seconds": auth_service_any._jwt_leeway_seconds,
         "service_idp_client_count": len(auth_service_any.idp_clients),
+        "http_header": {
+            block: dict(headers) for block, headers in cfg["api"]["http_header"].items()
+        },
     }
 
 
@@ -774,6 +777,54 @@ def test_default_configuration_does_not_warn(
     messages = _capture_setup_warnings(monkeypatch)
     _read_config(app_name)
     assert messages == []
+
+
+def _assert_standard_cache_control(http_header: dict[str, dict[str, str]]) -> None:
+    """Assert every header block sets no-cache, no-store as Cache-Control.
+
+    The block keys are sent as header names, so the key must be the standard
+    name: "CacheControl" reached clients as an unknown "cachecontrol" header.
+    """
+    assert sorted(http_header) == ["auth", "general", "openapi"]
+    for block, headers in http_header.items():
+        assert headers.get("Cache-Control") == "no-cache, no-store", block
+        assert "CacheControl" not in headers, block
+
+
+@pytest.mark.parametrize("app_name", ["CASEDB", "SEQDB", "OMOPDB", "COMMONDB"])
+def test_default_http_headers_use_standard_cache_control_name(app_name: str) -> None:
+    _assert_standard_cache_control(_read_config(app_name)["http_header"])
+
+
+@pytest.mark.parametrize(
+    "settings_file_key", ["EMPTY_DB_DICT", "EMPTY_DB_SQLITE_INMEM"]
+)
+def test_test_settings_files_use_standard_cache_control_name(
+    settings_file_key: str,
+) -> None:
+    payload = _read_config(
+        "COMMONDB", settings_files=_TEST_CFG_FILES[settings_file_key]
+    )
+    _assert_standard_cache_control(payload["http_header"])
+
+
+def test_legacy_cache_control_key_warns(
+    override_tmp_dir: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Flag a deployment overlay that still uses the old "CacheControl" key."""
+    messages = _capture_setup_warnings(monkeypatch)
+    override_file = _write_override_file(
+        override_tmp_dir,
+        "legacy_cache_control.toml",
+        """\
+        [api.http_header.general]
+        CacheControl = "no-cache, no-store"
+        """,
+    )
+    payload = _read_config("CASEDB", extra_settings_files=[override_file])
+    assert len(messages) == 1
+    assert "api.http_header.general.cachecontrol" in messages[0]
+    assert payload["http_header"]["general"]["Cache-Control"] == "no-cache, no-store"
 
 
 def test_find_unrecognised_keys_helper() -> None:
