@@ -193,8 +193,7 @@ class CaseBatchUploader(BatchUploader):
             # Get content of existing cases, keyed by case id to avoid relying on
             # result ordering from the DB.
             case_ids: list[UUID] = [
-                x.id
-                for x in cases_for_validation  # type: ignore[misc]
+                x.id for x in cases_for_validation  # type: ignore[misc]
             ]
             existing_content_by_id: dict[UUID, dict] = {
                 row[0]: {

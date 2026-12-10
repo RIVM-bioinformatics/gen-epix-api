@@ -7,6 +7,9 @@ SEQDB app, so the cases and samples are read back from real repositories.
 import copy
 import logging
 from dataclasses import dataclass
+from test.casedb.casedb_test_client import CasedbTestClient as Env
+from test.test_client.enum import EnumTestType
+from test.test_client.pytest_params import BuildDbParams
 from uuid import UUID, uuid4
 
 import pytest
@@ -24,9 +27,6 @@ from gen_epix.etl.enum import EtlStatus
 from gen_epix.fastapp import CrudOperation
 from gen_epix.seqdb.domain import enum as seqdb_enum
 from gen_epix.seqdb.domain import model as seqdb_model
-from test.casedb.casedb_test_client import CasedbTestClient as Env
-from test.test_client.enum import EnumTestType
-from test.test_client.pytest_params import BuildDbParams
 
 TEST_TYPE = EnumTestType.CASEDB_INTEGRATION_CASE_UPLOAD_TRACES
 

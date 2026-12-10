@@ -1,7 +1,8 @@
 """Verify FastAPI setup preserves caller-owned OpenAPI options."""
 
-from gen_epix.commondb import app_setup
 from test.util.mock_compat import Mock
+
+from gen_epix.commondb import app_setup
 
 
 def test_create_fast_api_does_not_mutate_openapi_kwargs(monkeypatch) -> None:

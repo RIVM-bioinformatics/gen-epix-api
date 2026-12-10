@@ -1,6 +1,7 @@
 """Unit tests for the shared trace-field behaviour."""
 
 from datetime import date
+from test.util.mock_compat import MagicMock, Mock
 from uuid import UUID, uuid4
 
 import pytest
@@ -11,7 +12,6 @@ from gen_epix.commondb.services import trace
 from gen_epix.fastapp.enum import CrudOperation
 from gen_epix.omopdb.domain import model as omopdb_model
 from gen_epix.omopdb.domain.command import AddCohortTracesCommand, CohortCrudCommand
-from test.util.mock_compat import MagicMock, Mock
 
 
 def _make_service(stored_ids: set[UUID]) -> Mock:

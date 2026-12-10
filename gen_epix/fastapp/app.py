@@ -15,6 +15,7 @@ from datetime import datetime
 from typing import Any, cast
 
 from gen_epix.fastapp import exc
+from gen_epix.fastapp._thread_state import ThreadStack
 from gen_epix.fastapp.domain import Domain
 from gen_epix.fastapp.enum import EventTiming
 from gen_epix.fastapp.log import BaseLogItem, LogItem
@@ -24,14 +25,14 @@ from gen_epix.fastapp.user_manager import BaseUserManager
 
 
 class App:
-    """Encapsulates a Mediator for handling Commands, which represent a
+    """Encapsulates a thread-safe Mediator for handling Commands, which represent a
     unit of execution. Each Command class has one handler function that is called when
     the Command is executed. The handler needs to be registered, typically by a
     Service. As a result, a Service or any function that wants to execute a Command
     can do so by calling the App, without requiring knowledge of which other
     Service or function actually executes the Command.
 
-    The App addresses the following concerns:
+    The App is thread-safe and addresses the following concerns:
     1) Coupling is strongly reduced, which is the primary goal of this pattern.
     2) Policies, including for authorization, can be applied in one place.
     3) Logging of Command execution is centralized and can be kept out of the handlers.
@@ -122,7 +123,7 @@ class App:
         self._command_listeners: dict[
             EventTiming, dict[type[Command], list[Callable[[Command, Any], None]]]
         ] = {x: {} for x in EventTiming}
-        self._command_stack: list[Command] = []
+        self._dispatch_state = ThreadStack[Command]()
         self._cache_invalidator_map: dict[
             type[Command], list[Callable[[Command], None]]
         ] = {}
@@ -543,6 +544,16 @@ class App:
             "6ce523f9", f"No handler set for {command_class} or any of its superclasses"
         )
 
+    @property
+    def _command_stack(self) -> list[Command]:
+        if not hasattr(self, "_dispatch_state"):
+            self._dispatch_state = ThreadStack[Command]()
+        return self._dispatch_state.stack
+
+    @_command_stack.setter
+    def _command_stack(self, stack: list[Command]) -> None:
+        self._command_stack[:] = stack
+
     def handle(self, cmd: Command) -> Any:
         """Dispatch a command through its complete application lifecycle.
 
@@ -567,24 +578,26 @@ class App:
                 error.
             Exception: If command processing raises an unexpected error.
         """
-        self._command_stack.append(cmd)
-        is_initial_command = len(self._command_stack) == 1
-        if self._logger:
-            self._log_command_start(cmd, is_initial_command)
-        # Policy Enforcement Point 1: apply policies from PDP, resulting in
-        # unauthorized error. Only applied to the initial command: subsequent commands
-        # issued by this command are trusted since requested by a service rather than
-        # a user.
-        if is_initial_command:
-            self._handle_initial_command(cmd)
-        # Get handler
-        handler: Callable = self._get_command_handler(cmd)
-        # Execute command
-        retval = self._execute_command(cmd, is_initial_command, handler)
-        if self._logger:
-            self._log_command_finish(cmd, is_initial_command)
-        self._command_stack.pop()
-        return retval
+        stack = self._command_stack
+        is_initial_command = not stack
+        stack.append(cmd)
+        try:
+            if self._logger:
+                self._log_command_start(cmd, is_initial_command)
+            # Policy Enforcement Point 1: the PDP may deny the initial command.
+            # Nested commands on this thread are trusted because they are issued
+            # by a service rather than directly by a user.
+            if is_initial_command:
+                self._handle_initial_command(cmd)
+            # Get handler
+            handler = self._get_command_handler(cmd)
+            # Execute command
+            retval = self._execute_command(cmd, is_initial_command, handler)
+            if self._logger:
+                self._log_command_finish(cmd, is_initial_command)
+            return retval
+        finally:
+            stack.pop()
 
     def _log_command_finish(self, cmd: Command, is_initial_command: bool) -> None:
         """Log command finish."""
@@ -604,7 +617,7 @@ class App:
         Runs BEFORE listeners, applies DURING policies for initial commands,
         invokes the handler, applies AFTER policies to its result, runs AFTER
         listeners, and then performs configured cache invalidation. Logs and
-        re-raises every failure after removing the command from the dispatch stack.
+        re-raises failures before the caller unwinds the dispatch stack.
 
         Args:
             cmd: Command currently being dispatched.
@@ -661,7 +674,6 @@ class App:
                     ),
                     exc_info=not self._is_exempted_from_stack_trace(exception),
                 )
-            self._command_stack.pop()
             raise exception
         except exc.DomainException as exception:
             # Other domain exceptions are expected; log without stack trace to reduce noise.
@@ -675,7 +687,6 @@ class App:
                         exception=exception,
                     )
                 )
-            self._command_stack.pop()
             raise exception
         except Exception as exception:
             # Any other unexpected error: add stack trace, unless a registered
@@ -693,7 +704,6 @@ class App:
                     exc_info=has_stack_trace,
                     stack_info=has_stack_trace,
                 )
-            self._command_stack.pop()
             raise exception
         return retval
 
@@ -729,7 +739,7 @@ class App:
         return False
 
     def _get_command_handler(self, cmd: Command) -> Callable:
-        """Resolve a command handler while logging and unwinding a failed dispatch.
+        """Resolve a command handler and log lookup failures.
 
         Args:
             cmd: Command currently at the top of the execution stack.
@@ -755,7 +765,6 @@ class App:
                     exc_info=True,
                     stack_info=True,
                 )
-            self._command_stack.pop()
             raise exception
         return handler
 
@@ -779,7 +788,6 @@ class App:
                         "fd923dbf", "NOT_AUTHORIZED", add_debug_info=False, cmd=cmd
                     )
                 )
-            self._command_stack.pop()
             raise exception
         except Exception as exception:
             # Any other error: add stack trace
@@ -795,7 +803,6 @@ class App:
                     exc_info=True,
                     stack_info=True,
                 )
-            self._command_stack.pop()
             raise exception
 
     def _log_command_start(self, cmd: Command, is_initial_command: bool) -> None:
