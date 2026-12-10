@@ -484,10 +484,10 @@ class ProtocolForUpload(Protocol):
     upload accepts it, given the protocols already stored, is decided by the upload
     itself (see UploadSamplesCommand); this model only checks the protocol on its own.
 
-    The protocol is given by its parts: the pipeline code, the protocol type, the code of
-    the set its results are expressed against (see Protocol.get_set_field) and the git
-    commit hash. The code and the id follow from them (Protocol.derive_code and
-    Protocol.derive_id). The upload resolves the set code to the set's id.
+    The protocol is given by its parts: the pipeline code, protocol type, set code and
+    git commit hash. The code follows from those parts. Its id follows from the protocol
+    type, commit hash and resolved set ids. When a set id is not supplied, the upload
+    resolves the set code and derives the id before storing the protocol.
 
     Model validation: git_repository_uri and git_commit_hash are required, and the
     protocol type must be in ProtocolTypeSet.REGISTRABLE_IN_UPLOAD. The set code of the
@@ -506,8 +506,8 @@ class ProtocolForUpload(Protocol):
 
     id: UUID = Field(
         default=NULL_ID,
-        description="The UUID of the protocol. Must equal Protocol.derive_id(code). If "
-        "the null ID is put, it is derived from the code.",
+        description="The UUID of the protocol. Must equal Protocol.derive_id of its "
+        "identity fields. If the null ID is put, it is derived once set ids are known.",
     )
     code: str = Field(
         default="",
@@ -571,6 +571,18 @@ class ProtocolForUpload(Protocol):
             cast(str, self.git_commit_hash),
         )
 
+    def get_derived_id(self) -> UUID:
+        """Return the id derived from this protocol's identity fields."""
+        return self.derive_id(
+            self.protocol_type,
+            cast(str, self.git_commit_hash),
+            ref_seq_id=self.ref_seq_id,
+            seq_category_set_id=self.seq_category_set_id,
+            locus_set_id=self.locus_set_id,
+            seq_profile_type=self.seq_profile_type,
+            seq_distance_type=self.seq_distance_type,
+        )
+
     @model_validator(mode="after")
     def _validate_registrable(self) -> Self:
         """Require a commit of a registrable type, and derive its code and id."""
@@ -609,21 +621,50 @@ class ProtocolForUpload(Protocol):
                 f"Protocol code {self.code} must equal {derived_code}, derived from its "
                 "pipeline_code, protocol_type, set code and git_commit_hash."
             )
-        derived_id = self.derive_id(self.code)
-        if self.id == NULL_ID:
-            self.id = derived_id
-        elif self.id != derived_id:
-            raise ValueError(
-                f"Protocol id {self.id} must equal {derived_id}, derived from code "
-                f"{self.code}."
-            )
+        unresolved_set_id = any(
+            getattr(self, set_id_field) == NULL_ID
+            and getattr(self, set_code_field) is not None
+            for set_id_field, set_code_field in self.SET_CODE_FIELDS.items()
+        )
+        if not unresolved_set_id:
+            derived_id = self.get_derived_id()
+            if self.id == NULL_ID:
+                self.id = derived_id
+            elif self.id != derived_id:
+                raise ValueError(
+                    f"Protocol id {self.id} must equal {derived_id}, derived from its "
+                    "identity fields."
+                )
         return self
 
     def to_protocol(self) -> Protocol:
-        """Return the protocol to store, without the upload-only fields."""
-        return Protocol.model_validate(
-            self.model_dump(include=set(Protocol.model_fields))
+        """Return the protocol to store after verifying its derived identity.
+
+        Returns:
+            The protocol without the upload-only fields and with its derived id.
+
+        Raises:
+            ValueError: If a set id is unresolved or the supplied id differs from the
+                derived id.
+        """
+        unresolved_set_id = any(
+            getattr(self, set_id_field) == NULL_ID
+            and getattr(self, set_code_field) is not None
+            for set_id_field, set_code_field in self.SET_CODE_FIELDS.items()
         )
+        if unresolved_set_id:
+            raise ValueError(
+                "Set ids must be resolved before converting a protocol for upload."
+            )
+        derived_id = self.get_derived_id()
+        if self.id not in (NULL_ID, derived_id):
+            raise ValueError(
+                f"Protocol id {self.id} must equal {derived_id}, derived from its "
+                "identity fields."
+            )
+        protocol_data = self.model_dump(include=set(Protocol.model_fields))
+        protocol_data["id"] = derived_id
+        return Protocol.model_validate(protocol_data)
 
 
 class SeqClassificationForUpload(SeqClassification, ValidateRefDataIdCodeMixin):
@@ -1028,9 +1069,13 @@ class SampleBatchForUpload(BaseBatchForUpload):
         """Drop protocols from self.protocols that no child references, in place."""
         if not self.protocols:
             return
-        unreferenced_ids = {x.id for x in self.get_unreferenced_protocols()}
+        unreferenced_protocols = self.get_unreferenced_protocols()
+        unreferenced_ids = {x.id for x in unreferenced_protocols if x.id != NULL_ID}
+        unreferenced_codes = {x.code for x in unreferenced_protocols}
         self.protocols = [
-            x for x in self.protocols if x.id not in unreferenced_ids
+            x
+            for x in self.protocols
+            if x.id not in unreferenced_ids and x.code not in unreferenced_codes
         ] or None
 
     def _rebuild_with_parents(
@@ -1054,15 +1099,16 @@ class SampleBatchForUpload(BaseBatchForUpload):
         id: UUID | None = None,
         created_at: datetime.datetime | None = None,
     ) -> Self:
-        """Merge batches, unioning alleles and protocols by id (first wins) before pruning.
+        """Merge batches, unioning alleles and protocols before pruning.
 
         Union rather than the base class's plain "copy batches[0]" behavior:
         result.alleles must cover every source's alleles or the merged batch
         can reference alleles present in neither source (a hard error
         server-side). Stays None only when every source's alleles is None -
         a non-None result here can manufacture a spurious "missing allele"
-        requirement out of nothing. Protocols are unioned the same way, since
-        a child may reference a protocol that only another source carries.
+        requirement out of nothing.         Protocols are unioned the same way, since a child may reference a protocol that
+        only another source carries. An id awaiting set-code resolution is deduplicated
+        by code instead.
         """
         cls._check_mergeable(batches)
         allele_map: dict[UUID, AlleleForUpload] = {}
@@ -1074,10 +1120,11 @@ class SampleBatchForUpload(BaseBatchForUpload):
                     assert allele.id is not None
                     allele_map.setdefault(allele.id, allele)
         merged_alleles = list(allele_map.values()) if any_alleles_present else None
-        protocol_map: dict[UUID, ProtocolForUpload] = {}
+        protocol_map: dict[UUID | str, ProtocolForUpload] = {}
         for batch in batches:
             for protocol in batch.protocols or []:
-                protocol_map.setdefault(protocol.id, protocol)
+                protocol_key = protocol.id if protocol.id != NULL_ID else protocol.code
+                protocol_map.setdefault(protocol_key, protocol)
         seed = batches[0].model_copy(
             update={
                 "alleles": merged_alleles,

@@ -4,8 +4,7 @@ from uuid import UUID
 
 from gen_epix.fastapp import CrudOperation
 from gen_epix.filter.string_set import StringSetFilter
-from gen_epix.seqdb.domain import command, model
-from gen_epix.seqdb.domain.enum import ProtocolType
+from gen_epix.seqdb.domain import command, exc, model
 from gen_epix.seqdb.domain.service import BaseSeqService
 
 
@@ -24,7 +23,8 @@ def seq_service_crud_protocol(
         The action-specific protocol result.
 
     Raises:
-        ValueError: A create duplicates a protocol identity or an update changes type.
+        ValueError: A create duplicates a protocol identity.
+        ImmutableFieldModificationError: An update changes an identity field.
     """
     user_id = cmd.user.id if cmd.user else None
     protocols: list[model.Protocol] = cmd.get_objs()  # type: ignore[assignment]
@@ -65,16 +65,13 @@ def _validate_protocol_creation(
                 key="git_commit_hash", members=frozenset(commit_hashes)
             ),
         )
-    seen: set[tuple[ProtocolType, str, UUID | None, UUID | None, UUID | None]] = set()
+    seen: set[tuple[object, ...]] = set()
     for protocol in existing_protocols + protocols:
         if protocol.git_commit_hash is None:
             continue
-        identifier = (
-            protocol.protocol_type,
-            protocol.git_commit_hash,
-            protocol.ref_seq_id,
-            protocol.seq_category_set_id,
-            protocol.locus_set_id,
+        identifier = tuple(
+            getattr(protocol, field_name)
+            for field_name in model.Protocol.COMMIT_KEY_FIELD_NAMES
         )
         if identifier in seen:
             raise ValueError(
@@ -89,7 +86,7 @@ def _validate_protocol_creation(
 def _validate_protocol_updates(
     service: BaseSeqService, user_id: UUID | None, protocols: list[model.Protocol]
 ) -> None:
-    """Reject updates that change an existing protocol's immutable type."""
+    """Reject updates that change any field used to derive the protocol id."""
     protocol_ids: set[UUID] = {protocol.id for protocol in protocols if protocol.id}
     with service.repository.uow() as uow:
         existing_protocols: list[model.Protocol] = service.repository.crud(
@@ -108,7 +105,12 @@ def _validate_protocol_updates(
         protocol_id = protocol.id
         if protocol_id is None or protocol_id not in existing_protocol_map:
             continue
-        if protocol.protocol_type != existing_protocol_map[protocol_id].protocol_type:
-            raise ValueError(
-                f"Cannot update protocol_type for Protocol {protocol_id}: immutable field"
-            )
+        existing_protocol = existing_protocol_map[protocol_id]
+        for field_name in model.Protocol.ID_FIELD_NAMES:
+            if getattr(protocol, field_name) != getattr(existing_protocol, field_name):
+                raise exc.ImmutableFieldModificationError(
+                    "0fe6080c",
+                    f"Cannot update {field_name} for Protocol {protocol_id}: "
+                    "immutable field",
+                    ids=[protocol_id],
+                )

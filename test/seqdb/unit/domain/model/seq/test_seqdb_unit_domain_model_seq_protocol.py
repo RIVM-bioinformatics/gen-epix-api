@@ -385,31 +385,105 @@ class TestProtocolDeriveId:
         assert Protocol.ID_NAMESPACE == UUID("d77819e2-1cdd-499d-b268-41fd06ecbc5a")
 
     def test_pinned_example(self) -> None:
-        assert Protocol.derive_id("JUNO_ASSEMBLY.FALLBACK_DEFAULT") == UUID(
-            "fad40725-134a-5f82-9f77-1b86080ceb1d"
+        assert Protocol.derive_id(
+            ProtocolType.ASSEMBLY,
+            VALID_GIT_HASH,
+        ) == uuid5(
+            Protocol.ID_NAMESPACE,
+            f"{ProtocolType.ASSEMBLY}.{VALID_GIT_HASH}.None.None.None.None.None",
         )
 
-    def test_is_uuid5_of_namespace_and_code(self) -> None:
-        code = "SEQUENCING.ILLUMINA"
-        assert Protocol.derive_id(code) == uuid5(Protocol.ID_NAMESPACE, code)
+    def test_is_uuid5_of_fixed_order_stringified_arguments(self) -> None:
+        ref_seq_id = UUID("00000000-0000-0000-0000-000000000001")
+        locus_set_id = UUID("00000000-0000-0000-0000-000000000003")
+        name = (
+            f"{ProtocolType.SEQ_PROFILE}.{VALID_GIT_HASH}.{ref_seq_id}."
+            f"None.{locus_set_id}.{SeqProfileType.ALLELE}.None"
+        )
+        assert Protocol.derive_id(
+            ProtocolType.SEQ_PROFILE,
+            VALID_GIT_HASH,
+            ref_seq_id=ref_seq_id,
+            locus_set_id=locus_set_id,
+            seq_profile_type=SeqProfileType.ALLELE,
+        ) == uuid5(Protocol.ID_NAMESPACE, name)
 
     @pytest.mark.parametrize(
-        "code_a, code_b",
+        "protocol_type, kwargs_a, kwargs_b",
         [
-            ("JUNO_ASSEMBLY.FALLBACK_DEFAULT", "JUNO_ASSEMBLY.FALLBACK_DEFAULT2"),
-            ("SEQUENCING.ILLUMINA", "sequencing.illumina"),
-            ("SEQUENCING.ILLUMINA", " SEQUENCING.ILLUMINA"),
+            (
+                ProtocolType.ASSEMBLY,
+                {"protocol_type": ProtocolType.ASSEMBLY},
+                {"protocol_type": ProtocolType.SEQUENCING},
+            ),
+            (
+                ProtocolType.ASSEMBLY,
+                {"git_commit_hash": "a" * 40},
+                {"git_commit_hash": "b" * 40},
+            ),
+            (
+                ProtocolType.ASSEMBLY,
+                {"ref_seq_id": UUID("00000000-0000-0000-0000-000000000001")},
+                {"ref_seq_id": UUID("00000000-0000-0000-0000-000000000002")},
+            ),
+            (
+                ProtocolType.SEQ_PROFILE,
+                {"seq_profile_type": SeqProfileType.ALLELE},
+                {"seq_profile_type": SeqProfileType.MLVA},
+            ),
+            (
+                ProtocolType.SEQ_DISTANCE,
+                {"seq_distance_type": SeqDistanceType.ALLELE_HAMMING},
+                {"seq_distance_type": SeqDistanceType.SNP_HAMMING},
+            ),
         ],
     )
-    def test_different_codes_give_different_ids(self, code_a: str, code_b: str) -> None:
-        assert Protocol.derive_id(code_a) != Protocol.derive_id(code_b)
+    def test_different_identity_values_give_different_ids(
+        self,
+        protocol_type: ProtocolType,
+        kwargs_a: dict[str, Any],
+        kwargs_b: dict[str, Any],
+    ) -> None:
+        common_kwargs: dict[str, Any] = {
+            "protocol_type": protocol_type,
+            "git_commit_hash": VALID_GIT_HASH,
+        }
+        if protocol_type == ProtocolType.SEQ_PROFILE:
+            common_kwargs["seq_profile_type"] = SeqProfileType.ALLELE
+        if protocol_type == ProtocolType.SEQ_DISTANCE:
+            common_kwargs["seq_distance_type"] = SeqDistanceType.ALLELE_HAMMING
+        assert Protocol.derive_id(**(common_kwargs | kwargs_a)) != Protocol.derive_id(
+            **(common_kwargs | kwargs_b)
+        )
+
+    def test_required_dependency_must_be_provided(self) -> None:
+        with pytest.raises(ValueError, match="seq_category_set_id must be filled"):
+            Protocol.derive_id(ProtocolType.SEQ_CLASSIFICATION, VALID_GIT_HASH)
+
+    def test_incompatible_dependency_must_be_empty(self) -> None:
+        with pytest.raises(ValueError, match="seq_profile_type must be empty"):
+            Protocol.derive_id(
+                ProtocolType.SEQUENCING,
+                VALID_GIT_HASH,
+                seq_profile_type=SeqProfileType.ALLELE,
+            )
+
+    def test_sequence_distance_type_is_required(self) -> None:
+        with pytest.raises(ValueError, match="seq_distance_type must be filled"):
+            Protocol.derive_id(ProtocolType.SEQ_DISTANCE, VALID_GIT_HASH)
+
+    def test_commit_hash_is_required(self) -> None:
+        with pytest.raises(ValueError, match="git_commit_hash must be filled"):
+            Protocol.derive_id(ProtocolType.ASSEMBLY, None)  # type: ignore[arg-type]
 
     def test_exported_from_model_package(self) -> None:
         assert model.Protocol.derive_id is Protocol.derive_id
 
     def test_not_enforced_on_protocol(self) -> None:
-        protocol = _make_protocol(id=uuid4())
-        assert protocol.id != Protocol.derive_id(protocol.code)
+        protocol = _make_protocol(id=uuid4(), git_commit_hash=VALID_GIT_HASH)
+        assert protocol.id != Protocol.derive_id(
+            protocol.protocol_type, protocol.git_commit_hash
+        )
 
 
 # ---------------------------------------------------------------------------
@@ -498,13 +572,19 @@ class TestProtocolDeriveCode:
         )
 
     def test_same_commit_other_set_gives_other_code(self) -> None:
-        cgmlst = Protocol.derive_code(
-            "PIPE", ProtocolType.SEQ_PROFILE, "SALM.CGMLST", _HASH
+        cgmlst_id = Protocol.derive_id(
+            ProtocolType.SEQ_PROFILE,
+            _HASH,
+            locus_set_id=UUID("00000000-0000-0000-0000-000000000001"),
+            seq_profile_type=SeqProfileType.ALLELE,
         )
-        wgmlst = Protocol.derive_code(
-            "PIPE", ProtocolType.SEQ_PROFILE, "SALM.WGMLST", _HASH
+        wgmlst_id = Protocol.derive_id(
+            ProtocolType.SEQ_PROFILE,
+            _HASH,
+            locus_set_id=UUID("00000000-0000-0000-0000-000000000002"),
+            seq_profile_type=SeqProfileType.ALLELE,
         )
-        assert Protocol.derive_id(cgmlst) != Protocol.derive_id(wgmlst)
+        assert cgmlst_id != wgmlst_id
 
     @pytest.mark.parametrize(
         "pipeline_code, set_code, version",

@@ -1945,18 +1945,18 @@ class TestModelProtocolForUpload:
     def test_id_derived_when_omitted(self) -> None:
         protocol = _make_protocol_for_upload()
 
-        assert protocol.id == model.Protocol.derive_id(protocol.code)
+        assert protocol.id == protocol.get_derived_id()
 
     def test_null_id_replaced_by_derived_id(self) -> None:
         protocol = _make_protocol_for_upload(id=NULL_ID)
 
-        assert protocol.id == model.Protocol.derive_id(protocol.code)
+        assert protocol.id == protocol.get_derived_id()
 
     def test_derived_id_accepted(self) -> None:
-        code = f"JUNO_ASSEMBLY.ASSEMBLY.{_GIT_COMMIT_HASH}"
-        protocol = _make_protocol_for_upload(id=model.Protocol.derive_id(code))
+        derived_id = _make_protocol_for_upload().id
+        protocol = _make_protocol_for_upload(id=derived_id)
 
-        assert protocol.id == model.Protocol.derive_id(code)
+        assert protocol.id == derived_id
 
     def test_wrong_id_rejected(self) -> None:
         with pytest.raises(ValidationError, match="must equal"):
@@ -2064,8 +2064,12 @@ class TestModelProtocolForUpload:
             "protocol_type": model.enum.ProtocolType.SEQ_PROFILE,
             "seq_profile_type": model.enum.SeqProfileType.ALLELE,
         }
-        cgmlst = _make_protocol_for_upload(locus_set_code="MRSA.CGMLST", **overrides)
-        wgmlst = _make_protocol_for_upload(locus_set_code="MRSA.WGMLST", **overrides)
+        cgmlst = _make_protocol_for_upload(
+            locus_set_code="MRSA.CGMLST", locus_set_id=uuid4(), **overrides
+        )
+        wgmlst = _make_protocol_for_upload(
+            locus_set_code="MRSA.WGMLST", locus_set_id=uuid4(), **overrides
+        )
 
         assert cgmlst.code != wgmlst.code
         assert cgmlst.id != wgmlst.id
@@ -2156,6 +2160,16 @@ class TestModelProtocolForUpload:
             include=set(model.Protocol.model_fields)
         )
 
+    def test_to_protocol_rejects_unresolved_set_ids(self) -> None:
+        protocol = _make_protocol_for_upload(
+            protocol_type=model.enum.ProtocolType.SEQ_PROFILE,
+            seq_profile_type=model.enum.SeqProfileType.ALLELE,
+            locus_set_code="SALM.CGMLST",
+        )
+
+        with pytest.raises(ValueError, match="Set ids must be resolved"):
+            protocol.to_protocol()
+
     def test_json_round_trip_keeps_everything(self) -> None:
         protocol = _make_protocol_for_upload(
             protocol_type=model.enum.ProtocolType.SEQ_PROFILE,
@@ -2172,7 +2186,7 @@ class TestModelProtocolForUpload:
         )
 
         assert result == protocol
-        assert result.id == model.Protocol.derive_id(protocol.code)
+        assert result.id == protocol.get_derived_id()
 
 
 @pytest.mark.scenario_ids("TC-SEC-31-01")
@@ -2196,6 +2210,14 @@ class TestSampleBatchForUploadProtocolHandling:
             id=uuid4(),
             sample=model.Sample(created_in_data_collection_id=uuid4()),
             seqs=[seq],
+        )
+
+    @staticmethod
+    def _make_unresolved_profile(locus_set_code: str) -> model.ProtocolForUpload:
+        return _make_protocol_for_upload(
+            protocol_type=model.enum.ProtocolType.SEQ_PROFILE,
+            seq_profile_type=model.enum.SeqProfileType.ALLELE,
+            locus_set_code=locus_set_code,
         )
 
     def test_duplicate_code_rejected(self) -> None:
@@ -2261,6 +2283,20 @@ class TestSampleBatchForUploadProtocolHandling:
 
         assert batch.protocols is None
 
+    def test_trim_protocols_keeps_code_referenced_protocol_without_resolved_id(
+        self,
+    ) -> None:
+        referenced = self._make_unresolved_profile("SALM.CGMLST")
+        unreferenced = self._make_unresolved_profile("SALM.WGMLST")
+        batch = model.SampleBatchForUpload(
+            samples=[self._make_sample(protocol_code=referenced.code)],
+            protocols=[referenced, unreferenced],
+        )
+
+        batch.trim_protocols()
+
+        assert batch.protocols == [referenced]
+
     def test_subset_trims_protocols_not_referenced_by_kept_samples(self) -> None:
         protocol1 = _make_protocol_for_upload(git_commit_hash="1" * 40)
         protocol2 = _make_protocol_for_upload(git_commit_hash="2" * 40)
@@ -2294,6 +2330,22 @@ class TestSampleBatchForUploadProtocolHandling:
 
         assert result.protocols == [protocol1, protocol2]
         assert result.protocols[0].description is None
+
+    def test_merge_keeps_protocols_with_unresolved_ids_by_code(self) -> None:
+        protocol1 = self._make_unresolved_profile("SALM.CGMLST")
+        protocol2 = self._make_unresolved_profile("SALM.WGMLST")
+        batch1 = model.SampleBatchForUpload(
+            samples=[self._make_sample(protocol_code=protocol1.code)],
+            protocols=[protocol1],
+        )
+        batch2 = model.SampleBatchForUpload(
+            samples=[self._make_sample(protocol_code=protocol2.code)],
+            protocols=[protocol2],
+        )
+
+        result = model.SampleBatchForUpload.merge([batch1, batch2])
+
+        assert result.protocols == [protocol1, protocol2]
 
     def test_merge_protocols_stay_none_when_all_sources_none(self) -> None:
         batch1 = model.SampleBatchForUpload(samples=[self._make_sample(uuid4())])

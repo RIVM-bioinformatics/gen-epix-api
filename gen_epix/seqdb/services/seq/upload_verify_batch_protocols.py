@@ -31,30 +31,7 @@ from gen_epix.seqdb.domain import command, model
 _SAME_PROTOCOL_FIELD_NAMES: tuple[str, ...] = (
     "id",
     "code",
-    "protocol_type",
-    "git_commit_hash",
-    "ref_seq_id",
-    "seq_category_set_id",
-    "locus_set_id",
-    "seq_profile_type",
-)
-# Fields that must be equal for a stored protocol to be of the same pipeline and set
-# (the anchor of a batch protocol), on top of the pipeline code
-_SAME_PIPELINE_FIELD_NAMES: tuple[str, ...] = (
-    "protocol_type",
-    "ref_seq_id",
-    "seq_category_set_id",
-    "locus_set_id",
-    "seq_profile_type",
-)
-# Fields that identify a protocol of a commit, as protocol CRUD enforces: one commit
-# gives one protocol per protocol type and set
-_COMMIT_KEY_FIELD_NAMES: tuple[str, ...] = (
-    "protocol_type",
-    "git_commit_hash",
-    "ref_seq_id",
-    "seq_category_set_id",
-    "locus_set_id",
+    *model.Protocol.ID_FIELD_NAMES,
 )
 # The set model of each set id field of a protocol
 _SET_MODEL_CLASSES: dict[str, type[model.Model]] = {
@@ -229,6 +206,28 @@ def _resolve_set_codes(
                 )
                 continue
             setattr(protocol, set_id_field, set_id)
+    if not success:
+        return False
+    return _derive_and_validate_protocol_ids(protocols, batch_result)
+
+
+def _derive_and_validate_protocol_ids(
+    protocols: list[model.ProtocolForUpload],
+    batch_result: model.SampleBatchUploadResult,
+) -> bool:
+    """Derive unresolved ids and reject supplied ids that do not match."""
+    success = True
+    for protocol in protocols:
+        derived_id = protocol.get_derived_id()
+        if protocol.id == NULL_ID:
+            protocol.id = derived_id
+        elif protocol.id != derived_id:
+            success = False
+            batch_result.add_error(
+                code="963202a5",
+                message=f"Batch protocol {_describe(protocol)} has id "
+                f"{protocol.id}, but its identity fields derive id {derived_id}",
+            )
     return success
 
 
@@ -267,7 +266,7 @@ def _verify_new_protocols_unique(
     new_protocols: list[model.ProtocolForUpload],
     batch_result: model.SampleBatchUploadResult,
 ) -> bool:
-    """Reject new batch protocols that share their code or their commit key."""
+    """Reject new batch protocols that share their code or their identity fields."""
     code_counts = Counter(x.code for x in new_protocols)
     key_counts = Counter(_get_commit_key(x) for x in new_protocols)
     success = True
@@ -277,8 +276,7 @@ def _verify_new_protocols_unique(
             batch_result.add_error(
                 code="963202a5",
                 message=f"Batch protocol {_describe(protocol)} conflicts with another "
-                "batch protocol of the same code, or of the same protocol_type, "
-                "git_commit_hash and set",
+                "batch protocol with the same code or identity fields",
             )
     return success
 
@@ -336,7 +334,10 @@ def _is_match(stored_protocol: model.Protocol, protocol: model.Protocol) -> bool
 
 def _get_commit_key(protocol: model.Protocol) -> tuple[Any, ...]:
     """Return the fields that identify a protocol of a commit."""
-    return tuple(getattr(protocol, x) for x in _COMMIT_KEY_FIELD_NAMES)
+    return tuple(
+        getattr(protocol, field_name)
+        for field_name in model.Protocol.COMMIT_KEY_FIELD_NAMES
+    )
 
 
 def _is_same_protocol(stored_protocol: model.Protocol, protocol: Any) -> bool:
@@ -355,7 +356,7 @@ def _is_anchor(stored_protocol: model.Protocol, protocol: Any) -> bool:
         == _get_pipeline_code(protocol.code)
         and all(
             getattr(stored_protocol, x) == getattr(protocol, x)
-            for x in _SAME_PIPELINE_FIELD_NAMES
+            for x in model.Protocol.ANCHOR_FIELD_NAMES
         )
     )
 

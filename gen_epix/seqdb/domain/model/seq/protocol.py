@@ -46,9 +46,9 @@ class Protocol(Model):
     Model serialization: Enum fields are emitted as integer values and linked
     reference-sequence and locus-set identifiers are emitted as strings.
 
-    A protocol of a versioned pipeline is identified by its pipeline, the set its results
-    are expressed against and the version, in its code (see derive_code). See
-    docs/02c-Protocols.md.
+    A protocol of a versioned pipeline has a code derived from its pipeline, set and
+    version (see derive_code), and a reproducible id derived from its type, commit and
+    type-dependent fields (see derive_id). See docs/02c-Protocols.md.
     """
 
     # Namespace of the reproducible protocol ids, see derive_id. Changing it changes
@@ -126,6 +126,20 @@ class Protocol(Model):
         "is_integer_distance": (ProtocolTypeSet.IS_SEQ_DISTANCE.value, frozenset()),
         "max_stored_distance": (ProtocolTypeSet.IS_SEQ_DISTANCE.value, frozenset()),
     }
+    ID_FIELD_NAMES: ClassVar[tuple[str, ...]] = (
+        "protocol_type",
+        "git_commit_hash",
+        "ref_seq_id",
+        "seq_category_set_id",
+        "locus_set_id",
+        "seq_profile_type",
+        "seq_distance_type",
+    )
+    # CRUD's duplicate-commit key is the first five derive_id identity fields.
+    COMMIT_KEY_FIELD_NAMES: ClassVar[tuple[str, ...]] = ID_FIELD_NAMES[:5]
+    ANCHOR_FIELD_NAMES: ClassVar[tuple[str, ...]] = tuple(
+        field_name for field_name in ID_FIELD_NAMES if field_name != "git_commit_hash"
+    )
     SEQ_PROFILE_DISTANCE_TYPE_MAP: ClassVar[
         dict[enum.SeqProfileType, enum.SeqDistanceTypeSet]
     ] = {
@@ -226,20 +240,84 @@ class Protocol(Model):
     )
 
     @staticmethod
-    def derive_id(code: str) -> UUID:
-        """Return the reproducible id of the protocol with this code.
+    # pylint: disable=too-many-arguments
+    def derive_id(
+        protocol_type: ProtocolType,
+        git_commit_hash: str,
+        *,
+        ref_seq_id: UUID | None = None,
+        seq_category_set_id: UUID | None = None,
+        locus_set_id: UUID | None = None,
+        seq_profile_type: SeqProfileType | None = None,
+        seq_distance_type: SeqDistanceType | None = None,
+    ) -> UUID:
+        """Return the reproducible id of a commit-derived protocol.
 
-        The id is the uuid5 of the code, as given, in ID_NAMESPACE. The model itself does
-        not require its id to equal it; uploads and reference data that need reproducible
-        ids enforce it.
+        The id is the uuid5 of the dot-delimited string representations of the
+        arguments, in signature order, in ID_NAMESPACE. Fields that identify the
+        protocol are immutable once stored.
 
         Args:
-            code: The protocol code, used as-is.
+            protocol_type: The type of protocol.
+            git_commit_hash: The commit hash identifying the protocol version.
+            ref_seq_id: The reference sequence used, if any.
+            seq_category_set_id: The sequence category set used, if any.
+            locus_set_id: The locus set used, if any.
+            seq_profile_type: The sequence profile type, if any.
+            seq_distance_type: The sequence distance type, if any.
 
         Returns:
-            The id derived from the code.
+            The id derived from the protocol fields.
+
+        Raises:
+            ValueError: If the commit hash is missing or the fields are incompatible
+                with the protocol type.
         """
-        return uuid5(Protocol.ID_NAMESPACE, code)
+        if git_commit_hash is None:
+            raise ValueError("git_commit_hash must be filled to derive a protocol id.")
+        values = {
+            "ref_seq_id": ref_seq_id,
+            "seq_category_set_id": seq_category_set_id,
+            "locus_set_id": locus_set_id,
+            "seq_profile_type": seq_profile_type,
+            "seq_distance_type": seq_distance_type,
+        }
+        Protocol._validate_protocol_type_dependency_values(protocol_type, values)
+        name = ".".join(
+            str(value)
+            for value in (
+                protocol_type,
+                git_commit_hash,
+                ref_seq_id,
+                seq_category_set_id,
+                locus_set_id,
+                seq_profile_type,
+                seq_distance_type,
+            )
+        )
+        return uuid5(Protocol.ID_NAMESPACE, name)
+
+    @staticmethod
+    def _validate_protocol_type_dependency_values(
+        protocol_type: ProtocolType, field_values: dict[str, Any]
+    ) -> None:
+        """Validate type-dependent field values shared by the model and derive_id."""
+        for field_name, field_value in field_values.items():
+            required_protocol_types, optional_protocol_types = (
+                Protocol.PROTOCOL_TYPE_FIELD_DEPENDENCIES[field_name]
+            )
+            if protocol_type in required_protocol_types:
+                if field_value is None:
+                    raise ValueError(
+                        f"{field_name} must be filled for {protocol_type.name} protocols."
+                    )
+                continue
+            if protocol_type in optional_protocol_types:
+                continue
+            if field_value is not None:
+                raise ValueError(
+                    f"{field_name} must be empty for non-{protocol_type.name} protocols."
+                )
 
     @staticmethod
     def get_set_field(
@@ -422,25 +500,13 @@ class Protocol(Model):
     @model_validator(mode="after")
     def _validate_protocol_type_dependencies(self) -> Self:
         """Enforce fields required or disallowed by the selected protocol type."""
-        for (
-            field_name,
-            (required_protocol_types, optional_protocol_types),
-        ) in self.PROTOCOL_TYPE_FIELD_DEPENDENCIES.items():
-            field_value = getattr(self, field_name)
-            if self.protocol_type in required_protocol_types:
-                if field_value is None:
-                    raise ValueError(
-                        f"{field_name} must be filled for {self.protocol_type.name} protocols."
-                    )
-                continue
-            if self.protocol_type in optional_protocol_types:
-                # The field is optional for this protocol type, so it can be filled or
-                # not. No validation needed.
-                continue
-            if field_value is not None:
-                raise ValueError(
-                    f"{field_name} must be empty for non-{self.protocol_type.name} protocols."
-                )
+        self._validate_protocol_type_dependency_values(
+            self.protocol_type,
+            {
+                field_name: getattr(self, field_name)
+                for field_name in self.PROTOCOL_TYPE_FIELD_DEPENDENCIES
+            },
+        )
         return self
 
     @field_serializer(

@@ -129,7 +129,19 @@ def _stored_protocol(**kwargs: Any) -> model.Protocol:
             fields["git_commit_hash"] or model.Protocol.FALLBACK_VERSION,
         ),
     )
-    fields.setdefault("id", model.Protocol.derive_id(fields["code"]))
+    if "id" not in fields:
+        if fields["git_commit_hash"] is None:
+            fields["id"] = uuid4()
+        else:
+            fields["id"] = model.Protocol.derive_id(
+                fields["protocol_type"],
+                fields["git_commit_hash"],
+                ref_seq_id=fields.get("ref_seq_id"),
+                seq_category_set_id=fields.get("seq_category_set_id"),
+                locus_set_id=fields.get("locus_set_id"),
+                seq_profile_type=fields.get("seq_profile_type"),
+                seq_distance_type=fields.get("seq_distance_type"),
+            )
     return model.Protocol(**fields)
 
 
@@ -249,7 +261,9 @@ class TestVerifyBatchProtocolsAccepted(BaseBatchProtocolTestCase):
     ) -> None:
         self.set_stored(_anchor(**type_fields))
         protocol = _batch_protocol(**type_fields)
-        cmd, batch_result = self.create_command([protocol], [protocol.id])
+        cmd, batch_result = self.create_command(
+            [protocol], seq_protocol_codes=[protocol.code]
+        )
 
         success, pending = self.verify(cmd, batch_result)
 
@@ -257,6 +271,7 @@ class TestVerifyBatchProtocolsAccepted(BaseBatchProtocolTestCase):
         assert pending == [protocol]
         if set_id_field is not None:
             assert getattr(protocol, set_id_field) == _SET_IDS["SET.ONE"]
+        assert protocol.id == protocol.get_derived_id()
 
     def test_same_commit_on_two_sets_is_accepted(self) -> None:
         # One commit gives one protocol per set, as SeqSphere's profiles do
@@ -266,7 +281,9 @@ class TestVerifyBatchProtocolsAccepted(BaseBatchProtocolTestCase):
         )
         one = _batch_protocol(set_code="SET.ONE", **_PROFILE)
         two = _batch_protocol(set_code="SET.TWO", **_PROFILE)
-        cmd, batch_result = self.create_command([one, two], [one.id, two.id])
+        cmd, batch_result = self.create_command(
+            [one, two], seq_protocol_codes=[one.code, two.code]
+        )
 
         success, pending = self.verify(cmd, batch_result)
 
@@ -323,7 +340,9 @@ class TestVerifyBatchProtocolsSetCodes(BaseBatchProtocolTestCase):
     def test_unknown_set_code_is_rejected(self) -> None:
         self.set_stored(_anchor(**_PROFILE))
         protocol = _batch_protocol(set_code="SET.UNKNOWN", **_PROFILE)
-        cmd, batch_result = self.create_command([protocol], [protocol.id])
+        cmd, batch_result = self.create_command(
+            [protocol], seq_protocol_codes=[protocol.code]
+        )
 
         success, pending = self.verify(cmd, batch_result)
 
@@ -349,6 +368,19 @@ class TestVerifyBatchProtocolsSetCodes(BaseBatchProtocolTestCase):
         success, _ = self.verify(cmd, batch_result)
 
         assert success
+
+    def test_incorrect_id_is_rejected_after_set_id_resolution(self) -> None:
+        self.set_stored(_anchor(**_PROFILE))
+        protocol = _batch_protocol(id=uuid4(), **_PROFILE)
+        cmd, batch_result = self.create_command(
+            [protocol], seq_protocol_codes=[protocol.code]
+        )
+
+        success, pending = self.verify(cmd, batch_result)
+
+        assert not success
+        assert pending == []
+        self.assertHasLogCode(batch_result, "963202a5")
 
 
 @pytest.mark.scenario_ids("TC-11-13-01")
@@ -406,7 +438,9 @@ class TestVerifyBatchProtocolsConflicts(BaseBatchProtocolTestCase):
         self, stored: model.Protocol, protocol: model.ProtocolForUpload
     ) -> None:
         self.set_stored(_anchor(**_PROFILE), stored)
-        cmd, batch_result = self.create_command([protocol], [protocol.id])
+        cmd, batch_result = self.create_command(
+            [protocol], seq_protocol_codes=[protocol.code]
+        )
 
         success, pending = self.verify(cmd, batch_result)
 
@@ -451,7 +485,9 @@ class TestVerifyBatchProtocolsConflicts(BaseBatchProtocolTestCase):
             _batch_protocol(**_PROFILE),
             _batch_protocol(pipeline_code="OTHER", **_PROFILE),
         ]
-        cmd, batch_result = self.create_command(protocols, [x.id for x in protocols])
+        cmd, batch_result = self.create_command(
+            protocols, seq_protocol_codes=[x.code for x in protocols]
+        )
 
         success, pending = self.verify(cmd, batch_result)
 
@@ -519,7 +555,9 @@ class TestVerifyBatchProtocolsAnchor(BaseBatchProtocolTestCase):
     def test_anchor_with_other_locus_set_is_rejected(self) -> None:
         self.set_stored(_anchor(set_code="SET.ONE", **_PROFILE))
         protocol = _batch_protocol(set_code="SET.TWO", **_PROFILE)
-        cmd, batch_result = self.create_command([protocol], [protocol.id])
+        cmd, batch_result = self.create_command(
+            [protocol], seq_protocol_codes=[protocol.code]
+        )
 
         success, _ = self.verify(cmd, batch_result)
 

@@ -135,7 +135,12 @@ def _new_profile(
 
 def _to_stored(protocol: model.ProtocolForUpload, **update: Any) -> model.Protocol:
     """The protocol as refdata would store it, with its set ids filled in."""
-    return protocol.to_protocol().model_copy(update={"name": protocol.code, **update})
+    protocol_for_storage = protocol.model_copy(update={"name": protocol.code, **update})
+    if "id" in update:
+        return model.Protocol.model_validate(
+            protocol_for_storage.model_dump(include=set(model.Protocol.model_fields))
+        )
+    return protocol_for_storage.to_protocol()
 
 
 def _create_profile_anchor(
@@ -230,20 +235,30 @@ def _stored_sample_codes(env: Env) -> set[str]:
     return {x.code for x in samples if x.code is not None}
 
 
-def _seq_sample(ref_data: SeqUploadRefData, protocol_id: UUID) -> model.SampleForUpload:
+def _seq_sample(
+    ref_data: SeqUploadRefData,
+    protocol_id: UUID,
+    protocol_code: str | None = None,
+) -> model.SampleForUpload:
     return create_sample_for_upload(
-        ref_data, f"protocol_{uuid4().hex[:8]}", {"protocol_id": protocol_id}
+        ref_data,
+        f"protocol_{uuid4().hex[:8]}",
+        {"protocol_id": protocol_id, "protocol_code": protocol_code},
     )
 
 
 def _profile_sample(
-    ref_data: SeqUploadRefData, protocol_id: UUID, allele: model.AlleleForUpload
+    ref_data: SeqUploadRefData,
+    protocol_id: UUID,
+    allele: model.AlleleForUpload,
+    protocol_code: str | None = None,
 ) -> model.SampleForUpload:
     assert allele.id is not None
     sample = create_sample_for_upload(ref_data, f"profile_{uuid4().hex[:8]}")
     sample.seq_profiles = [
         model.SeqProfileForUpload(  # type: ignore[call-arg]
             protocol_id=protocol_id,
+            protocol_code=protocol_code,
             seq_profile_type=enum.SeqProfileType.ALLELE,
             format=enum.SeqProfileFormat.ORDERED_ALLELE_IDS,
             allele_ids=[allele.id],
@@ -268,14 +283,25 @@ class TestNewProtocolIsRegistered:
         self, env: Env, ref_data: SeqUploadRefData, pipeline: Pipeline
     ) -> None:
         protocol = _new_assembly(pipeline)
-        sample = _seq_sample(ref_data, protocol.id)
+        sample = _seq_sample(ref_data, protocol.id, protocol.code)
 
         batch_result = _upload(env, [sample], [protocol])
 
         assert batch_result.status == EtlStatus.CREATED
         assert batch_result.has_log_code("a04e0236")
         stored = _protocols_by_code(env, protocol.code)
-        assert [x.id for x in stored] == [model.Protocol.derive_id(protocol.code)]
+        assert [x.id for x in stored] == [
+            model.Protocol.derive_id(
+                x.protocol_type,
+                x.git_commit_hash,
+                ref_seq_id=x.ref_seq_id,
+                seq_category_set_id=x.seq_category_set_id,
+                locus_set_id=x.locus_set_id,
+                seq_profile_type=x.seq_profile_type,
+                seq_distance_type=x.seq_distance_type,
+            )
+            for x in stored
+        ]
         assert stored[0].code.startswith(f"{pipeline.pipeline_code}.ASSEMBLY.")
         assert stored[0].git_repository_uri == pipeline.repo_uri
         assert sample.sample is not None
@@ -313,7 +339,7 @@ class TestNewProtocolIsRegistered:
         self, env: Env, ref_data: SeqUploadRefData, pipeline: Pipeline
     ) -> None:
         protocol = _new_assembly(pipeline)
-        sample = _seq_sample(ref_data, protocol.id)
+        sample = _seq_sample(ref_data, protocol.id, protocol.code)
 
         batch_result = _upload(env, [sample], [protocol], verify_only=True)
 
@@ -383,7 +409,7 @@ class TestRejectedProtocolStoresNothing:
         n_stored_before: int,
     ) -> None:
         good_sample = _seq_sample(ref_data, ref_data.assembly_protocol_id)
-        sample = _seq_sample(ref_data, protocol.id)
+        sample = _seq_sample(ref_data, protocol.id, protocol.code)
 
         batch_result = _upload(
             env,
@@ -478,7 +504,7 @@ class TestNewProfileProtocol:
     ) -> None:
         protocol = _new_profile(pipeline)
         allele = _allele(pipeline.locus_set)
-        sample = _profile_sample(ref_data, protocol.id, allele)
+        sample = _profile_sample(ref_data, protocol.id, allele, protocol.code)
 
         batch_result = _upload(env, [sample], [protocol], alleles=[allele])
 
@@ -508,17 +534,21 @@ class TestNewProfileProtocol:
         ]
         alleles = [_allele(pipeline.locus_set), _allele(other_locus_set)]
         samples = [
-            _profile_sample(ref_data, x.id, y)
+            _profile_sample(ref_data, x.id, y, x.code)
             for x, y in zip(protocols, alleles, strict=True)
         ]
 
         batch_result = _upload(env, samples, protocols, alleles=alleles)
 
         assert batch_result.status == EtlStatus.CREATED
-        assert protocols[0].id != protocols[1].id
-        assert [
-            [x.locus_set_id for x in _protocols_by_code(env, y.code)] for y in protocols
-        ] == [[pipeline.locus_set.id], [other_locus_set.id]]
+        stored_protocols = [
+            _protocols_by_code(env, protocol.code)[0] for protocol in protocols
+        ]
+        assert stored_protocols[0].id != stored_protocols[1].id
+        assert [protocol.locus_set_id for protocol in stored_protocols] == [
+            pipeline.locus_set.id,
+            other_locus_set.id,
+        ]
 
     def test_distance_update_covers_the_new_protocol(
         self, env: Env, ref_data: SeqUploadRefData, pipeline: Pipeline
@@ -540,7 +570,7 @@ class TestNewProfileProtocol:
 
         second = _upload(
             env,
-            [_profile_sample(ref_data, protocol.id, allele)],
+            [_profile_sample(ref_data, protocol.id, allele, protocol.code)],
             [protocol],
             alleles=[allele],
             calculate_distances=True,
