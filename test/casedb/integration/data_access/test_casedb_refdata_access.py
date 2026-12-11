@@ -117,8 +117,6 @@ class TestcasedbEdgeCasesRefDataAccess:
 
         #     rich_print(env.db[model.DataCollection])
 
-        pass
-
     @pytest.fixture(autouse=True)
     def setup(self, env: Env) -> None:
         """Auto-inject the env fixture into the class."""
@@ -215,6 +213,46 @@ class TestcasedbEdgeCasesRefDataAccess:
             f"\n{spec.description}"
             f"\n  Missing access:    {sorted(missing) if missing else '∅'}"
             f"\n  Unexpected access: {sorted(unexpected) if unexpected else '∅'}"
+        )
+
+    @pytest.mark.parametrize(
+        "spec",
+        EDGE_CASES,
+        ids=[x.user_name for x in EDGE_CASES],
+    )
+    def test_case_type_set_member_access_matches_expected(
+        self, spec: EdgeCaseSpec, setup_case_data_reference: None
+    ) -> None:
+        """Only expose membership rows belonging to organization-accessible sets.
+
+        User-level case policies must not broaden reference-data visibility.
+        """
+        user = self.get_user(spec.user_name)
+        expected_case_type_set_names = set(spec.expected_case_type_sets)
+        expected_case_type_set_ids = {
+            case_type_set.id
+            for case_type_set in self.env.db[model.CaseTypeSet].values()
+            if case_type_set.name in expected_case_type_set_names
+            and case_type_set.id is not None
+        }
+
+        result = self.env.app.handle(
+            command.CaseTypeSetMemberCrudCommand(
+                user=user, operation=CrudOperation.READ_ALL
+            )
+        )
+        assert isinstance(result, list)
+        actual = {(member.case_type_set_id, member.case_type_id) for member in result}
+        expected = {
+            (member.case_type_set_id, member.case_type_id)
+            for member in self.env.db[model.CaseTypeSetMember].values()
+            if member.case_type_set_id in expected_case_type_set_ids
+        }
+
+        assert actual == expected, (
+            f"\n{spec.description}"
+            f"\n  Expected memberships: {sorted(expected)}"
+            f"\n  Actual memberships:   {sorted(actual)}"
         )
 
     @pytest.mark.skip(reason="LSP-3081")
