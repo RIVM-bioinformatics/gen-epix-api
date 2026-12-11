@@ -11,6 +11,7 @@ It uses:
 """
 
 import logging
+from typing import cast
 
 import pytest
 from rich import print as rich_print
@@ -223,17 +224,21 @@ class TestcasedbEdgeCasesRefDataAccess:
     def test_case_type_set_member_access_matches_expected(
         self, spec: EdgeCaseSpec, setup_case_data_reference: None
     ) -> None:
-        """Only expose membership rows belonging to organization-accessible sets.
+        """Only expose memberships for case types visible to the organization.
 
         User-level case policies must not broaden reference-data visibility.
         """
         user = self.get_user(spec.user_name)
-        expected_case_type_set_names = set(spec.expected_case_type_sets)
-        expected_case_type_set_ids = {
-            case_type_set.id
-            for case_type_set in self.env.db[model.CaseTypeSet].values()
-            if case_type_set.name in expected_case_type_set_names
-            and case_type_set.id is not None
+        expected_case_type_names = set(spec.expected_case_types)
+        case_types = cast(dict[str, model.CaseType], self.env.db[model.CaseType])
+        case_type_set_members = cast(
+            dict[str, model.CaseTypeSetMember],
+            self.env.db[model.CaseTypeSetMember],
+        )
+        expected_case_type_ids = {
+            case_type.id
+            for case_type in case_types.values()
+            if case_type.name in expected_case_type_names and case_type.id is not None
         }
 
         result = self.env.app.handle(
@@ -245,8 +250,8 @@ class TestcasedbEdgeCasesRefDataAccess:
         actual = {(member.case_type_set_id, member.case_type_id) for member in result}
         expected = {
             (member.case_type_set_id, member.case_type_id)
-            for member in self.env.db[model.CaseTypeSetMember].values()
-            if member.case_type_set_id in expected_case_type_set_ids
+            for member in case_type_set_members.values()
+            if member.case_type_id in expected_case_type_ids
         }
 
         assert actual == expected, (
