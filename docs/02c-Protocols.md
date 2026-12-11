@@ -138,7 +138,11 @@ outside this generic protocol model and upload service. (Source:
 
 ## Evidence Sources
 
-- `gen_epix/seqdb/domain/model/seq/protocol.py`
-- `gen_epix/seqdb/domain/model/seq/upload.py`
-- `gen_epix/seqdb/services/seq/upload_verify_batch_protocols.py`
-- `gen_epix/seqdb/services/seq/crud_protocol.py`
+- `gen_epix/seqdb/domain/model/seq/protocol.py#L31-L345`
+- `gen_epix/seqdb/domain/model/seq/upload.py#L480-L662`
+- `gen_epix/seqdb/services/seq/upload_verify_batch_protocols.py#L1-L379`
+- `gen_epix/seqdb/services/seq/crud_protocol.py#L43-L116`
+- `gen_epix/seqdb/services/seq/upload_verify_batch_refdata.py#L125-L171`
+- `gen_epix/seqdb/services/seq/calculate_seq_distance.py#L175-L200`
+- `gen_epix/seqdb/services/seq/calculate_seq_distance.py#L1105-L1125`
+- `gen_epix/seqdb/domain/command/seq.py#L32-L72`
