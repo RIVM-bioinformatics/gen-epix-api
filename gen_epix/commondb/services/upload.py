@@ -49,6 +49,10 @@ class BatchUploader:
         self.stored_model_field_props = stored_model_field_props
         # Stored objects read during verification, reused by update_objects
         self._stored_objs: dict[type[Model], dict[UUID, Model]] = {}
+        # Linked objects that the batch itself provides and that verification accepted,
+        # by model class. They are not stored until the upsert, but verify_link_id
+        # resolves links to them as if they were. See docs/02b-Batch-Upload.md.
+        self.pending_link_objs: dict[type[Model], list[Model]] = {}
 
         # Derive some constants for convenience
         self.cmd_batch_field_name = (
@@ -161,6 +165,7 @@ class BatchUploader:
 
         # Initialize the upload result
         self._stored_objs = {}
+        self.pending_link_objs = {}
         batch_result = self.init_batch_upload_result(cmd)
         batch_result.add_info(
             code="4f9046fe",
@@ -1908,10 +1913,44 @@ class BatchUploader:
         codes: set[str],
         is_same_service: bool,
     ) -> tuple[dict[UUID, str], dict[str, UUID]]:
-        """Retrieve linked models and index them by ID and code."""
+        """Retrieve linked models and index them by ID and code.
+
+        Linked models are read from storage and taken from the pending link objects of
+        this batch.
+        """
         if not ids and not codes:
             # NULL_ID still needs verification, but no lookup is needed.
             return {}, {}
+        id_code_map, code_id_map = self._get_stored_link_id_code_maps(
+            uow,
+            user,
+            linked_model_class,
+            linked_model_id_field_name,
+            linked_model_code_field_name,
+            ids,
+            codes,
+            is_same_service,
+        )
+        for pending_obj in self.pending_link_objs.get(linked_model_class, []):
+            pending_id = getattr(pending_obj, linked_model_id_field_name)
+            pending_code = getattr(pending_obj, linked_model_code_field_name)
+            if pending_id in ids or pending_code in codes:
+                id_code_map[pending_id] = pending_code
+                code_id_map[pending_code] = pending_id
+        return id_code_map, code_id_map
+
+    def _get_stored_link_id_code_maps(
+        self,
+        uow: fastapp.BaseUnitOfWork,
+        user: model.User | None,
+        linked_model_class: type[Model],
+        linked_model_id_field_name: str,
+        linked_model_code_field_name: str,
+        ids: set[UUID],
+        codes: set[str],
+        is_same_service: bool,
+    ) -> tuple[dict[UUID, str], dict[str, UUID]]:
+        """Read stored linked models and index them by ID and code."""
         query_filter = CompositeFilter(
             operator=LogicalOperator.OR,
             filters=[

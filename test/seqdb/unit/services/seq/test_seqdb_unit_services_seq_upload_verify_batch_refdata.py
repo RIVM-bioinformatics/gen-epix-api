@@ -758,6 +758,39 @@ class TestAlleleProfiles(BaseSnpUploadTestCase):
         assert locus_set_map == {locus_set_id: locus_set}
         assert reverse_maps == {code_map_id: {locus_id: "L1"}}
 
+    def test_load_profile_reference_data_uses_pending_protocol(self) -> None:
+        """A protocol registered by the batch itself is taken from the pending ones.
+
+        It is not stored yet, so reading it would raise.
+        """
+        locus_set_id = uuid4()
+        protocol = model.ProtocolForUpload(
+            code=f"custom-profile-{uuid4().hex}",
+            protocol_type=enum.ProtocolType.SEQ_PROFILE,
+            seq_profile_type=enum.SeqProfileType.ALLELE,
+            locus_set_code="SALM.CGMLST",
+            locus_set_id=locus_set_id,
+            git_repository_uri="https://github.com/example/juno-cgmlst",
+            git_commit_hash="a" * 40,
+        )
+        profile = self.create_profile(
+            enum.SeqProfileType.ALLELE,
+            enum.SeqProfileFormat.ORDERED_ALLELE_IDS,
+        )
+        profile.protocol_id = protocol.id
+        self.batch_uploader.pending_link_objs = {model.Protocol: [protocol]}
+        locus_set = Mock(id=locus_set_id)
+        self.service.repository.crud.side_effect = [[locus_set], []]
+
+        protocol_map, locus_set_map, _ = _load_profile_reference_data(
+            self.batch_uploader, self.uow, self.user.id, [profile]
+        )
+
+        assert protocol_map == {protocol.id: protocol}
+        assert locus_set_map == {locus_set_id: locus_set}
+        model_classes = [x.args[2] for x in self.service.repository.crud.call_args_list]
+        assert model.Protocol not in model_classes
+
     def test_get_existing_allele_ids_splits_reads_at_chunk_limit(self) -> None:
         allele_ids = {uuid4() for _ in range(1001)}
         self.service.repository.crud.side_effect = [

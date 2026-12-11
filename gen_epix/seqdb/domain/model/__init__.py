@@ -61,6 +61,7 @@ from gen_epix.seqdb.domain.model.seq import LocusSet as LocusSet
 from gen_epix.seqdb.domain.model.seq import PcrMeasurement as PcrMeasurement
 from gen_epix.seqdb.domain.model.seq import PhylogeneticTree as PhylogeneticTree
 from gen_epix.seqdb.domain.model.seq import Protocol as Protocol
+from gen_epix.seqdb.domain.model.seq import ProtocolForUpload as ProtocolForUpload
 from gen_epix.seqdb.domain.model.seq import ProtocolSet as ProtocolSet
 from gen_epix.seqdb.domain.model.seq import ProtocolSetMember as ProtocolSetMember
 from gen_epix.seqdb.domain.model.seq import QualityMixin as QualityMixin
@@ -105,76 +106,75 @@ from gen_epix.seqdb.domain.model.seq import TreeAlgorithmClass as TreeAlgorithmC
 from gen_epix.util import add_parent_class_docs
 
 # List up model classes per service and sorted according to links topology
-SORTED_MODELS_BY_SERVICE_TYPE: dict[enum.ServiceType, list[type[fastapp.Model]]] = (
-    {  # pyright: ignore[reportAssignmentType]
-        # Common models
-        enum.ServiceType.AUTH: list(
-            _COMMON_SORTED_MODELS_BY_SERVICE_TYPE[common_enum.ServiceType.AUTH]
-        ),
-        enum.ServiceType.SYSTEM: list(
-            _COMMON_SORTED_MODELS_BY_SERVICE_TYPE[common_enum.ServiceType.SYSTEM]
-        ),
-        enum.ServiceType.RBAC: list(
-            _COMMON_SORTED_MODELS_BY_SERVICE_TYPE[common_enum.ServiceType.RBAC]
-        ),
-        enum.ServiceType.ORGANIZATION: list(
-            _COMMON_SORTED_MODELS_BY_SERVICE_TYPE[common_enum.ServiceType.ORGANIZATION]
-        ),
-        # Specific models
-        enum.ServiceType.ABAC: list(
-            _COMMON_SORTED_MODELS_BY_SERVICE_TYPE[common_enum.ServiceType.ABAC]
-        ),
-        enum.ServiceType.FILE: [File],
-        enum.ServiceType.SEQ: [
-            Taxon,
-            TaxonSet,
-            TaxonSetMember,
-            Locus,
-            LocusSet,
-            LocusCodeMap,
-            BaseSeq,
-            RefSeq,
-            RefAllele,
-            TreeAlgorithmClass,
-            TreeAlgorithm,
-            SeqCategorySet,
-            SeqCategory,
-            Protocol,
-            ProtocolSet,
-            ProtocolSetMember,
-            Sample,
-            SampleDataCollectionLink,
-            SampleIdentifier,
-            ReadSet,
-            ReadSetIdentifier,
-            Seq,
-            SeqIdentifier,
-            Allele,
-            SeqProfile,
-            SeqProfileIdentifier,
-            AstMeasurement,
-            AstPrediction,
-            PcrMeasurement,
-            SeqClassification,
-            SeqClassificationForUpload,
-            SeqDistance,
-            SeqTaxonomy,
-            PhylogeneticTree,
-            ReadSetForUpload,
-            SeqForUpload,
-            AlleleForUpload,
-            SeqProfileForUpload,
-            SampleForUpload,
-            FullSample,
-            SampleQuery,
-            SampleQueryResult,
-            SampleBatchForUpload,
-            SampleUploadResult,
-            SampleBatchUploadResult,
-            TraceUpdateResult,
-        ],
-    }
-)
+SORTED_MODELS_BY_SERVICE_TYPE: dict[enum.ServiceType, list[type[fastapp.Model]]] = {  # pyright: ignore[reportAssignmentType]
+    # Common models
+    enum.ServiceType.AUTH: list(
+        _COMMON_SORTED_MODELS_BY_SERVICE_TYPE[common_enum.ServiceType.AUTH]
+    ),
+    enum.ServiceType.SYSTEM: list(
+        _COMMON_SORTED_MODELS_BY_SERVICE_TYPE[common_enum.ServiceType.SYSTEM]
+    ),
+    enum.ServiceType.RBAC: list(
+        _COMMON_SORTED_MODELS_BY_SERVICE_TYPE[common_enum.ServiceType.RBAC]
+    ),
+    enum.ServiceType.ORGANIZATION: list(
+        _COMMON_SORTED_MODELS_BY_SERVICE_TYPE[common_enum.ServiceType.ORGANIZATION]
+    ),
+    # Specific models
+    enum.ServiceType.ABAC: list(
+        _COMMON_SORTED_MODELS_BY_SERVICE_TYPE[common_enum.ServiceType.ABAC]
+    ),
+    enum.ServiceType.FILE: [File],
+    enum.ServiceType.SEQ: [
+        Taxon,
+        TaxonSet,
+        TaxonSetMember,
+        Locus,
+        LocusSet,
+        LocusCodeMap,
+        BaseSeq,
+        RefSeq,
+        RefAllele,
+        TreeAlgorithmClass,
+        TreeAlgorithm,
+        SeqCategorySet,
+        SeqCategory,
+        Protocol,
+        ProtocolSet,
+        ProtocolSetMember,
+        Sample,
+        SampleDataCollectionLink,
+        SampleIdentifier,
+        ReadSet,
+        ReadSetIdentifier,
+        Seq,
+        SeqIdentifier,
+        Allele,
+        SeqProfile,
+        SeqProfileIdentifier,
+        AstMeasurement,
+        AstPrediction,
+        PcrMeasurement,
+        SeqClassification,
+        SeqClassificationForUpload,
+        SeqDistance,
+        SeqTaxonomy,
+        PhylogeneticTree,
+        ReadSetForUpload,
+        SeqForUpload,
+        AlleleForUpload,
+        ProtocolForUpload,
+        SeqProfileForUpload,
+        SampleForUpload,
+        FullSample,
+        SampleQuery,
+        SampleQueryResult,
+        SampleBatchForUpload,
+        SampleUploadResult,
+        SampleBatchUploadResult,
+        TraceUpdateResult,
+    ],
+}
 
 SORTED_SERVICE_TYPES = tuple(SORTED_MODELS_BY_SERVICE_TYPE.keys())
 
