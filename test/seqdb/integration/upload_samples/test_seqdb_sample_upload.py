@@ -75,6 +75,27 @@ def test_new_sample_with_read_set_and_seq(
     assert result.samples[0].seqs[0].id is not None
 
 
+def test_read_set_may_reference_its_protocol_by_code(
+    env: SeqdbTestClient, ref_data: SeqUploadRefData
+) -> None:
+    sample = create_sample_for_upload(ref_data)
+    sample.read_sets = [model.ReadSetForUpload(protocol_code="upload_sequencing")]
+
+    result = _upload(env, [sample])
+
+    assert result.status == EtlStatus.CREATED
+    assert result.samples[0].read_sets is not None
+    read_set_id = result.samples[0].read_sets[0].id
+    read_sets: list[model.ReadSet] = env.app.handle(
+        command.ReadSetCrudCommand(
+            user=env.get_root_user(), operation=CrudOperation.READ_ALL
+        )
+    )
+    assert [x.protocol_id for x in read_sets if x.id == read_set_id] == [
+        ref_data.sequencing_protocol_id
+    ]
+
+
 def test_upload_actions_and_verify_only(
     env: SeqdbTestClient, ref_data: SeqUploadRefData
 ) -> None:
