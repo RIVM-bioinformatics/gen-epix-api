@@ -1106,9 +1106,9 @@ class SampleBatchForUpload(BaseBatchForUpload):
         can reference alleles present in neither source (a hard error
         server-side). Stays None only when every source's alleles is None -
         a non-None result here can manufacture a spurious "missing allele"
-        requirement out of nothing.         Protocols are unioned the same way, since a child may reference a protocol that
-        only another source carries. An id awaiting set-code resolution is deduplicated
-        by code instead.
+        requirement out of nothing. Protocols are unioned the same way, since a child may
+        reference a protocol that only another source carries. A protocol whose id awaits
+        set-code resolution is deduplicated by code instead.
         """
         cls._check_mergeable(batches)
         allele_map: dict[UUID, AlleleForUpload] = {}

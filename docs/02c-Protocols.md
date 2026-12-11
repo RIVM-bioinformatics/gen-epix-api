@@ -106,11 +106,22 @@ The second and third are case 2 above: the same commit, two protocols.
 
 ### Id
 
-The id is `Protocol.derive_id(code)`: the uuid5 of the code in `Protocol.ID_NAMESPACE`.
-Every party that needs a protocol id computes it from the code; no id is written by hand.
-The model itself does not require the id to equal the derived one, so protocols that are
-not of a versioned pipeline (§6) may have any id. (Source:
-`gen_epix/seqdb/domain/model/seq/protocol.py#L228-L242`)
+The id of a protocol with a commit is `Protocol.derive_id` of its identity fields
+(`Protocol.ID_FIELD_NAMES`): the protocol type, the git commit hash, the set ids, the profile
+type and the distance type. It is the uuid5, in `Protocol.ID_NAMESPACE`, of their values
+joined with dots. The pipeline code is not part of it: the code and the id follow from the
+same parts, except the pipeline code, which only the code carries. A commit hash is required
+to derive an id, so a protocol without one may have any id.
+
+The model itself does not require a protocol's id to equal the derived one. A protocol
+registered by an upload gets the derived id (§6); a protocol created as reference data is
+given its id by whoever creates it, who should use `derive_id`, or later uploads of the same
+commit conflict with it.
+
+The identity fields cannot be updated once a protocol is stored (error `0fe6080c`), since
+the id was derived from them. (Source: `gen_epix/seqdb/domain/model/seq/protocol.py#L129-L142`;
+Source: `gen_epix/seqdb/domain/model/seq/protocol.py#L242-L298`; Source:
+`gen_epix/seqdb/services/seq/crud_protocol.py#L86-L116`)
 
 ### The repository is not part of the identity
 
@@ -150,7 +161,7 @@ Two rules, applied by protocol CRUD and by a sample upload alike:
 
 | Rule | Key | Why |
 |---|---|---|
-| The code is unique | `code` (and so the derived id) | The code is the protocol's natural key |
+| The code is unique | `code` | The code is the protocol's natural key |
 | One protocol per commit, type and set | (`protocol_type`, `git_commit_hash`, `ref_seq_id`, `seq_category_set_id`, `locus_set_id`) | A commit's results for one set must not be split over two protocols, or their profiles would not be grouped together |
 
 The second rule allows cases 1–3 of §2 and still rejects the same commit registered twice
@@ -178,16 +189,25 @@ holds.
   `seq_category_set_code` or `ref_seq_code`); the other set fields must be empty.
 - Requires `git_repository_uri` and `git_commit_hash`.
 - Allows only the protocol types in `ProtocolTypeSet.REGISTRABLE_IN_UPLOAD`.
-- Fills in `code` with `derive_code` and `id` with `derive_id`; a given code or id must
-  equal the derived one.
-- `to_protocol()` returns the `Protocol` to store, without the upload-only fields.
+- Fills in `code` with `derive_code`; a given code must equal the derived one.
+- Fills in `id` with `derive_id` once its set id is known. Its set id is usually not given,
+  only its set code, so its id stays the null id until the upload has resolved the set code.
+  A given id must equal the derived one (error `963202a5` in the upload).
+- `to_protocol()` returns the `Protocol` to store, with the derived id and without the
+  upload-only fields.
 
-(Source: `gen_epix/seqdb/domain/model/seq/upload.py#L480-L626`)
+Since the id of a new protocol is usually not known before the upload, the sequences, read
+sets, profiles and classifications of the batch refer to it by `protocol_code`, with
+`protocol_id` left empty. The upload resolves the code against the batch protocols and the
+stored ones. `trim_protocols` and `merge` deduplicate the batch protocols by code while
+their id is the null id.
+
+(Source: `gen_epix/seqdb/domain/model/seq/upload.py#L480-L662`)
 
 **The upload** then requires, per batch protocol:
 
-1. Its set code names a stored set. The set id is filled in from it (error `b318eb37`
-   otherwise).
+1. Its set code names a stored set. The set id is filled in from it, and the id derived
+   (error `b318eb37` otherwise).
 2. The uniqueness rules of §5 hold against the stored protocols and the other batch
    protocols (error `963202a5`). A stored protocol that is the same protocol is skipped.
 3. An **anchor** exists: a stored protocol with a git commit hash, the same pipeline code
@@ -225,9 +245,9 @@ Consequences:
 ## Evidence Sources
 
 - `gen_epix/seqdb/domain/model/seq/protocol.py#L31-L345`
-- `gen_epix/seqdb/domain/model/seq/upload.py#L480-L626`
+- `gen_epix/seqdb/domain/model/seq/upload.py#L480-L662`
 - `gen_epix/seqdb/services/seq/upload_verify_batch_protocols.py#L1-L379`
-- `gen_epix/seqdb/services/seq/crud_protocol.py#L43-L86`
+- `gen_epix/seqdb/services/seq/crud_protocol.py#L43-L116`
 - `gen_epix/seqdb/services/seq/upload_verify_batch_refdata.py#L125-L171`
 - `gen_epix/seqdb/services/seq/calculate_seq_distance.py#L175-L200`
 - `gen_epix/seqdb/services/seq/calculate_seq_distance.py#L1105-L1125`
