@@ -1280,8 +1280,8 @@ def test_mapping_branches_text_col_type() -> None:
     base.setup_method()
 
     col_type: enum.ColType = enum.ColType.TEXT
-    filter_factory: Callable[[BaseRetrieveCaseTestCase, UUID], Any] = (
-        lambda self, key: (self.create_typed_string_set_filter(key, {"alpha"}))
+    filter_factory: Callable[[BaseRetrieveCaseTestCase, UUID], Any] = lambda self, key: (
+        self.create_typed_string_set_filter(key, {"alpha"})
     )
     value_factory: Callable[[], str] = lambda: "alpha"
 

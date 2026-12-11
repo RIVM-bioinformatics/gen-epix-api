@@ -765,7 +765,7 @@ class TestAlleleProfiles(BaseSnpUploadTestCase):
         """
         locus_set_id = uuid4()
         protocol = model.ProtocolForUpload(
-            pipeline_code="JUNO_WGMLST",
+            code=f"custom-profile-{uuid4().hex}",
             protocol_type=enum.ProtocolType.SEQ_PROFILE,
             seq_profile_type=enum.SeqProfileType.ALLELE,
             locus_set_code="SALM.CGMLST",

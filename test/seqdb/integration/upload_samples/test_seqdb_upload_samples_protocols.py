@@ -1,10 +1,9 @@
-"""Integration test: a sample upload registers new commit-derived protocols.
+"""Integration test: a sample upload registers caller-defined protocols.
 
 Runs UploadSamplesCommand against empty DICT and SQLite SEQDB apps, directly and over
-HTTP. A batch protocol of a known pipeline is created in the same unit of work as the
-samples that reference it; a dry run, a conflict or a missing anchor stores nothing.
-Each test registers its own pipeline (a unique pipeline code), so the anchors of one
-test never serve another in the package-scoped app.
+HTTP. A batch protocol is created in the same unit of work as the samples that reference
+it; a dry run or conflict stores nothing. Each test uses distinct caller-defined codes
+where necessary to avoid collisions in the package-scoped app.
 """
 
 from dataclasses import dataclass
@@ -43,13 +42,12 @@ class LocusSet:
 
 @dataclass(frozen=True)
 class Pipeline:
-    """Reference data of one pipeline, registered by REFDATA_ADMIN (here: root)."""
+    """Caller-side code prefix and reference data used by the upload tests."""
 
     pipeline_code: str
     repo_uri: str
     locus_set: LocusSet
-    assembly_anchor: model.Protocol
-    profile_anchor: model.Protocol
+    profile_reference: model.Protocol
     distance_protocol: model.Protocol
 
 
@@ -94,7 +92,7 @@ def _assembly_protocol(
     pipeline_code: str, git_commit_hash: str, repo_uri: str
 ) -> model.ProtocolForUpload:
     return model.ProtocolForUpload(
-        pipeline_code=pipeline_code,
+        code=f"{pipeline_code}.ASSEMBLY.{git_commit_hash}",
         protocol_type=enum.ProtocolType.ASSEMBLY,
         git_repository_uri=repo_uri,
         git_commit_hash=git_commit_hash,
@@ -105,7 +103,7 @@ def _profile_protocol(
     pipeline_code: str, git_commit_hash: str, repo_uri: str, locus_set_code: str
 ) -> model.ProtocolForUpload:
     return model.ProtocolForUpload(
-        pipeline_code=pipeline_code,
+        code=(f"{pipeline_code}.SEQ_PROFILE.{locus_set_code}.{git_commit_hash}"),
         protocol_type=enum.ProtocolType.SEQ_PROFILE,
         seq_profile_type=enum.SeqProfileType.ALLELE,
         locus_set_code=locus_set_code,
@@ -143,13 +141,13 @@ def _to_stored(protocol: model.ProtocolForUpload, **update: Any) -> model.Protoc
     return protocol_for_storage.to_protocol()
 
 
-def _create_profile_anchor(
+def _create_profile_reference(
     env: Env, pipeline_code: str, repo_uri: str, locus_set: LocusSet
 ) -> model.Protocol:
-    anchor = _profile_protocol(
+    protocol = _profile_protocol(
         pipeline_code, _git_commit_hash(), repo_uri, locus_set.code
     )
-    return _create_protocol(env, _to_stored(anchor, locus_set_id=locus_set.id))
+    return _create_protocol(env, _to_stored(protocol, locus_set_id=locus_set.id))
 
 
 @pytest.fixture
@@ -157,11 +155,9 @@ def pipeline(env: Env) -> Pipeline:
     pipeline_code = _pipeline_code()
     repo_uri = f"https://github.com/example/pipeline-{uuid4().hex}"
     locus_set = _create_locus_set(env)
-    assembly_anchor = _create_protocol(
-        env,
-        _to_stored(_assembly_protocol(pipeline_code, _git_commit_hash(), repo_uri)),
+    profile_reference = _create_profile_reference(
+        env, pipeline_code, repo_uri, locus_set
     )
-    profile_anchor = _create_profile_anchor(env, pipeline_code, repo_uri, locus_set)
     distance_protocol = _create_protocol(
         env,
         model.Protocol(
@@ -177,8 +173,7 @@ def pipeline(env: Env) -> Pipeline:
         pipeline_code,
         repo_uri,
         locus_set,
-        assembly_anchor,
-        profile_anchor,
+        profile_reference,
         distance_protocol,
     )
 
@@ -292,8 +287,8 @@ class TestNewProtocolIsRegistered:
         stored = _protocols_by_code(env, protocol.code)
         assert [x.id for x in stored] == [
             model.Protocol.derive_id(
-                x.protocol_type,
                 x.git_commit_hash,
+                x.protocol_type,
                 ref_seq_id=x.ref_seq_id,
                 seq_category_set_id=x.seq_category_set_id,
                 locus_set_id=x.locus_set_id,
@@ -323,7 +318,7 @@ class TestNewProtocolIsRegistered:
     def test_renamed_repository_is_accepted(
         self, env: Env, ref_data: SeqUploadRefData, pipeline: Pipeline
     ) -> None:
-        """The anchor is found by pipeline code; the repository URI is descriptive."""
+        """A caller-defined code is independent of the repository URI."""
         protocol = _assembly_protocol(
             pipeline.pipeline_code,
             _git_commit_hash(),
@@ -398,7 +393,7 @@ class TestNewProtocolIsRegistered:
 
 @pytest.mark.scenario_ids("TC-11-13-01")
 class TestRejectedProtocolStoresNothing:
-    """A conflicting or unanchored batch protocol fails the whole batch."""
+    """A conflicting batch protocol fails the whole batch."""
 
     def _assert_rejected(
         self,
@@ -431,7 +426,10 @@ class TestRejectedProtocolStoresNothing:
         self, env: Env, ref_data: SeqUploadRefData, pipeline: Pipeline
     ) -> None:
         protocol = _new_assembly(pipeline)
-        _create_protocol(env, _to_stored(protocol, id=uuid4()))
+        stored_protocol = _assembly_protocol(
+            pipeline.pipeline_code, _git_commit_hash(), pipeline.repo_uri
+        ).model_copy(update={"code": protocol.code})
+        _create_protocol(env, _to_stored(stored_protocol))
 
         self._assert_rejected(env, ref_data, protocol, "963202a5", 1)
 
@@ -472,28 +470,6 @@ class TestRejectedProtocolStoresNothing:
 
         self._assert_rejected(env, ref_data, protocol, "b318eb37", 0)
 
-    def test_no_anchor_for_pipeline_code(
-        self, env: Env, ref_data: SeqUploadRefData, pipeline: Pipeline
-    ) -> None:
-        protocol = _assembly_protocol(
-            _pipeline_code(), _git_commit_hash(), pipeline.repo_uri
-        )
-
-        self._assert_rejected(env, ref_data, protocol, "97f7a4af", 0)
-
-    def test_no_anchor_on_locus_set(
-        self, env: Env, ref_data: SeqUploadRefData, pipeline: Pipeline
-    ) -> None:
-        other_locus_set = _create_locus_set(env)
-        protocol = _profile_protocol(
-            pipeline.pipeline_code,
-            _git_commit_hash(),
-            pipeline.repo_uri,
-            other_locus_set.code,
-        )
-
-        self._assert_rejected(env, ref_data, protocol, "97f7a4af", 0)
-
 
 @pytest.mark.scenario_ids("TC-11-13-01")
 class TestNewProfileProtocol:
@@ -519,9 +495,6 @@ class TestNewProfileProtocol:
     ) -> None:
         """One commit gives a protocol per locus set, e.g. a cgMLST and a wgMLST."""
         other_locus_set = _create_locus_set(env)
-        _create_profile_anchor(
-            env, pipeline.pipeline_code, pipeline.repo_uri, other_locus_set
-        )
         git_commit_hash = _git_commit_hash()
         protocols = [
             _new_profile(pipeline, git_commit_hash),
@@ -553,18 +526,22 @@ class TestNewProfileProtocol:
     def test_distance_update_covers_the_new_protocol(
         self, env: Env, ref_data: SeqUploadRefData, pipeline: Pipeline
     ) -> None:
-        assert pipeline.profile_anchor.id is not None
-        anchor_allele = _allele(pipeline.locus_set)
+        assert pipeline.profile_reference.id is not None
+        reference_allele = _allele(pipeline.locus_set)
         first = _upload(
             env,
-            [_profile_sample(ref_data, pipeline.profile_anchor.id, anchor_allele)],
+            [
+                _profile_sample(
+                    ref_data, pipeline.profile_reference.id, reference_allele
+                )
+            ],
             None,
-            alleles=[anchor_allele],
+            alleles=[reference_allele],
             calculate_distances=True,
         )
         assert first.status == EtlStatus.CREATED
         assert first.samples[0].seq_profiles is not None
-        anchor_profile_id = first.samples[0].seq_profiles[0].id
+        reference_profile_id = first.samples[0].seq_profiles[0].id
         protocol = _new_profile(pipeline)
         allele = _allele(pipeline.locus_set)
 
@@ -591,7 +568,7 @@ class TestNewProfileProtocol:
             and x.seq_profile_id == new_profile_id
         ]
         assert len(new_distances) == 1
-        assert anchor_profile_id in new_distances[0].get_profile_distance_map()
+        assert reference_profile_id in new_distances[0].get_profile_distance_map()
 
 
 @pytest.mark.scenario_ids("TC-11-13-01")

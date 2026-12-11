@@ -43,8 +43,13 @@ def seq_service_crud_protocol(
 def _validate_protocol_creation(
     service: BaseSeqService, user_id: UUID | None, protocols: list[model.Protocol]
 ) -> None:
-    """Reject a second protocol of the same commit, protocol type and set.
+    """Reject a second protocol of the same natural key.
 
+    There are 2 types of natural keys for protocols: those with a commit hash and those without.
+    The natural key of a protocol is defined by its commit hash, protocol type,
+    and the entities (sequence category set, ref seq or locus set) it must be
+    associated with depending on the protocol type. If no commit hash is present,
+    the natural key is derived from the protocol type and associated entities only.
     One commit may give several protocols of one type, one per set its results are
     expressed against (see docs/02c-Protocols.md), but not two for the same set.
     """

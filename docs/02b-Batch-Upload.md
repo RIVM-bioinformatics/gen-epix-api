@@ -238,7 +238,7 @@ two kinds:
 | Field | Contents | Created with |
 |---|---|---|
 | `alleles` | New alleles referenced by the batch's allele profiles; the id is the sequence hash | `CREATE_SOME`, or `UPSERT_SOME` unless `on_exists=ERROR` |
-| `protocols` | New commits of known pipelines' protocols (`ProtocolForUpload`); rules in [SEQDB Protocols](./02c-Protocols.md) §6 | `CREATE_SOME` only: an upload never updates a stored protocol |
+| `protocols` | New protocols with caller-supplied codes (`ProtocolForUpload`); rules in [SEQDB Protocols](./02c-Protocols.md) §5 | `CREATE_SOME` only: an upload never updates a stored protocol |
 
 Both are created at the start of the upsert, before the samples. `merge` combines them
 across batches and `subset` drops the ones no remaining child references. (Source:
@@ -293,7 +293,7 @@ routes in general.
 
 ## 10. Worked Example: SEQDB Protocols in a Sample Upload
 
-A batch with a protocol for one new commit of a known assembly pipeline, and a sample whose
+A batch with a new assembly protocol, and a sample whose
 sequence uses it:
 
 ```text
@@ -334,15 +334,13 @@ batch protocol:
 |---|---|
 | A stored protocol is the same protocol | Info `0f91a012`; not made pending, since the stored one is found anyway |
 | A stored protocol matches by id, by code, or by protocol type, git commit hash and set, but differs | Batch error `963202a5` |
-| No match, and a stored protocol of the same pipeline and set exists (the anchor) | Accepted: made pending. Info `d4278ece` if no child references it |
-| No match and no anchor | Batch error `97f7a4af` |
+| No match | Accepted: made pending. Info `d4278ece` if no child references it |
 
 Two new batch protocols with the same code, or the same protocol type, git commit hash and
-set, also conflict (`963202a5`), as in the protocol CRUD service. What the same protocol,
-the set and the anchor are is in [SEQDB Protocols](./02c-Protocols.md) §5 and §6. If any
-batch protocol is rejected, none is made pending, and the batch error stops the whole
-batch. (Source: `gen_epix/seqdb/services/seq/upload_verify_batch_protocols.py#L67-L135`;
-Source: `gen_epix/seqdb/services/seq/upload_verify_batch_protocols.py#L180-L362`)
+set, also conflict (`963202a5`), as in the protocol CRUD service. If any batch protocol is
+rejected, none is made pending, and the batch error stops the whole batch. Callers must
+enforce any authorization or lineage rules for caller-supplied protocol codes. (Source:
+`gen_epix/seqdb/services/seq/upload_verify_batch_protocols.py`)
 
 **Upsert, `_create_batch_protocols`.** The pending ids are read again: a parallel upload may
 have created some since verification. Those are skipped if they are the same protocol, by

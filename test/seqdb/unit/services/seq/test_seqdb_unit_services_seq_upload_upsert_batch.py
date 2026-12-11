@@ -88,7 +88,7 @@ class TestConcurrentModificationError(BaseUploadTestCase):
 
 def _protocol_for_upload(git_commit_hash: str) -> model.ProtocolForUpload:
     return model.ProtocolForUpload(
-        pipeline_code="JUNO_ASSEMBLY",
+        code=f"custom-assembly-{git_commit_hash}",
         protocol_type=model.enum.ProtocolType.ASSEMBLY,
         git_repository_uri="https://github.com/example/juno-assembly",
         git_commit_hash=git_commit_hash,
@@ -149,7 +149,7 @@ class TestCreateBatchProtocols(BaseUploadTestCase):
     def test_different_protocol_created_meanwhile_fails_the_batch(self) -> None:
         pending = _protocol_for_upload("a" * 40)
         stored = model.Protocol.model_validate(
-            pending.model_dump() | {"git_commit_hash": "c" * 40}
+            pending.model_dump() | {"code": f"different-{pending.code}"}
         )
         new = _protocol_for_upload("b" * 40)
         sample = self.create_sample_for_upload(sample_id=self.sample_id)
@@ -214,7 +214,7 @@ class TestCreateBatchProtocols(BaseUploadTestCase):
     def test_protocol_conflict_creates_no_alleles(self) -> None:
         pending = _protocol_for_upload("a" * 40)
         stored = model.Protocol.model_validate(
-            pending.model_dump() | {"git_commit_hash": "c" * 40}
+            pending.model_dump() | {"code": f"different-{pending.code}"}
         )
         allele = model.AlleleForUpload(locus_id=uuid4(), seq="ACGT")
         sample = self.create_sample_for_upload(sample_id=self.sample_id)

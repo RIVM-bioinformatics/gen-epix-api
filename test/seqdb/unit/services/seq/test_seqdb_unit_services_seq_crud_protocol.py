@@ -45,6 +45,7 @@ def _protocol(
             seq_distance_type=SeqDistanceType.ALLELE_HAMMING,
             is_integer_distance=True,
             max_stored_distance=100.0,
+            locus_set_id=uuid4(),
         )
     elif protocol_type == ProtocolType.SEQ_CLASSIFICATION:
         fields["seq_category_set_id"] = uuid4()
@@ -179,9 +180,9 @@ def test_protocol_update_rejects_protocol_type_change() -> None:
             ProtocolType.SEQ_DISTANCE,
             ProtocolType.SEQ_DISTANCE,
             "seq_distance_type",
-            SeqDistanceType.ALLELE_HAMMING,
-            SeqDistanceType.SNP_HAMMING,
-            {},
+            SeqDistanceType.MLVA_HAMMING,
+            SeqDistanceType.MLVA_EUCLIDEAN,
+            {"locus_set_id": uuid4()},
         ),
     ],
 )
@@ -201,11 +202,12 @@ def test_protocol_update_rejects_identity_field_changes(
         **shared,
         **({field_name: existing_value} if field_name != "protocol_type" else {}),
     )
-    updated = _protocol(
-        updated_type,
-        protocol_id=protocol_id,
-        **shared,
-        **({field_name: updated_value} if field_name != "protocol_type" else {}),
+    updated = existing.model_copy(
+        update={
+            field_name: (
+                updated_type if field_name == "protocol_type" else updated_value
+            )
+        }
     )
     service = _service([existing])
 

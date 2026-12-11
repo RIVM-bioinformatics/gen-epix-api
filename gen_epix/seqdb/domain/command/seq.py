@@ -46,25 +46,12 @@ class UploadSamplesCommand(Command, UploadBatchCommandMixin):
        first encountered one.
     3) Upsert (create and/or update) the sample data.
 
-    The batch may register new commits of known pipelines' protocols in its
-    ``protocols`` field, so that a new pipeline commit needs no reference-data change
-    first. They are created in the same unit of work as the samples, before them, and
-    without the protocol CRUD permission. This is why each one must meet all of the
-    following, on top of the ProtocolForUpload model validation (see
-    docs/02c-Protocols.md):
-
-    - Its set code names a stored set; the upload fills in the set id from it.
-    - No stored protocol has its id, its code, or its protocol_type, git_commit_hash
-      and set ids, unless that stored protocol is the same protocol; nor does another
-      new batch protocol. The same protocol has equal id, code, protocol_type,
-      git_commit_hash, ref_seq_id, seq_category_set_id, locus_set_id and
-      seq_profile_type; the other fields, git_repository_uri included, are not
-      compared. The same protocol is skipped: an upload never updates a stored
-      protocol.
-    - A stored protocol of the same pipeline and set exists (its anchor): it has a git
-      commit hash, the same pipeline code (the first part of its code), and equal
-      protocol_type, seq_profile_type, ref_seq_id, seq_category_set_id and locus_set_id.
-
+    The batch may register new protocols in its ``protocols`` field. They are created
+    in the same unit of work as the samples, before them, so that the entities in the
+    batch can be linked to these protocols without them necessarily needing to exist
+    already. This is primarily relevant for protocols that are linked to a (new) git
+    commit hash since loading such protocols in advance can be impractical due to not
+    all commits being actually used.
     A batch protocol that fails these rules is a batch-level error, which fails the
     whole batch even with ``fail_batch_on_item_error=False``.
 

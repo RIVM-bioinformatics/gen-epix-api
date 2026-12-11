@@ -478,21 +478,19 @@ class AlleleForUpload(Allele):
 
 
 class ProtocolForUpload(Protocol):
-    """Represents a new commit of a known pipeline's protocol, for upload.
+    """Represents a protocol carried by a sample upload.
 
-    A sample upload registers it in the same unit of work as its samples. Whether the
-    upload accepts it, given the protocols already stored, is decided by the upload
-    itself (see UploadSamplesCommand); this model only checks the protocol on its own.
+    A sample upload registers it in the same unit of work as its samples. The code is
+    supplied by the caller and is not interpreted or derived by this model.
 
-    The protocol is given by its parts: the pipeline code, protocol type, set code and
-    git commit hash. The code follows from those parts. Its id follows from the protocol
-    type, commit hash and resolved set ids. When a set id is not supplied, the upload
-    resolves the set code and derives the id before storing the protocol.
+    Its id follows from the protocol type, commit hash and resolved set ids. When a set
+    id is not supplied, the upload resolves the set code and derives the id before
+    storing the protocol.
 
-    Model validation: git_repository_uri and git_commit_hash are required, and the
-    protocol type must be in ProtocolTypeSet.REGISTRABLE_IN_UPLOAD. The set code of the
-    protocol type's set field is required, and no other set may be given. An empty code
-    and a null id are derived; a given code or id must equal the derived one.
+    Model validation: git_repository_uri and git_commit_hash are required. Any protocol
+    type is allowed, subject to the inherited type-dependent field validation. The set
+    code of a required set field is required; optional set references are also accepted.
+    The id is derived once set ids are known; a given id must equal the derived one.
     """
 
     ENTITY: ClassVar = Protocol.model_entity().clone(update={"persistable": False})
@@ -510,32 +508,31 @@ class ProtocolForUpload(Protocol):
         "identity fields. If the null ID is put, it is derived once set ids are known.",
     )
     code: str = Field(
-        default="",
-        description="The code of the protocol. Must equal Protocol.derive_code of the "
-        "protocol's parts. If empty, it is derived from them.",
-        max_length=255,
-    )
-    pipeline_code: str = Field(
-        description="The stable code of the pipeline, the first part of the protocol "
-        "code. It does not change when the pipeline's repository is renamed.",
+        min_length=1,
+        description="The caller-supplied code of the protocol.",
         max_length=255,
     )
     locus_set_code: str | None = Field(
         default=None,
-        description="The code of the locus set, for a locus-based SEQ_PROFILE protocol. "
+        min_length=1,
+        description="The code of the locus set, when required or optionally referenced. "
         "The upload resolves it to locus_set_id.",
         max_length=255,
     )
     seq_category_set_code: str | None = Field(
         default=None,
+        min_length=1,
         description="The code of the seq category set, for a SEQ_CLASSIFICATION "
-        "protocol. The upload resolves it to seq_category_set_id.",
+        "protocol or an optional category-set reference. The upload resolves it to "
+        "seq_category_set_id.",
         max_length=255,
     )
     ref_seq_code: str | None = Field(
         default=None,
+        min_length=1,
         description="The code of the reference sequence, for a reference-based "
-        "SEQ_PROFILE protocol. The upload resolves it to ref_seq_id.",
+        "SEQ_PROFILE protocol or an optional reference-sequence reference. The upload "
+        "resolves it to ref_seq_id.",
         max_length=255,
     )
 
@@ -555,27 +552,11 @@ class ProtocolForUpload(Protocol):
                 data[set_id_field] = NULL_ID
         return data
 
-    def get_set_code(self) -> str | None:
-        """Return the code of the set this protocol is identified by, None if none."""
-        set_field = self.get_set_field(self.protocol_type, self.seq_profile_type)
-        if set_field is None:
-            return None
-        return cast(str | None, getattr(self, self.SET_CODE_FIELDS[set_field]))
-
-    def get_derived_code(self) -> str:
-        """Return the code derived from this protocol's parts."""
-        return self.derive_code(
-            self.pipeline_code,
-            self.protocol_type,
-            self.get_set_code(),
-            cast(str, self.git_commit_hash),
-        )
-
     def get_derived_id(self) -> UUID:
         """Return the id derived from this protocol's identity fields."""
         return self.derive_id(
-            self.protocol_type,
             cast(str, self.git_commit_hash),
+            self.protocol_type,
             ref_seq_id=self.ref_seq_id,
             seq_category_set_id=self.seq_category_set_id,
             locus_set_id=self.locus_set_id,
@@ -584,43 +565,36 @@ class ProtocolForUpload(Protocol):
         )
 
     @model_validator(mode="after")
-    def _validate_registrable(self) -> Self:
-        """Require a commit of a registrable type, and derive its code and id."""
+    def _validate_upload_protocol(self) -> Self:
+        """Require Git metadata and derive the protocol id."""
         if self.git_repository_uri is None or self.git_commit_hash is None:
             raise ValueError(
                 "git_repository_uri and git_commit_hash must be filled for a protocol "
                 "for upload."
             )
-        if self.protocol_type not in enum.ProtocolTypeSet.REGISTRABLE_IN_UPLOAD.value:
-            raise ValueError(
-                f"Protocols of type {self.protocol_type.name} cannot be registered by "
-                "an upload."
-            )
         set_field = self.get_set_field(self.protocol_type, self.seq_profile_type)
         for set_id_field, set_code_field in self.SET_CODE_FIELDS.items():
+            _, optional_protocol_types = Protocol.PROTOCOL_TYPE_FIELD_DEPENDENCIES[
+                set_id_field
+            ]
+            has_set_reference = (
+                getattr(self, set_code_field) is not None
+                or getattr(self, set_id_field) is not None
+            )
             if set_id_field == set_field:
                 if not getattr(self, set_code_field):
                     raise ValueError(
                         f"{set_code_field} must be filled for a protocol for upload of "
                         f"type {self.protocol_type.name}."
                     )
-            elif (
-                getattr(self, set_code_field) is not None
-                or getattr(self, set_id_field) is not None
-            ):
+            elif self.protocol_type in optional_protocol_types:
+                continue
+            elif has_set_reference:
                 raise ValueError(
                     f"{set_code_field} and {set_id_field} must be empty for a protocol "
                     f"for upload of type {self.protocol_type.name}: its set is "
                     f"{set_field or 'none'}."
                 )
-        derived_code = self.get_derived_code()
-        if not self.code:
-            self.code = derived_code
-        elif self.code != derived_code:
-            raise ValueError(
-                f"Protocol code {self.code} must equal {derived_code}, derived from its "
-                "pipeline_code, protocol_type, set code and git_commit_hash."
-            )
         unresolved_set_id = any(
             getattr(self, set_id_field) == NULL_ID
             and getattr(self, set_code_field) is not None
@@ -902,11 +876,11 @@ class SampleBatchForUpload(BaseBatchForUpload):
 
     protocols: list[ProtocolForUpload] | None = Field(
         default=None,
-        description="New commit-derived protocols of known pipelines that children in "
-        "this batch reference and that may not be stored yet. They are created in the "
-        "same unit of work as the samples. A protocol that is already stored "
-        "identically is skipped; see UploadSamplesCommand for the rules a new one must "
-        "meet. Codes must be unique within the batch.",
+        description="Protocols that children in this batch reference and that may not "
+        "be stored yet. Their codes are supplied by the caller. They are created in the "
+        "same unit of work as the samples. A protocol that is already stored identically "
+        "is skipped; see UploadSamplesCommand for the rules a new one must meet. Codes "
+        "must be unique within the batch.",
     )
 
     @model_validator(mode="after")

@@ -116,7 +116,7 @@ Root can satisfy authorization even when regular role intersection would fail. T
 
 ### Reference Data Registered by an Upload
 
-An upload writes through the repository, so only the upload command's own permission is checked, not the CRUD permissions of the models it stores. A SEQDB sample upload by an `ORG_USER` can therefore create protocols, which `ProtocolCrudCommand` reserves for `REFDATA_ADMIN`; the check in verification, `_verify_batch_protocols`, limits this to new commits of pipelines that `REFDATA_ADMIN` registered (see [Batch Upload](./02b-Batch-Upload.md)). (Source: `gen_epix/seqdb/domain/policy/permission.py#L40-L102`; Source: `gen_epix/seqdb/services/seq/upload_verify_batch_protocols.py#L50-L114`)
+An upload writes through the repository, so only the upload command's own permission is checked, not the CRUD permissions of the models it stores. A SEQDB sample upload by an `ORG_USER` can therefore create protocols, which `ProtocolCrudCommand` reserves for `REFDATA_ADMIN`. Batch verification checks code and identity conflicts and resolves set references, but does not enforce protocol lineage or authorize caller-supplied codes. Applications that permit protocol registration in sample uploads must enforce any additional authorization rules outside this generic protocol model and upload service. (Source: `gen_epix/seqdb/domain/policy/permission.py#L40-L102`; Source: `gen_epix/seqdb/services/seq/upload_verify_batch_protocols.py`)
 
 ---
 

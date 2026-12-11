@@ -2,12 +2,11 @@ Creation Date: December 9, 2026
 
 # SEQDB Protocols
 
-This chapter describes what a SEQDB protocol identifies, how the code and id of a pipeline's
-protocol are derived, and the rules that keep them from colliding when one pipeline is
-used for several sets, several taxa and many commits. The rules apply to protocols created
-as reference data and to protocols registered by a sample upload. How an upload carries
-and stores them is in [Batch Upload](./02b-Batch-Upload.md) §8 and §10. (Source:
-`gen_epix/seqdb/domain/model/seq/protocol.py#L31-L345`)
+This chapter describes what a SEQDB protocol identifies, how protocol codes and ids are
+handled, and how sample uploads can register protocols. Protocol codes are owned by
+callers: SEQDB stores and compares them but does not parse or derive them. How an upload
+carries and stores protocols is in [Batch Upload](./02b-Batch-Upload.md) §8 and §10.
+(Source: `gen_epix/seqdb/domain/model/seq/protocol.py`)
 
 ---
 
@@ -16,7 +15,7 @@ and stores them is in [Batch Upload](./02b-Batch-Upload.md) §8 and §10. (Sourc
 A `Protocol` is reference data: the method that produced a result. Every sequence,
 classification and profile links to one by `protocol_id`. Its `protocol_type` decides which
 results it may produce and which other fields it carries. (Source:
-`gen_epix/seqdb/domain/model/seq/protocol.py#L31-L52`)
+`gen_epix/seqdb/domain/model/seq/protocol.py`)
 
 A result points only at its protocol. A `SeqProfile` has a sample, a sequence and a
 protocol, and **no set of its own**. The set its content is expressed against comes from
@@ -27,9 +26,8 @@ the protocol, and is used in two places:
 | Profile content | An allele profile uploaded as a locus → allele map is turned into an allele array in the order of the protocol's `locus_set_id` | `_convert_allele_profiles_to_ids` |
 | Comparability | Distances are computed per group of profiles whose protocols share a `locus_set_id` (or `ref_seq_id`); a distance protocol covers the profile protocols with its set | `calculate_seq_distance` |
 
-(Source: `gen_epix/seqdb/services/seq/upload_verify_batch_refdata.py#L125-L171`; Source:
-`gen_epix/seqdb/services/seq/calculate_seq_distance.py#L175-L200`; Source:
-`gen_epix/seqdb/services/seq/calculate_seq_distance.py#L1105-L1125`)
+(Source: `gen_epix/seqdb/services/seq/upload_verify_batch_refdata.py`; Source:
+`gen_epix/seqdb/services/seq/calculate_seq_distance.py`)
 
 So the set is part of what a protocol is. The set kind follows from the type
 (`Protocol.get_set_field`):
@@ -41,194 +39,106 @@ So the set is part of what a protocol is. The set kind follows from the type
 | `SEQ_PROFILE`, reference-based profile type | `ref_seq_id` |
 | Any other type | none |
 
-(Source: `gen_epix/seqdb/domain/model/seq/protocol.py#L244-L269`)
+For `SEQ_PROFILE`, the profile type determines the required set identifier:
+ALLELE, MLVA and LOCUS require `locus_set_id`; SNP requires `ref_seq_id`; KMER
+requires neither. For `SEQ_DISTANCE`, the profile type is inferred from
+`seq_distance_type` and the same requirements apply.
 
 ---
 
-## 2. Pipeline × Set × Version
+## 2. Code and Id
 
-A protocol of a versioned pipeline has three parts:
+The protocol `code` is an opaque, caller-supplied string. SEQDB does not impose a format,
+interpret parts of it, or derive it from a commit, protocol type or set. Consumers that
+need structured codes or version conventions must implement and validate them outside
+this model.
 
-| Part | What it is | Varies with |
-|---|---|---|
-| **Pipeline** | A stable `pipeline_code` for the tool whose output is read, with the protocol type (and profile type) | the tool |
-| **Set** | The locus set, seq category set or reference sequence the results are expressed against | taxon and scheme |
-| **Version** | The git commit hash of the pipeline, or `FALLBACK_DEFAULT` for results whose commit is not known | the run |
+The id can be reproducibly derived with `Protocol.derive_id` from the commit hash,
+protocol type and type-dependent fields, in that order. This id does not depend on the
+protocol code. For a stored protocol with a commit hash, the model derives the id when
+omitted and verifies any supplied id. `ProtocolForUpload` defers derivation until set
+codes have been resolved. (Source:
+`gen_epix/seqdb/domain/model/seq/protocol.py`)
 
-A protocol is one pipeline × set × version. **One commit gives one protocol per protocol
-type and set it produces results for.** This covers three cases that a protocol keyed on
-the commit alone cannot:
-
-1. **One run, several schemes.** A typing tool that produces an MLST, a cgMLST and a wgMLST
-   profile in one run gives three protocols per commit, one per locus set.
-2. **One tool, a second scheme.** A cgMLST caller that is pointed at a wgMLST schema
-   produces `TAXON.WGMLST` profiles next to its `TAXON.CGMLST` ones, from the same commit.
-3. **One tool, a second taxon.** The same commit run for two taxa produces profiles on two
-   different locus sets.
-
-The protocol type is part of the identity too: one commit may give an MLST profile and a
-sequence type classification, whose set codes may coincide.
+`git_repository_uri` describes the source repository and is not part of the protocol's
+identity. The protocol code remains caller-managed and is not inferred from that URI.
 
 ---
 
-## 3. Code and Id
+## 3. Set Codes
 
-### Code format
+For upload, a set code is the `code` of the set itself: the locus set, sequence category
+set or reference sequence. SEQDB resolves it to the set's id. The set ids are not derived
+from the code: a set is reference data with its own id.
 
-```text
-<PIPELINE_CODE>.<PROTOCOL_TYPE>[.<SET_CODE>].<VERSION>
-```
-
-| Part | Rules |
-|---|---|
-| `PIPELINE_CODE` | Upper case letters, digits and underscores, starting with a letter; no dots. Immutable once used |
-| `PROTOCOL_TYPE` | The `ProtocolType` name |
-| `SET_CODE` | The code of the set (§4); left out for a type without a set. May contain dots |
-| `VERSION` | The lower-case 40-character git commit hash, or `FALLBACK_DEFAULT` |
-
-Parsing is unambiguous: the first part is the pipeline, the second the type, the last the
-version, and anything in between is the set. `Protocol.derive_code` builds a code and checks
-each part; `Protocol.split_code` takes one apart and rejects a code `derive_code` would not
-make. (Source: `gen_epix/seqdb/domain/model/seq/protocol.py#L56-L68`; Source:
-`gen_epix/seqdb/domain/model/seq/protocol.py#L271-L338`)
-
-Examples:
-
-```text
-ASSEMBLER.ASSEMBLY.818520be6d1c1a0f3c9b8f8a3f1e1d2c4b5a6978
-CGMLST_CALLER.SEQ_PROFILE.SALM.CGMLST.5ba7d329aa01b2c3d4e5f60718293a4b5c6d7e8f
-CGMLST_CALLER.SEQ_PROFILE.SALM.WGMLST.5ba7d329aa01b2c3d4e5f60718293a4b5c6d7e8f
-SEROTYPER.SEQ_CLASSIFICATION.SALM.SEROTYPE.fb0ce5fa00112233445566778899aabbccddeeff
-CGMLST_CALLER.SEQ_PROFILE.SALM.CGMLST.FALLBACK_DEFAULT
-```
-
-The second and third are case 2 above: the same commit, two protocols.
-
-### Id
-
-The id is `Protocol.derive_id(code)`: the uuid5 of the code in `Protocol.ID_NAMESPACE`.
-Every party that needs a protocol id computes it from the code; no id is written by hand.
-The model itself does not require the id to equal the derived one, so protocols that are
-not of a versioned pipeline (§6) may have any id. (Source:
-`gen_epix/seqdb/domain/model/seq/protocol.py#L228-L242`)
-
-### The repository is not part of the identity
-
-`git_repository_uri` describes where the pipeline lives; it is not in the code and not
-compared when deciding whether two protocols are the same (§5). A renamed or moved
-repository keeps its pipeline code, and its new commits are protocols of the same pipeline.
-The pipeline code is what ties a protocol to its pipeline.
 
 ---
 
-## 4. Set Codes
+## 4. Uniqueness
 
-The set part is the `code` of the set itself: the locus set, seq category set or reference
-sequence. SEQDB resolves the code to the set's id. The set ids are not derived from the
-code: a set is reference data with its own id.
-
-Convention for set codes, documented here and not enforced:
-
-```text
-<TAXON>.<KIND>[.<VARIANT>]
-```
-
-- `TAXON` is a short taxon code (`SALM`, `MRSA`, ...). It is a naming convention only.
-  SEQDB's `Taxon` model is not linked to sets.
-- `KIND` is from a small vocabulary: `MLST`, `CGMLST`, `WGMLST`, `SEROTYPE`, `SNP`, `MLVA`, ...
-- `VARIANT` only when a taxon gets a second scheme of one kind.
-
-The kind alone (`CGMLST`) cannot be the set: a locus set is a specific ordered list of
-loci, different per taxon, and a kind-only code would bring back case 3 of §2. A set code
-is immutable once used, since protocol codes contain it.
-
----
-
-## 5. Uniqueness
-
-Two rules, applied by protocol CRUD and by a sample upload alike:
+Two rules are applied by protocol CRUD and by a sample upload alike:
 
 | Rule | Key | Why |
 |---|---|---|
-| The code is unique | `code` (and so the derived id) | The code is the protocol's natural key |
-| One protocol per commit, type and set | (`protocol_type`, `git_commit_hash`, `ref_seq_id`, `seq_category_set_id`, `locus_set_id`) | A commit's results for one set must not be split over two protocols, or their profiles would not be grouped together |
+| The code is unique | `code` | The code is the protocol's external reference |
+| One protocol per commit, type and set | (`protocol_type`, `git_commit_hash`, `ref_seq_id`, `seq_category_set_id`, `locus_set_id`) | Prevents a commit's results for one set being split over two protocols |
 
-The second rule allows cases 1–3 of §2 and still rejects the same commit registered twice
-under two pipeline codes. A protocol without a commit hash is not subject to it. (Source:
-`gen_epix/seqdb/services/seq/crud_protocol.py#L43-L86`; Source:
-`gen_epix/seqdb/services/seq/upload_verify_batch_protocols.py#L235-L340`)
+The second rule rejects the same commit registered twice for the same type and set,
+regardless of its caller-supplied code. A protocol without a commit hash is not subject to
+it. (Source: `gen_epix/seqdb/services/seq/crud_protocol.py`;
+`gen_epix/seqdb/services/seq/upload_verify_batch_protocols.py`)
 
-Two protocols are **the same protocol** when they have equal `id`, `code`,
+Two protocols are the same protocol when they have equal `id`, `code`,
 `protocol_type`, `git_commit_hash`, set ids and `seq_profile_type`. Other fields, such as
 the name, description or repository URI, do not count. (Source:
-`gen_epix/seqdb/services/seq/upload_verify_batch_protocols.py#L28-L40`)
+`gen_epix/seqdb/services/seq/upload_verify_batch_protocols.py`)
 
 ---
 
-## 6. What an Upload May Register
+## 5. What an Upload May Register
 
-A sample upload may carry new protocols (`ProtocolForUpload`), so that a new commit of a
-known pipeline needs no reference data change first. Since it creates them without the
-protocol CRUD permission, it only accepts new versions of what reference data already
-holds.
+A sample upload may carry new protocols (`ProtocolForUpload`). It creates them without
+the protocol CRUD permission, so callers should only include protocols they are
+authorized to register. The model and upload service do not enforce application-specific
+protocol lineage.
 
 **The model**, `ProtocolForUpload`:
 
-- Takes `pipeline_code` and the set code that matches its type (`locus_set_code`,
-  `seq_category_set_code` or `ref_seq_code`); the other set fields must be empty.
+- Takes a caller-supplied protocol `code` and any required set code
+  (`locus_set_code`, `seq_category_set_code` or `ref_seq_code`). Optional set references
+  are accepted where the protocol type allows them.
 - Requires `git_repository_uri` and `git_commit_hash`.
-- Allows only the protocol types in `ProtocolTypeSet.REGISTRABLE_IN_UPLOAD`.
-- Fills in `code` with `derive_code` and `id` with `derive_id`; a given code or id must
-  equal the derived one.
+- Allows any `ProtocolType`, subject to the normal type-dependent field validation.
+- Derives `id` with `derive_id`; the caller-supplied code is retained unchanged.
 - `to_protocol()` returns the `Protocol` to store, without the upload-only fields.
 
-(Source: `gen_epix/seqdb/domain/model/seq/upload.py#L480-L626`)
+(Source: `gen_epix/seqdb/domain/model/seq/upload.py`)
 
 **The upload** then requires, per batch protocol:
 
 1. Its set code names a stored set. The set id is filled in from it (error `b318eb37`
    otherwise).
-2. The uniqueness rules of §5 hold against the stored protocols and the other batch
+2. The uniqueness rules of §4 hold against the stored protocols and the other batch
    protocols (error `963202a5`). A stored protocol that is the same protocol is skipped.
-3. An **anchor** exists: a stored protocol with a git commit hash, the same pipeline code
-   (the first part of its code), and equal protocol type, profile type and set ids (error
-   `97f7a4af`). The repository URI is not compared.
 
-(Source: `gen_epix/seqdb/services/seq/upload_verify_batch_protocols.py#L67-L135`; Source:
-`gen_epix/seqdb/services/seq/upload_verify_batch_protocols.py#L180-L362`)
-
-Consequences:
-
-- **A brand-new pipeline, or a pipeline on a new set, needs reference data first**: at
-  least one protocol of that pipeline and set with a commit hash. After that, every new
-  commit can come in with the samples.
-- **A protocol that never had a commit never gets one through an upload.** Protocols such
-  as `SEQUENCING`, `TAXONOMY` and `SEQ_DISTANCE` are not registrable, and an anchor must
-  itself have a commit hash. So a fixed protocol cannot grow versions unseen.
-- A fallback protocol (`...FALLBACK_DEFAULT`) is reference data like any other protocol
-  without a commit; it is not an anchor.
+No application-specific lineage check is made. Applications that permit protocol
+registration in sample uploads must enforce any additional authorization or lineage rules
+outside this generic protocol model and upload service. (Source:
+`gen_epix/seqdb/services/seq/upload_verify_batch_protocols.py`)
 
 ---
 
-## 7. Adding Pipelines, Sets and Commits
+## 6. Adding Protocols
 
 | Change | What to do |
 |---|---|
-| A new commit of a known pipeline and set | Nothing in reference data: the upload registers it |
-| A known pipeline on a new set (new scheme or taxon) | Create the set, then a protocol of the pipeline on that set with a commit hash (the anchor) |
-| A new pipeline | Choose a new pipeline code, then create its anchors per type and set |
-| A renamed repository | Nothing: the pipeline code stays; new protocols carry the new URI |
-| A renamed pipeline code or set code | Not supported: both are part of stored codes and ids |
-
----
+| A protocol in a sample upload | Supply its unique code, commit and any required set reference; ensure the caller is authorized to register it |
+| A protocol managed as reference data | Create or update it through protocol CRUD |
+| A code convention or pipeline relationship | Implement and validate it in the consuming application |
 
 ## Evidence Sources
 
-- `gen_epix/seqdb/domain/model/seq/protocol.py#L31-L345`
-- `gen_epix/seqdb/domain/model/seq/upload.py#L480-L626`
-- `gen_epix/seqdb/services/seq/upload_verify_batch_protocols.py#L1-L379`
-- `gen_epix/seqdb/services/seq/crud_protocol.py#L43-L86`
-- `gen_epix/seqdb/services/seq/upload_verify_batch_refdata.py#L125-L171`
-- `gen_epix/seqdb/services/seq/calculate_seq_distance.py#L175-L200`
-- `gen_epix/seqdb/services/seq/calculate_seq_distance.py#L1105-L1125`
-- `gen_epix/seqdb/domain/command/seq.py#L32-L72`
+- `gen_epix/seqdb/domain/model/seq/protocol.py`
+- `gen_epix/seqdb/domain/model/seq/upload.py`
+- `gen_epix/seqdb/services/seq/upload_verify_batch_protocols.py`
+- `gen_epix/seqdb/services/seq/crud_protocol.py`

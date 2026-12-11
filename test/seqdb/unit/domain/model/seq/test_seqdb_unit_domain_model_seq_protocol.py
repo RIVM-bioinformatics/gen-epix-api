@@ -9,7 +9,7 @@ Tests cover:
 - _validate_protocol_type_dependencies
 - Serializers (_serialize_protocol_type, _serialize_ref_seq_id)
 - derive_id and ID_NAMESPACE (reproducible protocol ids)
-- get_set_field, derive_code and split_code (the code of a pipeline's protocol)
+- get_set_field (the set field associated with a protocol type)
 
 Note: is_integer_distance and max_stored_distance have no default value in the
 Protocol model, so they must be passed explicitly even when None (for non-
@@ -40,18 +40,15 @@ from gen_epix.seqdb.domain.model.seq.protocol import Protocol
 SAMPLE_REF_SEQ_ID: UUID = uuid4()
 SAMPLE_LOCUS_SET_ID: UUID = uuid4()
 SAMPLE_SEQ_CATEGORY_SET_ID: UUID = uuid4()
+_SET_IDS_BY_FIELD: dict[str, UUID] = {
+    "ref_seq_id": SAMPLE_REF_SEQ_ID,
+    "locus_set_id": SAMPLE_LOCUS_SET_ID,
+}
 
 VALID_GIT_HASH: str = "a" * 40
 VALID_GIT_URI: str = "https://github.com/example/repo"
 
-# Natural mapping from each SEQ_PROFILE ProtocolType to a SeqProfileType value.
-_SEQ_PROFILE_TYPE_MAP: dict[ProtocolType, SeqProfileType] = {
-    ProtocolType.SEQ_PROFILE: SeqProfileType.ALLELE,
-    ProtocolType.SEQ_PROFILE: SeqProfileType.MLVA,
-    ProtocolType.SEQ_PROFILE: SeqProfileType.SNP,
-    ProtocolType.SEQ_PROFILE: SeqProfileType.LOCUS,
-    ProtocolType.SEQ_PROFILE: SeqProfileType.KMER,
-}
+_DEFAULT_SEQ_PROFILE_TYPE = SeqProfileType.KMER
 
 
 # ---------------------------------------------------------------------------
@@ -78,11 +75,12 @@ def _minimal_protocol_data(protocol_type: ProtocolType) -> dict[str, Any]:
     if protocol_type in ProtocolTypeSet.HAS_LOCUS_SET.value:
         data["locus_set_id"] = SAMPLE_LOCUS_SET_ID
     if protocol_type in ProtocolTypeSet.SEQ_PROFILE.value:
-        data["seq_profile_type"] = _SEQ_PROFILE_TYPE_MAP[protocol_type]
+        data["seq_profile_type"] = _DEFAULT_SEQ_PROFILE_TYPE
     if protocol_type in ProtocolTypeSet.IS_SEQ_DISTANCE.value:
         data["is_integer_distance"] = True
         data["max_stored_distance"] = 100.0
         data["seq_distance_type"] = SeqDistanceType.ALLELE_HAMMING
+        data["locus_set_id"] = SAMPLE_LOCUS_SET_ID
     return data
 
 
@@ -272,7 +270,7 @@ class TestProtocolProps:
 
 
 # ---------------------------------------------------------------------------
-# _validate_protocol_type_dependencies
+# _validate_protocol
 # ---------------------------------------------------------------------------
 
 # Tuples of (field_name, protocol_type that requires it) for "missing" tests.
@@ -299,7 +297,7 @@ _EXTRA_FIELD_CASES: list[tuple[str, ProtocolType, Any]] = [
 
 @pytest.mark.scenario_ids("TC-SEC-29-03")
 class TestProtocolTypeDependencies:
-    """Tests for the _validate_protocol_type_dependencies model validator."""
+    """Tests for protocol dependency validation and commit-derived IDs."""
 
     @pytest.mark.parametrize(
         "field_name, protocol_type",
@@ -329,6 +327,189 @@ class TestProtocolTypeDependencies:
         with pytest.raises(ValidationError):
             Protocol(**data)
 
+    @pytest.mark.parametrize(
+        "seq_profile_type, expected_set_field",
+        [
+            (SeqProfileType.ALLELE, "locus_set_id"),
+            (SeqProfileType.MLVA, "locus_set_id"),
+            (SeqProfileType.LOCUS, "locus_set_id"),
+            (SeqProfileType.SNP, "ref_seq_id"),
+            (SeqProfileType.KMER, None),
+        ],
+    )
+    def test_profile_set_identifier_requirements_follow_profile_type(
+        self, seq_profile_type: SeqProfileType, expected_set_field: str | None
+    ) -> None:
+        data = _minimal_protocol_data(ProtocolType.SEQ_PROFILE)
+        data["seq_profile_type"] = seq_profile_type
+
+        if expected_set_field is None:
+            protocol = Protocol(**data)
+            assert protocol.seq_profile_type == seq_profile_type
+            return
+
+        with pytest.raises(
+            ValidationError,
+            match=f"{expected_set_field} must be filled for {seq_profile_type.name} profiles",
+        ):
+            Protocol(**data)
+
+        data[expected_set_field] = _SET_IDS_BY_FIELD[expected_set_field]
+        protocol = Protocol(**data)
+        assert (
+            getattr(protocol, expected_set_field)
+            == _SET_IDS_BY_FIELD[expected_set_field]
+        )
+
+    @pytest.mark.parametrize(
+        "seq_profile_type, required_set_field, invalid_set_field",
+        [
+            (SeqProfileType.ALLELE, "locus_set_id", "ref_seq_id"),
+            (SeqProfileType.MLVA, "locus_set_id", "ref_seq_id"),
+            (SeqProfileType.LOCUS, "locus_set_id", "ref_seq_id"),
+            (SeqProfileType.SNP, "ref_seq_id", "locus_set_id"),
+            (SeqProfileType.KMER, None, "ref_seq_id"),
+            (SeqProfileType.KMER, None, "locus_set_id"),
+        ],
+    )
+    def test_profile_rejects_incompatible_set_identifier(
+        self,
+        seq_profile_type: SeqProfileType,
+        required_set_field: str | None,
+        invalid_set_field: str,
+    ) -> None:
+        data = _minimal_protocol_data(ProtocolType.SEQ_PROFILE)
+        data["seq_profile_type"] = seq_profile_type
+        if required_set_field is not None:
+            data[required_set_field] = _SET_IDS_BY_FIELD[required_set_field]
+        data[invalid_set_field] = _SET_IDS_BY_FIELD[invalid_set_field]
+
+        with pytest.raises(
+            ValidationError,
+            match=f"{invalid_set_field} must be empty for {seq_profile_type.name} profiles",
+        ):
+            Protocol(**data)
+
+    @pytest.mark.parametrize(
+        "seq_distance_type, expected_profile_type, expected_set_field",
+        [
+            (
+                SeqDistanceType.ALLELE_HAMMING,
+                SeqProfileType.ALLELE,
+                "locus_set_id",
+            ),
+            (SeqDistanceType.SNP_HAMMING, SeqProfileType.SNP, "ref_seq_id"),
+            (SeqDistanceType.KMER_EUCLIDEAN, SeqProfileType.KMER, None),
+            (
+                SeqDistanceType.MLVA_HAMMING,
+                SeqProfileType.MLVA,
+                "locus_set_id",
+            ),
+            (
+                SeqDistanceType.MLVA_EUCLIDEAN,
+                SeqProfileType.MLVA,
+                "locus_set_id",
+            ),
+        ],
+    )
+    def test_distance_set_identifier_requirements_follow_profile_type(
+        self,
+        seq_distance_type: SeqDistanceType,
+        expected_profile_type: SeqProfileType,
+        expected_set_field: str | None,
+    ) -> None:
+        data = _minimal_protocol_data(ProtocolType.SEQ_DISTANCE)
+        data["seq_distance_type"] = seq_distance_type
+        data.pop("ref_seq_id", None)
+        data.pop("locus_set_id", None)
+
+        if expected_set_field is None:
+            protocol = Protocol(**data)
+            assert (
+                protocol.get_seq_profile_type_for_distance_protocol()
+                == expected_profile_type
+            )
+            return
+
+        with pytest.raises(
+            ValidationError,
+            match=f"{expected_set_field} must be filled for {expected_profile_type.name} profiles",
+        ):
+            Protocol(**data)
+
+        data[expected_set_field] = _SET_IDS_BY_FIELD[expected_set_field]
+        protocol = Protocol(**data)
+        assert (
+            protocol.get_seq_profile_type_for_distance_protocol()
+            == expected_profile_type
+        )
+        assert (
+            getattr(protocol, expected_set_field)
+            == _SET_IDS_BY_FIELD[expected_set_field]
+        )
+
+    @pytest.mark.parametrize(
+        "seq_distance_type, expected_profile_type, required_set_field, invalid_set_field",
+        [
+            (
+                SeqDistanceType.ALLELE_HAMMING,
+                SeqProfileType.ALLELE,
+                "locus_set_id",
+                "ref_seq_id",
+            ),
+            (
+                SeqDistanceType.SNP_HAMMING,
+                SeqProfileType.SNP,
+                "ref_seq_id",
+                "locus_set_id",
+            ),
+            (
+                SeqDistanceType.KMER_EUCLIDEAN,
+                SeqProfileType.KMER,
+                None,
+                "ref_seq_id",
+            ),
+            (
+                SeqDistanceType.KMER_EUCLIDEAN,
+                SeqProfileType.KMER,
+                None,
+                "locus_set_id",
+            ),
+            (
+                SeqDistanceType.MLVA_HAMMING,
+                SeqProfileType.MLVA,
+                "locus_set_id",
+                "ref_seq_id",
+            ),
+            (
+                SeqDistanceType.MLVA_EUCLIDEAN,
+                SeqProfileType.MLVA,
+                "locus_set_id",
+                "ref_seq_id",
+            ),
+        ],
+    )
+    def test_distance_rejects_incompatible_set_identifier(
+        self,
+        seq_distance_type: SeqDistanceType,
+        expected_profile_type: SeqProfileType,
+        required_set_field: str | None,
+        invalid_set_field: str,
+    ) -> None:
+        data = _minimal_protocol_data(ProtocolType.SEQ_DISTANCE)
+        data["seq_distance_type"] = seq_distance_type
+        data.pop("ref_seq_id", None)
+        data.pop("locus_set_id", None)
+        if required_set_field is not None:
+            data[required_set_field] = _SET_IDS_BY_FIELD[required_set_field]
+        data[invalid_set_field] = _SET_IDS_BY_FIELD[invalid_set_field]
+
+        with pytest.raises(
+            ValidationError,
+            match=f"{invalid_set_field} must be empty for {expected_profile_type.name} profiles",
+        ):
+            Protocol(**data)
+
 
 # ---------------------------------------------------------------------------
 # Serializers
@@ -347,7 +528,8 @@ class TestProtocolSerializers:
 
     def test_ref_seq_id_serialized_as_string(self) -> None:
         data = _minimal_protocol_data(ProtocolType.SEQ_PROFILE)
-        data["ref_seq_id"] = SAMPLE_REF_SEQ_ID  # optional for SEQ_PROFILE
+        data["seq_profile_type"] = SeqProfileType.SNP
+        data["ref_seq_id"] = SAMPLE_REF_SEQ_ID
         protocol = Protocol(**data)
         dumped = protocol.model_dump(mode="json")
         assert dumped["ref_seq_id"] == str(SAMPLE_REF_SEQ_ID)
@@ -355,7 +537,8 @@ class TestProtocolSerializers:
 
     def test_locus_set_id_serialized_as_string(self) -> None:
         data = _minimal_protocol_data(ProtocolType.SEQ_PROFILE)
-        data["locus_set_id"] = SAMPLE_LOCUS_SET_ID  # optional for SEQ_PROFILE
+        data["seq_profile_type"] = SeqProfileType.ALLELE
+        data["locus_set_id"] = SAMPLE_LOCUS_SET_ID
         protocol = Protocol(**data)
         dumped = protocol.model_dump(mode="json")
         assert dumped["locus_set_id"] == str(SAMPLE_LOCUS_SET_ID)
@@ -386,24 +569,22 @@ class TestProtocolDeriveId:
 
     def test_pinned_example(self) -> None:
         assert Protocol.derive_id(
-            ProtocolType.ASSEMBLY,
             VALID_GIT_HASH,
+            ProtocolType.ASSEMBLY,
         ) == uuid5(
             Protocol.ID_NAMESPACE,
-            f"{ProtocolType.ASSEMBLY}.{VALID_GIT_HASH}.None.None.None.None.None",
+            f"{VALID_GIT_HASH}.{ProtocolType.ASSEMBLY}.None.None.None.None.None",
         )
 
     def test_is_uuid5_of_fixed_order_stringified_arguments(self) -> None:
-        ref_seq_id = UUID("00000000-0000-0000-0000-000000000001")
         locus_set_id = UUID("00000000-0000-0000-0000-000000000003")
         name = (
-            f"{ProtocolType.SEQ_PROFILE}.{VALID_GIT_HASH}.{ref_seq_id}."
-            f"None.{locus_set_id}.{SeqProfileType.ALLELE}.None"
+            f"{VALID_GIT_HASH}.{ProtocolType.SEQ_PROFILE}.None.None."
+            f"{locus_set_id}.{SeqProfileType.ALLELE}.None"
         )
         assert Protocol.derive_id(
-            ProtocolType.SEQ_PROFILE,
             VALID_GIT_HASH,
-            ref_seq_id=ref_seq_id,
+            ProtocolType.SEQ_PROFILE,
             locus_set_id=locus_set_id,
             seq_profile_type=SeqProfileType.ALLELE,
         ) == uuid5(Protocol.ID_NAMESPACE, name)
@@ -434,7 +615,7 @@ class TestProtocolDeriveId:
             (
                 ProtocolType.SEQ_DISTANCE,
                 {"seq_distance_type": SeqDistanceType.ALLELE_HAMMING},
-                {"seq_distance_type": SeqDistanceType.SNP_HAMMING},
+                {"seq_distance_type": SeqDistanceType.MLVA_HAMMING},
             ),
         ],
     )
@@ -450,51 +631,134 @@ class TestProtocolDeriveId:
         }
         if protocol_type == ProtocolType.SEQ_PROFILE:
             common_kwargs["seq_profile_type"] = SeqProfileType.ALLELE
+            common_kwargs["locus_set_id"] = SAMPLE_LOCUS_SET_ID
         if protocol_type == ProtocolType.SEQ_DISTANCE:
             common_kwargs["seq_distance_type"] = SeqDistanceType.ALLELE_HAMMING
+            common_kwargs["locus_set_id"] = SAMPLE_LOCUS_SET_ID
         assert Protocol.derive_id(**(common_kwargs | kwargs_a)) != Protocol.derive_id(
             **(common_kwargs | kwargs_b)
         )
 
     def test_required_dependency_must_be_provided(self) -> None:
         with pytest.raises(ValueError, match="seq_category_set_id must be filled"):
-            Protocol.derive_id(ProtocolType.SEQ_CLASSIFICATION, VALID_GIT_HASH)
+            Protocol.derive_id(VALID_GIT_HASH, ProtocolType.SEQ_CLASSIFICATION)
 
     def test_incompatible_dependency_must_be_empty(self) -> None:
         with pytest.raises(ValueError, match="seq_profile_type must be empty"):
             Protocol.derive_id(
-                ProtocolType.SEQUENCING,
                 VALID_GIT_HASH,
+                ProtocolType.SEQUENCING,
                 seq_profile_type=SeqProfileType.ALLELE,
             )
 
     def test_sequence_distance_type_is_required(self) -> None:
         with pytest.raises(ValueError, match="seq_distance_type must be filled"):
-            Protocol.derive_id(ProtocolType.SEQ_DISTANCE, VALID_GIT_HASH)
+            Protocol.derive_id(VALID_GIT_HASH, ProtocolType.SEQ_DISTANCE)
+
+    @pytest.mark.parametrize(
+        "protocol_type, profile_field, profile_value, required_set_field",
+        [
+            (
+                ProtocolType.SEQ_PROFILE,
+                "seq_profile_type",
+                SeqProfileType.ALLELE,
+                "locus_set_id",
+            ),
+            (
+                ProtocolType.SEQ_DISTANCE,
+                "seq_distance_type",
+                SeqDistanceType.ALLELE_HAMMING,
+                "locus_set_id",
+            ),
+        ],
+    )
+    def test_derive_id_requires_profile_set_identifier(
+        self,
+        protocol_type: ProtocolType,
+        profile_field: str,
+        profile_value: SeqProfileType | SeqDistanceType,
+        required_set_field: str,
+    ) -> None:
+        with pytest.raises(ValueError, match=f"{required_set_field} must be filled"):
+            kwargs: dict[str, Any] = {profile_field: profile_value}
+            Protocol.derive_id(
+                VALID_GIT_HASH,
+                protocol_type,
+                **kwargs,
+            )
+
+    @pytest.mark.parametrize(
+        "protocol_type, profile_field, profile_value, required_set_field, set_field",
+        [
+            (
+                ProtocolType.SEQ_PROFILE,
+                "seq_profile_type",
+                SeqProfileType.ALLELE,
+                "locus_set_id",
+                "ref_seq_id",
+            ),
+            (
+                ProtocolType.SEQ_DISTANCE,
+                "seq_distance_type",
+                SeqDistanceType.ALLELE_HAMMING,
+                "locus_set_id",
+                "ref_seq_id",
+            ),
+        ],
+    )
+    def test_derive_id_rejects_incompatible_set_identifier(
+        self,
+        protocol_type: ProtocolType,
+        profile_field: str,
+        profile_value: SeqProfileType | SeqDistanceType,
+        required_set_field: str,
+        set_field: str,
+    ) -> None:
+        with pytest.raises(ValueError, match=f"{set_field} must be empty for ALLELE"):
+            kwargs: dict[str, Any] = {
+                profile_field: profile_value,
+                required_set_field: _SET_IDS_BY_FIELD[required_set_field],
+                set_field: _SET_IDS_BY_FIELD[set_field],
+            }
+            Protocol.derive_id(
+                VALID_GIT_HASH,
+                protocol_type,
+                **kwargs,
+            )
 
     def test_commit_hash_is_required(self) -> None:
         with pytest.raises(ValueError, match="git_commit_hash must be filled"):
-            Protocol.derive_id(ProtocolType.ASSEMBLY, None)  # type: ignore[arg-type]
+            Protocol.derive_id(None, ProtocolType.ASSEMBLY)  # type: ignore[arg-type]
 
     def test_exported_from_model_package(self) -> None:
         assert model.Protocol.derive_id is Protocol.derive_id
 
-    def test_not_enforced_on_protocol(self) -> None:
-        protocol = _make_protocol(id=uuid4(), git_commit_hash=VALID_GIT_HASH)
-        assert protocol.id != Protocol.derive_id(
-            protocol.protocol_type, protocol.git_commit_hash
-        )
+    def test_id_is_derived_when_omitted(self) -> None:
+        protocol = _make_protocol(git_commit_hash=VALID_GIT_HASH)
+
+        assert protocol.id == Protocol.derive_id(VALID_GIT_HASH, protocol.protocol_type)
+
+    def test_matching_id_is_accepted(self) -> None:
+        expected_id = Protocol.derive_id(VALID_GIT_HASH, ProtocolType.SEQUENCING)
+
+        protocol = _make_protocol(id=expected_id, git_commit_hash=VALID_GIT_HASH)
+
+        assert protocol.id == expected_id
+
+    def test_mismatched_id_is_rejected(self) -> None:
+        with pytest.raises(ValidationError, match="must equal the derived ID"):
+            _make_protocol(id=uuid4(), git_commit_hash=VALID_GIT_HASH)
 
 
 # ---------------------------------------------------------------------------
-# get_set_field, derive_code, split_code
+# get_set_field
 # ---------------------------------------------------------------------------
 
 _HASH = "5ba7d3295ba7d3295ba7d3295ba7d3295ba7d329"
 
 
 class TestProtocolGetSetField:
-    """Tests for the set a pipeline's protocol is identified by."""
+    """Tests for the set a protocol's results are identified by."""
 
     @pytest.mark.parametrize(
         "protocol_type, seq_profile_type, expected",
@@ -518,106 +782,18 @@ class TestProtocolGetSetField:
         assert Protocol.get_set_field(protocol_type, seq_profile_type) == expected
 
 
-class TestProtocolDeriveCode:
-    """Tests for Protocol.derive_code and Protocol.split_code."""
-
-    @pytest.mark.parametrize(
-        "pipeline_code, protocol_type, set_code, version, expected",
-        [
-            (
-                "JUNO_WGMLST",
-                ProtocolType.SEQ_PROFILE,
-                "SALM.CGMLST",
-                _HASH,
-                f"JUNO_WGMLST.SEQ_PROFILE.SALM.CGMLST.{_HASH}",
-            ),
-            (
-                "JUNO_ASSEMBLY",
-                ProtocolType.ASSEMBLY,
-                None,
-                _HASH,
-                f"JUNO_ASSEMBLY.ASSEMBLY.{_HASH}",
-            ),
-            (
-                "JUNO_TYPING",
-                ProtocolType.SEQ_CLASSIFICATION,
-                "SALM.SEROTYPE",
-                "FALLBACK_DEFAULT",
-                "JUNO_TYPING.SEQ_CLASSIFICATION.SALM.SEROTYPE.FALLBACK_DEFAULT",
-            ),
-            (
-                "PIPE2",
-                ProtocolType.SEQ_PROFILE,
-                "SALM.TYP.MLVA",
-                _HASH,
-                f"PIPE2.SEQ_PROFILE.SALM.TYP.MLVA.{_HASH}",
-            ),
-        ],
-    )
-    def test_derive_and_split(
-        self,
-        pipeline_code: str,
-        protocol_type: ProtocolType,
-        set_code: str | None,
-        version: str,
-        expected: str,
-    ) -> None:
-        code = Protocol.derive_code(pipeline_code, protocol_type, set_code, version)
-        assert code == expected
-        assert Protocol.split_code(code) == (
-            pipeline_code,
-            protocol_type,
-            set_code,
-            version,
-        )
-
-    def test_same_commit_other_set_gives_other_code(self) -> None:
-        cgmlst_id = Protocol.derive_id(
-            ProtocolType.SEQ_PROFILE,
-            _HASH,
-            locus_set_id=UUID("00000000-0000-0000-0000-000000000001"),
-            seq_profile_type=SeqProfileType.ALLELE,
-        )
-        wgmlst_id = Protocol.derive_id(
-            ProtocolType.SEQ_PROFILE,
-            _HASH,
-            locus_set_id=UUID("00000000-0000-0000-0000-000000000002"),
-            seq_profile_type=SeqProfileType.ALLELE,
-        )
-        assert cgmlst_id != wgmlst_id
-
-    @pytest.mark.parametrize(
-        "pipeline_code, set_code, version",
-        [
-            ("juno", None, _HASH),
-            ("JUNO.X", None, _HASH),
-            ("", None, _HASH),
-            ("JUNO", "SALM..CGMLST", _HASH),
-            ("JUNO", ".SALM", _HASH),
-            ("JUNO", "", _HASH),
-            ("JUNO", None, _HASH.upper()),
-            ("JUNO", None, _HASH[:-1]),
-            ("JUNO", None, "fallback_default"),
-        ],
-    )
-    def test_invalid_parts_raise(
-        self, pipeline_code: str, set_code: str | None, version: str
-    ) -> None:
-        with pytest.raises(ValueError):
-            Protocol.derive_code(
-                pipeline_code, ProtocolType.ASSEMBLY, set_code, version
-            )
+class TestProtocolCode:
+    """Tests that protocol codes remain caller-defined."""
 
     @pytest.mark.parametrize(
         "code",
         [
             "SEQUENCING.ILLUMINA",
-            "JUNO_ASSEMBLY.FALLBACK_DEFAULT",
-            f"JUNO_ASSEMBLY.{_HASH}",
-            f"JUNO_ASSEMBLY.NOT_A_TYPE.{_HASH}",
+            "caller's code",
             "JUNO_ASSEMBLY.ASSEMBLY.v1.2",
         ],
     )
-    def test_split_rejects_codes_not_derived(self, code: str) -> None:
-        with pytest.raises(ValueError):
-            Protocol.split_code(code)
+    def test_code_is_not_interpreted(self, code: str) -> None:
+        protocol = _make_protocol(code=code)
+
+        assert protocol.code == code

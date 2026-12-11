@@ -1916,10 +1916,26 @@ _GIT_REPOSITORY_URI = "https://github.com/example/juno-assembly"
 def _protocol_for_upload_data(**overrides: Any) -> dict[str, Any]:
     """Return valid ProtocolForUpload field values, applying any overrides."""
     git_commit_hash = overrides.get("git_commit_hash", _GIT_COMMIT_HASH)
+    protocol_type = overrides.get("protocol_type", model.enum.ProtocolType.ASSEMBLY)
+    set_code = next(
+        (
+            overrides.get(field_name)
+            for field_name in (
+                "locus_set_code",
+                "seq_category_set_code",
+                "ref_seq_code",
+            )
+            if overrides.get(field_name) is not None
+        ),
+        "no-set",
+    )
     data: dict[str, Any] = {
-        "pipeline_code": "JUNO_ASSEMBLY",
-        "name": f"JUNO_ASSEMBLY.{git_commit_hash}",
-        "protocol_type": model.enum.ProtocolType.ASSEMBLY,
+        "code": overrides.get(
+            "code",
+            f"caller-defined-{protocol_type.name}-{set_code}-{git_commit_hash}",
+        ),
+        "name": f"Protocol {git_commit_hash}",
+        "protocol_type": protocol_type,
         "git_repository_uri": _GIT_REPOSITORY_URI,
         "git_commit_hash": git_commit_hash,
     }
@@ -1934,13 +1950,24 @@ def _make_protocol_for_upload(**overrides: Any) -> model.ProtocolForUpload:
 
 @pytest.mark.scenario_ids("TC-SEC-31-01")
 class TestModelProtocolForUpload:
-    """Covers ProtocolForUpload's own validation: code and id rules, commit, type and
+    """Covers ProtocolForUpload's own validation: caller code and derived id, commit, type and
     set rules."""
 
-    def test_code_derived_when_omitted(self) -> None:
+    def test_caller_code_is_retained(self) -> None:
         protocol = _make_protocol_for_upload()
 
-        assert protocol.code == f"JUNO_ASSEMBLY.ASSEMBLY.{_GIT_COMMIT_HASH}"
+        assert protocol.code == (f"caller-defined-ASSEMBLY-no-set-{_GIT_COMMIT_HASH}")
+
+    def test_missing_code_is_rejected(self) -> None:
+        data = _protocol_for_upload_data()
+        del data["code"]
+
+        with pytest.raises(ValidationError, match="Field required"):
+            model.ProtocolForUpload(**data)
+
+    def test_empty_code_is_rejected(self) -> None:
+        with pytest.raises(ValidationError, match="at least 1 character"):
+            _make_protocol_for_upload(code="")
 
     def test_id_derived_when_omitted(self) -> None:
         protocol = _make_protocol_for_upload()
@@ -1951,6 +1978,24 @@ class TestModelProtocolForUpload:
         protocol = _make_protocol_for_upload(id=NULL_ID)
 
         assert protocol.id == protocol.get_derived_id()
+
+    def test_id_derivation_is_deferred_until_set_code_is_resolved(self) -> None:
+        protocol = _make_protocol_for_upload(
+            protocol_type=model.enum.ProtocolType.SEQ_PROFILE,
+            seq_profile_type=model.enum.SeqProfileType.ALLELE,
+            locus_set_code="SALM.CGMLST",
+        )
+
+        assert protocol.locus_set_id == NULL_ID
+        assert protocol.id == NULL_ID
+
+        protocol.locus_set_id = uuid4()
+        assert protocol.get_derived_id() == model.Protocol.derive_id(
+            _GIT_COMMIT_HASH,
+            protocol.protocol_type,
+            locus_set_id=protocol.locus_set_id,
+            seq_profile_type=protocol.seq_profile_type,
+        )
 
     def test_derived_id_accepted(self) -> None:
         derived_id = _make_protocol_for_upload().id
@@ -1976,11 +2021,8 @@ class TestModelProtocolForUpload:
         with pytest.raises(ValidationError, match="must be filled"):
             model.ProtocolForUpload(**data)
 
-    @pytest.mark.parametrize(
-        "protocol_type",
-        sorted(model.enum.ProtocolTypeSet.REGISTRABLE_IN_UPLOAD.value),
-    )
-    def test_registrable_types_accepted(
+    @pytest.mark.parametrize("protocol_type", list(model.enum.ProtocolType))
+    def test_all_protocol_types_are_accepted(
         self, protocol_type: model.enum.ProtocolType
     ) -> None:
         overrides: dict[str, Any] = {"protocol_type": protocol_type}
@@ -1989,34 +2031,17 @@ class TestModelProtocolForUpload:
         if protocol_type == model.enum.ProtocolType.SEQ_PROFILE:
             overrides["locus_set_code"] = "SALM.CGMLST"
             overrides["seq_profile_type"] = model.enum.SeqProfileType.ALLELE
+        if protocol_type == model.enum.ProtocolType.SEQ_DISTANCE:
+            overrides.update(
+                seq_distance_type=model.enum.SeqDistanceType.ALLELE_HAMMING,
+                is_integer_distance=True,
+                max_stored_distance=100.0,
+                locus_set_code="SALM.CGMLST",
+            )
 
         protocol = _make_protocol_for_upload(**overrides)
 
         assert protocol.protocol_type == protocol_type
-
-    @pytest.mark.parametrize(
-        "protocol_type, overrides",
-        [
-            (model.enum.ProtocolType.SEQUENCING, {}),
-            (model.enum.ProtocolType.TAXONOMY, {}),
-            (model.enum.ProtocolType.PCR_MEASUREMENT, {}),
-            (model.enum.ProtocolType.AST_MEASUREMENT, {}),
-            (
-                model.enum.ProtocolType.SEQ_DISTANCE,
-                {
-                    "locus_set_id": uuid4(),
-                    "seq_distance_type": model.enum.SeqDistanceType.ALLELE_HAMMING,
-                    "is_integer_distance": True,
-                    "max_stored_distance": 100.0,
-                },
-            ),
-        ],
-    )
-    def test_other_types_rejected(
-        self, protocol_type: model.enum.ProtocolType, overrides: dict[str, Any]
-    ) -> None:
-        with pytest.raises(ValidationError, match="cannot be registered"):
-            _make_protocol_for_upload(protocol_type=protocol_type, **overrides)
 
     @pytest.mark.parametrize(
         "field_name, value",
@@ -2033,42 +2058,54 @@ class TestModelProtocolForUpload:
     @pytest.mark.parametrize(
         "code",
         [
-            f"JUNO_ASSEMBLY.{_GIT_COMMIT_HASH}",
-            _GIT_COMMIT_HASH,
+            "JUNO_ASSEMBLY",
+            "arbitrary/caller code",
             f"JUNO_ASSEMBLY.ASSEMBLY.{'1' * 40}",
-            f"OTHER.ASSEMBLY.{_GIT_COMMIT_HASH}",
-            f"JUNO_ASSEMBLY.AST_PREDICTION.{_GIT_COMMIT_HASH}",
-            f"JUNO_ASSEMBLY.ASSEMBLY.SALM.{_GIT_COMMIT_HASH}",
         ],
     )
-    def test_code_other_than_derived_rejected(self, code: str) -> None:
-        with pytest.raises(ValidationError, match="must equal"):
-            _make_protocol_for_upload(code=code)
+    def test_arbitrary_code_is_accepted(self, code: str) -> None:
+        protocol = _make_protocol_for_upload(code=code)
 
-    def test_code_includes_set_code(self) -> None:
+        assert protocol.code == code
+
+    def test_caller_code_is_independent_of_set_code(self) -> None:
         protocol = _make_protocol_for_upload(
-            pipeline_code="JUNO_WGMLST",
+            code="caller-managed-profile",
             protocol_type=model.enum.ProtocolType.SEQ_PROFILE,
             seq_profile_type=model.enum.SeqProfileType.ALLELE,
             locus_set_code="SALM.CGMLST",
         )
 
-        assert (
-            protocol.code == f"JUNO_WGMLST.SEQ_PROFILE.SALM.CGMLST.{_GIT_COMMIT_HASH}"
+        assert protocol.code == "caller-managed-profile"
+        assert protocol.locus_set_id == NULL_ID
+
+    def test_optional_set_reference_is_accepted_for_any_protocol_type(self) -> None:
+        protocol = _make_protocol_for_upload(
+            protocol_type=model.enum.ProtocolType.SEQ_DISTANCE,
+            seq_distance_type=model.enum.SeqDistanceType.ALLELE_HAMMING,
+            is_integer_distance=True,
+            max_stored_distance=100.0,
+            locus_set_code="SALM.CGMLST",
         )
+
         assert protocol.locus_set_id == NULL_ID
 
     def test_same_commit_other_set_is_other_protocol(self) -> None:
         overrides: dict[str, Any] = {
-            "pipeline_code": "SEQSPHERE_HPC",
             "protocol_type": model.enum.ProtocolType.SEQ_PROFILE,
             "seq_profile_type": model.enum.SeqProfileType.ALLELE,
         }
         cgmlst = _make_protocol_for_upload(
-            locus_set_code="MRSA.CGMLST", locus_set_id=uuid4(), **overrides
+            code="caller-profile-cgmlst",
+            locus_set_code="MRSA.CGMLST",
+            locus_set_id=uuid4(),
+            **overrides,
         )
         wgmlst = _make_protocol_for_upload(
-            locus_set_code="MRSA.WGMLST", locus_set_id=uuid4(), **overrides
+            code="caller-profile-wgmlst",
+            locus_set_code="MRSA.WGMLST",
+            locus_set_id=uuid4(),
+            **overrides,
         )
 
         assert cgmlst.code != wgmlst.code
@@ -2116,13 +2153,12 @@ class TestModelProtocolForUpload:
         "overrides",
         [
             {"locus_set_code": "SALM.CGMLST"},
-            {"ref_seq_code": "SALM.REF"},
-            {"ref_seq_id": uuid4()},
+            {"seq_category_set_code": "SALM.SEROTYPE"},
             {
                 "protocol_type": model.enum.ProtocolType.SEQ_PROFILE,
                 "seq_profile_type": model.enum.SeqProfileType.ALLELE,
                 "locus_set_code": "SALM.CGMLST",
-                "ref_seq_code": "SALM.REF",
+                "seq_category_set_code": "SALM.SEROTYPE",
             },
         ],
     )
@@ -2140,10 +2176,6 @@ class TestModelProtocolForUpload:
         )
 
         assert protocol.locus_set_id == locus_set_id
-
-    def test_invalid_pipeline_code_rejected(self) -> None:
-        with pytest.raises(ValidationError, match="Pipeline code"):
-            _make_protocol_for_upload(pipeline_code="juno.assembly")
 
     def test_to_protocol_drops_upload_fields(self) -> None:
         protocol = _make_protocol_for_upload(
