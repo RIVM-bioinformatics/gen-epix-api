@@ -5,6 +5,7 @@ from uuid import UUID
 import pytest
 
 from gen_epix.casedb.domain import command, enum, model
+from gen_epix.casedb.domain.policy.abac import BaseCaseAbacPolicy
 from gen_epix.casedb.domain.policy.pdp import BasePolicyDecisionPoint
 from gen_epix.fastapp import OnException
 from test.util.mock_compat import Mock
@@ -63,36 +64,65 @@ def pdp(abac_service: Mock) -> _ConcretePolicyDecisionPoint:
 
 
 @pytest.mark.parametrize(
-    ("filter_method", "access_method", "field_argument", "field_name"),
+    (
+        "filter_method",
+        "access_method",
+        "field_argument",
+        "field_name",
+        "requires_policy_context",
+    ),
     [
         (
             "get_case_type_id_filter",
             "get_case_type_filter",
             "case_type_id_field_name",
             "case_type_key",
+            False,
         ),
-        ("get_col_id_filter", "get_col_filter", "col_id_field_name", "col_key"),
+        (
+            "get_col_id_filter",
+            "get_col_filter",
+            "col_id_field_name",
+            "col_key",
+            True,
+        ),
         (
             "get_col_set_id_filter",
             "get_col_set_filter",
             "col_set_id_field_name",
             "col_set_key",
+            True,
         ),
-        ("get_dim_id_filter", "get_dim_filter", "dim_id_field_name", "dim_key"),
+        (
+            "get_dim_id_filter",
+            "get_dim_filter",
+            "dim_id_field_name",
+            "dim_key",
+            False,
+        ),
         (
             "get_ref_col_id_filter",
             "get_ref_col_filter",
             "ref_col_id_field_name",
             "ref_col_key",
+            False,
         ),
         (
             "get_ref_dim_id_filter",
             "get_ref_dim_filter",
             "ref_dim_id_field_name",
             "ref_dim_key",
+            False,
         ),
     ],
-    ids=["case-type", "column", "column-set", "dimension", "ref-column", "ref-dim"],
+    ids=[
+        "case-type",
+        "column",
+        "column-set",
+        "dimension",
+        "ref-column",
+        "ref-dim",
+    ],
 )
 def test_filter_helpers_forward_field_names(
     pdp: _ConcretePolicyDecisionPoint,
@@ -101,8 +131,10 @@ def test_filter_helpers_forward_field_names(
     access_method: str,
     field_argument: str,
     field_name: str,
+    requires_policy_context: bool,
 ) -> None:
-    cmd = Mock(exempted=False)
+    policies = [BaseCaseAbacPolicy(abac_service)] if requires_policy_context else []
+    cmd = Mock(exempted=False, _policies=policies)
     access = abac_service.get_ref_data_access.return_value
     expected_filter = object()
     getattr(access, access_method).return_value = expected_filter
@@ -117,9 +149,20 @@ def test_filter_helpers_forward_field_names(
 def test_filter_helpers_return_none_for_exempt_command(
     pdp: _ConcretePolicyDecisionPoint, abac_service: Mock
 ) -> None:
-    cmd = Mock(exempted=True)
+    cmd = Mock(exempted=True, _policies=[])
 
     assert pdp.get_dim_id_filter(cmd) is None
+    assert pdp.get_col_set_id_filter(cmd) is None
+    assert pdp.get_col_id_filter(cmd) is None
+    abac_service.get_ref_data_access.assert_not_called()
+
+
+def test_col_filter_returns_none_for_nested_command_without_policy_context(
+    pdp: _ConcretePolicyDecisionPoint, abac_service: Mock
+) -> None:
+    cmd = Mock(exempted=False, _policies=[])
+
+    assert pdp.get_col_id_filter(cmd, col_id_field_name="col_id") is None
     abac_service.get_ref_data_access.assert_not_called()
 
 

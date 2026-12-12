@@ -20,13 +20,14 @@ from uuid import UUID, uuid4
 
 import pytest
 
-from gen_epix.casedb.domain import command, exc
+from gen_epix.casedb.domain import command, enum, exc, model
 from gen_epix.casedb.domain.service.abac import BaseAbacService
 from gen_epix.casedb.policies.case_abac_policy import CaseAbacPolicy
 from gen_epix.casedb.services.abac import AbacService
 from gen_epix.commondb.domain.enum import RoleSet as CommonRoleSet
 from gen_epix.commondb.domain.model.organization import User as OrgUser
 from gen_epix.fastapp import EventTiming
+from gen_epix.filter import CompositeFilter, UuidSetFilter
 from test.util.mock_compat import MagicMock, Mock, patch
 
 
@@ -55,6 +56,12 @@ class BaseAbacTestCase:
         uow.__exit__ = Mock(return_value=None)
         self.repository.uow.return_value = uow
         self.repository.crud = Mock()
+        self.case_repository = Mock()
+        case_uow = Mock()
+        case_uow.__enter__ = Mock(return_value=case_uow)
+        case_uow.__exit__ = Mock(return_value=None)
+        self.case_repository.uow.return_value = case_uow
+        self.app.impl.repositories = {enum.ServiceType.CASE: self.case_repository}
         self.service: AbacService = AbacService(
             app=self.app, repository=self.repository
         )
@@ -420,8 +427,181 @@ class TestGetCaseAbac(BaseAbacTestCase):
 class TestGetRefDataAccess(BaseAbacTestCase):
     """Test reference-data access resolution."""
 
-    def test_resolves_allowed_dims_with_internal_dim_command(self) -> None:
-        """Dimension metadata uses a userless command while the cache is built."""
+    def create_access_policy(
+        self,
+        case_type_set_id: UUID,
+        read_col_set_id: UUID | None,
+        write_col_set_id: UUID | None,
+    ) -> SimpleNamespace:
+        return SimpleNamespace(
+            case_type_set_id=case_type_set_id,
+            data_collection_id=self.data_collection_id,
+            is_private=False,
+            add_case=False,
+            remove_case=False,
+            add_case_set=False,
+            remove_case_set=False,
+            read_col_set_id=read_col_set_id,
+            write_col_set_id=write_col_set_id,
+            read_case_set=False,
+            write_case_set=False,
+        )
+
+    def create_share_policy(
+        self,
+        case_type_set_id: UUID,
+        from_data_collection_id: UUID,
+    ) -> SimpleNamespace:
+        return SimpleNamespace(
+            case_type_set_id=case_type_set_id,
+            data_collection_id=self.data_collection_id,
+            from_data_collection_id=from_data_collection_id,
+            add_case=True,
+            remove_case=False,
+            add_case_set=False,
+            remove_case_set=False,
+        )
+
+    def test_policy_pair_case_type_scope_matches_and_unions_by_data_collection(
+        self,
+    ) -> None:
+        """Union member intersections for matching collections, never cross-pair."""
+        case_type_1, case_type_2, case_type_3, case_type_4 = (
+            uuid4(),
+            uuid4(),
+            uuid4(),
+            uuid4(),
+        )
+        org_case_type_set_1, org_case_type_set_2 = uuid4(), uuid4()
+        user_case_type_set_1, user_case_type_set_2, user_case_type_set_3 = (
+            uuid4(),
+            uuid4(),
+            uuid4(),
+        )
+        collection_1, collection_2, collection_3 = uuid4(), uuid4(), uuid4()
+        organization_policies = cast(
+            list[
+                model.OrganizationAccessCasePolicy | model.OrganizationShareCasePolicy
+            ],
+            [
+                SimpleNamespace(
+                    case_type_set_id=org_case_type_set_1,
+                    data_collection_id=collection_1,
+                ),
+                SimpleNamespace(
+                    case_type_set_id=org_case_type_set_2,
+                    data_collection_id=collection_2,
+                ),
+            ],
+        )
+        user_policies = cast(
+            list[model.UserAccessCasePolicy | model.UserShareCasePolicy],
+            [
+                SimpleNamespace(
+                    case_type_set_id=user_case_type_set_1,
+                    data_collection_id=collection_1,
+                ),
+                SimpleNamespace(
+                    case_type_set_id=user_case_type_set_2,
+                    data_collection_id=collection_2,
+                ),
+                SimpleNamespace(
+                    case_type_set_id=user_case_type_set_3,
+                    data_collection_id=collection_3,
+                ),
+            ],
+        )
+        case_type_set_member_map = {
+            org_case_type_set_1: {case_type_1, case_type_2},
+            org_case_type_set_2: {case_type_3},
+            user_case_type_set_1: {case_type_2, case_type_3},
+            user_case_type_set_2: {case_type_3, case_type_4},
+            user_case_type_set_3: {case_type_1},
+        }
+
+        case_type_ids = AbacService._get_policy_pair_case_type_ids(
+            organization_policies,
+            user_policies,
+            case_type_set_member_map,
+        )
+
+        assert case_type_ids == {case_type_2, case_type_3}
+
+    def test_access_policy_intersections_union_col_ids_by_data_collection(
+        self,
+    ) -> None:
+        """Only pairwise CaseType and ColSet member intersections grant columns."""
+        case_type_1, case_type_2, case_type_3, case_type_4 = (
+            uuid4(),
+            uuid4(),
+            uuid4(),
+            uuid4(),
+        )
+        org_case_type_set_1, org_case_type_set_2 = uuid4(), uuid4()
+        user_case_type_set_1, user_case_type_set_2, user_case_type_set_3 = (
+            uuid4(),
+            uuid4(),
+            uuid4(),
+        )
+        org_col_set_1, org_col_set_2 = uuid4(), uuid4()
+        user_col_set_1, user_col_set_2, user_col_set_3 = uuid4(), uuid4(), uuid4()
+        collection_1, collection_2, collection_3 = uuid4(), uuid4(), uuid4()
+        org_access_policies = [
+            self.create_access_policy(org_case_type_set_1, org_col_set_1, None),
+            self.create_access_policy(org_case_type_set_2, org_col_set_2, None),
+        ]
+        user_access_policies = [
+            self.create_access_policy(user_case_type_set_1, user_col_set_1, None),
+            self.create_access_policy(user_case_type_set_2, user_col_set_2, None),
+            self.create_access_policy(user_case_type_set_3, user_col_set_3, None),
+        ]
+        org_access_policies[0].data_collection_id = collection_1
+        org_access_policies[1].data_collection_id = collection_2
+        user_access_policies[0].data_collection_id = collection_1
+        user_access_policies[1].data_collection_id = collection_2
+        user_access_policies[2].data_collection_id = collection_3
+        case_type_set_member_map = {
+            org_case_type_set_1: {case_type_1, case_type_2},
+            org_case_type_set_2: {case_type_3},
+            user_case_type_set_1: {case_type_2, case_type_3},
+            user_case_type_set_2: {case_type_3, case_type_4},
+            user_case_type_set_3: {case_type_1},
+        }
+        col_map = {
+            case_type_1: {self.col_id_1},
+            case_type_2: {self.col_id_2},
+            case_type_3: {self.col_id_3},
+            case_type_4: {self.col_id_3},
+        }
+        col_set_member_map = {
+            org_col_set_1: {self.col_id_1, self.col_id_2},
+            user_col_set_1: {self.col_id_2, self.col_id_3},
+            org_col_set_2: {self.col_id_3},
+            user_col_set_2: {self.col_id_3},
+            user_col_set_3: {self.col_id_1, self.col_id_3},
+        }
+
+        access_abacs = AbacService._get_access_intersect(
+            cast(
+                list[model.OrganizationAccessCasePolicy],
+                org_access_policies,
+            ),
+            cast(list[model.UserAccessCasePolicy], user_access_policies),
+            case_type_set_member_map,
+            col_map,
+            col_set_member_map,
+        )
+
+        assert access_abacs[case_type_2][collection_1].read_col_ids == {self.col_id_2}
+        assert access_abacs[case_type_3][collection_2].read_col_ids == {self.col_id_3}
+        assert {
+            case_type_id
+            for case_type_id, collection_access in access_abacs.items()
+            if collection_access
+        } == {case_type_2, case_type_3}
+
+    def test_resolves_allowed_ref_dims_with_repository_read_fields(self) -> None:
+        """Read reference-dimension IDs for the already-filtered reference columns."""
         user = self.create_user_stub(self.user_id, self.org_id, {"ORG_USER"})
         self.service.role_set_map.update(
             {
@@ -432,12 +612,15 @@ class TestGetRefDataAccess(BaseAbacTestCase):
         self.repository.crud.side_effect = [
             [],  # OrganizationAccessCasePolicy READ_ALL
             [],  # OrganizationShareCasePolicy READ_ALL
+            [],  # UserAccessCasePolicy READ_ALL
+            [],  # UserShareCasePolicy READ_ALL
         ]
+        self.case_repository.read_fields.return_value = []
         self.service.app.handle.side_effect = [  # type: ignore[attr-defined]
-            [],  # CaseTypeSetMemberCrudCommand
-            [],  # ColSetMemberCrudCommand
-            [],  # ColCrudCommand
-            [],  # DimCrudCommand
+            [],  # CaseTypeSetMemberCrudCommand for policy sets
+            [],  # ColCrudCommand for candidate CaseTypes
+            [],  # ColSetMemberCrudCommand for policy sets and candidate Cols
+            [],  # CaseTypeSetMemberCrudCommand for final visible CaseTypes
         ]
 
         access = self.service.get_ref_data_access(
@@ -446,13 +629,231 @@ class TestGetRefDataAccess(BaseAbacTestCase):
 
         assert access.dim_ids == set()
         assert access.ref_dim_ids == set()
+        assert access.case_type_ids == set()
+        assert access.case_type_set_ids == set()
+        assert access.col_ids == set()
+        assert access.col_set_ids == set()
         assert self.service.app.handle.call_count == 4  # type: ignore[attr-defined]
-        col_command = self.service.app.handle.call_args_list[2][0][0]  # type: ignore[attr-defined]
+        col_command = self.service.app.handle.call_args_list[1][0][0]  # type: ignore[attr-defined]
         assert isinstance(col_command, command.ColCrudCommand)
         assert col_command.user is None
-        dim_command = self.service.app.handle.call_args_list[3][0][0]  # type: ignore[attr-defined]
-        assert isinstance(dim_command, command.DimCrudCommand)
-        assert dim_command.user is None
+        member_command = self.service.app.handle.call_args_list[2][0][0]  # type: ignore[attr-defined]
+        assert isinstance(member_command, command.ColSetMemberCrudCommand)
+        visible_case_type_command = self.service.app.handle.call_args_list[3][0][0]  # type: ignore[attr-defined]
+        assert isinstance(
+            visible_case_type_command, command.CaseTypeSetMemberCrudCommand
+        )
+        read_fields_call = self.case_repository.read_fields.call_args
+        assert read_fields_call.args[1] == self.user_id
+        assert read_fields_call.args[2] is model.RefCol
+        assert read_fields_call.args[3] == ["ref_dim_id"]
+        assert isinstance(read_fields_call.kwargs["filter"], UuidSetFilter)
+        assert read_fields_call.kwargs["filter"].key == "id"
+        assert read_fields_call.kwargs["filter"].members == frozenset()
+
+    def test_intersects_org_user_policies_and_derives_scope_sets(self) -> None:
+        """Matched target-collection policy pairs contribute the final scope."""
+        user = self.create_user_stub(self.user_id, self.org_id, {"ORG_USER"})
+        self.service.role_set_map.update(
+            {
+                CommonRoleSet.GE_REFDATA_ADMIN: set(),  # type: ignore[dict-item]
+                CommonRoleSet.GE_ORG_ADMIN: set(),  # type: ignore[dict-item]
+            }
+        )
+        other_case_type_id = uuid4()
+        hidden_case_type_id = uuid4()
+        org_case_type_set_id = self.case_type_set_id
+        user_case_type_set_id = uuid4()
+        org_share_case_type_set_id = uuid4()
+        user_share_case_type_set_id = uuid4()
+        mismatched_org_share_case_type_set_id = uuid4()
+        mismatched_user_share_case_type_set_id = uuid4()
+        unreferenced_case_type_set_id = uuid4()
+        other_col_set_id = uuid4()
+        hidden_col_set_id = uuid4()
+        org_read_col_set_id = self.read_col_set_id
+        user_read_col_set_id = uuid4()
+        org_write_col_set_id = self.write_col_set_id
+        user_write_col_set_id = uuid4()
+
+        org_access_policy = self.create_access_policy(
+            org_case_type_set_id, org_read_col_set_id, org_write_col_set_id
+        )
+        user_access_policy = self.create_access_policy(
+            user_case_type_set_id, user_read_col_set_id, user_write_col_set_id
+        )
+        org_share_policy = self.create_share_policy(
+            org_share_case_type_set_id, self.from_data_collection_id
+        )
+        user_share_policy = self.create_share_policy(
+            user_share_case_type_set_id, self.from_data_collection_id
+        )
+        mismatched_org_share_policy = self.create_share_policy(
+            mismatched_org_share_case_type_set_id, self.from_data_collection_id
+        )
+        mismatched_user_share_policy = self.create_share_policy(
+            mismatched_user_share_case_type_set_id, self.new_org_id
+        )
+        self.repository.crud.side_effect = [
+            [org_access_policy],
+            [org_share_policy, mismatched_org_share_policy],
+            [user_access_policy],
+            [user_share_policy, mismatched_user_share_policy],
+        ]
+        ref_dim_id = uuid4()
+        self.case_repository.read_fields.return_value = [(ref_dim_id,)]
+        col_id_4 = uuid4()
+        dim_id_2 = uuid4()
+        ref_col_id_2 = uuid4()
+        self.service.app.handle.side_effect = [  # type: ignore[attr-defined]
+            [
+                SimpleNamespace(
+                    case_type_set_id=org_case_type_set_id,
+                    case_type_id=self.case_type_id,
+                ),
+                SimpleNamespace(
+                    case_type_set_id=org_case_type_set_id,
+                    case_type_id=other_case_type_id,
+                ),
+                SimpleNamespace(
+                    case_type_set_id=user_case_type_set_id,
+                    case_type_id=self.case_type_id,
+                ),
+                SimpleNamespace(
+                    case_type_set_id=user_case_type_set_id,
+                    case_type_id=hidden_case_type_id,
+                ),
+                SimpleNamespace(
+                    case_type_set_id=org_share_case_type_set_id,
+                    case_type_id=other_case_type_id,
+                ),
+                SimpleNamespace(
+                    case_type_set_id=user_share_case_type_set_id,
+                    case_type_id=other_case_type_id,
+                ),
+                SimpleNamespace(
+                    case_type_set_id=mismatched_org_share_case_type_set_id,
+                    case_type_id=hidden_case_type_id,
+                ),
+                SimpleNamespace(
+                    case_type_set_id=mismatched_user_share_case_type_set_id,
+                    case_type_id=hidden_case_type_id,
+                ),
+            ],
+            [
+                SimpleNamespace(
+                    id=self.col_id_1,
+                    case_type_id=self.case_type_id,
+                    dim_id=self.case_type_id,
+                    ref_col_id=self.col_id_1,
+                ),
+                SimpleNamespace(
+                    id=self.col_id_2,
+                    case_type_id=self.case_type_id,
+                    dim_id=self.case_type_id,
+                    ref_col_id=self.col_id_2,
+                ),
+                SimpleNamespace(
+                    id=self.col_id_3,
+                    case_type_id=self.case_type_id,
+                    dim_id=self.case_type_id,
+                    ref_col_id=self.col_id_3,
+                ),
+                SimpleNamespace(
+                    id=col_id_4,
+                    case_type_id=other_case_type_id,
+                    dim_id=dim_id_2,
+                    ref_col_id=ref_col_id_2,
+                ),
+            ],
+            [
+                SimpleNamespace(col_set_id=org_read_col_set_id, col_id=self.col_id_1),
+                SimpleNamespace(col_set_id=org_read_col_set_id, col_id=self.col_id_2),
+                SimpleNamespace(col_set_id=user_read_col_set_id, col_id=self.col_id_2),
+                SimpleNamespace(col_set_id=user_read_col_set_id, col_id=self.col_id_3),
+                SimpleNamespace(col_set_id=org_write_col_set_id, col_id=self.col_id_1),
+                SimpleNamespace(col_set_id=user_write_col_set_id, col_id=self.col_id_1),
+                SimpleNamespace(col_set_id=user_write_col_set_id, col_id=self.col_id_3),
+                SimpleNamespace(col_set_id=other_col_set_id, col_id=self.col_id_1),
+                SimpleNamespace(col_set_id=hidden_col_set_id, col_id=self.col_id_3),
+                SimpleNamespace(col_set_id=org_share_case_type_set_id, col_id=col_id_4),
+            ],
+            [
+                SimpleNamespace(
+                    case_type_set_id=org_case_type_set_id,
+                    case_type_id=self.case_type_id,
+                ),
+                SimpleNamespace(
+                    case_type_set_id=user_case_type_set_id,
+                    case_type_id=self.case_type_id,
+                ),
+                SimpleNamespace(
+                    case_type_set_id=unreferenced_case_type_set_id,
+                    case_type_id=self.case_type_id,
+                ),
+                SimpleNamespace(
+                    case_type_set_id=org_share_case_type_set_id,
+                    case_type_id=other_case_type_id,
+                ),
+                SimpleNamespace(
+                    case_type_set_id=user_share_case_type_set_id,
+                    case_type_id=other_case_type_id,
+                ),
+                SimpleNamespace(
+                    case_type_set_id=mismatched_org_share_case_type_set_id,
+                    case_type_id=hidden_case_type_id,
+                ),
+                SimpleNamespace(
+                    case_type_set_id=mismatched_user_share_case_type_set_id,
+                    case_type_id=hidden_case_type_id,
+                ),
+            ],
+        ]
+
+        access = self.service.get_ref_data_access(
+            cast(command.Command, SimpleNamespace(user=user))
+        )
+
+        assert access.case_type_ids == {
+            self.case_type_id,
+            other_case_type_id,
+            hidden_case_type_id,
+        }
+        assert access.case_type_set_ids == {
+            org_case_type_set_id,
+            user_case_type_set_id,
+            unreferenced_case_type_set_id,
+            org_share_case_type_set_id,
+            user_share_case_type_set_id,
+            mismatched_org_share_case_type_set_id,
+            mismatched_user_share_case_type_set_id,
+        }
+        assert access.col_ids == {self.col_id_1, self.col_id_2}
+        assert access.col_set_ids == {
+            org_read_col_set_id,
+            user_read_col_set_id,
+            org_write_col_set_id,
+            user_write_col_set_id,
+            other_col_set_id,
+        }
+        assert access.dim_ids == {self.case_type_id}
+        assert access.ref_col_ids == {self.col_id_1, self.col_id_2}
+        assert access.ref_dim_ids == {ref_dim_id}
+        visible_col_command = self.service.app.handle.call_args_list[1][0][0]  # type: ignore[attr-defined]
+        assert isinstance(visible_col_command, command.ColCrudCommand)
+        assert isinstance(visible_col_command.query_filter, UuidSetFilter)
+        assert visible_col_command.query_filter.key == "case_type_id"
+        membership_command = self.service.app.handle.call_args_list[2][0][0]  # type: ignore[attr-defined]
+        assert isinstance(membership_command, command.ColSetMemberCrudCommand)
+        assert isinstance(membership_command.query_filter, CompositeFilter)
+        assert membership_command.query_filter.operator.value == "OR"
+        assert membership_command.user is user
+        assert self.service.app.handle.call_count == 4  # type: ignore[attr-defined]
+        read_fields_call = self.case_repository.read_fields.call_args
+        assert isinstance(read_fields_call.kwargs["filter"], UuidSetFilter)
+        assert read_fields_call.kwargs["filter"].members == frozenset(
+            {self.col_id_1, self.col_id_2}
+        )
 
 
 @pytest.mark.scenario_ids("TC-SEC-29-02", "TC-RBAC-05-02")

@@ -5,8 +5,9 @@ Verifies that created_at, modified_at, and modified_by are:
 - visible to root users (superusers bypass MaskModelProcessMetadataPolicy)
 - masked to None for org admins and org users (MaskModelProcessMetadataPolicy applies)
 
-Uses CaseType as the test model. A minimal org access policy is created so that
-org_admin1_1 and org_user1_1 can read case types (required to have results to assert on).
+Uses CaseType as the test model. Matching organization and user access policies are
+created so that org_admin1_1 and org_user1_1 can read case types (required to have
+results to assert on).
 
 Parametrized for both the SQLite and dictionary backends.
 """
@@ -107,9 +108,15 @@ def setup_users_and_data(env: Env) -> None:
         root_user, "case_type_set_1", {"case_type_mask_1"}, "category_1"
     )
     env.create_data_collection(root_user, "data_collection1")
-    # org_access_policy1_1: org1 gets access to case_type_set_1 in data_collection1
+    # Matching organization/user policies let both roles read case_type_set_1.
     env.create_organization_access_case_policy(
         root_user, "org_access_policy1_1", "case_type_set_1"
+    )
+    env.create_user_access_case_policy(
+        root_user,
+        "org_user1_1",
+        "data_collection1",
+        "case_type_set_1",
     )
 
 

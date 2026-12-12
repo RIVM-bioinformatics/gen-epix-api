@@ -6,6 +6,7 @@ from typing import Any, Literal
 from uuid import UUID
 
 from gen_epix.casedb.domain import command, enum, model
+from gen_epix.casedb.domain.policy.abac import BaseCaseAbacPolicy
 from gen_epix.casedb.domain.service.abac import BaseAbacService
 from gen_epix.commondb.policies import PolicyDecisionPoint as CommonPolicyDecisionPoint
 from gen_epix.fastapp import OnException
@@ -138,11 +139,13 @@ class BasePolicyDecisionPoint(CommonPolicyDecisionPoint):
         """Retrieve an access filter for columns.
 
         The filter keeps only columns the user can access. If None is returned, the
-        user can access all columns.
+        user can access all columns or the command has no attached ABAC policy.
         """
         if self.is_exempted(cmd):
             return None
-        ref_data_access = self.get_ref_data_access(cmd)
+        ref_data_access = BaseCaseAbacPolicy.get_ref_data_access_from_command(cmd)
+        if ref_data_access is None:
+            return None
         retval = ref_data_access.get_col_filter(col_id_field_name)
         return retval
 
@@ -156,7 +159,9 @@ class BasePolicyDecisionPoint(CommonPolicyDecisionPoint):
         """
         if self.is_exempted(cmd):
             return None
-        ref_data_access = self.get_ref_data_access(cmd)
+        ref_data_access = BaseCaseAbacPolicy.get_ref_data_access_from_command(cmd)
+        if ref_data_access is None:
+            return None
         retval = ref_data_access.get_col_set_filter(col_set_id_field_name)
         return retval
 

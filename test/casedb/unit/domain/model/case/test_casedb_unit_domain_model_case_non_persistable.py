@@ -1,4 +1,4 @@
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 from typing import Any
 from uuid import uuid4
 
@@ -35,6 +35,16 @@ REF_FILTER_METHODS = [
     ("get_dim_filter", "dim_ids"),
     ("get_ref_dim_filter", "ref_dim_ids"),
     ("get_ref_col_filter", "ref_col_ids"),
+]
+
+REF_DATA_ACCESS_SET_ATTRIBUTES = [
+    "case_type_set_ids",
+    "case_type_ids",
+    "col_set_ids",
+    "col_ids",
+    "dim_ids",
+    "ref_dim_ids",
+    "ref_col_ids",
 ]
 
 
@@ -136,7 +146,7 @@ class TestCaseStats:
                 {
                     "n_cases": 1,
                     "first_case_date": NOW,
-                    "last_case_date": NOW.replace(tzinfo=timezone.utc),
+                    "last_case_date": NOW.replace(tzinfo=UTC),
                 },
                 "matching timezone awareness",
                 id="naive-first-aware-last",
@@ -144,7 +154,7 @@ class TestCaseStats:
             pytest.param(
                 {
                     "n_cases": 1,
-                    "first_case_date": NOW.replace(tzinfo=timezone.utc),
+                    "first_case_date": NOW.replace(tzinfo=UTC),
                     "last_case_date": NOW,
                 },
                 "matching timezone awareness",
@@ -408,7 +418,7 @@ class TestRefDataAccess:
     def test_defaults_are_independent_empty_sets(self) -> None:
         first = RefDataAccess(user_id=None, is_full_access=False)
         second = RefDataAccess(user_id=uuid4(), is_full_access=False)
-        for _, attr in REF_FILTER_METHODS:
+        for attr in REF_DATA_ACCESS_SET_ATTRIBUTES:
             assert getattr(first, attr) == set()
         first.case_type_ids.add(uuid4())
         assert second.case_type_ids == set()

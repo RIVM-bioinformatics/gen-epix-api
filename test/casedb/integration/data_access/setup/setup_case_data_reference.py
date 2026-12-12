@@ -193,8 +193,7 @@ def setup_case_data_reference(
 
     # --- UserAccessCasePolicies (CaseTypeSets & ColSets) ---
     # One per (User, CaseTypeSet, ColSet) in user_access_policies.
-    # Note: user access policies are intentionally ignored for reference data access —
-    # the tests verify this behaviour explicitly.
+    # User access policies intersect with organization policies for reference data.
 
     for spec in EDGE_CASES:
         for case_type_set, col_set in spec.user_access_policies:
@@ -211,8 +210,7 @@ def setup_case_data_reference(
     # --- UserShareCasePolicies (CaseTypeSets & ColSets) ---
     # One per (User, CaseTypeSet) in user_share_policy_sets.
     # Shares from data_collection2 into data_collection1.
-    # Note: user share policies are intentionally ignored for reference data access —
-    # the tests verify this behaviour explicitly.
+    # User share policies intersect with organization policies for CaseType scope.
 
     for spec in EDGE_CASES:
         for case_type_set in spec.user_share_policy_sets:

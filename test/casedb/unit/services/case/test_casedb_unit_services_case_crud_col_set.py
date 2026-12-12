@@ -1,4 +1,4 @@
-import gen_epix.casedb.services.case.crud_col_set as crud_col_set
+from gen_epix.casedb.services.case import crud_col_set
 from gen_epix.fastapp import CrudOperation
 from test.casedb.unit.services.case.base import BaseCrudTestCase
 from test.util.mock_compat import Mock, patch
@@ -37,7 +37,9 @@ class TestColSetCrud(BaseCrudTestCase):
 
         self.service.crud.side_effect = crud_side_effect
 
-        with patch(f"{crud_col_set.__name__}._crud_cascade_delete") as cascade_mock:
+        with (
+            patch(f"{crud_col_set.__name__}._crud_cascade_delete") as cascade_mock,
+        ):
             result = crud_col_set.case_service_crud_col_set(self.service, cmd)
 
         assert result is expected_result

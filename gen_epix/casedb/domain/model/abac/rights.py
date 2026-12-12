@@ -290,6 +290,7 @@ class CaseAbac(BaseModel):
         """
         col_ids: set[UUID] = set()
         if case_type_id is not None:
+            # Special case: only one case type is considered
             if case_type_id not in self.case_type_access_abacs:
                 return col_ids
             data = self.case_type_access_abacs[case_type_id]
@@ -297,7 +298,8 @@ class CaseAbac(BaseModel):
                 col_ids.update(access_abac.read_col_ids)
                 col_ids.update(access_abac.write_col_ids)
             return col_ids
-        for ct_id, data in self.case_type_access_abacs.items():
+        # All case types are considered
+        for data in self.case_type_access_abacs.values():
             for access_abac in data.values():
                 col_ids.update(access_abac.read_col_ids)
                 col_ids.update(access_abac.write_col_ids)

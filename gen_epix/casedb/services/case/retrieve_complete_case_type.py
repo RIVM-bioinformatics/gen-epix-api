@@ -116,12 +116,7 @@ def case_service_retrieve_complete_case_type(
             case_type_share_abacs = case_abac.case_type_share_abacs.get(
                 case_type_id, {}
             )
-            abac_col_ids = set()
-            abac_read_col_ids = set()
-            for x in case_type_access_abacs.values():
-                abac_read_col_ids.update(x.read_col_ids)
-                abac_col_ids.update(x.write_col_ids)
-            abac_col_ids.update(abac_read_col_ids)
+            abac_col_ids = case_abac.get_cols_with_any_rights(case_type_id)
 
         # Get etiologies
         if case_type.disease_id:
