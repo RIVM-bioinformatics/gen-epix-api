@@ -38,9 +38,9 @@ class OauthTokenClient:
     DEFAULT_CLIENT_CREDENTIAL_FLOW_REQUEST_HEADERS: ClassVar[dict[str, str]] = {
         "Content-Type": "application/x-www-form-urlencoded",
     }
-    DEFAULT_CLIENT_CREDENTIAL_FLOW_MAX_RETRIES: int = 3
-    DEFAULT_CLIENT_CREDENTIAL_FLOW_BASE_DELAY: float = 1.0  # in seconds
-    DEFAULT_DISCOVERY_TIMEOUT: float = 10.0  # seconds per HTTP timeout phase
+    DEFAULT_CLIENT_CREDENTIAL_FLOW_MAX_RETRIES: ClassVar[int] = 3
+    DEFAULT_CLIENT_CREDENTIAL_FLOW_BASE_DELAY: ClassVar[float] = 1.0  # in seconds
+    DEFAULT_DISCOVERY_TIMEOUT: ClassVar[float] = 10.0  # seconds per HTTP timeout phase
 
     # Name under which this provider appears in log messages
     scheme_name: str

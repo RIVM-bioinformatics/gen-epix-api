@@ -1,7 +1,5 @@
 """Unit tests for the casedb Seqdb service base class."""
 
-from test.util.mock_compat import Mock, call
-
 import pytest
 
 import gen_epix.seqdb.domain.command as seqdb_command
@@ -9,6 +7,7 @@ from gen_epix.casedb.domain import command
 from gen_epix.casedb.domain.enum import ServiceType
 from gen_epix.casedb.domain.service import seqdb
 from gen_epix.casedb.domain.service.seqdb import BaseSeqdbService
+from test.util.mock_compat import Mock, call
 
 ABSTRACT_METHODS = {
     "retrieve_phylogenetic_tree",

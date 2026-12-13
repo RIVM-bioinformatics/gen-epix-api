@@ -44,8 +44,8 @@ def test_get_ref_data_access_delegates_to_service(
 
     result = abac_policy.get_ref_data_access(cmd)  # type: ignore[arg-type]
 
-    assert result is abac_service.get_ref_data_access.return_value
-    assert abac_service.get_ref_data_access.call_args_list == [call(cmd)]
+    assert result is abac_service.retrieve_ref_data_access.return_value
+    assert abac_service.retrieve_ref_data_access.call_args_list == [call(cmd)]
 
 
 def test_get_case_abac_from_command_no_policies(make_cmd) -> None:
@@ -108,8 +108,8 @@ def test_get_ref_data_access_from_command_single_policy(
 
     result = BaseCaseAbacPolicy.get_ref_data_access_from_command(cmd)  # type: ignore[arg-type]
 
-    assert result is abac_service.get_ref_data_access.return_value
-    assert abac_service.get_ref_data_access.call_args_list == [call(cmd)]
+    assert result is abac_service.retrieve_ref_data_access.return_value
+    assert abac_service.retrieve_ref_data_access.call_args_list == [call(cmd)]
 
 
 def test_get_ref_data_access_from_command_multiple_policies_raise(

@@ -1,7 +1,7 @@
 """Coordinate casedb commands with a local or remote seqdb application."""
 
 from collections.abc import Iterable
-from typing import Any, Literal
+from typing import Any, ClassVar, Literal
 from uuid import UUID
 
 from gen_epix.casedb.domain import command, enum, model
@@ -31,11 +31,13 @@ class SeqdbService(BaseSeqdbService):
         seqdb_user: Functional user attached to commands sent to seqdb.
     """
 
-    COMMAND_MAP: dict[type[command.Command], type[command.Command]] = {
+    COMMAND_MAP: ClassVar[dict[type[command.Command], type[command.Command]]] = {
         command.RetrievePhylogeneticTreeByProfilesCommand: seqdb_command.CalculatePhylogeneticTreeCommand,
         command.RetrieveSimilarCasesCommand: seqdb_command.RetrieveSimilarProfilesCommand,
     }
-    TREE_ALGORITHM_MAP = {
+    TREE_ALGORITHM_MAP: ClassVar[
+        dict[enum.TreeAlgorithmType, seqdb_enum.TreeAlgorithm]
+    ] = {
         x: y
         for x in enum.TreeAlgorithmType
         for y in seqdb_enum.TreeAlgorithm

@@ -1,6 +1,6 @@
 """Define organization, user invitation, and authorization API request models and routes."""
 
-from collections.abc import Callable
+from collections.abc import Callable, Hashable
 from typing import Any, NoReturn, cast
 from uuid import UUID
 
@@ -43,7 +43,7 @@ from gen_epix.fastapp.model import Permission
 def create_organization_endpoints(
     router: APIRouter | FastAPI,
     app: App,
-    service_type: enum.ServiceType = enum.ServiceType.ORGANIZATION,
+    service_type: Hashable = enum.ServiceType.ORGANIZATION,
     handle_exception: Callable[[str, Any, Exception], NoReturn] | None = None,
     api_permission_class: type = Permission,
     **kwargs: Any,
@@ -76,8 +76,8 @@ def create_organization_endpoints(
         description=invite_user_command_class.__doc__,
     )
     def invite_user(
-        user: registered_user_dependency,
-        user_invitation: InviteUserRequestBody,  # type: ignore[valid-type]
+        user: registered_user_dependency,  # type: ignore[valid-type]
+        user_invitation: InviteUserRequestBody,
     ) -> user_invitation_class:  # type: ignore[valid-type]
         """See router description."""
         try:
@@ -124,8 +124,8 @@ def create_organization_endpoints(
         description=command.RegisterInvitedUserCommand.__doc__,
     )
     def user_registrations__post_one(
-        user: new_user_dependency,
-        token: str,  # type: ignore[valid-type]
+        user: new_user_dependency,  # type: ignore[valid-type]
+        token: str,
     ) -> user_class:  # type: ignore[valid-type]
         """See router description."""
         try:
@@ -256,9 +256,9 @@ def create_organization_endpoints(
         description=update_user_command_class.__doc__,
     )
     def update_user(
-        user: registered_user_dependency,
+        user: registered_user_dependency,  # type: ignore[valid-type]
         object_id: UUID,
-        request_body: UpdateUserRequestBody,  # type: ignore[valid-type]
+        request_body: UpdateUserRequestBody,
     ) -> user_class:  # type: ignore[valid-type]
         """See router description."""
         try:
@@ -281,8 +281,8 @@ def create_organization_endpoints(
         description=command.UpdateUserOwnOrganizationCommand.__doc__,
     )
     def update_user_own_organization(
-        user: registered_user_dependency,
-        data: UpdateUserOwnOrganizationRequestBody,  # type: ignore[valid-type]
+        user: registered_user_dependency,  # type: ignore[valid-type]
+        data: UpdateUserOwnOrganizationRequestBody,
     ) -> user_class:  # type: ignore[valid-type]
         """See router description."""
         try:

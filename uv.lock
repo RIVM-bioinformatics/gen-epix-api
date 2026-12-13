@@ -875,7 +875,7 @@ dev = [
     { name = "pytest" },
     { name = "pytest-asyncio" },
     { name = "pytest-dependency", specifier = "==0.6.*" },
-    { name = "pytest-gremlins", specifier = "==1.15.1" },
+    { name = "pytest-gremlins", specifier = "==1.16.0" },
     { name = "pytest-mock", specifier = "==3.17.*" },
     { name = "pytest-xdist" },
     { name = "ruff", specifier = "==0.17.*" },
@@ -884,7 +884,7 @@ dev = [
     { name = "types-pyyaml", specifier = "==6.0.*" },
     { name = "types-setuptools", specifier = "==84.2.*" },
     { name = "uvicorn", specifier = "==0.56.0" },
-    { name = "xlsxwriter", specifier = "==3.3.5" },
+    { name = "xlsxwriter", specifier = "==3.3.6" },
 ]
 erm = [{ name = "erdantic", specifier = "==1.2.*" }]
 
@@ -2045,15 +2045,15 @@ sdist = { url = "https://files.pythonhosted.org/packages/c2/ea/84509533e0f647796
 
 [[package]]
 name = "pytest-gremlins"
-version = "1.15.1"
+version = "1.16.0"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "coverage" },
     { name = "pytest" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/c3/93/08bde7e526c98e990eeadfe63fd69a8530924815faa9d03a26dacbf4fcb5/pytest_gremlins-1.15.1.tar.gz", hash = "sha256:72f4c85a97b58013c6025b4805d7d320b5ac591989ed78ef0a2e88aa5509e1b1", size = 4765127, upload-time = "2026-12-04T00:29:28.585Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/89/17/540b494c689a00276659208b869c6d4932ab8348567ee66b57183863aed3/pytest_gremlins-1.16.0.tar.gz", hash = "sha256:826ec3839a2a00f7090efd2010a1627e25606c0c4957ccd0eef7de1733162f2b", size = 4801147, upload-time = "2026-12-11T22:43:11.797Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/06/f6/7a86de092a1cf42d1f3feffc2c92ded25118ce47925912224a687980d340/pytest_gremlins-1.15.1-py3-none-any.whl", hash = "sha256:6869fd16af84b4fbdd108760dd8d84b9ba7168955056df9af1b2800eea6701d1", size = 249203, upload-time = "2026-12-04T00:29:26.952Z" },
+    { url = "https://files.pythonhosted.org/packages/7e/50/c5b027a0a93337fc84dbe7ca9ab4494eab99ea983584507f0fd01d9c9429/pytest_gremlins-1.16.0-py3-none-any.whl", hash = "sha256:17b159e21dcff61fa4031fde189a0b172e2217c570c5056fbffda03e10e0225d", size = 259125, upload-time = "2026-12-11T22:43:10.114Z" },
 ]
 
 [[package]]
@@ -2854,9 +2854,9 @@ wheels = [
 
 [[package]]
 name = "xlsxwriter"
-version = "3.3.5"
+version = "3.3.6"
 source = { registry = "https://pypi.org/simple" }
-sdist = { url = "https://files.pythonhosted.org/packages/bf/48/7f8ca4313f31fd49cd2461eb7e73cf5d18689a5f723f2eba15a32eadeb95/xlsxwriter-3.3.5.tar.gz", hash = "sha256:428f41ab403564b0c4572112aa1f6ff92bbe2a4a75eb2f18e4e631b8d3645808", size = 240090, upload-time = "2026-11-29T23:54:54.866Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/af/4b/252b80b5a382c0539a7083c44e18475db9e4cd116b7b46e0735529c63909/xlsxwriter-3.3.6.tar.gz", hash = "sha256:eca2c42e07de1b00a7c32154661c7b52b198cb0efa37774e3d2c4b5d79125593", size = 242274, upload-time = "2026-12-13T12:58:03.926Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/a8/30/c896baec721610b0c594ff3660387c21227c8fa0ed05610cae036c90447e/xlsxwriter-3.3.5-py3-none-any.whl", hash = "sha256:655bd84020f3edbff5b5b6bd188d0b9865064c999aafccdae63e44d3f9dadf7e", size = 192819, upload-time = "2026-11-29T23:54:53.393Z" },
+    { url = "https://files.pythonhosted.org/packages/37/50/eb5f73b3291f1ef6a66b670e2f2dc3f091e419585ba3c0be7520c9ee50fc/xlsxwriter-3.3.6-py3-none-any.whl", hash = "sha256:685797489e0a88470efa96c433ff463e0991edd136ca85f99811f549947efe0b", size = 194556, upload-time = "2026-12-13T12:58:02.639Z" },
 ]

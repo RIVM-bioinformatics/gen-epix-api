@@ -1,6 +1,6 @@
 """Create transport-only API endpoints for commondb ABAC commands."""
 
-from collections.abc import Callable
+from collections.abc import Callable, Hashable
 from typing import Any, NoReturn
 
 from fastapi import APIRouter, FastAPI
@@ -14,7 +14,7 @@ from gen_epix.fastapp.api import CrudEndpointGenerator
 def create_abac_endpoints(
     router: APIRouter | FastAPI,
     app: App,
-    service_type: enum.ServiceType = enum.ServiceType.ABAC,
+    service_type: Hashable = enum.ServiceType.ABAC,
     handle_exception: Callable[[str, Any, Exception], NoReturn] | None = None,
     **_kwargs: Any,
 ) -> None:

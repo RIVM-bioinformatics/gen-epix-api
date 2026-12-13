@@ -3,7 +3,7 @@ import json
 from collections.abc import Iterable
 from datetime import datetime
 from enum import Enum
-from typing import Any
+from typing import Any, ClassVar
 
 import pandas as pd
 
@@ -76,13 +76,13 @@ class LogKeySet(Enum):
 
 
 class V1LogParser(LogParser):
-    LOG_LINE_PATTERN: str = r'\{"' + LogSourceKey.TIMESTAMP.value + r'":'
-    LOG_LINE_METADATA_KEY_MAP: dict[str, LogKey] = {
+    LOG_LINE_PATTERN: ClassVar[str] = r'\{"' + LogSourceKey.TIMESTAMP.value + r'":'
+    LOG_LINE_METADATA_KEY_MAP: ClassVar[dict[str, LogKey]] = {
         LogSourceKey.TIMESTAMP.value: LogKey.TIMESTAMP,
         LogSourceKey.LOG_LEVEL.value: LogKey.LOG_LEVEL,
         LogSourceKey.LOGGER.value: LogKey.LOGGER,
     }
-    LOG_LINE_DATA_KEY_MAP: dict[str, LogKey] = {
+    LOG_LINE_DATA_KEY_MAP: ClassVar[dict[str, LogKey]] = {
         LogSourceKey.ACTION_ID.value: LogKey.ACTION_ID,
         LogSourceKey.COMMAND_TYPE.value: LogKey.COMMAND_TYPE,
         LogSourceKey.COMMAND_ID.value: LogKey.COMMAND_ID,
@@ -94,7 +94,7 @@ class V1LogParser(LogParser):
         LogSourceKey.STACK_TRACE.value: LogKey.STACK_TRACE,
         LogSourceKey.EXCEPTION.value: LogKey.EXCEPTION,
     }
-    LOG_USER_JOURNEY_COLUMN_MAP: dict[LogKey, UserJourneyColumn] = {
+    LOG_USER_JOURNEY_COLUMN_MAP: ClassVar[dict[LogKey, UserJourneyColumn]] = {
         LogKey.TIMESTAMP: UserJourneyColumn.TIMESTAMP,
         LogKey.USER_ID: UserJourneyColumn.USER_ID,
         LogKey.COMMAND_TYPE: UserJourneyColumn.COMMAND_TYPE,

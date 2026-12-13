@@ -1149,9 +1149,9 @@ class CaseService(BaseCaseService):
             NotImplementedError: If limit resolution receives an unsupported right.
             ValueError: If case-date metadata cannot use a temporal converter.
         """
-        case_date_col_mappers: dict[UUID, Callable[[str], datetime.datetime]] | None = (
-            {}
-        )
+        case_date_col_mappers: (
+            dict[UUID, Callable[[str], datetime.datetime]] | None
+        ) = {}
         max_n_cases = 0
         if apply_max_n_cases:
             if right == enum.CaseRight.READ_CASE:

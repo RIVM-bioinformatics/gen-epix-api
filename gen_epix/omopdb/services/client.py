@@ -1,6 +1,6 @@
 """HTTP client adapter for invoking OmopDB commands in a remote application."""
 
-from typing import Any
+from typing import Any, ClassVar
 
 from gen_epix.commondb.services import CommondbClient as CommondbClient
 from gen_epix.fastapp.enum import HttpMethod
@@ -16,7 +16,7 @@ class OmopdbClient(CommondbClient):
 
     DEFAULT_OAUTH_TOKEN_REFRESH_MARGIN = 60  # seconds
 
-    ROUTE_MAP: dict[type[Command], str] = {
+    ROUTE_MAP: ClassVar[dict[type[Command], str]] = {
         command.DeleteAllOperationalDataCommand: "/operational_data",
         command.DeleteAllRefDataCommand: "/ref_data",
         command.UploadPersonsCommand: "/upload/persons",
@@ -29,7 +29,7 @@ class OmopdbClient(CommondbClient):
         command.AddSpecimenTracesCommand: "/add/specimen_traces",
     }
 
-    DEFAULT_HTTP_TIMEOUTS: dict[type[Command], float] = {
+    DEFAULT_HTTP_TIMEOUTS: ClassVar[dict[type[Command], float]] = {
         command.DeleteAllOperationalDataCommand: 300.0,
         command.DeleteAllRefDataCommand: 300.0,
         command.UploadPersonsCommand: 45.0,
