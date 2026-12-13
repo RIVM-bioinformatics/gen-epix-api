@@ -2,6 +2,7 @@
 
 import datetime
 from collections.abc import Callable
+from typing import ClassVar
 
 from gen_epix.transform.adapter import ObjectAdapter
 from gen_epix.transform.enum import TimeUnit as TimeUnit
@@ -14,19 +15,25 @@ from gen_epix.transform.transformer import Transformer
 class IsoTimeTransformer(Transformer):
     """Encapsulates mapping ISO time between units and precision strategies."""
 
-    DAY = TimeUnit.DAY
-    WEEK = TimeUnit.WEEK
-    MONTH = TimeUnit.MONTH
-    QUARTER = TimeUnit.QUARTER
-    YEAR = TimeUnit.YEAR
+    DAY: ClassVar[TimeUnit] = TimeUnit.DAY
+    WEEK: ClassVar[TimeUnit] = TimeUnit.WEEK
+    MONTH: ClassVar[TimeUnit] = TimeUnit.MONTH
+    QUARTER: ClassVar[TimeUnit] = TimeUnit.QUARTER
+    YEAR: ClassVar[TimeUnit] = TimeUnit.YEAR
 
-    EXACT_ONLY = TimeUnitTransformStrategy.EXACT_ONLY
-    LARGEST_OVERLAP = TimeUnitTransformStrategy.LARGEST_OVERLAP
+    EXACT_ONLY: ClassVar[TimeUnitTransformStrategy] = (
+        TimeUnitTransformStrategy.EXACT_ONLY
+    )
+    LARGEST_OVERLAP: ClassVar[TimeUnitTransformStrategy] = (
+        TimeUnitTransformStrategy.LARGEST_OVERLAP
+    )
 
     # Static mapping of (src_unit, tgt_unit, strategy) to converter functions
-    TRANSFORM_FN_MAP: dict[
-        tuple[TimeUnit, TimeUnit, TimeUnitTransformStrategy],
-        Callable[[str | None], str | None],
+    TRANSFORM_FN_MAP: ClassVar[
+        dict[
+            tuple[TimeUnit, TimeUnit, TimeUnitTransformStrategy],
+            Callable[[str | None], str | None],
+        ]
     ]
 
     def __init__(

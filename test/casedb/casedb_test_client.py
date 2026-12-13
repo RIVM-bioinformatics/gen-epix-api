@@ -5,7 +5,7 @@ import re
 from datetime import UTC, datetime
 from pathlib import Path
 from time import sleep
-from typing import Any, cast
+from typing import Any, ClassVar, cast
 from uuid import UUID
 
 from gen_epix.casedb.api.router import create_routers
@@ -32,7 +32,7 @@ class OrganismType(enum.Enum):
 
 
 class CasedbTestClient(TestClient):
-    TEST_CLIENTS: dict[str, "CasedbTestClient"] = {}
+    TEST_CLIENTS: ClassVar[dict[str, "CasedbTestClient"]] = {}
 
     MODEL_KEY_MAP = TestClient.MODEL_KEY_MAP | {
         model.User: "name",

@@ -3,7 +3,7 @@
 from collections.abc import Hashable
 from enum import Enum
 from graphlib import CycleError, TopologicalSorter
-from typing import Literal
+from typing import ClassVar, Literal
 
 from gen_epix.fastapp import exc
 from gen_epix.fastapp.domain.entity import Entity
@@ -20,7 +20,7 @@ from gen_epix.fastapp.model import Command, CrudCommand, Model, Permission
 class Domain:
     """Encapsulates registering the metadata that defines an application's domain."""
 
-    CRUD_PERMISSION_TYPE_MAP: dict[CrudOperation, PermissionType] = {
+    CRUD_PERMISSION_TYPE_MAP: ClassVar[dict[CrudOperation, PermissionType]] = {
         CrudOperation.CREATE_ONE: PermissionType.CREATE,
         CrudOperation.CREATE_SOME: PermissionType.CREATE,
         CrudOperation.READ_ALL: PermissionType.READ,
@@ -34,7 +34,9 @@ class Domain:
         CrudOperation.EXISTS_ONE: PermissionType.READ,
         CrudOperation.EXISTS_SOME: PermissionType.READ,
     }
-    PERMISSION_TYPE_CRUD_MAP: dict[PermissionType, frozenset[CrudOperation]] = {
+    PERMISSION_TYPE_CRUD_MAP: ClassVar[
+        dict[PermissionType, frozenset[CrudOperation]]
+    ] = {
         PermissionType.CREATE: frozenset(
             {CrudOperation.CREATE_ONE, CrudOperation.CREATE_SOME}
         ),

@@ -12,9 +12,7 @@ from pydantic import BaseModel, Field, model_validator
 
 from gen_epix import fastapp
 from gen_epix.commondb.domain.literal import NULL_ID
-from gen_epix.commondb.domain.model import (
-    Model,
-)
+from gen_epix.commondb.domain.model import Model
 from gen_epix.fastapp.domain import Entity
 from gen_epix.filter import CompositeFilter
 from gen_epix.filter.datetime_range import DatetimeRangeFilter
@@ -272,28 +270,54 @@ class RefDataAccess(Model):
     )
     user_id: UUID | None = Field(description="The ID of the user")
     is_full_access: bool = Field(
-        description="Whether the user has full access to all reference data. If so, the corresponding fields are left empty and should not be used.",
-    )
-    case_type_set_ids: set[UUID] = Field(
-        default_factory=set, description="The IDs of the allowed CaseTypeSets."
+        description="Whether the user has full access to all reference data.",
     )
     case_type_ids: set[UUID] = Field(
-        default_factory=set, description="The IDs of the allowed CaseTypes."
+        default_factory=set,
+        description=(
+            "The IDs of CaseTypes visible to the user under non-full-access roles. "
+            "For ORG_ADMIN, this is the union of CaseTypeSet members referenced by "
+            "active access and share policies for organizations the user administers. "
+            "For ORG_USER, for each organization/user access-policy pair and each "
+            "organization/user share-policy pair with the same data_collection_id, "
+            "intersect the CaseType IDs in their CaseTypeSets, then union the "
+            "intersections. The CaseTypeSet IDs need not match; share source "
+            "data_collection_id values do not affect reference-data scope."
+        ),
     )
-    col_set_ids: set[UUID] = Field(
-        default_factory=set, description="The IDs of the allowed ColSets."
+    case_type_set_ids: set[UUID] = Field(
+        default_factory=set,
+        description="The IDs of CaseTypeSets that include at least one CaseType visible to the user under non-full access roles, i.e. that is listed in case_type_ids.",
     )
     col_ids: set[UUID] = Field(
-        default_factory=set, description="The IDs of the allowed Cols."
+        default_factory=set,
+        description=(
+            "The IDs of Cols visible to the user under non-full-access roles. For "
+            "ORG_ADMIN, this is the union of members in the read/write ColSets "
+            "referenced by active access policies for organizations the user "
+            "administers, restricted to visible CaseTypes. For ORG_USER, for each "
+            "organization/user access-policy pair with the same data_collection_id, "
+            "intersect the Col IDs in their respective read ColSets and in their "
+            "respective write ColSets, restrict those intersections to the "
+            "intersection of the pair's CaseTypeSet members, then union the results. "
+            "CaseTypeSet and ColSet IDs need not match."
+        ),
+    )
+    col_set_ids: set[UUID] = Field(
+        default_factory=set,
+        description="The IDs of ColSets that include at least one Col visible to the user under non-full access roles, i.e. that is listed in col_ids.",
     )
     dim_ids: set[UUID] = Field(
-        default_factory=set, description="The IDs of the allowed Dims."
-    )
-    ref_dim_ids: set[UUID] = Field(
-        default_factory=set, description="The IDs of the allowed RefDims."
+        default_factory=set,
+        description="The IDs of the Dims to which the Cols in col_ids refer.",
     )
     ref_col_ids: set[UUID] = Field(
-        default_factory=set, description="The IDs of the allowed RefCols."
+        default_factory=set,
+        description="The IDs of the RefCols to which the Cols in col_ids refer.",
+    )
+    ref_dim_ids: set[UUID] = Field(
+        default_factory=set,
+        description="The IDs of the RefDims to which the RefCols in ref_col_ids refer.",
     )
 
     def get_case_type_set_filter(self, field_name: str) -> UuidSetFilter | None:
@@ -305,7 +329,7 @@ class RefDataAccess(Model):
         return self._get_filter(field_name, self.case_type_ids)
 
     def get_col_set_filter(self, field_name: str) -> UuidSetFilter | None:
-        """Return a column-set filter, or ``None`` for full access."""
+        """Return a filter for ColSets, or ``None`` for full access."""
         return self._get_filter(field_name, self.col_set_ids)
 
     def get_col_filter(self, field_name: str) -> UuidSetFilter | None:
@@ -330,7 +354,7 @@ class RefDataAccess(Model):
             return None
         return UuidSetFilter(
             key=field_name,
-            members=members,
+            members=frozenset(members),
         )
 
 

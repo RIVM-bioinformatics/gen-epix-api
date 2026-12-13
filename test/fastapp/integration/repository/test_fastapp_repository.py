@@ -1,5 +1,6 @@
 import os
 from collections.abc import Callable, Iterator
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from typing import Any, ClassVar, cast
 
@@ -23,6 +24,8 @@ Base: Any = declarative_base()
 
 
 class LifecycleRow(Base):
+    """Represents a row in the repository lifecycle table."""
+
     __tablename__ = "repository_lifecycle"
     __table_args__: ClassVar[tuple[Any, ...]] = tuple()
 
@@ -32,6 +35,8 @@ class LifecycleRow(Base):
 
 
 class LifecycleModel(Model):
+    """Represents the model for the repository lifecycle table."""
+
     ENTITY: ClassVar[Entity] = Entity(
         persistable=True,
         id_field_name="id",
@@ -53,6 +58,49 @@ DEFAULT_MSSQL_TEST_URL = (
     "SERVER=127.0.0.1,1433;DATABASE=casedb;UID=sa;PWD=Your_password123;"
     "TrustServerCertificate=yes"
 )
+
+
+def test_sql_session_belongs_to_worker() -> None:
+    """Test that each worker gets its own SQL session."""
+    engine = sa.create_engine("sqlite://")
+    try:
+        repository = SARepository(engine, register_mappers=False)
+
+        def verify_worker_session(outer: SAUnitOfWork) -> None:
+            with repository.uow() as worker, repository.uow() as nested:
+                assert (
+                    cast(SAUnitOfWork, nested).session
+                    is cast(SAUnitOfWork, worker).session
+                )
+                assert cast(SAUnitOfWork, worker).session is not outer.session
+
+        with repository.uow() as outer, ThreadPoolExecutor(1) as pool:
+            pool.submit(verify_worker_session, cast(SAUnitOfWork, outer)).result(5)
+    finally:
+        engine.dispose()
+
+
+def test_dict_reader_survives_concurrent_insert() -> None:
+    """Test that the dictionary reader remains consistent during concurrent inserts."""
+    repository = DictRepository([LifecycleModel.ENTITY], {LifecycleModel: {}})
+
+    def insert(identifier: str) -> None:
+        with repository.uow() as uow:
+            repository.crud(
+                uow,
+                None,
+                LifecycleModel,
+                CrudOperation.CREATE_ONE,
+                objs=LifecycleModel(id=identifier, value=1),
+            )
+
+    insert("a")
+    insert("b")
+    with repository.uow() as uow, ThreadPoolExecutor(1) as pool:
+        rows = iter(repository.read_fields(uow, None, LifecycleModel, ["id"]))
+        assert next(rows) == ("a",)
+        pool.submit(insert, "c").result(5)
+        assert list(rows) == [("b",)]
 
 
 @pytest.fixture(name="mssql_url", scope="module")
@@ -92,6 +140,7 @@ def test_mssql_read_committed_uow(mssql_url: str) -> None:
 def test_repository_lifecycle(
     repository_class: type[BaseRepository], tmp_path: Path
 ) -> None:
+    """Test the full lifecycle of repository operations."""
     entities = [LifecycleModel.ENTITY]
     connection_string: str | None = None
     if repository_class is SARepository:

@@ -6,6 +6,7 @@ from typing import Any, Literal
 from uuid import UUID
 
 from gen_epix.casedb.domain import command, enum, model
+from gen_epix.casedb.domain.policy.abac import BaseCaseAbacPolicy
 from gen_epix.casedb.domain.service.abac import BaseAbacService
 from gen_epix.commondb.policies import PolicyDecisionPoint as CommonPolicyDecisionPoint
 from gen_epix.fastapp import OnException
@@ -138,11 +139,13 @@ class BasePolicyDecisionPoint(CommonPolicyDecisionPoint):
         """Retrieve an access filter for columns.
 
         The filter keeps only columns the user can access. If None is returned, the
-        user can access all columns.
+        user can access all columns or the command has no attached ABAC policy.
         """
         if self.is_exempted(cmd):
             return None
-        ref_data_access = self.get_ref_data_access(cmd)
+        ref_data_access = BaseCaseAbacPolicy.get_ref_data_access_from_command(cmd)
+        if ref_data_access is None:
+            return None
         retval = ref_data_access.get_col_filter(col_id_field_name)
         return retval
 
@@ -156,7 +159,9 @@ class BasePolicyDecisionPoint(CommonPolicyDecisionPoint):
         """
         if self.is_exempted(cmd):
             return None
-        ref_data_access = self.get_ref_data_access(cmd)
+        ref_data_access = BaseCaseAbacPolicy.get_ref_data_access_from_command(cmd)
+        if ref_data_access is None:
+            return None
         retval = ref_data_access.get_col_set_filter(col_set_id_field_name)
         return retval
 
@@ -208,7 +213,16 @@ class BasePolicyDecisionPoint(CommonPolicyDecisionPoint):
 
     def get_ref_data_access(self, cmd: command.Command) -> model.RefDataAccess:
         """Retrieve the RefDataAccess object associated with the given command."""
-        return self.abac_service.get_ref_data_access(cmd)
+        return self.abac_service.retrieve_ref_data_access(
+            command.RetrieveRefDataAccessCommand(user=cmd.user)
+        )
+
+    def is_accessible_case_type(self, cmd: command.Command, case_type_id: UUID) -> bool:
+        """Check if the user has access to the specified case type."""
+        if self.is_exempted(cmd):
+            return True
+        ref_data_access = self.get_ref_data_access(cmd)
+        return case_type_id in ref_data_access.case_type_ids
 
     # @abstractmethod
     # def get_readable_cols_by_data_collection(

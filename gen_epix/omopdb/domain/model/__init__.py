@@ -41,9 +41,7 @@ from gen_epix.commondb.domain.model import (
     UserInvitationConstraints as UserInvitationConstraints,
 )
 from gen_epix.commondb.domain.model import UserNameEmail as UserNameEmail
-from gen_epix.commondb.domain.model.trace import (
-    TraceUpdateResult as TraceUpdateResult,
-)
+from gen_epix.commondb.domain.model.trace import TraceUpdateResult as TraceUpdateResult
 from gen_epix.commondb.domain.model.upload import UploadResult as UploadResult
 from gen_epix.commondb.domain.util import complete_stored_model_field_props
 from gen_epix.fastapp.model import ModelFieldProps

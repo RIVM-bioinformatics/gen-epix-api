@@ -285,7 +285,7 @@ class _FakeCaseAbacPolicy(BaseCaseAbacPolicy):
         # Configure the mock to return the ABAC when get_case_abac() is called
         abac_service_mock = Mock()
         abac_service_mock.get_case_abac = Mock(return_value=abac)
-        abac_service_mock.get_ref_data_access = Mock(return_value=Mock())
+        abac_service_mock.retrieve_ref_data_access = Mock(return_value=Mock())
         super().__init__(abac_service=abac_service_mock, abac=abac)
         self._abac = abac
 

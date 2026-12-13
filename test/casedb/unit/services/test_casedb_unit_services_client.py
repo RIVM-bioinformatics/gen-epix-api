@@ -30,6 +30,13 @@ def test_delete_all_ref_data_route_and_timeout_are_registered() -> None:
     assert CasedbClient.DEFAULT_HTTP_TIMEOUTS[command.DeleteAllRefDataCommand] == 300.0
 
 
+def test_retrieve_ref_data_access_route_is_registered() -> None:
+    assert (
+        CasedbClient.ROUTE_MAP[command.RetrieveRefDataAccessCommand]
+        == "/retrieve/ref_data_access"
+    )
+
+
 def _mock_response(json_data: Any, status_code: int = 200) -> Mock:
     response = Mock()
     response.status_code = status_code
@@ -154,6 +161,25 @@ class TestNonCrudHandlers:
         assert url == app._routes[command.RetrieveCompleteCaseTypeCommand]
         assert params == {"case_type_id": str(case_type_id)}
         assert result == model.CompleteCaseType(**data)
+
+    def test_retrieve_ref_data_access(
+        self, app: CasedbClient, mock_client: Any
+    ) -> None:
+        user_id = uuid4()
+        data: dict[str, Any] = {
+            "user_id": str(user_id),
+            "is_full_access": False,
+        }
+        mock_client.request.return_value = _mock_response(data)
+
+        result = app.retrieve_ref_data_access(
+            command.RetrieveRefDataAccessCommand(user=None)
+        )
+
+        method, url = mock_client.request.call_args.args
+        assert method == "GET"
+        assert url == app._routes[command.RetrieveRefDataAccessCommand]
+        assert result == model.RefDataAccess(**data)
 
     def test_retrieve_case_omopdb_cohort_traces_by_case_type(
         self, app: CasedbClient, mock_client: Any

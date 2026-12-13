@@ -6,7 +6,7 @@ import abc
 import datetime
 import logging
 from collections.abc import Callable, Hashable, Iterable
-from typing import Any, cast
+from typing import Any, ClassVar, cast
 
 from gen_epix.fastapp import exc
 from gen_epix.fastapp.app import App
@@ -40,7 +40,7 @@ class BaseService[Repository: BaseRepository = BaseRepository](abc.ABC):
     the app instance's handle() method.
     """
 
-    SERVICE_TYPE: Hashable = None
+    SERVICE_TYPE: ClassVar[Hashable] = None
 
     def __init__(
         self,
@@ -380,7 +380,7 @@ class BaseService[Repository: BaseRepository = BaseRepository](abc.ABC):
                     )
                     if not all(access_filter.match_rows(objs, is_model=True)):
                         raise exc.UnauthorizedAuthError(
-                            "914fc9af", f"Unauthorized access to objects"
+                            "914fc9af", "Unauthorized access to objects"
                         )
         return query_filter, access_filter
 
@@ -602,11 +602,11 @@ class BaseService[Repository: BaseRepository = BaseRepository](abc.ABC):
             return
         for link in same_service_links.values():
             link_obj_ids = list(
-                set(
+                {
                     getattr(x, link.link_field_name)
                     for x in objs
                     if getattr(x, link.link_field_name) is not None
-                )
+                }
             )
             if link_obj_ids:
                 try:
@@ -617,7 +617,7 @@ class BaseService[Repository: BaseRepository = BaseRepository](abc.ABC):
                         link_obj_ids,
                         verify_duplicate=False,
                     )
-                except exc.InvalidIdsError as e:
+                except exc.InvalidIdsError:
                     raise exc.InvalidLinkIdsError(
                         "1f342acf",
                         f"Invalid {link.link_model_class.__name__} id(s) among input",

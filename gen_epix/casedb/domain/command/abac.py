@@ -1,11 +1,15 @@
-"""Define casedb commands for case access and sharing policies."""
+"""Define casedb commands for case and reference-data access control."""
 
 from typing import ClassVar
 
 from gen_epix.casedb.domain import model
-from gen_epix.commondb.domain.command import CrudCommand
+from gen_epix.commondb.domain.command import Command, CrudCommand
 
 # Non-CRUD
+
+
+class RetrieveRefDataAccessCommand(Command):
+    """Represent a request to retrieve the caller's reference-data access."""
 
 
 # CRUD

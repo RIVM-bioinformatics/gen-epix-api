@@ -103,6 +103,7 @@ class AuthService(BaseAuthService):
         self._no_auth_idp_client: IdpClient = MockIDPClient(logger=logger)
         self._pending_idp_client_cfgs: list[dict[str, str | list]] = []
         self._pending_idp_clients_lock = threading.Lock()
+        self._retry_lock = threading.Lock()
         self._jwt_leeway_seconds = jwt_leeway_seconds
         self._init_idp_clients(app, idps_cfg, ssl_context)
 
@@ -1040,14 +1041,22 @@ class AuthService(BaseAuthService):
 
     def _retry_pending_idp_clients(self) -> None:
         """Retry pending idp clients."""
+        if not self._retry_lock.acquire(blocking=False):
+            return
+        try:
+            self._initialize_pending_clients()
+        finally:
+            self._retry_lock.release()
+
+    def _initialize_pending_clients(self) -> None:
+        """Initialize pending identity-provider clients."""
         with self._pending_idp_clients_lock:
             if not self._pending_idp_client_cfgs:
                 return
             retry_clients = list(self._pending_idp_client_cfgs)
         for idp_cfg in retry_clients:
             idp_name: str = idp_cfg["name"]  # type: ignore[assignment]
-            # Avoid re-adding already existing clients
-            # Remove lock and skip if in the meantime another thread initialized it
+            # Avoid re-adding existing clients: remove their pending entry and skip them.
             if idp_name in self._idp_client_by_name:
                 with self._pending_idp_clients_lock:
                     try:
@@ -1061,13 +1070,13 @@ class AuthService(BaseAuthService):
                 # Could not be initialized
                 continue
             # Add newly initialized client
-            self._idp_clients.append(idp_client)
             self._idp_client_by_id[idp_client.id] = idp_client
             self._idp_client_by_name[idp_name] = idp_client
             is_public: bool = idp_cfg.get("is_exposed", self.DEFAULT_IS_PUBLIC_IDP)  # type: ignore[assignment]
             if is_public:
                 self._exposed_idp_clients.append(idp_client)
-            # Remove lock
+            self._idp_clients.append(idp_client)
+            # Remove the pending entry after the initialized client is visible.
             with self._pending_idp_clients_lock:
                 try:
                     self._pending_idp_client_cfgs.remove(idp_cfg)
