@@ -3,7 +3,7 @@
 import base64
 from collections.abc import Iterable
 from datetime import datetime
-from typing import Any, cast
+from typing import Any, ClassVar, cast
 from uuid import UUID
 
 from gen_epix.commondb.services.client import CommondbClient
@@ -16,11 +16,11 @@ from gen_epix.seqdb.domain import DOMAIN, command, enum, model
 class SeqdbClient(CommondbClient):
     """Encapsulates the remote app client for the seqdb service."""
 
-    DEFAULT_ROUTE_PREFIX = "/v1"
+    DEFAULT_ROUTE_PREFIX: ClassVar[str] = "/v1"
 
-    DEFAULT_OAUTH_TOKEN_REFRESH_MARGIN = 60  # seconds
+    DEFAULT_OAUTH_TOKEN_REFRESH_MARGIN: ClassVar[int] = 60  # seconds
 
-    ROUTE_MAP: dict[type[Command], str] = {
+    ROUTE_MAP: ClassVar[dict[type[Command], str]] = {
         command.DeleteAllOperationalDataCommand: "/operational_data",
         command.DeleteAllRefDataCommand: "/ref_data",
         command.CalculatePhylogeneticTreeCommand: "/calculate/phylogenetic_tree",
@@ -35,6 +35,7 @@ class SeqdbClient(CommondbClient):
         command.UpdateSeqDistancesCommand: "/update/seq_distances",
         command.UploadSamplesCommand: "/upload/samples",
         command.RetrieveSampleIdentifiersByIdCommand: "/retrieve/sample_identifiers_by_ids",
+        command.AddSampleTracesCommand: "/add/sample_traces",
         command.RetrieveSamplesByIdCommand: "/retrieve/samples_by_ids",
         command.RetrieveSamplesByQueryCommand: "/retrieve/sample_ids_by_query",
         command.RetrieveSeqDistanceLastModifiedCommand: (
@@ -42,12 +43,13 @@ class SeqdbClient(CommondbClient):
         ),
     }
 
-    DEFAULT_HTTP_TIMEOUTS: dict[type[Command], float] = {
+    DEFAULT_HTTP_TIMEOUTS: ClassVar[dict[type[Command], float]] = {
         command.DeleteAllOperationalDataCommand: 300.0,
         command.DeleteAllRefDataCommand: 300.0,
         command.UploadSamplesCommand: 45.0,
         command.UpdateSeqDistancesCommand: 300.0,
         command.RetrieveSampleIdentifiersByIdCommand: 45.0,
+        command.AddSampleTracesCommand: 45.0,
         command.RetrieveSamplesByIdCommand: 45.0,
         command.RetrieveSamplesByQueryCommand: 45.0,
         command.LocusCrudCommand: 45.0,
@@ -109,6 +111,10 @@ class SeqdbClient(CommondbClient):
         self.register_handler(
             command.RetrieveSampleIdentifiersByIdCommand,
             self.retrieve_sample_identifiers_by_id,
+        )
+        self.register_handler(
+            command.AddSampleTracesCommand,
+            self.add_sample_traces,
         )
         self.register_handler(
             command.RetrieveSamplesByIdCommand,
@@ -237,6 +243,17 @@ class SeqdbClient(CommondbClient):
             cmd, HttpMethod.POST, model=request_body
         )  # type: ignore[assignment]
         return [model.SampleIdentifier(**x) for x in response_body]
+
+    def add_sample_traces(
+        self,
+        cmd: command.AddSampleTracesCommand,
+    ) -> model.TraceUpdateResult:
+        """Add trace entries to samples."""
+        request_body = api.AddTracesRequestBody(traces=cmd.traces)
+        response_body: dict[str, Any] = self.request(  # type: ignore[assignment]
+            cmd, HttpMethod.POST, model=request_body
+        )
+        return model.TraceUpdateResult(**response_body)
 
     def retrieve_samples_by_query(
         self,

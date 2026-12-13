@@ -710,9 +710,12 @@ class TestCaseAbac(BaseCaseAbacTestCase):
         )
         assert not allowed
 
-    def test_is_allowed_rejects_unknown_right(self) -> None:
+    @pytest.mark.parametrize("is_full_access", [False, True])
+    def test_is_allowed_rejects_unknown_right(self, is_full_access: bool) -> None:
         abac = CaseAbac(
-            is_full_access=False, case_type_access_abacs={}, case_type_share_abacs={}
+            is_full_access=is_full_access,
+            case_type_access_abacs={},
+            case_type_share_abacs={},
         )
 
         with pytest.raises(exc.InvalidArgumentsError):

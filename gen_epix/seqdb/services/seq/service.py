@@ -2,8 +2,12 @@
 
 import datetime
 from collections.abc import Iterable
+from typing import Any
 from uuid import UUID
 
+from gen_epix.commondb.services.trace import keep_stored_traces
+from gen_epix.fastapp import BaseUnitOfWork, CrudCommand
+from gen_epix.fastapp.domain import Link
 from gen_epix.seqdb.domain import command, model
 from gen_epix.seqdb.domain.repository import BaseSeqRepository
 from gen_epix.seqdb.domain.service import BaseSeqService
@@ -98,7 +102,26 @@ from gen_epix.seqdb.services.seq.upload import seq_service_upload_samples
 
 
 class SeqService(BaseSeqService):
-    """Encapsulates seqdb commands through specialized service operations."""
+    """Encapsulates seqdb commands through specialized service operations.
+
+    CRUD updates keep the stored trace fields of samples.
+    """
+
+    def crud_repository(
+        self,
+        uow: BaseUnitOfWork,
+        cmd: CrudCommand,
+        links: dict[int, Link] | None = None,
+    ) -> Any:
+        """Keep the stored traces on a CRUD update of samples, then run the CRUD.
+
+        See `keep_stored_traces`.
+        """
+        if isinstance(cmd, command.SampleCrudCommand):
+            keep_stored_traces(
+                self, uow, cmd, ["omopdb_specimen_trace", "casedb_case_trace"]
+            )
+        return super().crud_repository(uow, cmd, links=links)
 
     def upload_samples(
         self,

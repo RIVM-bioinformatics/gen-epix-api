@@ -73,10 +73,19 @@ def test_role_permission_sets_include_common_permissions(role: Role) -> None:
     )
 
 
-def test_role_permission_sets_guest_adds_nothing_to_common() -> None:
-    assert (
-        RoleGenerator.ROLE_PERMISSION_SETS[Role.GUEST]
-        == RoleGenerator.COMMON_ROLE_PERMISSION_SETS[Role.GUEST]
+def test_role_permission_sets_guest_adds_ref_data_access_to_common() -> None:
+    assert RoleGenerator.ROLE_PERMISSION_SETS[
+        Role.GUEST
+    ] == RoleGenerator.COMMON_ROLE_PERMISSION_SETS[Role.GUEST] | {
+        (command.RetrieveRefDataAccessCommand, PermissionTypeSet.E)
+    }
+
+
+def test_retrieve_ref_data_access_is_executable_by_all_roles() -> None:
+    permission = (command.RetrieveRefDataAccessCommand, PermissionType.EXECUTE)
+
+    assert all(
+        permission in RoleGenerator.ROLE_PERMISSIONS[role] for role in HIERARCHY_ROLES
     )
 
 

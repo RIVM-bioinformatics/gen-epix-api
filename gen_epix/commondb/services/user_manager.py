@@ -1,7 +1,7 @@
 """Implement commondb identity resolution, root bootstrap, and user provisioning."""
 
 import datetime
-from typing import Any
+from typing import Any, ClassVar
 from uuid import UUID
 
 from gen_epix.commondb.app_impl_details import AppImplDetails
@@ -22,7 +22,7 @@ class UserManager(BaseUserManager):
     """Encapsulates authenticated-user resolution and automatic user creation."""
 
     DEFAULT_KEY_CLAIM = "__key__"
-    DEFAULT_NAME_CLAIMS: list[str | list[str]] = [
+    DEFAULT_NAME_CLAIMS: ClassVar[list[str | list[str]]] = [
         "name",
         ["first_name", "last_name"],
         "preferred_username",
@@ -360,10 +360,10 @@ class UserManager(BaseUserManager):
                     Timestamp expressed with the UTC timezone.
                 """
                 if x.tzinfo is None:
-                    return x.replace(tzinfo=datetime.timezone.utc)
-                return x.astimezone(datetime.timezone.utc)
+                    return x.replace(tzinfo=datetime.UTC)
+                return x.astimezone(datetime.UTC)
 
-            timestamp = datetime.datetime.now(datetime.timezone.utc)
+            timestamp = datetime.datetime.now(datetime.UTC)
 
             # At least one invitation exists matching the criteria
             user_invitations = [

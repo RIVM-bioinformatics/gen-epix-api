@@ -38,6 +38,7 @@ class BaseSeqdbService(BaseService):
             self.retrieve_genetic_sequence_fasta_by_id,
         )
         f(seqdb_command.UploadSamplesCommand, self.upload_samples)
+        f(seqdb_command.AddSampleTracesCommand, self.add_sample_traces)
         f(seqdb_command.CreateFileCommand, self.create_file)
         f(seqdb_command.ProtocolCrudCommand, self.crud)
         f(seqdb_command.ReadSetCrudCommand, self.crud)
@@ -104,6 +105,25 @@ class BaseSeqdbService(BaseService):
         Raises:
             NotImplementedError: Always, until a concrete service implements
                 the upload.
+        """
+        raise NotImplementedError()
+
+    @abc.abstractmethod
+    def add_sample_traces(
+        self,
+        cmd: seqdb_command.AddSampleTracesCommand,
+    ) -> seqdb_model.TraceUpdateResult:
+        """Add entries to the trace fields of existing seqdb samples.
+
+        Args:
+            cmd: Command with the trace entries to add, per sample ID.
+
+        Returns:
+            The requested sample IDs, split into updated, unchanged and missing.
+
+        Raises:
+            NotImplementedError: Always, until a concrete service implements
+                the operation.
         """
         raise NotImplementedError()
 

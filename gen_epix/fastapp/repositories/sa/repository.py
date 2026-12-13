@@ -13,7 +13,8 @@ from sqlalchemy.engine import make_url
 from sqlalchemy.exc import ArgumentError, SAWarning
 from sqlalchemy.orm import Session, sessionmaker
 
-import gen_epix.fastapp.exc as exc
+from gen_epix.fastapp import exc
+from gen_epix.fastapp._thread_state import ThreadStack
 from gen_epix.fastapp.domain.entity import Entity
 from gen_epix.fastapp.enum import CrudOperation, IsolationLevel, IsolationLevelSet
 from gen_epix.fastapp.model import Model
@@ -54,6 +55,7 @@ class SARepository(BaseRepository):
 
     DEFAULT_MAX_INSERT_BATCH_SIZE = 2000
     DEFAULT_MAX_PARAMETERS_IN_CLAUSE = 1000
+    DEFAULT_ISOLATION_LEVEL = IsolationLevel.SERIALIZABLE
 
     @classmethod
     def _process_repository_params(
@@ -370,7 +372,7 @@ class SARepository(BaseRepository):
         # These dialects report their supported levels without opening a connection.
         dialect = engine.dialect
         supported_levels = dialect.get_isolation_level_values(None)  # type: ignore[arg-type]
-        self._default_isolation_level: IsolationLevel = IsolationLevel.SERIALIZABLE
+        self._default_isolation_level = self.DEFAULT_ISOLATION_LEVEL
         self._session_maker_by_isolation_level: dict[IsolationLevel, sessionmaker] = {}
         for isolation_level in IsolationLevel:
             sa_isolation_level = isolation_level.get_sqlalchemy_value()
@@ -398,7 +400,7 @@ class SARepository(BaseRepository):
         # Initialize remaining properties
         self._mapper_by_model: dict[type[Any], BaseSAMapper] = {}
         self._mapper_by_row: dict[type[Any], BaseSAMapper] = {}
-        self._uow_context_stack: list[BaseUnitOfWork] = []
+        self._uow_state = ThreadStack[BaseUnitOfWork]()
 
         # Register mappers if necessary
         if register_mappers:
@@ -440,17 +442,18 @@ class SARepository(BaseRepository):
 
         Nests within the active UoW when already inside a context.
         """
-        if self._uow_context_stack:
+        stack = self._uow_state.stack
+        if stack:
             # Nested within another context -> reuse the session of that context
             if kwargs:
                 raise exc.RepositoryServiceError(
                     "b78b8c87",
                     "Cannot pass arguments when creating a nested UnitOfWork",
                 )
-            last_uow: SAUnitOfWork = self._uow_context_stack[-1]  # type: ignore[assignment]
+            last_uow = cast(SAUnitOfWork, stack[-1])
             return SAUnitOfWork(
                 last_uow.session,
-                context_stack=self._uow_context_stack,
+                context_stack=stack,
             )
         isolation_level: IsolationLevel = kwargs.pop(
             "isolation_level", self._default_isolation_level
@@ -462,7 +465,7 @@ class SARepository(BaseRepository):
                 expire_on_commit=expire_on_commit,
                 **kwargs,
             ),
-            context_stack=self._uow_context_stack,
+            context_stack=stack,
         )
 
     def get_session(
@@ -1773,13 +1776,21 @@ class SARepository(BaseRepository):
             sql_select = SARepository._select_with_id_join(
                 mapper, session, obj_ids, max_ids_in_clause=max_ids_in_clause
             )
+            rows = [x[0] for x in session.execute(sql_select).all()]
         else:
-            sql_select = select(row_class).where(
-                mapper.get_row_id_column().in_(obj_ids)
-            )
-
-        rows = session.execute(sql_select).all()
-        rows = [x[0] for x in rows]
+            # One IN per chunk of IDs, in the caller's session (and so in its
+            # transaction): SQL Server refuses a statement with more than 2100
+            # parameters, which a single IN over all IDs would exceed.
+            id_column = mapper.get_row_id_column()
+            rows = []
+            for chunk_start in range(0, len(obj_ids), max_ids_in_clause):
+                chunk_ids = obj_ids[chunk_start : chunk_start + max_ids_in_clause]
+                rows.extend(
+                    x[0]
+                    for x in session.execute(
+                        select(row_class).where(id_column.in_(chunk_ids))
+                    ).all()
+                )
         # Further process rows
         row_ids = [mapper.get_row_id(x) for x in rows]
         SARepository._in_session_verify_retrieved_ids(mapper, obj_ids, row_ids)

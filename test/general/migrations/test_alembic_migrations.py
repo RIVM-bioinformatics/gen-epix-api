@@ -305,3 +305,60 @@ def test_commondb_initial_migration_supports_sqlite(
 
         assert sa.inspect(connection).get_table_names() == []
     engine.dispose()
+
+
+def test_casedb_trace_migration_keeps_cohort_data(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Move case.cohort to omopdb_cohort_trace and back without losing values."""
+    migration = importlib.import_module(
+        "gen_epix.casedb.repositories.sa_alembic.versions."
+        "d45f59bb53f0_add_case_trace_fields"
+    )
+    engine = sa.create_engine("sqlite://")
+    with engine.connect() as connection:
+        connection.exec_driver_sql("ATTACH DATABASE ':memory:' AS \"case\"")
+        connection.exec_driver_sql(
+            'CREATE TABLE "case"."case" (id INTEGER PRIMARY KEY, cohort JSON)'
+        )
+        connection.execute(
+            sa.text('INSERT INTO "case"."case" (id, cohort) VALUES (:id, :cohort)'),
+            [
+                {"id": 1, "cohort": '{"c1": "d1"}'},
+                {"id": 2, "cohort": "{}"},
+                {"id": 3, "cohort": None},
+            ],
+        )
+        monkeypatch.setattr(
+            migration,
+            "op",
+            Operations(MigrationContext.configure(connection)),
+        )
+
+        migration.upgrade()
+        upgraded_columns = {
+            column["name"]
+            for column in sa.inspect(connection).get_columns("case", schema="case")
+        }
+        upgraded_rows = connection.execute(
+            sa.text(
+                'SELECT omopdb_cohort_trace, seqdb_sample_trace FROM "case"."case" '
+                "ORDER BY id"
+            )
+        ).all()
+
+        migration.downgrade()
+        downgraded_columns = {
+            column["name"]
+            for column in sa.inspect(connection).get_columns("case", schema="case")
+        }
+        downgraded_rows = connection.execute(
+            sa.text('SELECT cohort FROM "case"."case" ORDER BY id')
+        ).all()
+
+    engine.dispose()
+    assert upgraded_columns == {"id", "omopdb_cohort_trace", "seqdb_sample_trace"}
+    # NULL traces are backfilled as empty dicts, so the domain models can read them
+    assert upgraded_rows == [('{"c1": "d1"}', "{}"), ("{}", "{}"), ("{}", "{}")]
+    assert downgraded_columns == {"id", "cohort"}
+    assert downgraded_rows == [('{"c1": "d1"}',), ("{}",), ("{}",)]

@@ -65,11 +65,11 @@ def _crud_case_type_set_member_with_abac(
     | bool
     | None
 ):
-    """CaseTypeSetMember user command handling, ABAC applied."""
+    """CaseTypeSetMember user command handling, filtered to visible case types."""
     ref_data_access = get_ref_data_access_from_command(cmd)
     if ref_data_access is None or ref_data_access.is_full_access:
         # Special case: no policy (implies full access) or explicit full access
         return self.crud(cmd)  # type: ignore[return-value]
-    access_filter = ref_data_access.get_case_type_set_filter("case_type_set_id")
+    access_filter = ref_data_access.get_case_type_filter("case_type_id")
     # No cascade delete to force conscious decision to delete from other models
     return crud_with_access_filter(self, uow, cmd, access_filter)  # type: ignore[return-value]

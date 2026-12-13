@@ -35,7 +35,7 @@ class OrganizationService(BaseOrganizationService):
     # safe for invitations issued until about the year 9000.
     MAX_TIME_TO_LIVE: ClassVar[int] = 1000 * 365 * 24 * 3600
 
-    CACHE_INVALIDATION_COMMANDS: tuple[type[Command], ...] = (
+    CACHE_INVALIDATION_COMMANDS: ClassVar[tuple[type[Command], ...]] = (
         command.UserCrudCommand,
         command.UpdateUserCommand,
     )

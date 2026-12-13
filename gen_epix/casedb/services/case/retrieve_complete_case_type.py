@@ -2,14 +2,17 @@
 
 from uuid import UUID
 
-from gen_epix.casedb.domain import command, enum, model
+from gen_epix.casedb.domain import command, enum, exc, model
 from gen_epix.casedb.domain.policy import BaseCaseAbacPolicy
 from gen_epix.casedb.domain.repository.case import BaseCaseRepository
+from gen_epix.casedb.policies.pdp import PolicyDecisionPoint
 from gen_epix.casedb.services.case.base import BaseCaseService
 from gen_epix.fastapp.enum import CrudOperation
 from gen_epix.filter import UuidSetFilter
 
 
+# This flow assembles a complete metadata response from several related repositories.
+# pylint: disable=too-many-locals,too-many-statements
 def case_service_retrieve_complete_case_type(
     self: BaseCaseService,
     cmd: command.RetrieveCompleteCaseTypeCommand,
@@ -27,7 +30,18 @@ def case_service_retrieve_complete_case_type(
 
     Returns:
         Complete accessible case-type metadata and effective ABAC mappings.
+
+    Raises:
+        UnauthorizedAuthError: If the user does not have access to the requested case
+            type.
     """
+    # Check that the user has access to the CaseType
+    pdp: PolicyDecisionPoint = self.app.pdp  # type: ignore[assignment]
+    if not pdp.is_accessible_case_type(cmd, cmd.case_type_id):
+        raise exc.UnauthorizedAuthError(
+            "f37aacb0", "User does not have access to the specified case type."
+        )
+
     # TODO: many calls are inefficient,
     # retrieving first all objs and then filtering.
     # To be improved with e.g. CQS.
@@ -53,7 +67,6 @@ def case_service_retrieve_complete_case_type(
         case_type_access_abacs: dict[UUID, model.CaseTypeAccessAbac]
         case_type_share_abacs: dict[UUID, model.CaseTypeShareAbac]
         abac_col_ids: set[UUID]
-        abac_read_col_ids: set[UUID]
         if cmd.user is None:
             # Special case: no user -> treated as full access (actual ABAC still applies, which will require a valid user later)
             case_abac = model.CaseAbac(
@@ -81,7 +94,6 @@ def case_service_retrieve_complete_case_type(
                 ),
                 return_id=True,
             )
-            abac_read_col_ids = abac_col_ids
             data_collection_ids: list[UUID] = self.app.handle(
                 command.DataCollectionCrudCommand(
                     user=user,
@@ -116,12 +128,7 @@ def case_service_retrieve_complete_case_type(
             case_type_share_abacs = case_abac.case_type_share_abacs.get(
                 case_type_id, {}
             )
-            abac_col_ids = set()
-            abac_read_col_ids = set()
-            for x in case_type_access_abacs.values():
-                abac_read_col_ids.update(x.read_col_ids)
-                abac_col_ids.update(x.write_col_ids)
-            abac_col_ids.update(abac_read_col_ids)
+            abac_col_ids = case_abac.get_cols_with_any_rights(case_type_id)
 
         # Get etiologies
         if case_type.disease_id:
@@ -146,9 +153,9 @@ def case_service_retrieve_complete_case_type(
 
         # Get etiological agents
         if etiologies:
-            etiological_agent_ids = list(
+            etiological_agent_ids = [
                 x.etiological_agent_id for x in etiologies.values()
-            )
+            ]
             etiological_agents = self.app.handle(
                 command.EtiologicalAgentCrudCommand(
                     user=user,

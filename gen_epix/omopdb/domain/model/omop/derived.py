@@ -13,7 +13,7 @@ from datetime import date, datetime
 from typing import Any, ClassVar
 from uuid import UUID
 
-from pydantic import Field, field_validator
+from pydantic import Field, field_serializer, field_validator
 
 from gen_epix.commondb.domain.model import ModelNoId as Model
 from gen_epix.fastapp.domain import Entity, create_links
@@ -274,6 +274,21 @@ class Cohort(Model):
         default=None,
         description="User guidance:\nNot part of OMOP CDM. The primary key for this table.\nETL conventions:\nNone",
     )
+    casedb_case_trace: dict[UUID, UUID] = Field(
+        default_factory=dict,
+        description=r"User guidance:\nNot part of OMOP CDM. The casedb case(s) derived from this cohort, as {case_id: case_type_id}. Used to trace the cohort forward to casedb; the cases trace back through Case.omopdb_cohort_trace. UUID keys and values are serialized as strings.\nETL conventions:\nNone",
+    )
+
+    @field_validator("casedb_case_trace", mode="before")
+    @classmethod
+    def _validate_trace(cls, value: Any) -> Any:
+        """Read a missing (NULL) trace as an empty one."""
+        return {} if value is None else value
+
+    @field_serializer("casedb_case_trace", mode="plain")
+    def _serialize_trace(self, value: dict[UUID, UUID]) -> dict[str, str]:
+        """Serialize trace UUID keys and values as strings."""
+        return {str(x): str(y) for x, y in value.items()}
 
 
 class Episode(Model, DataLineageMixin):

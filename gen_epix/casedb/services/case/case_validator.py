@@ -8,7 +8,7 @@ import re
 from collections.abc import Callable
 from decimal import Decimal, InvalidOperation
 from itertools import combinations
-from typing import NoReturn, cast
+from typing import ClassVar, NoReturn, cast
 from uuid import UUID
 
 from gen_epix.casedb.domain import command, enum, model
@@ -68,7 +68,7 @@ class CaseValidator:
         organization_value_map: Normalized organization lookup values.
     """
 
-    N_DECIMALS: dict[ColType, int] = {
+    N_DECIMALS: ClassVar[dict[ColType, int]] = {
         ColType.DECIMAL_0: 0,
         ColType.DECIMAL_1: 1,
         ColType.DECIMAL_2: 2,
@@ -78,7 +78,7 @@ class CaseValidator:
         ColType.DECIMAL_6: 6,
     }
 
-    TIME_MATCHERS: dict[ColType, Callable] = {
+    TIME_MATCHERS: ClassVar[dict[ColType, Callable]] = {
         ColType.TIME_YEAR: lambda x: (
             x if x is None or TIME_YEAR_PATTERN.match(x) else NoReturn
         ),
@@ -96,7 +96,7 @@ class CaseValidator:
         ),
     }
     # Multipliers (from, to) for unit conversions
-    UNIT_PAIR_MULTIPLIER_MAP: dict[tuple[Unit, Unit], float] = {
+    UNIT_PAIR_MULTIPLIER_MAP: ClassVar[dict[tuple[Unit, Unit], float]] = {
         (Unit.YEAR, Unit.QUARTER): 4.0,
         (Unit.YEAR, Unit.MONTH): 12.0,
         (Unit.YEAR, Unit.WEEK): 365.25 / 7.0,
@@ -118,7 +118,7 @@ class CaseValidator:
         (Unit.DAY, Unit.MONTH): 12.0 / 365.25,
         (Unit.DAY, Unit.WEEK): 1.0 / 7.0,
     }
-    COL_TYPE_TO_TIME_UNIT: dict[ColType, TimeUnit] = {
+    COL_TYPE_TO_TIME_UNIT: ClassVar[dict[ColType, TimeUnit]] = {
         ColType.TIME_YEAR: TimeUnit.YEAR,
         ColType.TIME_QUARTER: TimeUnit.QUARTER,
         ColType.TIME_MONTH: TimeUnit.MONTH,

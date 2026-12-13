@@ -4,7 +4,7 @@ The manager builds the root fallback user and optional automatically created
 user defaults from application configuration and organization/RBAC services.
 """
 
-from typing import Any
+from typing import Any, ClassVar
 from uuid import UUID
 
 from gen_epix.commondb.domain import model
@@ -17,9 +17,9 @@ from gen_epix.fastapp.user_manager import BaseUserManager as ServiceUserManager
 class BaseUserManager(ServiceUserManager):
     """Encapsulates user resolution and configuration validation."""
 
-    DEFAULT_KEY_CLAIM = "__key__"
+    DEFAULT_KEY_CLAIM: ClassVar[str] = "__key__"
 
-    DEFAULT_NAME_CLAIMS: list[str | list[str]] = [
+    DEFAULT_NAME_CLAIMS: ClassVar[list[str | list[str]]] = [
         "name",
         ["first_name", "last_name"],
         "preferred_username",

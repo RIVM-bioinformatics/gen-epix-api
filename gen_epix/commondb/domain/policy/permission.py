@@ -5,6 +5,7 @@ and permissions that domain-specific applications can map to their own enums.
 """
 
 from enum import Enum
+from typing import ClassVar
 
 from gen_epix import fastapp
 from gen_epix.commondb.domain import command
@@ -37,12 +38,12 @@ NO_RBAC_PERMISSIONS: set[tuple[type[fastapp.Command], PermissionType]] = {
 class RoleGenerator:
     """Encapsulates reusable commondb roles, permission sets, and hierarchy mappings."""
 
-    COMMON_ROLE_ENUM_MAP: dict[Role, Enum] = {x: x for x in Role}
+    COMMON_ROLE_ENUM_MAP: ClassVar[dict[Role, Enum]] = {x: x for x in Role}
 
-    EXTRA_ROLE_SET_MAP: dict[Enum, set[Enum]] = {}
+    EXTRA_ROLE_SET_MAP: ClassVar[dict[Enum, set[Enum]]] = {}
 
-    ROLE_PERMISSION_SETS: dict[
-        Enum, set[tuple[type[fastapp.Command], PermissionTypeSet]]
+    ROLE_PERMISSION_SETS: ClassVar[
+        dict[Enum, set[tuple[type[fastapp.Command], PermissionTypeSet]]]
     ] = {
         # TODO: remove UPDATE from association objects that do not have properties of their own such as CaseTypeSetMember
         Role.APP_ADMIN: {
@@ -126,7 +127,7 @@ class RoleGenerator:
 
     # Tree hierarchy of roles: each role can do everything the roles below it can do.
     # Hierarchy described here per role with union of all roles below it.
-    ROLE_HIERARCHY: dict[Enum, set[Enum]] = {
+    ROLE_HIERARCHY: ClassVar[dict[Enum, set[Enum]]] = {
         Role.ROOT: {
             Role.APP_ADMIN,
             Role.ORG_ADMIN,

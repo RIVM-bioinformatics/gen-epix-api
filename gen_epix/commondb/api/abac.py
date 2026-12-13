@@ -1,6 +1,6 @@
 """Create transport-only API endpoints for commondb ABAC commands."""
 
-from collections.abc import Callable
+from collections.abc import Callable, Hashable
 from typing import Any, NoReturn
 
 from fastapi import APIRouter, FastAPI
@@ -14,7 +14,7 @@ from gen_epix.fastapp.api import CrudEndpointGenerator
 def create_abac_endpoints(
     router: APIRouter | FastAPI,
     app: App,
-    service_type: enum.ServiceType = enum.ServiceType.ABAC,
+    service_type: Hashable = enum.ServiceType.ABAC,
     handle_exception: Callable[[str, Any, Exception], NoReturn] | None = None,
     **_kwargs: Any,
 ) -> None:
@@ -40,7 +40,7 @@ def create_abac_endpoints(
         name="RetrieveOrganizationAdminNameEmailsCommand",
         description=command.RetrieveOrganizationAdminNameEmailsCommand.__doc__,
     )
-    async def retrieve_organization_admin_name_emails(
+    def retrieve_organization_admin_name_emails(
         user: registered_user_dependency,  # type: ignore[valid-type]
     ) -> list[model.UserNameEmail]:
         """Retrieve names and email addresses of the user's organization admins."""

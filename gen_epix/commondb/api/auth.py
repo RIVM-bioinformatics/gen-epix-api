@@ -1,6 +1,6 @@
 """Create transport-only API endpoints for commondb authentication commands."""
 
-from collections.abc import Callable
+from collections.abc import Callable, Hashable
 from functools import partial
 from typing import Any, NoReturn
 
@@ -16,7 +16,7 @@ from gen_epix.fastapp.api import CrudEndpointGenerator
 def create_auth_endpoints(
     router: APIRouter | FastAPI,
     app: App,
-    service_type: enum.ServiceType = enum.ServiceType.AUTH,
+    service_type: Hashable = enum.ServiceType.AUTH,
     handle_exception: Callable[[str, Any, Exception], NoReturn] | None = None,
     **kwargs: Any,
 ) -> None:
@@ -41,7 +41,7 @@ def create_auth_endpoints(
         name="IdentityProvider",
         description="Get all public identity providers",
     )
-    async def identity_providers__get_all() -> list[model.IdentityProvider]:
+    def identity_providers__get_all() -> list[model.IdentityProvider]:
         """Retrieve publicly available identity-provider configuration."""
         try:
             cmd = command.GetIdentityProvidersCommand(user=None, public=True)

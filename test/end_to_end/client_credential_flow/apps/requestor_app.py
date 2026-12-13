@@ -5,7 +5,7 @@ This module contains the RequestorApp client that requests access tokens and cal
 """
 
 import logging
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 
 import httpx
 import jwt
@@ -24,7 +24,7 @@ class RequestorApp:
         self.client_id = client_id
         self.client_secret = client_secret
         self.oauth_discovery_url = oauth_discovery_url
-        self.oauth_idp_client: "OauthIdpClient | None" = None
+        self.oauth_idp_client: OauthIdpClient | None = None
         self._initialize_oauth_idp_client()
 
     def _initialize_oauth_idp_client(self) -> None:
@@ -79,7 +79,7 @@ class RequestorApp:
     def create_invalid_token(self, audience: str) -> str:
         """Create a properly formatted but invalid JWT token for testing."""
         # Create a token with invalid signature
-        now = datetime.now(timezone.utc)
+        now = datetime.now(UTC)
         payload: dict[str, str | int] = {
             "iss": "http://localhost:9000",
             "sub": self.client_id,
@@ -90,5 +90,7 @@ class RequestorApp:
         }
 
         # Use a dummy secret to create an invalid signature
-        invalid_token = jwt.encode(payload, "invalid-secret", algorithm="HS256")
+        invalid_token = jwt.encode(
+            payload, "invalid-secret-that-is-long-enough", algorithm="HS256"
+        )
         return invalid_token

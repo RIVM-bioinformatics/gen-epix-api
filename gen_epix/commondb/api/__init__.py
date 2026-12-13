@@ -37,6 +37,9 @@ from gen_epix.commondb.api.system_schema import (
     LicensesResponseBody as LicensesResponseBody,
 )
 from gen_epix.commondb.api.system_schema import LogRequestBody as LogRequestBody
+from gen_epix.commondb.api.trace_schema import (
+    AddTracesRequestBody as AddTracesRequestBody,
+)
 
 if TYPE_CHECKING:
     from gen_epix.commondb.api.auth import (

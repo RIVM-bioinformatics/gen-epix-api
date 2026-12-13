@@ -11,7 +11,7 @@ from __future__ import annotations
 import itertools
 import json
 from collections.abc import Callable, Hashable
-from typing import Any, get_type_hints
+from typing import Any, ClassVar, get_type_hints
 from uuid import UUID
 
 from fastapi import APIRouter, FastAPI, status
@@ -30,11 +30,7 @@ from gen_epix.fastapp.enum import (
     StringCasing,
 )
 from gen_epix.fastapp.model import Permission
-from gen_epix.filter import (
-    CompositeFilter,
-    Filter,
-    FilterUnion,
-)
+from gen_epix.filter import CompositeFilter, Filter, FilterUnion
 
 _USER_DEPENDENCY_REQUIRED = "User dependency must be provided"
 _READ_API_MODEL_REQUIRED = "Read API model class must be provided"
@@ -67,12 +63,12 @@ class CrudEndpointGenerator:
     enforced by the command policies and handlers invoked through ``App.handle``.
     """
 
-    DEFAULT_BATCH_ROUTE_SUFFIX = literal.DEFAULT_BATCH_ROUTE_SUFFIX
-    DEFAULT_QUERY_ROUTE_SUFFIX = literal.DEFAULT_QUERY_ROUTE_SUFFIX
-    DEFAULT_IDS_ROUTE_SUFFIX = literal.DEFAULT_IDS_ROUTE_SUFFIX
-    DEFAULT_EXISTS_ROUTE_SUFFIX = literal.DEFAULT_EXISTS_ROUTE_SUFFIX
+    DEFAULT_BATCH_ROUTE_SUFFIX: ClassVar[str] = literal.DEFAULT_BATCH_ROUTE_SUFFIX
+    DEFAULT_QUERY_ROUTE_SUFFIX: ClassVar[str] = literal.DEFAULT_QUERY_ROUTE_SUFFIX
+    DEFAULT_IDS_ROUTE_SUFFIX: ClassVar[str] = literal.DEFAULT_IDS_ROUTE_SUFFIX
+    DEFAULT_EXISTS_ROUTE_SUFFIX: ClassVar[str] = literal.DEFAULT_EXISTS_ROUTE_SUFFIX
 
-    CRUD_OPERATION_TO_ENDPOINT_TYPE: dict[CrudOperation, CrudEndpointType] = {
+    CRUD_OPERATION_TO_ENDPOINT_TYPE: ClassVar[dict[CrudOperation, CrudEndpointType]] = {
         CrudOperation.READ_ALL: CrudEndpointType.GET_ALL,
         CrudOperation.READ_SOME: CrudEndpointType.GET_SOME,
         CrudOperation.READ_ONE: CrudEndpointType.GET_ONE,
@@ -86,7 +82,7 @@ class CrudEndpointGenerator:
         CrudOperation.EXISTS_ONE: CrudEndpointType.GET_EXISTS_ONE,
         CrudOperation.EXISTS_SOME: CrudEndpointType.GET_EXISTS_SOME,
     }
-    CRUD_ENDPOINT_TYPE_ORDER: list[CrudEndpointType] = [
+    CRUD_ENDPOINT_TYPE_ORDER: ClassVar[list[CrudEndpointType]] = [
         CrudEndpointType.GET_ALL,
         CrudEndpointType.DELETE_ALL,
         CrudEndpointType.POST_QUERY,
@@ -148,9 +144,11 @@ class CrudEndpointGenerator:
         if read_api_model_class is None:
             raise ValueError(_READ_API_MODEL_REQUIRED)
 
-        async def endpoint_function(
-            user: user_dependency, limit: int | None = None, offset: int | None = None
-        ) -> Any:  # type: ignore[valid-type]
+        def endpoint_function(
+            user: user_dependency,  # type: ignore[valid-type]
+            limit: int | None = None,
+            offset: int | None = None,
+        ) -> Any:
             """Endpoint function."""
             obj_ids = None
             try:
@@ -211,7 +209,7 @@ class CrudEndpointGenerator:
         if read_api_model_class is None:
             raise ValueError(_READ_API_MODEL_REQUIRED)
 
-        async def endpoint_function(user: user_dependency, ids: str) -> Any:  # type: ignore[valid-type]
+        def endpoint_function(user: user_dependency, ids: str) -> Any:  # type: ignore[valid-type]
             """Endpoint function."""
             obj_ids, invalid_obj_ids = CrudEndpointGenerator.convert_ids_string_to_list(
                 id_class, ids
@@ -278,7 +276,7 @@ class CrudEndpointGenerator:
             raise ValueError(_USER_DEPENDENCY_REQUIRED)
         id_class = route.id_class
 
-        async def endpoint_function(user: user_dependency, ids: str) -> Any:  # type: ignore[valid-type]
+        def endpoint_function(user: user_dependency, ids: str) -> Any:  # type: ignore[valid-type]
             """Endpoint function."""
             obj_ids, invalid_obj_ids = CrudEndpointGenerator.convert_ids_string_to_list(
                 id_class, ids
@@ -359,7 +357,7 @@ class CrudEndpointGenerator:
             raise ValueError(_READ_API_MODEL_REQUIRED)
         id_class = route.id_class
 
-        async def endpoint_function(
+        def endpoint_function(
             user: user_dependency,  # type: ignore[valid-type]
             filter: FilterUnion | CompositeFilter,
             limit: int | None = None,
@@ -429,7 +427,7 @@ class CrudEndpointGenerator:
         if read_api_model_class is None:
             raise ValueError(_READ_API_MODEL_REQUIRED)
 
-        async def endpoint_function(
+        def endpoint_function(
             user: user_dependency,  # type: ignore[valid-type]
             object_id: id_class,  # type: ignore[valid-type]
         ) -> Any:
@@ -483,7 +481,7 @@ class CrudEndpointGenerator:
             raise ValueError(_USER_DEPENDENCY_REQUIRED)
         id_class = route.id_class
 
-        async def endpoint_function(
+        def endpoint_function(
             user: user_dependency,  # type: ignore[valid-type]
             object_id: id_class,  # type: ignore[valid-type]
         ) -> Any:
@@ -537,8 +535,8 @@ class CrudEndpointGenerator:
             raise ValueError(_READ_API_MODEL_REQUIRED)
         id_class = route.id_class
 
-        async def endpoint_function(
-            user: user_dependency,
+        def endpoint_function(
+            user: user_dependency,  # type: ignore[valid-type]
             create_obj: create_api_model_class,  # type: ignore[valid-type]
         ) -> Any:
             """Endpoint function."""
@@ -607,8 +605,8 @@ class CrudEndpointGenerator:
             raise ValueError(_READ_API_MODEL_REQUIRED)
         id_class = route.id_class
 
-        async def endpoint_function(
-            user: user_dependency,
+        def endpoint_function(
+            user: user_dependency,  # type: ignore[valid-type]
             create_objs: list[create_api_model_class],  # type: ignore[valid-type]
         ) -> Any:
             """Endpoint function."""
@@ -686,7 +684,7 @@ class CrudEndpointGenerator:
         if read_api_model_class is None:
             raise ValueError(_READ_API_MODEL_REQUIRED)
 
-        async def endpoint_function(
+        def endpoint_function(
             user: user_dependency,  # type: ignore[valid-type]
             object_id: id_class,  # type: ignore[valid-type]
             update_obj: create_api_model_class,  # type: ignore[valid-type]
@@ -760,7 +758,7 @@ class CrudEndpointGenerator:
             raise ValueError(_READ_API_MODEL_REQUIRED)
         id_class = route.id_class
 
-        async def endpoint_function(
+        def endpoint_function(
             user: user_dependency,  # type: ignore[valid-type]
             update_objs: list[create_api_model_class],  # type: ignore[valid-type]
         ) -> Any:
@@ -814,7 +812,7 @@ class CrudEndpointGenerator:
             raise ValueError(_USER_DEPENDENCY_REQUIRED)
         id_class = route.id_class
 
-        async def endpoint_function(user: user_dependency, object_id: id_class) -> Any:  # type: ignore[valid-type]
+        def endpoint_function(user: user_dependency, object_id: id_class) -> Any:  # type: ignore[valid-type]
             # TODO: distinguish between soft and hard delete through hard_delete:
             #  bool = False parameter
             """Endpoint function."""
@@ -860,7 +858,7 @@ class CrudEndpointGenerator:
             raise ValueError(_USER_DEPENDENCY_REQUIRED)
         id_class = route.id_class
 
-        async def endpoint_function(user: user_dependency) -> Any:  # type: ignore[valid-type]
+        def endpoint_function(user: user_dependency) -> Any:  # type: ignore[valid-type]
             """Endpoint function."""
             obj_ids = None
             try:
@@ -907,7 +905,7 @@ class CrudEndpointGenerator:
             raise ValueError(_USER_DEPENDENCY_REQUIRED)
         id_class = route.id_class
 
-        async def endpoint_function(
+        def endpoint_function(
             user: user_dependency,  # type: ignore[valid-type]
             ids: str,
         ) -> Any:

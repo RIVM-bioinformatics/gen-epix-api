@@ -236,8 +236,8 @@ class TestRegisterHandlers:
                 "retrieve_cases_by_query",
             ),
             (
-                command.RetrieveCaseCohortLinksByCaseTypeCommand,
-                "retrieve_case_cohort_links_by_case_type",
+                command.RetrieveCaseOmopdbCohortTracesByCaseTypeCommand,
+                "retrieve_case_omopdb_cohort_traces_by_case_type",
             ),
             (command.RetrieveCasesByIdCommand, "retrieve_cases_by_id"),
             (

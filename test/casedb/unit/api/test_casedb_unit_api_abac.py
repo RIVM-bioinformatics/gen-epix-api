@@ -1,9 +1,14 @@
 """Unit tests for the casedb ABAC endpoint registration adapter."""
 
+from uuid import uuid4
+
 import pytest
+from fastapi import APIRouter
+from fastapi.routing import APIRoute
 
 from gen_epix.casedb.api import abac as casedb_abac
-from gen_epix.casedb.domain import enum
+from gen_epix.casedb.domain import command, enum, model
+from gen_epix.commondb.domain.model.organization import User
 from test.util.mock_compat import Mock, patch
 
 
@@ -54,3 +59,42 @@ def test_factory_exception_propagates(common_factory) -> None:
 
     with pytest.raises(RuntimeError, match="boom"):
         casedb_abac.create_abac_endpoints(Mock(), Mock())
+
+
+def test_retrieve_ref_data_access_endpoint_dispatches_command(
+    common_factory, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Dispatch the authenticated user through the reference-access command."""
+    app = Mock()
+    app.impl.registered_user_dependency = str
+    router = APIRouter()
+    user = User(
+        id=uuid4(),
+        key="test@example.com",
+        email="test@example.com",
+        roles={"ORG_USER"},
+        organization_id=uuid4(),
+        is_active=True,
+    )
+    access = model.RefDataAccess(user_id=None, is_full_access=True)
+    handle_exception = Mock()
+    handle_command = Mock(return_value=access)
+    monkeypatch.setattr(casedb_abac, "handle_command", handle_command)
+
+    casedb_abac.create_abac_endpoints(router, app, handle_exception)
+
+    endpoint = next(
+        route.endpoint
+        for route in router.routes
+        if isinstance(route, APIRoute) and route.path == "/retrieve/ref_data_access"
+    )
+    assert endpoint(user=user) is access
+
+    input_command = handle_command.call_args.kwargs["input_command"]
+    assert isinstance(input_command, command.RetrieveRefDataAccessCommand)
+    assert input_command.user is user
+    handle_command.assert_called_once()
+    assert handle_command.call_args.kwargs["app"] is app
+    assert handle_command.call_args.kwargs["user"] is user
+    assert handle_command.call_args.kwargs["input_handle_exception"] is handle_exception
+    assert handle_command.call_args.kwargs["input_command"] is input_command

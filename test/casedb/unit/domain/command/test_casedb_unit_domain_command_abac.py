@@ -2,7 +2,8 @@
 
 import pytest
 
-from gen_epix.casedb.domain import model
+from gen_epix.casedb.domain import command as casedb_command
+from gen_epix.casedb.domain import enum, model
 from gen_epix.casedb.domain.command import abac
 from gen_epix.commondb.domain.command import CrudCommand
 from gen_epix.fastapp.enum import CrudOperation
@@ -44,6 +45,14 @@ def test_commands_map_to_distinct_models() -> None:
     """Each command targets a different policy model."""
     model_classes = [pair.values[1] for pair in COMMAND_MODEL_PAIRS]
     assert len(set(model_classes)) == len(COMMAND_MODEL_PAIRS)
+
+
+def test_retrieve_ref_data_access_is_registered_for_abac_service() -> None:
+    """Expose the reference-access retrieval command through the ABAC service."""
+    assert (
+        casedb_command.RetrieveRefDataAccessCommand
+        in casedb_command.COMMANDS_BY_SERVICE_TYPE[enum.ServiceType.ABAC]
+    )
 
 
 @pytest.mark.parametrize("command_class, model_class", COMMAND_MODEL_PAIRS)

@@ -6,7 +6,7 @@ response conversion, streaming, and command-specific timeouts.
 
 import base64
 from collections.abc import Iterable
-from typing import Any
+from typing import Any, ClassVar
 from uuid import UUID
 
 from gen_epix.casedb import api
@@ -31,7 +31,7 @@ class CasedbClient(CommondbClient):
 
     DEFAULT_OAUTH_TOKEN_REFRESH_MARGIN = 60  # seconds
 
-    ROUTE_MAP: dict[type[Command], str] = {
+    ROUTE_MAP: ClassVar[dict[type[Command], str]] = {
         command.DeleteAllOperationalDataCommand: "/operational_data",
         command.DeleteAllRefDataCommand: "/ref_data",
         command.UploadCasesCommand: "/upload/cases",
@@ -39,10 +39,11 @@ class CasedbClient(CommondbClient):
             "/update_case_created_in_data_collection"
         ),
         command.RetrieveCasesByQueryCommand: "/retrieve/case_ids_by_query",
-        command.RetrieveCaseCohortLinksByCaseTypeCommand: "/retrieve/case_cohort_links_by_case_type",
+        command.RetrieveCaseOmopdbCohortTracesByCaseTypeCommand: "/retrieve/case_omopdb_cohort_traces_by_case_type",
         command.CaseTypeSetCaseTypeUpdateAssociationCommand: "/case_type_sets",
         command.ColSetColUpdateAssociationCommand: "/col_sets",
         command.RetrieveCompleteCaseTypeCommand: "/complete_case_types",
+        command.RetrieveRefDataAccessCommand: "/retrieve/ref_data_access",
         command.CreateCaseSetCommand: "/create/case_set",
         command.RetrieveCaseSetStatsCommand: "/retrieve/case_set_stats",
         command.RetrieveCaseTypeStatsCommand: "/retrieve/case_type_stats",
@@ -62,7 +63,7 @@ class CasedbClient(CommondbClient):
         command.DiseaseEtiologicalAgentUpdateAssociationCommand: "/diseases",
     }
 
-    DEFAULT_HTTP_TIMEOUTS: dict[type[Command], float] = {
+    DEFAULT_HTTP_TIMEOUTS: ClassVar[dict[type[Command], float]] = {
         command.DeleteAllOperationalDataCommand: 300.0,
         command.DeleteAllRefDataCommand: 300.0,
         command.UploadCasesCommand: 45.0,
@@ -97,8 +98,8 @@ class CasedbClient(CommondbClient):
             self.retrieve_cases_by_query,
         )
         self.register_handler(
-            command.RetrieveCaseCohortLinksByCaseTypeCommand,
-            self.retrieve_case_cohort_links_by_case_type,
+            command.RetrieveCaseOmopdbCohortTracesByCaseTypeCommand,
+            self.retrieve_case_omopdb_cohort_traces_by_case_type,
         )
         self.register_handler(
             command.CaseTypeSetCaseTypeUpdateAssociationCommand,
@@ -111,6 +112,10 @@ class CasedbClient(CommondbClient):
         self.register_handler(
             command.RetrieveCompleteCaseTypeCommand,
             self.retrieve_complete_case_type,
+        )
+        self.register_handler(
+            command.RetrieveRefDataAccessCommand,
+            self.retrieve_ref_data_access,
         )
         self.register_handler(command.CreateCaseSetCommand, self.create_case_set)
         self.register_handler(
@@ -156,12 +161,12 @@ class CasedbClient(CommondbClient):
             self.disease_etiological_agent_update_association,
         )
 
-    def retrieve_case_cohort_links_by_case_type(
+    def retrieve_case_omopdb_cohort_traces_by_case_type(
         self,
-        cmd: command.RetrieveCaseCohortLinksByCaseTypeCommand,
-    ) -> list[model.CaseCohortLink]:
-        """Retrieve cohort links for a given case type."""
-        request_body = api.RetrieveCaseCohortLinksByCaseTypeRequestBody(
+        cmd: command.RetrieveCaseOmopdbCohortTracesByCaseTypeCommand,
+    ) -> list[model.CaseOmopdbCohortTrace]:
+        """Retrieve the omopdb cohort traces of a given case type."""
+        request_body = api.RetrieveCaseOmopdbCohortTracesByCaseTypeRequestBody(
             case_type_id=cmd.case_type_id,
             include_missing=cmd.include_missing,
         )
@@ -170,7 +175,7 @@ class CasedbClient(CommondbClient):
             HttpMethod.POST,
             model=request_body,
         )
-        return [model.CaseCohortLink(**x) for x in response_body]
+        return [model.CaseOmopdbCohortTrace(**x) for x in response_body]
 
     def retrieve_cases_by_query(
         self,
@@ -250,6 +255,15 @@ class CasedbClient(CommondbClient):
             cmd, HttpMethod.GET, params={"case_type_id": str(cmd.case_type_id)}
         )
         return model.CompleteCaseType(**response_body)
+
+    def retrieve_ref_data_access(
+        self, cmd: command.RetrieveRefDataAccessCommand
+    ) -> model.RefDataAccess:
+        """Retrieve the user's effective reference-data access."""
+        response_body: dict[str, Any] = self.request(  # type: ignore[assignment]
+            cmd, HttpMethod.GET
+        )
+        return model.RefDataAccess(**response_body)
 
     def create_case_set(self, cmd: command.CreateCaseSetCommand) -> model.CaseSet:
         """Create a new case set."""

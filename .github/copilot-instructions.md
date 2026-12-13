@@ -21,8 +21,8 @@ is intentionally duplicated for that surface; `AGENTS.md` remains authoritative:
   a backend-specific difference is justified. Do not treat the no-IDP `NONE`
   mode as production-equivalent authentication.
 - Require focused tests or other targeted verification for affected behavior.
-  For authorization or repository changes, check policy-phase/security impact
-  and backend parity respectively.
+  For authorization changes, check policy-phase/security impact. For changes to
+  repositories or to what is stored, check backend parity.
 
 ## Copilot-specific behavior
 

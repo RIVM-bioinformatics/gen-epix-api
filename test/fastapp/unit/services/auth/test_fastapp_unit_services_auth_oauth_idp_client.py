@@ -3,7 +3,7 @@ import base64
 import json
 import logging
 import time
-from typing import Any
+from typing import Any, ClassVar
 from uuid import UUID
 
 import httpx
@@ -728,8 +728,8 @@ class TestVerifyTokenLeeway(BaseOauthIdpClientTestCase):
     "TC-SEC-25-01", "TC-SEC-25-02", "TC-SEC-28-01", "TC-OWA-07-07"
 )
 class TestOauthIdpClientIntrospection:
-    CLIENT: OauthIdpClient
-    TOKEN: str
+    CLIENT: ClassVar[OauthIdpClient]
+    TOKEN: ClassVar[str]
 
     @classmethod
     def setup_class(cls) -> None:

@@ -16,7 +16,7 @@ from gen_epix.casedb.domain.model.case.non_persistable import (
     BaseCaseRights as BaseCaseRights,
 )
 from gen_epix.casedb.domain.model.case.non_persistable import (
-    CaseCohortLink as CaseCohortLink,
+    CaseOmopdbCohortTrace as CaseOmopdbCohortTrace,
 )
 from gen_epix.casedb.domain.model.case.non_persistable import CaseQuery as CaseQuery
 from gen_epix.casedb.domain.model.case.non_persistable import (
