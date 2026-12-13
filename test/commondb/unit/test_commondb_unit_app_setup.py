@@ -8,13 +8,15 @@ from gen_epix.commondb import app_setup
 from test.util.mock_compat import Mock
 
 
-def test_create_fast_api_does_not_mutate_openapi_kwargs(monkeypatch) -> None:
+def test_create_fast_api_does_not_mutate_openapi_kwargs(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
     """Keep both caller-owned OpenAPI mappings unchanged during setup."""
     captured_openapi_kwargs = {}
 
     def create_custom_openapi_function(get_open_api_kwargs, **kwargs):
         captured_openapi_kwargs.update(get_open_api_kwargs)
-        return lambda: {}
+        return dict
 
     monkeypatch.setattr(
         app_setup, "create_custom_openapi_function", create_custom_openapi_function
@@ -92,7 +94,7 @@ def test_create_fast_api_answers_validation_error_in_route_with_422() -> None:
     ],
 )
 def test_create_fast_api_sends_default_cache_control_under_its_standard_name(
-    monkeypatch, path: str, header_block: str
+    monkeypatch: pytest.MonkeyPatch, path: str, header_block: str
 ) -> None:
     """Send the default no-cache, no-store policy as a Cache-Control header.
 
