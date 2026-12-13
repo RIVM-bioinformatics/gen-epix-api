@@ -37,7 +37,7 @@ class AbacService(BaseAbacService):
     after commands that can change those effective rights.
     """
 
-    CACHE_INVALIDATION_COMMANDS: tuple[type[Command], ...] = (
+    CACHE_INVALIDATION_COMMANDS: ClassVar[tuple[type[Command], ...]] = (
         command.UserAccessCasePolicyCrudCommand,
         command.UserShareCasePolicyCrudCommand,
         command.OrganizationAccessCasePolicyCrudCommand,

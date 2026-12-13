@@ -2,6 +2,7 @@ import os
 import sys
 from datetime import datetime, timezone
 from pathlib import Path
+from typing import ClassVar
 
 import fire
 
@@ -15,7 +16,7 @@ from gen_epix.commondb.domain.util import set_env_variables
 
 
 class Run:
-    APP_URI: dict[AppType, dict[str, str | int]] = {
+    APP_URI: ClassVar[dict[AppType, dict[str, str | int]]] = {
         AppType.CASEDB: {
             "app": "gen_epix.casedb.app:FAST_API",
             "host": "0.0.0.0",
@@ -41,7 +42,7 @@ class Run:
     APP_SSL_KEYFILE = "./cert/key.pem"
     APP_SSL_CERTFILE = "./cert/cert.pem"
 
-    ETL_ENV: dict[AppType, dict[str, str | list[str]]] = {
+    ETL_ENV: ClassVar[dict[AppType, dict[str, str | list[str]]]] = {
         AppType.CASEDB: {
             "module_root": "gen_epix.casedb",
             "targets": [

@@ -2,7 +2,7 @@
 
 import abc
 from collections.abc import Iterable
-from typing import Any
+from typing import Any, ClassVar
 from uuid import UUID
 
 from gen_epix.casedb.domain import command, model
@@ -35,7 +35,7 @@ class BaseCaseService(BaseService[BaseCaseRepository]):
     DEFAULT_UPDATE_MAX_N_CASES = 1000
     DEFAULT_DELETE_MAX_N_CASES = 1000
 
-    NO_ABAC_COMMAND_CLASSES: set[type[command.Command]] = {
+    NO_ABAC_COMMAND_CLASSES: ClassVar[set[type[command.Command]]] = {
         command.TreeAlgorithmClassCrudCommand,
         command.TreeAlgorithmCrudCommand,
         command.GeneticDistanceProtocolCrudCommand,
@@ -46,7 +46,7 @@ class BaseCaseService(BaseService[BaseCaseRepository]):
         command.RefColCrudCommand,
         command.UpdateCaseCreatedInDataCollectionCommand,
     }
-    ABAC_REFDATA_COMMAND_CLASSES: set[type[command.Command]] = {
+    ABAC_REFDATA_COMMAND_CLASSES: ClassVar[set[type[command.Command]]] = {
         command.CaseTypeCrudCommand,
         command.CaseTypeSetMemberCrudCommand,
         command.CaseTypeSetCrudCommand,
@@ -55,7 +55,7 @@ class BaseCaseService(BaseService[BaseCaseRepository]):
         command.ColSetCrudCommand,
         command.DimCrudCommand,
     }
-    ABAC_DATA_COMMAND_CLASSES: set[type[command.Command]] = {
+    ABAC_DATA_COMMAND_CLASSES: ClassVar[set[type[command.Command]]] = {
         command.CaseCrudCommand,
         command.CaseIdentifierCrudCommand,
         command.CaseSetCrudCommand,
@@ -64,9 +64,9 @@ class BaseCaseService(BaseService[BaseCaseRepository]):
         command.CaseSetDataCollectionLinkCrudCommand,
         command.UploadCasesCommand,
     }
-    CASCADE_DELETE_MODEL_CLASSES: dict[
+    CASCADE_DELETE_MODEL_CLASSES: ClassVar[dict[
         type[model.Model], tuple[type[model.Model], ...]
-    ] = {
+    ]] = {
         model.CaseTypeSet: (model.CaseTypeSetMember,),
         model.CaseType: (model.CaseTypeSetMember,),
         model.ColSet: (model.ColSetMember,),

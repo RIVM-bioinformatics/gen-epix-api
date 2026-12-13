@@ -1,6 +1,7 @@
 """Define the Casedb ABAC service contract and command classifications."""
 
 import abc
+from typing import ClassVar
 
 from gen_epix.casedb.domain import command, enum, model
 from gen_epix.casedb.domain.enum import ServiceType
@@ -18,7 +19,7 @@ class BaseAbacService(CommonAbacService):
 
     SERVICE_TYPE = ServiceType.ABAC
 
-    ORGANIZATION_ADMIN_WRITE_COMMANDS: set[type[Command]] = {  # type: ignore[assignment]
+    ORGANIZATION_ADMIN_WRITE_COMMANDS: ClassVar[set[type[Command]]] = {  # type: ignore[assignment]
         command.COMMON_COMMAND_MAP.get(x, x)
         for x in CommonAbacService.ORGANIZATION_ADMIN_WRITE_COMMANDS
     } | {
@@ -26,7 +27,7 @@ class BaseAbacService(CommonAbacService):
         command.UserShareCasePolicyCrudCommand,
     }
 
-    READ_ORGANIZATION_RESULTS_ONLY_COMMANDS: set[type[Command]] = {  # type: ignore[assignment]
+    READ_ORGANIZATION_RESULTS_ONLY_COMMANDS: ClassVar[set[type[Command]]] = {  # type: ignore[assignment]
         command.COMMON_COMMAND_MAP.get(x, x)
         for x in CommonAbacService.READ_ORGANIZATION_RESULTS_ONLY_COMMANDS
     } | {
@@ -36,7 +37,7 @@ class BaseAbacService(CommonAbacService):
         command.UserShareCasePolicyCrudCommand,
     }
 
-    READ_SELF_RESULTS_ONLY_COMMANDS: set[type[Command]] = {  # type: ignore[assignment]
+    READ_SELF_RESULTS_ONLY_COMMANDS: ClassVar[set[type[Command]]] = {  # type: ignore[assignment]
         command.COMMON_COMMAND_MAP.get(x, x)
         for x in CommonAbacService.READ_SELF_RESULTS_ONLY_COMMANDS
     } | {
@@ -44,17 +45,17 @@ class BaseAbacService(CommonAbacService):
         command.UserShareCasePolicyCrudCommand,
     }
 
-    READ_USER_COMMANDS: set[type[Command]] = {  # type: ignore[assignment]
+    READ_USER_COMMANDS: ClassVar[set[type[Command]]] = {  # type: ignore[assignment]
         command.COMMON_COMMAND_MAP.get(x, x)
         for x in CommonAbacService.READ_USER_COMMANDS
     } | set()
 
-    UPDATE_USER_COMMANDS: set[type[Command]] = {  # type: ignore[assignment]
+    UPDATE_USER_COMMANDS: ClassVar[set[type[Command]]] = {  # type: ignore[assignment]
         command.COMMON_COMMAND_MAP.get(x, x)
         for x in CommonAbacService.UPDATE_USER_COMMANDS
     } | set()
 
-    CASE_ABAC_COMMANDS: set[type[Command]] = {
+    CASE_ABAC_COMMANDS: ClassVar[set[type[Command]]] = {
         command.RetrieveCompleteCaseTypeCommand,
         command.RetrieveCasesByQueryCommand,
         command.RetrieveCasesByIdCommand,
@@ -92,7 +93,7 @@ class BaseAbacService(CommonAbacService):
         command.DimCrudCommand,
     }
 
-    ABAC_EXEMPTED_ROLE_SET_MAP: dict[type[command.Command], enum.RoleSet] = {
+    ABAC_EXEMPTED_ROLE_SET_MAP: ClassVar[dict[type[command.Command], enum.RoleSet]] = {
         command.RetrieveCompleteCaseTypeCommand: enum.RoleSet.GE_APP_ADMIN,
         command.RetrieveCasesByQueryCommand: enum.RoleSet.GE_APP_ADMIN,
         command.RetrieveCasesByIdCommand: enum.RoleSet.GE_APP_ADMIN,

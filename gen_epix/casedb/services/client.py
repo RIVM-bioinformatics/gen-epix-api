@@ -6,7 +6,7 @@ response conversion, streaming, and command-specific timeouts.
 
 import base64
 from collections.abc import Iterable
-from typing import Any
+from typing import Any, ClassVar
 from uuid import UUID
 
 from gen_epix.casedb import api
@@ -31,7 +31,7 @@ class CasedbClient(CommondbClient):
 
     DEFAULT_OAUTH_TOKEN_REFRESH_MARGIN = 60  # seconds
 
-    ROUTE_MAP: dict[type[Command], str] = {
+    ROUTE_MAP: ClassVar[dict[type[Command], str]] = {
         command.DeleteAllOperationalDataCommand: "/operational_data",
         command.DeleteAllRefDataCommand: "/ref_data",
         command.UploadCasesCommand: "/upload/cases",
@@ -63,7 +63,7 @@ class CasedbClient(CommondbClient):
         command.DiseaseEtiologicalAgentUpdateAssociationCommand: "/diseases",
     }
 
-    DEFAULT_HTTP_TIMEOUTS: dict[type[Command], float] = {
+    DEFAULT_HTTP_TIMEOUTS: ClassVar[dict[type[Command], float]] = {
         command.DeleteAllOperationalDataCommand: 300.0,
         command.DeleteAllRefDataCommand: 300.0,
         command.UploadCasesCommand: 45.0,

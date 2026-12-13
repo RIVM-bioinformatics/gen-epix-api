@@ -1,6 +1,6 @@
 import logging
 from pathlib import Path
-from typing import Any
+from typing import Any, ClassVar
 
 from gen_epix.commondb.api.exc import LAST_HANDLED_EXCEPTION
 from gen_epix.commondb.app_setup import create_fast_api
@@ -14,7 +14,7 @@ from test.test_client.util import get_test_name, get_test_output_dir
 
 
 class OmopdbTestClient(TestClient):
-    TEST_CLIENTS: dict[str, "OmopdbTestClient"] = {}
+    TEST_CLIENTS: ClassVar[dict[str, "OmopdbTestClient"]] = {}
 
     MODEL_KEY_MAP = TestClient.MODEL_KEY_MAP | {
         model.User: "name",

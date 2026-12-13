@@ -11,7 +11,7 @@ from __future__ import annotations
 import itertools
 import json
 from collections.abc import Callable, Hashable
-from typing import Any, get_type_hints
+from typing import Any, ClassVar, get_type_hints
 from uuid import UUID
 
 from fastapi import APIRouter, FastAPI, status
@@ -63,12 +63,12 @@ class CrudEndpointGenerator:
     enforced by the command policies and handlers invoked through ``App.handle``.
     """
 
-    DEFAULT_BATCH_ROUTE_SUFFIX = literal.DEFAULT_BATCH_ROUTE_SUFFIX
-    DEFAULT_QUERY_ROUTE_SUFFIX = literal.DEFAULT_QUERY_ROUTE_SUFFIX
-    DEFAULT_IDS_ROUTE_SUFFIX = literal.DEFAULT_IDS_ROUTE_SUFFIX
-    DEFAULT_EXISTS_ROUTE_SUFFIX = literal.DEFAULT_EXISTS_ROUTE_SUFFIX
+    DEFAULT_BATCH_ROUTE_SUFFIX: ClassVar[str] = literal.DEFAULT_BATCH_ROUTE_SUFFIX
+    DEFAULT_QUERY_ROUTE_SUFFIX: ClassVar[str] = literal.DEFAULT_QUERY_ROUTE_SUFFIX
+    DEFAULT_IDS_ROUTE_SUFFIX: ClassVar[str] = literal.DEFAULT_IDS_ROUTE_SUFFIX
+    DEFAULT_EXISTS_ROUTE_SUFFIX: ClassVar[str] = literal.DEFAULT_EXISTS_ROUTE_SUFFIX
 
-    CRUD_OPERATION_TO_ENDPOINT_TYPE: dict[CrudOperation, CrudEndpointType] = {
+    CRUD_OPERATION_TO_ENDPOINT_TYPE: ClassVar[dict[CrudOperation, CrudEndpointType]] = {
         CrudOperation.READ_ALL: CrudEndpointType.GET_ALL,
         CrudOperation.READ_SOME: CrudEndpointType.GET_SOME,
         CrudOperation.READ_ONE: CrudEndpointType.GET_ONE,
@@ -82,7 +82,7 @@ class CrudEndpointGenerator:
         CrudOperation.EXISTS_ONE: CrudEndpointType.GET_EXISTS_ONE,
         CrudOperation.EXISTS_SOME: CrudEndpointType.GET_EXISTS_SOME,
     }
-    CRUD_ENDPOINT_TYPE_ORDER: list[CrudEndpointType] = [
+    CRUD_ENDPOINT_TYPE_ORDER: ClassVar[list[CrudEndpointType]] = [
         CrudEndpointType.GET_ALL,
         CrudEndpointType.DELETE_ALL,
         CrudEndpointType.POST_QUERY,

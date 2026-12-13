@@ -31,9 +31,9 @@ _UNVERIFIED_OPTIONS = {"verify_signature": False}
 class CommondbClient(Client):
     """Encapsulates a remote app client for the commondb service with OAuth2/NONE authentication."""
 
-    DEFAULT_ROUTE_PREFIX = "/v1"
+    DEFAULT_ROUTE_PREFIX: ClassVar[str] = "/v1"
 
-    DEFAULT_OAUTH_TOKEN_REFRESH_MARGIN = 60  # seconds
+    DEFAULT_OAUTH_TOKEN_REFRESH_MARGIN: ClassVar[int] = 60  # seconds
 
     DEFAULT_HTTP_TIMEOUTS: ClassVar[dict[type[Command], float]] = {}
 

@@ -1,7 +1,7 @@
 import asyncio
 from datetime import datetime, timedelta, timezone
 from math import floor
-from typing import Any, cast
+from typing import Any, ClassVar, cast
 from uuid import UUID, uuid4
 
 import jwt
@@ -958,14 +958,14 @@ class TestAuthHttpFlow:
     CURRENT_USER_ENDPOINT = "/secure/current_user"
 
     NOW = datetime.now(timezone.utc)
-    INVALID_CLAIMS: dict[str, Any] = {
+    INVALID_CLAIMS: ClassVar[dict[str, Any]] = {
         "aud": "wrong_aud",
         "iss": "http://localhost:5003",
         "nbf": floor((NOW + timedelta(seconds=1000)).timestamp()),
         "exp": floor((NOW - timedelta(seconds=1000)).timestamp()),
         "iat": floor((NOW + timedelta(seconds=1000)).timestamp()),
     }
-    INVALID_JWK: dict[str, str] = {"alg": "RS384", "kid": "wrong_key_id"}
+    INVALID_JWK: ClassVar[dict[str, str]] = {"alg": "RS384", "kid": "wrong_key_id"}
 
     def test_non_secure_happy_flow(self, auth_test_client: AuthTestClient) -> None:
         response = auth_test_client.test_client.get(self.NON_SECURE_ENDPOINT)

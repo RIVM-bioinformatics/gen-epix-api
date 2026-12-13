@@ -2,7 +2,7 @@
 
 import uuid
 from abc import abstractmethod
-from typing import Any
+from typing import Any, ClassVar
 
 from gen_epix.commondb.domain import command, enum, model
 from gen_epix.commondb.domain.enum import ServiceType
@@ -16,34 +16,34 @@ class BaseAbacService(BaseService[BaseAbacRepository]):
 
     SERVICE_TYPE = ServiceType.ABAC
 
-    ORGANIZATION_ADMIN_WRITE_COMMANDS: set[type[Command]] = {
+    ORGANIZATION_ADMIN_WRITE_COMMANDS: ClassVar[set[type[Command]]] = {
         command.ContactCrudCommand,
         command.SiteCrudCommand,
     }
 
-    READ_USER_COMMANDS: set[type[Command]] = {
+    READ_USER_COMMANDS: ClassVar[set[type[Command]]] = {
         command.UserCrudCommand,
     }
 
-    UPDATE_USER_COMMANDS: set[type[Command]] = {
+    UPDATE_USER_COMMANDS: ClassVar[set[type[Command]]] = {
         command.InviteUserCommand,
         command.UpdateUserCommand,
     }
 
-    READ_ORGANIZATION_RESULTS_ONLY_COMMANDS: set[type[Command]] = {
+    READ_ORGANIZATION_RESULTS_ONLY_COMMANDS: ClassVar[set[type[Command]]] = {
         command.OrganizationAdminPolicyCrudCommand,
         command.OrganizationIdentifierIssuerLinkCrudCommand,
         command.UserInvitationCrudCommand,
         command.RetrieveInviteUserConstraintsCommand,
     }
 
-    READ_SELF_RESULTS_ONLY_COMMANDS: set[type[Command]] = set()
+    READ_SELF_RESULTS_ONLY_COMMANDS: ClassVar[set[type[Command]]] = set()
 
-    ABAC_EXEMPTED_ROLE_SET_MAP: dict[type[command.Command], enum.RoleSet] = {}
+    ABAC_EXEMPTED_ROLE_SET_MAP: ClassVar[dict[type[command.Command], enum.RoleSet]] = {}
 
     # Property overridden to provide narrower return value to support linter
     @property
-    def repository(self) -> BaseAbacRepository:  # type: ignore[return-type]
+    def repository(self) -> BaseAbacRepository:
         """Return the ABAC repository with its concrete interface type."""
         return super().repository
 

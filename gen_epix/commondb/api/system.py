@@ -65,7 +65,7 @@ def _log_external_items(app: App, user: Any, request_body: LogRequestBody) -> No
 def create_system_endpoints(
     router: APIRouter | FastAPI,
     app: App,
-    service_type: enum.ServiceType = enum.ServiceType.SYSTEM,
+    service_type: Hashable = enum.ServiceType.SYSTEM,
     handle_exception: Callable[[str, Any, Exception], NoReturn] | None = None,
     delete_all_operational_data_command_class: type[Command] | None = None,
     delete_all_ref_data_command_class: type[Command] | None = None,

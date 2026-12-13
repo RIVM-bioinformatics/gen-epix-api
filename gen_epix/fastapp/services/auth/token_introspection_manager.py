@@ -6,7 +6,7 @@ import logging
 import ssl
 import urllib.parse
 from threading import Lock
-from typing import Any, TypedDict
+from typing import Any, ClassVar, TypedDict
 
 import httpx
 
@@ -18,13 +18,13 @@ from gen_epix.fastapp.services.auth.model import OidcServerCfg
 class TokenIntrospectionManager:
     """Encapsulates managing token introspection and discovery-endpoint caching."""
 
-    DEFAULT_INTROSPECTION_REQUEST_HEADERS: dict[str, str] = {
+    DEFAULT_INTROSPECTION_REQUEST_HEADERS: ClassVar[dict[str, str]] = {
         "Content-Type": "application/x-www-form-urlencoded",
     }
-    DEFAULT_INTROSPECTION_AUTH_METHOD: str = "client_secret_basic"
-    DEFAULT_INTROSPECTION_TIMEOUT_SECONDS: int = 2
-    DEFAULT_INTROSPECTION_INTERVAL_SECONDS: int = 300
-    INTROSPECTION_ENDPOINT_TTL: int = 30 * 60  # 30 minutes in seconds
+    DEFAULT_INTROSPECTION_AUTH_METHOD: ClassVar[str] = "client_secret_basic"
+    DEFAULT_INTROSPECTION_TIMEOUT_SECONDS: ClassVar[int] = 2
+    DEFAULT_INTROSPECTION_INTERVAL_SECONDS: ClassVar[int] = 300
+    INTROSPECTION_ENDPOINT_TTL: ClassVar[int] = 30 * 60  # 30 minutes in seconds
 
     def __init__(
         self,

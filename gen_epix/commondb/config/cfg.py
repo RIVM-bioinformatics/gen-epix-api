@@ -11,7 +11,7 @@ from enum import Enum
 from fnmatch import fnmatchcase
 from locale import getpreferredencoding
 from pathlib import Path
-from typing import Any, cast
+from typing import Any, ClassVar, cast
 
 import yaml
 from dynaconf import Dynaconf, Validator  # type: ignore[import-untyped]
@@ -221,7 +221,7 @@ class AppCfg(BaseAppCfg):
     #
     # "feature_flags" is intentionally absent from this literal — see
     # _get_default_settings below.
-    DEFAULT_SETTINGS: dict[str, Any] = {
+    DEFAULT_SETTINGS: ClassVar[dict[str, Any]] = {
         "app": {"host": "0.0.0.0", "debug": False, "port": 8010},
         "api": {
             "default_route": "/openapi.json",

@@ -1,13 +1,14 @@
-from test.util.mock_compat import Mock
 from uuid import UUID, uuid4
 
 import pytest
 
 import gen_epix.casedb.services.case.upload as case_upload
+from gen_epix.commondb.domain.enum import RoleSet
 from gen_epix.commondb.domain.literal import NULL_ID
 from gen_epix.commondb.domain.model.organization import IdentifierForUpload, User
 from gen_epix.commondb.domain.model.trace import TraceUpdateResult
 from gen_epix.commondb.domain.model.upload import UploadResult
+from test.util.mock_compat import Mock
 
 
 @pytest.fixture
@@ -115,7 +116,7 @@ def test_verify_user_rights_rejects_user_without_case_role(
     user = User(roles={"unrelated-role"}, organization_id=uuid4())
     cmd = cmd.model_copy(update={"user": user})
     uploader.service = Mock()
-    uploader.service.role_set_map = {case_upload.RoleSet.GE_ORG_USER: {"case-writer"}}
+    uploader.service.role_set_map = {RoleSet.GE_ORG_USER: {"case-writer"}}
 
     with pytest.raises(case_upload.exc.UnauthorizedAuthError, match="d8c05dc7"):
         uploader.verify_user_rights(cmd)
@@ -1351,7 +1352,9 @@ def test_mark_rolled_back_leaves_seqdb_children_of_cases(
     assert read_set_result.status == case_upload.EtlStatus.CREATED
 
 
-def _make_traced_sample_upload(status: case_upload.EtlStatus, is_new: bool) -> tuple[
+def _make_traced_sample_upload(
+    status: case_upload.EtlStatus, is_new: bool
+) -> tuple[
     case_upload.command.UploadCasesCommand,
     case_upload.seqdb_command.UploadSamplesCommand,
     case_upload.seqdb_model.SampleBatchUploadResult,
