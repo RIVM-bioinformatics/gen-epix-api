@@ -27,7 +27,9 @@ from test.test_client.util import get_test_name, get_test_root_output_dir
 
 
 class ServiceTestClient:
-    TEST_CLIENTS: ClassVar[dict[tuple[str, type[BaseRepository]], ServiceTestClient]] = {}
+    TEST_CLIENTS: ClassVar[
+        dict[tuple[str, type[BaseRepository]], ServiceTestClient]
+    ] = {}
 
     @classmethod
     def get_test_client(

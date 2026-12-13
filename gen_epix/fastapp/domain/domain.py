@@ -34,7 +34,9 @@ class Domain:
         CrudOperation.EXISTS_ONE: PermissionType.READ,
         CrudOperation.EXISTS_SOME: PermissionType.READ,
     }
-    PERMISSION_TYPE_CRUD_MAP: ClassVar[dict[PermissionType, frozenset[CrudOperation]]] = {
+    PERMISSION_TYPE_CRUD_MAP: ClassVar[
+        dict[PermissionType, frozenset[CrudOperation]]
+    ] = {
         PermissionType.CREATE: frozenset(
             {CrudOperation.CREATE_ONE, CrudOperation.CREATE_SOME}
         ),

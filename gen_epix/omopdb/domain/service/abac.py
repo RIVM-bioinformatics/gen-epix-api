@@ -4,6 +4,7 @@
 the domain provides specialized commands. Shared policy registration consumes
 these groups without changing its authorization behavior.
 """
+
 from typing import ClassVar
 
 from gen_epix.commondb.services import AbacService as CommonAbacService

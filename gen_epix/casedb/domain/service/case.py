@@ -64,9 +64,9 @@ class BaseCaseService(BaseService[BaseCaseRepository]):
         command.CaseSetDataCollectionLinkCrudCommand,
         command.UploadCasesCommand,
     }
-    CASCADE_DELETE_MODEL_CLASSES: ClassVar[dict[
-        type[model.Model], tuple[type[model.Model], ...]
-    ]] = {
+    CASCADE_DELETE_MODEL_CLASSES: ClassVar[
+        dict[type[model.Model], tuple[type[model.Model], ...]]
+    ] = {
         model.CaseTypeSet: (model.CaseTypeSetMember,),
         model.CaseType: (model.CaseTypeSetMember,),
         model.ColSet: (model.ColSetMember,),

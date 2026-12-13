@@ -42,9 +42,9 @@ class RoleGenerator:
 
     EXTRA_ROLE_SET_MAP: ClassVar[dict[Enum, set[Enum]]] = {}
 
-    ROLE_PERMISSION_SETS: ClassVar[dict[
-        Enum, set[tuple[type[fastapp.Command], PermissionTypeSet]]
-    ]] = {
+    ROLE_PERMISSION_SETS: ClassVar[
+        dict[Enum, set[tuple[type[fastapp.Command], PermissionTypeSet]]]
+    ] = {
         # TODO: remove UPDATE from association objects that do not have properties of their own such as CaseTypeSetMember
         Role.APP_ADMIN: {
             # abac

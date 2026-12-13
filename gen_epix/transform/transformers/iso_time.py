@@ -21,14 +21,20 @@ class IsoTimeTransformer(Transformer):
     QUARTER: ClassVar[TimeUnit] = TimeUnit.QUARTER
     YEAR: ClassVar[TimeUnit] = TimeUnit.YEAR
 
-    EXACT_ONLY: ClassVar[TimeUnitTransformStrategy] = TimeUnitTransformStrategy.EXACT_ONLY
-    LARGEST_OVERLAP: ClassVar[TimeUnitTransformStrategy] = TimeUnitTransformStrategy.LARGEST_OVERLAP
+    EXACT_ONLY: ClassVar[TimeUnitTransformStrategy] = (
+        TimeUnitTransformStrategy.EXACT_ONLY
+    )
+    LARGEST_OVERLAP: ClassVar[TimeUnitTransformStrategy] = (
+        TimeUnitTransformStrategy.LARGEST_OVERLAP
+    )
 
     # Static mapping of (src_unit, tgt_unit, strategy) to converter functions
-    TRANSFORM_FN_MAP: ClassVar[dict[
-        tuple[TimeUnit, TimeUnit, TimeUnitTransformStrategy],
-        Callable[[str | None], str | None],
-    ]]
+    TRANSFORM_FN_MAP: ClassVar[
+        dict[
+            tuple[TimeUnit, TimeUnit, TimeUnitTransformStrategy],
+            Callable[[str | None], str | None],
+        ]
+    ]
 
     def __init__(
         self,

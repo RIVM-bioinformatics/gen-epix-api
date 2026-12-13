@@ -1,4 +1,5 @@
 """Define seqdb domain interfaces and policies for domain.service.abac."""
+
 from typing import ClassVar
 
 from gen_epix.commondb.services import AbacService as CommonAbacService
