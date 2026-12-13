@@ -540,7 +540,9 @@ class CaseAbac(BaseModel):
                 current_data_collection_ids,
                 tgt_data_collection_ids,
             )
-        raise exc.InvalidArgumentsError("c5677e5d", f"Right {right.value} is invalid")
+        raise NotImplementedError(
+            f"No access evaluation is implemented for right {right}"
+        )
 
     def is_content_allowed(
         self,

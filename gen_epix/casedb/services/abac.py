@@ -106,14 +106,16 @@ class AbacService(BaseAbacService):
         user_id: UUID = cmd.user.id  # type: ignore[assignment]
         return self._get_case_abac_cached(user_id)
 
-    def get_ref_data_access(self, cmd: command.Command) -> model.RefDataAccess:
-        """Return the reference-data scope for the command user.
+    def retrieve_ref_data_access(
+        self, cmd: command.RetrieveRefDataAccessCommand
+    ) -> model.RefDataAccess:
+        """Return the reference-data access for a user.
 
         Unauthenticated internal commands receive unrestricted access. Authenticated
         users receive their cached role- and organization-derived scope.
 
         Args:
-            cmd: Command whose user determines reference-data visibility.
+            cmd: RetrieveRefDataAccessCommand whose user determines reference-data visibility.
 
         Returns:
             Effective reference-data access for the command.

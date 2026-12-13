@@ -213,7 +213,9 @@ class BasePolicyDecisionPoint(CommonPolicyDecisionPoint):
 
     def get_ref_data_access(self, cmd: command.Command) -> model.RefDataAccess:
         """Retrieve the RefDataAccess object associated with the given command."""
-        return self.abac_service.get_ref_data_access(cmd)
+        return self.abac_service.retrieve_ref_data_access(
+            command.RetrieveRefDataAccessCommand(user=cmd.user)
+        )
 
     def is_accessible_case_type(self, cmd: command.Command, case_type_id: UUID) -> bool:
         """Check if the user has access to the specified case type."""

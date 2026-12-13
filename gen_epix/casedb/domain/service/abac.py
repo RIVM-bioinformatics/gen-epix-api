@@ -130,6 +130,13 @@ class BaseAbacService(CommonAbacService):
         command.DimCrudCommand: enum.RoleSet.GE_REFDATA_ADMIN,
     }
 
+    def register_handlers(self) -> None:
+        """Register shared ABAC handlers and reference-data access retrieval."""
+        super().register_handlers()
+        self.app.register_handler(
+            command.RetrieveRefDataAccessCommand, self.retrieve_ref_data_access
+        )
+
     @abc.abstractmethod
     def get_case_abac(self, cmd: command.Command) -> model.CaseAbac:
         """Resolve case access control for a command.
@@ -147,8 +154,10 @@ class BaseAbacService(CommonAbacService):
         raise NotImplementedError()
 
     @abc.abstractmethod
-    def get_ref_data_access(self, cmd: command.Command) -> model.RefDataAccess:
-        """Resolve reference-data access control for a command.
+    def retrieve_ref_data_access(
+        self, cmd: command.RetrieveRefDataAccessCommand
+    ) -> model.RefDataAccess:
+        """Retrieve reference-data access.
 
         Args:
             cmd: Command whose user determines reference-data access.

@@ -77,6 +77,15 @@ def pdp(abac_service: Mock) -> _ConcretePolicyDecisionPoint:
     return _ConcretePolicyDecisionPoint(abac_service)
 
 
+def _assert_ref_data_access_requested(
+    abac_service: Mock, user: model.User | None
+) -> None:
+    abac_service.retrieve_ref_data_access.assert_called_once()
+    access_command = abac_service.retrieve_ref_data_access.call_args.args[0]
+    assert isinstance(access_command, command.RetrieveRefDataAccessCommand)
+    assert access_command.user is user
+
+
 @pytest.mark.parametrize(
     (
         "filter_method",
@@ -152,15 +161,18 @@ def test_filter_helpers_forward_field_names(
     """Forward each requested field name to its matching access filter."""
 
     policies = [BaseCaseAbacPolicy(abac_service)] if requires_policy_context else []
-    cmd = Mock(exempted=False, _policies=policies)
-    access = abac_service.get_ref_data_access.return_value
+    cmd = Mock(exempted=False, user=None, _policies=policies)
+    access = abac_service.retrieve_ref_data_access.return_value
     expected_filter = object()
     getattr(access, access_method).return_value = expected_filter
 
     result = getattr(pdp, filter_method)(cmd, **{field_argument: field_name})
 
     assert result is expected_filter
-    abac_service.get_ref_data_access.assert_called_once_with(cmd)
+    if requires_policy_context:
+        abac_service.retrieve_ref_data_access.assert_called_once_with(cmd)
+    else:
+        _assert_ref_data_access_requested(abac_service, cmd.user)
     getattr(access, access_method).assert_called_once_with(field_name)
 
 
@@ -174,7 +186,7 @@ def test_filter_helpers_return_none_for_exempt_command(
     assert pdp.get_dim_id_filter(cmd) is None
     assert pdp.get_col_set_id_filter(cmd) is None
     assert pdp.get_col_id_filter(cmd) is None
-    abac_service.get_ref_data_access.assert_not_called()
+    abac_service.retrieve_ref_data_access.assert_not_called()
 
 
 def test_col_filter_returns_none_for_nested_command_without_policy_context(
@@ -185,7 +197,7 @@ def test_col_filter_returns_none_for_nested_command_without_policy_context(
     cmd = Mock(exempted=False, _policies=[])
 
     assert pdp.get_col_id_filter(cmd, col_id_field_name="col_id") is None
-    abac_service.get_ref_data_access.assert_not_called()
+    abac_service.retrieve_ref_data_access.assert_not_called()
 
 
 def test_filter_helper_preserves_none_result(
@@ -193,8 +205,10 @@ def test_filter_helper_preserves_none_result(
 ) -> None:
     """Preserve a missing filter returned by the reference access object."""
 
-    cmd = Mock(exempted=False)
-    abac_service.get_ref_data_access.return_value.get_dim_filter.return_value = None
+    cmd = Mock(exempted=False, user=None)
+    abac_service.retrieve_ref_data_access.return_value.get_dim_filter.return_value = (
+        None
+    )
 
     assert pdp.get_dim_id_filter(cmd) is None
 
@@ -204,9 +218,12 @@ def test_case_abac_and_ref_data_access_delegate_to_service(
 ) -> None:
     """Delegate case and reference-data access lookups to the service."""
 
-    cmd = Mock()
+    cmd = Mock(user=None)
 
     assert pdp.get_case_abac(cmd) is abac_service.get_case_abac.return_value
-    assert pdp.get_ref_data_access(cmd) is abac_service.get_ref_data_access.return_value
+    assert (
+        pdp.get_ref_data_access(cmd)
+        is abac_service.retrieve_ref_data_access.return_value
+    )
     abac_service.get_case_abac.assert_called_once_with(cmd)
-    abac_service.get_ref_data_access.assert_called_once_with(cmd)
+    _assert_ref_data_access_requested(abac_service, cmd.user)

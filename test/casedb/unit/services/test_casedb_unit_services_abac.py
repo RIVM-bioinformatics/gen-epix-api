@@ -210,6 +210,17 @@ class BaseAbacTestCase:
 
 
 @pytest.mark.scenario_ids("TC-SEC-29-02", "TC-RBAC-05-02")
+class TestRegisterHandlers(BaseAbacTestCase):
+    def test_registers_ref_data_access_handler(self) -> None:
+        """Register the reference-access command with its implementation."""
+        self.service.register_handlers()
+
+        self.app.register_handler.assert_any_call(
+            command.RetrieveRefDataAccessCommand,
+            self.service.retrieve_ref_data_access,
+        )
+
+
 class TestRegisterPolicies(BaseAbacTestCase):
     """Test registration of policies."""
 
@@ -440,8 +451,21 @@ class TestGetCaseAbac(BaseAbacTestCase):
 
 
 @pytest.mark.scenario_ids("TC-SEC-29-02", "TC-RBAC-05-02")
-class TestGetRefDataAccess(BaseAbacTestCase):
+class TestRetrieveRefDataAccess(BaseAbacTestCase):
     """Test reference-data access resolution."""
+
+    def test_command_returns_access_for_its_user(self) -> None:
+        user = self.create_user_stub(self.user_id, self.org_id, {"ORG_USER"})
+        expected = model.RefDataAccess(user_id=self.user_id, is_full_access=False)
+        cmd = command.RetrieveRefDataAccessCommand(user=user)
+
+        with patch.object(
+            self.service, "_get_ref_data_access_cached", return_value=expected
+        ) as cached_access:
+            result = self.service.retrieve_ref_data_access(cmd)
+
+        assert result is expected
+        cached_access.assert_called_once_with(user)
 
     def create_access_policy(
         self,
@@ -647,7 +671,7 @@ class TestGetRefDataAccess(BaseAbacTestCase):
             [],  # CaseTypeSetMemberCrudCommand for final visible CaseTypes
         ]
 
-        access = self.service.get_ref_data_access(
+        access = self.service.retrieve_ref_data_access(
             cast(command.Command, SimpleNamespace(user=user))
         )
 
@@ -836,7 +860,7 @@ class TestGetRefDataAccess(BaseAbacTestCase):
             ],
         ]
 
-        access = self.service.get_ref_data_access(
+        access = self.service.retrieve_ref_data_access(
             cast(command.Command, SimpleNamespace(user=user))
         )
 

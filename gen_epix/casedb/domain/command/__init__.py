@@ -1,6 +1,7 @@
 """Expose and group casedb and shared commands for domain registration.
 
-ABAC exports manage case access and sharing policies. Case exports cover case
+ABAC exports manage case access and sharing policies and retrieve effective
+reference-data access. Case exports cover case
 metadata, content, sets, uploads, queries, rights, statistics, and seqdb-backed
 operations; geographic exports manage regions, and ontology exports manage
 concepts, diseases, agents, and etiologies. seqdb exports retrieve sequence data.
@@ -19,6 +20,9 @@ from gen_epix.casedb.domain.command.abac import (
 )
 from gen_epix.casedb.domain.command.abac import (
     OrganizationShareCasePolicyCrudCommand as OrganizationShareCasePolicyCrudCommand,
+)
+from gen_epix.casedb.domain.command.abac import (
+    RetrieveRefDataAccessCommand as RetrieveRefDataAccessCommand,
 )
 from gen_epix.casedb.domain.command.abac import (
     UserAccessCasePolicyCrudCommand as UserAccessCasePolicyCrudCommand,
@@ -282,6 +286,7 @@ COMMANDS_BY_SERVICE_TYPE: dict[enum.ServiceType, set[type[fastapp.Command]]] = {
         {
             OrganizationAccessCasePolicyCrudCommand,
             OrganizationShareCasePolicyCrudCommand,
+            RetrieveRefDataAccessCommand,
             UserAccessCasePolicyCrudCommand,
             UserShareCasePolicyCrudCommand,
         }

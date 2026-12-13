@@ -43,6 +43,7 @@ class CasedbClient(CommondbClient):
         command.CaseTypeSetCaseTypeUpdateAssociationCommand: "/case_type_sets",
         command.ColSetColUpdateAssociationCommand: "/col_sets",
         command.RetrieveCompleteCaseTypeCommand: "/complete_case_types",
+        command.RetrieveRefDataAccessCommand: "/retrieve/ref_data_access",
         command.CreateCaseSetCommand: "/create/case_set",
         command.RetrieveCaseSetStatsCommand: "/retrieve/case_set_stats",
         command.RetrieveCaseTypeStatsCommand: "/retrieve/case_type_stats",
@@ -111,6 +112,10 @@ class CasedbClient(CommondbClient):
         self.register_handler(
             command.RetrieveCompleteCaseTypeCommand,
             self.retrieve_complete_case_type,
+        )
+        self.register_handler(
+            command.RetrieveRefDataAccessCommand,
+            self.retrieve_ref_data_access,
         )
         self.register_handler(command.CreateCaseSetCommand, self.create_case_set)
         self.register_handler(
@@ -250,6 +255,15 @@ class CasedbClient(CommondbClient):
             cmd, HttpMethod.GET, params={"case_type_id": str(cmd.case_type_id)}
         )
         return model.CompleteCaseType(**response_body)
+
+    def retrieve_ref_data_access(
+        self, cmd: command.RetrieveRefDataAccessCommand
+    ) -> model.RefDataAccess:
+        """Retrieve the user's effective reference-data access."""
+        response_body: dict[str, Any] = self.request(  # type: ignore[assignment]
+            cmd, HttpMethod.GET
+        )
+        return model.RefDataAccess(**response_body)
 
     def create_case_set(self, cmd: command.CreateCaseSetCommand) -> model.CaseSet:
         """Create a new case set."""
