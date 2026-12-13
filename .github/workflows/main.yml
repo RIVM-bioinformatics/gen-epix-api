@@ -82,7 +82,7 @@ jobs:
           ruff format --check --diff .
       - name: Comment PR in case of failure
         if: github.event_name == 'pull_request' && failure()
-        uses: marocchino/sticky-pull-request-comment@5770ad5eb8f42dd2c4f34da00c94c5381e49af88 # v3.0.5
+        uses: marocchino/sticky-pull-request-comment@ce9fea08e4be7d9049893dc16adce10d344b6b2c # v4.0.0
         with:
           header: "Code formatting"
           message:
@@ -125,7 +125,7 @@ jobs:
           ruff check --select D --ignore D212,D417 gen_epix
       - name: Comment PR with pylint score
         if: github.event_name == 'pull_request'
-        uses: marocchino/sticky-pull-request-comment@5770ad5eb8f42dd2c4f34da00c94c5381e49af88 # v3.0.5
+        uses: marocchino/sticky-pull-request-comment@ce9fea08e4be7d9049893dc16adce10d344b6b2c # v4.0.0
         with:
           header: "Code linting"
           message: |
