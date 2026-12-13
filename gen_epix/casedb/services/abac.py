@@ -629,7 +629,7 @@ class AbacService(BaseAbacService):
                 ),
             )
         )
-        case_type_set_member_map: dict[UUID, set[UUID]] = map_paired_elements(
+        case_type_set_member_map: dict[UUID, set[UUID]] = map_paired_elements(  # type:ignore[assignment]
             [
                 (member.case_type_set_id, member.case_type_id)
                 for member in case_type_set_members
@@ -683,7 +683,7 @@ class AbacService(BaseAbacService):
                 if x.col_set_id in policy_col_set_ids and x.col_id in candidate_col_ids
             }
         else:
-            col_set_member_map: dict[UUID, set[UUID]] = map_paired_elements(
+            col_set_member_map: dict[UUID, set[UUID]] = map_paired_elements(  # type:ignore[assignment]
                 [(member.col_set_id, member.col_id) for member in col_set_members],
                 as_set=True,
             )
@@ -693,7 +693,7 @@ class AbacService(BaseAbacService):
                     org_access_policies,
                     user_access_policies,
                     case_type_set_member_map,
-                    map_paired_elements(
+                    map_paired_elements(  # type:ignore[arg-type]
                         [
                             (x.case_type_id, x.id)
                             for x in candidate_cols
