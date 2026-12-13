@@ -1,3 +1,8 @@
+"""Unit tests for CaseDB policy decision point helpers."""
+
+# Pytest resolves these names as fixtures when injecting test arguments.
+# pylint: disable=redefined-outer-name
+
 from collections.abc import Iterable
 from typing import Literal
 from uuid import UUID
@@ -8,7 +13,12 @@ from gen_epix.casedb.domain import command, enum, model
 from gen_epix.casedb.domain.policy.abac import BaseCaseAbacPolicy
 from gen_epix.casedb.domain.policy.pdp import BasePolicyDecisionPoint
 from gen_epix.fastapp import OnException
+
+# Ruff treats local test helpers as first-party imports; Pylint treats ``test`` as stdlib.
+# pylint: disable=wrong-import-order
 from test.util.mock_compat import Mock
+
+# pylint: enable=wrong-import-order
 
 
 class _ConcretePolicyDecisionPoint(BasePolicyDecisionPoint):
@@ -55,11 +65,15 @@ class _ConcretePolicyDecisionPoint(BasePolicyDecisionPoint):
 
 @pytest.fixture
 def abac_service() -> Mock:
+    """Provide a mock ABAC service for the policy decision point."""
+
     return Mock()
 
 
 @pytest.fixture
 def pdp(abac_service: Mock) -> _ConcretePolicyDecisionPoint:
+    """Provide a concrete policy decision point backed by the mock service."""
+
     return _ConcretePolicyDecisionPoint(abac_service)
 
 
@@ -124,6 +138,8 @@ def pdp(abac_service: Mock) -> _ConcretePolicyDecisionPoint:
         "ref-dim",
     ],
 )
+# The parametrized contract requires each method/field dimension as an argument.
+# pylint: disable=too-many-arguments,too-many-positional-arguments
 def test_filter_helpers_forward_field_names(
     pdp: _ConcretePolicyDecisionPoint,
     abac_service: Mock,
@@ -133,6 +149,8 @@ def test_filter_helpers_forward_field_names(
     field_name: str,
     requires_policy_context: bool,
 ) -> None:
+    """Forward each requested field name to its matching access filter."""
+
     policies = [BaseCaseAbacPolicy(abac_service)] if requires_policy_context else []
     cmd = Mock(exempted=False, _policies=policies)
     access = abac_service.get_ref_data_access.return_value
@@ -149,6 +167,8 @@ def test_filter_helpers_forward_field_names(
 def test_filter_helpers_return_none_for_exempt_command(
     pdp: _ConcretePolicyDecisionPoint, abac_service: Mock
 ) -> None:
+    """Return no filters for commands exempt from ABAC."""
+
     cmd = Mock(exempted=True, _policies=[])
 
     assert pdp.get_dim_id_filter(cmd) is None
@@ -160,6 +180,8 @@ def test_filter_helpers_return_none_for_exempt_command(
 def test_col_filter_returns_none_for_nested_command_without_policy_context(
     pdp: _ConcretePolicyDecisionPoint, abac_service: Mock
 ) -> None:
+    """Avoid resolving reference access outside a policy context."""
+
     cmd = Mock(exempted=False, _policies=[])
 
     assert pdp.get_col_id_filter(cmd, col_id_field_name="col_id") is None
@@ -169,6 +191,8 @@ def test_col_filter_returns_none_for_nested_command_without_policy_context(
 def test_filter_helper_preserves_none_result(
     pdp: _ConcretePolicyDecisionPoint, abac_service: Mock
 ) -> None:
+    """Preserve a missing filter returned by the reference access object."""
+
     cmd = Mock(exempted=False)
     abac_service.get_ref_data_access.return_value.get_dim_filter.return_value = None
 
@@ -178,6 +202,8 @@ def test_filter_helper_preserves_none_result(
 def test_case_abac_and_ref_data_access_delegate_to_service(
     pdp: _ConcretePolicyDecisionPoint, abac_service: Mock
 ) -> None:
+    """Delegate case and reference-data access lookups to the service."""
+
     cmd = Mock()
 
     assert pdp.get_case_abac(cmd) is abac_service.get_case_abac.return_value

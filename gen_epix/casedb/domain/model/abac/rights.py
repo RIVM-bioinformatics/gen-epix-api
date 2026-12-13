@@ -6,6 +6,7 @@ in at least one configured source collection.
 """
 
 from collections.abc import Callable
+from operator import attrgetter
 from uuid import UUID
 
 from pydantic import BaseModel, Field
@@ -13,6 +14,9 @@ from pydantic import BaseModel, Field
 from gen_epix.casedb.domain.enum import CaseRight, CaseRightSet
 from gen_epix.casedb.domain.model.case.non_persistable import CaseRights, CaseSetRights
 from gen_epix.fastapp import exc
+
+# The access models and their resolution logic are kept together as one domain unit.
+# pylint: disable=too-many-lines
 
 
 class CaseTypeAccessAbac(BaseModel):
@@ -72,28 +76,38 @@ class CaseTypeAccessAbac(BaseModel):
         Returns:
             bool: True if the right is allowed, False otherwise.
         """
-        if right == CaseRight.ADD_CASE:
-            return self.add_case
-        elif right == CaseRight.REMOVE_CASE:
-            return self.remove_case
-        elif right == CaseRight.ADD_CASE_SET:
-            return self.add_case_set
-        elif right == CaseRight.REMOVE_CASE_SET:
-            return self.remove_case_set
-        elif right == CaseRight.READ_CASE:
-            if col_ids is None:
-                return len(self.read_col_ids) > 0
-            return col_ids.issubset(self.read_col_ids)
-        elif right == CaseRight.WRITE_CASE:
-            if col_ids is None:
-                return len(self.write_col_ids) > 0
-            return col_ids.issubset(self.write_col_ids)
-        elif right == CaseRight.READ_CASE_SET:
-            return self.read_case_set
-        elif right == CaseRight.WRITE_CASE_SET:
-            return self.write_case_set
-        else:
-            raise ValueError(f"Unknown case right: {right}")
+        direct_rights = {
+            CaseRight.ADD_CASE: self.add_case,
+            CaseRight.REMOVE_CASE: self.remove_case,
+            CaseRight.ADD_CASE_SET: self.add_case_set,
+            CaseRight.REMOVE_CASE_SET: self.remove_case_set,
+            CaseRight.READ_CASE_SET: self.read_case_set,
+            CaseRight.WRITE_CASE_SET: self.write_case_set,
+        }
+        if right in direct_rights:
+            return direct_rights[right]
+        if right in {CaseRight.READ_CASE, CaseRight.WRITE_CASE}:
+            permitted_col_ids = (
+                self.read_col_ids
+                if right == CaseRight.READ_CASE
+                else self.write_col_ids
+            )
+            return (
+                bool(permitted_col_ids)
+                if col_ids is None
+                else col_ids.issubset(permitted_col_ids)
+            )
+        raise ValueError(f"Unknown case right: {right}")
+
+
+def _has_read_columns(access: CaseTypeAccessAbac) -> bool:
+    """Return whether the access record grants read access to any columns."""
+    return bool(access.read_col_ids)
+
+
+def _has_write_columns(access: CaseTypeAccessAbac) -> bool:
+    """Return whether the access record grants write access to any columns."""
+    return bool(access.write_col_ids)
 
 
 class CaseTypeShareAbac(BaseModel):
@@ -320,7 +334,7 @@ class CaseAbac(BaseModel):
             data = self.case_type_access_abacs[case_type_id]
             col_ids = self._update_access_rights(right, col_ids, data)
             return col_ids
-        for case_type_id, data in self.case_type_access_abacs.items():
+        for data in self.case_type_access_abacs.values():
             col_ids = self._update_access_rights(right, col_ids, data)
         return col_ids
 
@@ -383,17 +397,16 @@ class CaseAbac(BaseModel):
                 for data_collection_id, access_abac in access_by_data_collection.items()
                 if col_id in access_abac.read_col_ids
             }
-        elif right == CaseRight.WRITE_CASE:
+        if right == CaseRight.WRITE_CASE:
             return {
                 data_collection_id
                 for access_by_data_collection in self.case_type_access_abacs.values()
                 for data_collection_id, access_abac in access_by_data_collection.items()
                 if col_id in access_abac.write_col_ids
             }
-        else:
-            raise exc.InvalidArgumentsError(
-                "a9f6e99f", f"Right {right.value} is invalid for Col access"
-            )
+        raise exc.InvalidArgumentsError(
+            "a9f6e99f", f"Right {right.value} is invalid for Col access"
+        )
 
     def get_removable_data_collections_ids(
         self,
@@ -445,6 +458,8 @@ class CaseAbac(BaseModel):
 
         return add_data_collection_ids
 
+    # Keep the operation context explicit in this public authorization contract.
+    # pylint: disable=too-many-arguments,too-many-positional-arguments
     def is_allowed(
         self,
         case_type_id: UUID,
@@ -478,6 +493,10 @@ class CaseAbac(BaseModel):
             arguments are inconsistent with the requested operation.
             NotImplementedError: If a recognized right has no access/share mapping.
         """
+        valid_rights = CaseRightSet.SHARE.value | CaseRightSet.CONTENT.value
+        if right not in valid_rights:
+            raise exc.InvalidArgumentsError("c5677e5d", f"Right {right} is invalid")
+
         # Special case: full access
         if self.is_full_access:
             return True
@@ -489,7 +508,7 @@ class CaseAbac(BaseModel):
         access_abac = self.case_type_access_abacs.get(case_type_id, {})
         share_abac = self.case_type_share_abacs.get(case_type_id, {})
 
-        if access_abac is None and share_abac is None:
+        if not access_abac and not share_abac:
             return False
 
         # Handle each right
@@ -623,10 +642,7 @@ class CaseAbac(BaseModel):
         if created_in_data_collection_id not in access_abac:
             return False
 
-        if not access_abac[created_in_data_collection_id].is_private:
-            return False
-
-        return True
+        return access_abac[created_in_data_collection_id].is_private
 
     def _check_access_or_share(
         self,
@@ -647,20 +663,20 @@ class CaseAbac(BaseModel):
         if access_abac[data_collection_id].is_private:
             # Private data collection different from the created in data collection
             return False
-        if not has_right_fn(access_abac[data_collection_id]):
-            # No access right in this data collection -> check share rights
-            if (
-                share_abac is None
-                or data_collection_id not in share_abac
-                or not current_data_collection_ids.intersection(
-                    get_share_from_data_collections_fn(share_abac[data_collection_id])
-                )
-            ):
-                # No direct share rights either
-                # TODO: Check indirect share rights from the provided data collections
-                return False
+        if not has_right_fn(access_abac[data_collection_id]) and (
+            share_abac is None
+            or data_collection_id not in share_abac
+            or not current_data_collection_ids.intersection(
+                get_share_from_data_collections_fn(share_abac[data_collection_id])
+            )
+        ):
+            # No direct share rights either
+            # TODO: Check indirect share rights from the provided data collections
+            return False
         return True
 
+    # Keep policy inputs explicit at this validation boundary.
+    # pylint: disable=too-many-arguments,too-many-positional-arguments
     def _is_add_allowed(
         self,
         right: CaseRight,
@@ -729,6 +745,8 @@ class CaseAbac(BaseModel):
                 return False
         return True
 
+    # Keep policy inputs explicit at this validation boundary.
+    # pylint: disable=too-many-arguments,too-many-positional-arguments
     def _is_remove_allowed(
         self,
         right: CaseRight,
@@ -839,6 +857,8 @@ class CaseAbac(BaseModel):
             shared_in_data_collection_ids=shared_in_data_collection_ids,
         )
 
+    # Aggregating all effective rights requires these intermediate values.
+    # pylint: disable=too-many-locals
     def _get_case_or_set_rights_without_full_access(
         self,
         case_or_set_id: UUID,
@@ -1020,9 +1040,11 @@ class CaseAbac(BaseModel):
         )
 
     @staticmethod
+    # Each supported right maps to a distinct typed accessor.
+    # pylint: disable=too-many-return-statements
     def _get_has_right_function(
         right: CaseRight,
-    ) -> Callable[[CaseTypeAccessAbac | CaseTypeShareAbac], bool]:
+    ) -> Callable[[CaseTypeAccessAbac], bool]:
         """Return a predicate for an access right.
 
         Args:
@@ -1035,24 +1057,22 @@ class CaseAbac(BaseModel):
             NotImplementedError: If ``right`` has no access mapping.
         """
         if right == CaseRight.ADD_CASE:
-            has_right_fn = lambda x: x.add_case
-        elif right == CaseRight.REMOVE_CASE:
-            has_right_fn = lambda x: x.remove_case
-        elif right == CaseRight.READ_CASE:
-            has_right_fn = lambda x: len(x.read_col_ids) > 0
-        elif right == CaseRight.WRITE_CASE:
-            has_right_fn = lambda x: len(x.write_col_ids) > 0
-        elif right == CaseRight.ADD_CASE_SET:
-            has_right_fn = lambda x: x.add_case_set
-        elif right == CaseRight.REMOVE_CASE_SET:
-            has_right_fn = lambda x: x.remove_case_set
-        elif right == CaseRight.READ_CASE_SET:
-            has_right_fn = lambda x: x.read_case_set
-        elif right == CaseRight.WRITE_CASE_SET:
-            has_right_fn = lambda x: x.write_case_set
-        else:
-            raise NotImplementedError(f"Right {right.value} not implemented")
-        return has_right_fn
+            return attrgetter("add_case")
+        if right == CaseRight.REMOVE_CASE:
+            return attrgetter("remove_case")
+        if right == CaseRight.READ_CASE:
+            return _has_read_columns
+        if right == CaseRight.WRITE_CASE:
+            return _has_write_columns
+        if right == CaseRight.ADD_CASE_SET:
+            return attrgetter("add_case_set")
+        if right == CaseRight.REMOVE_CASE_SET:
+            return attrgetter("remove_case_set")
+        if right == CaseRight.READ_CASE_SET:
+            return attrgetter("read_case_set")
+        if right == CaseRight.WRITE_CASE_SET:
+            return attrgetter("write_case_set")
+        raise NotImplementedError(f"Right {right.value} not implemented")
 
     @staticmethod
     def _get_get_share_from_data_collections_function(
@@ -1070,20 +1090,20 @@ class CaseAbac(BaseModel):
             NotImplementedError: If ``right`` has no share-source mapping.
         """
         if right == CaseRight.ADD_CASE:
-            get_share_from_data_collections_fn = lambda x: (
-                x.add_case_from_data_collection_ids
+            get_share_from_data_collections_fn = attrgetter(
+                "add_case_from_data_collection_ids"
             )
         elif right == CaseRight.REMOVE_CASE:
-            get_share_from_data_collections_fn = lambda x: (
-                x.remove_case_from_data_collection_ids
+            get_share_from_data_collections_fn = attrgetter(
+                "remove_case_from_data_collection_ids"
             )
         elif right == CaseRight.ADD_CASE_SET:
-            get_share_from_data_collections_fn = lambda x: (
-                x.add_case_set_from_data_collection_ids
+            get_share_from_data_collections_fn = attrgetter(
+                "add_case_set_from_data_collection_ids"
             )
         elif right == CaseRight.REMOVE_CASE_SET:
-            get_share_from_data_collections_fn = lambda x: (
-                x.remove_case_set_from_data_collection_ids
+            get_share_from_data_collections_fn = attrgetter(
+                "remove_case_set_from_data_collection_ids"
             )
         else:
             raise NotImplementedError(f"Right {right.value} not implemented")
@@ -1105,18 +1125,20 @@ class CaseAbac(BaseModel):
             NotImplementedError: If ``right`` has no share-source mapping.
         """
         if right == CaseRight.ADD_CASE:
-            get_from_data_collections_fn = lambda x: x.add_case_from_data_collection_ids
+            get_from_data_collections_fn = attrgetter(
+                "add_case_from_data_collection_ids"
+            )
         elif right == CaseRight.REMOVE_CASE:
-            get_from_data_collections_fn = lambda x: (
-                x.remove_case_from_data_collection_ids
+            get_from_data_collections_fn = attrgetter(
+                "remove_case_from_data_collection_ids"
             )
         elif right == CaseRight.ADD_CASE_SET:
-            get_from_data_collections_fn = lambda x: (
-                x.add_case_set_from_data_collection_ids
+            get_from_data_collections_fn = attrgetter(
+                "add_case_set_from_data_collection_ids"
             )
         elif right == CaseRight.REMOVE_CASE_SET:
-            get_from_data_collections_fn = lambda x: (
-                x.remove_case_set_from_data_collection_ids
+            get_from_data_collections_fn = attrgetter(
+                "remove_case_set_from_data_collection_ids"
             )
         else:
             raise NotImplementedError(f"Right {right.value} not implemented")

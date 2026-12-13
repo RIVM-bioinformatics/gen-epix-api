@@ -4,6 +4,9 @@ The command handler delegates persistence to ``BaseCaseService`` and filters
 member reads to accessible columns.
 """
 
+# These parallel CRUD handlers intentionally keep their dispatch flow explicit.
+# pylint: disable=duplicate-code
+
 from uuid import UUID
 
 from gen_epix.casedb.domain import command, model
@@ -47,14 +50,12 @@ def case_service_crud_col_set_member(
         pdp: PolicyDecisionPoint = self.app.pdp  # type: ignore[assignment]
         if pdp.is_exempted(cmd):
             _crud_cascade_delete(self, uow, cmd)
-            return _crud_col_set_member_without_abac(self, uow, cmd)
+            return _crud_col_set_member_without_abac(self, cmd)
         return _crud_col_set_member_with_abac(self, uow, cmd)
 
 
 def _crud_col_set_member_without_abac(
-    self: BaseCaseService,
-    uow: BaseUnitOfWork,
-    cmd: command.ColSetMemberCrudCommand,
+    self: BaseCaseService, cmd: command.ColSetMemberCrudCommand
 ) -> (
     list[model.ColSetMember]
     | model.ColSetMember

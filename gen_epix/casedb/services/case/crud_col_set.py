@@ -21,14 +21,12 @@ def case_service_crud_col_set(
         pdp: PolicyDecisionPoint = self.app.pdp  # type: ignore[assignment]
         if pdp.is_exempted(cmd):
             _crud_cascade_delete(self, uow, cmd)
-            return _crud_col_set_without_abac(self, uow, cmd)
+            return _crud_col_set_without_abac(self, cmd)
         return _crud_col_set_with_abac(self, uow, cmd)
 
 
 def _crud_col_set_without_abac(
-    self: BaseCaseService,
-    uow: BaseUnitOfWork,
-    cmd: command.ColSetCrudCommand,
+    self: BaseCaseService, cmd: command.ColSetCrudCommand
 ) -> list[model.ColSet] | model.ColSet | list[UUID] | UUID | list[bool] | bool | None:
     """ColSet admin command handling, no ABAC applied."""
     return self.crud(cmd)  # type: ignore[return-value]

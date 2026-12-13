@@ -35,6 +35,8 @@ from itertools import product
 
 
 @dataclass
+# One scenario aggregates the policy and expected-result dimensions used by tests.
+# pylint: disable=too-many-instance-attributes
 class EdgeCaseSpec:
     """
     Declarative specification for a single ABAC edge case.
@@ -75,6 +77,8 @@ class EdgeCaseSpec:
 
     @property
     def description(self) -> str:
+        """Return a readable summary of the policy scenario and expected access."""
+
         def _fmt(items: list[str]) -> str:
             return ", ".join(items) if items else "∅"
 

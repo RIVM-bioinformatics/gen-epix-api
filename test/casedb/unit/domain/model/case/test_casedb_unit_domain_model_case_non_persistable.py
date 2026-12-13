@@ -1,3 +1,5 @@
+"""Unit tests for non-persistable CaseDB domain models."""
+
 from datetime import UTC, datetime, timedelta
 from typing import Any
 from uuid import uuid4
@@ -66,7 +68,11 @@ def _base_rights_kwargs() -> dict:
 
 
 class TestCaseStats:
+    """Validate CaseStats model defaults and constraints."""
+
     def test_defaults_are_empty(self) -> None:
+        """Use empty statistics when no counts or dates are provided."""
+
         stats = CaseStats(case_type_id=uuid4())
         assert stats.n_cases == 0
         assert stats.n_own_cases == 0
@@ -85,6 +91,8 @@ class TestCaseStats:
     def test_valid_non_empty(
         self, first: datetime, last: datetime, n_own_cases: int
     ) -> None:
+        """Accept populated statistics with valid date and count combinations."""
+
         stats = CaseStats(
             case_type_id=uuid4(),
             n_cases=3,
@@ -167,16 +175,24 @@ class TestCaseStats:
         ],
     )
     def test_invalid_combinations(self, kwargs: dict, message: str) -> None:
+        """Reject invalid CaseStats counts and date combinations."""
+
         with pytest.raises(ValidationError, match=message):
             CaseStats(case_type_id=uuid4(), **kwargs)
 
     def test_entity_is_not_persistable(self) -> None:
+        """Register CaseStats as a non-persistable entity."""
+
         assert CaseStats.ENTITY.persistable is False
         assert CaseStats.ENTITY.snake_case_plural_name == "case_set_stats"
 
 
 class TestCaseQuery:
+    """Validate CaseQuery model inputs and nested filters."""
+
     def test_defaults(self) -> None:
+        """Populate optional CaseQuery fields with their defaults."""
+
         case_type_id = uuid4()
         query = CaseQuery(case_type_id=case_type_id)
         assert query.case_type_id == case_type_id
@@ -187,6 +203,8 @@ class TestCaseQuery:
         assert query.id is None
 
     def test_all_fields(self) -> None:
+        """Preserve all provided CaseQuery fields."""
+
         case_set_ids = {uuid4(), uuid4()}
         range_filter = DatetimeRangeFilter(key="date", lower_bound=NOW)
         composite = _uuid_filter()
@@ -202,6 +220,8 @@ class TestCaseQuery:
         assert query.filter == composite
 
     def test_accepts_nested_composite_filter_payload(self) -> None:
+        """Parse nested composite filters and match rows correctly."""
+
         query = CaseQuery.model_validate(
             {
                 "case_type_id": uuid4(),
@@ -257,6 +277,8 @@ class TestCaseQuery:
         ) == [True, True, False]
 
     def test_rejects_case_query_filter_beyond_maximum_composite_depth(self) -> None:
+        """Reject CaseQuery filters nested beyond the supported depth."""
+
         leaf_filter = {
             "key": "date",
             "type": "EXISTS",
@@ -291,18 +313,26 @@ class TestCaseQuery:
             )
 
     def test_requires_case_type_id(self) -> None:
+        """Require a CaseType ID when constructing a CaseQuery."""
+
         with pytest.raises(ValidationError):
             CaseQuery()  # type: ignore[call-arg]
 
 
 class TestCaseSetQuery:
+    """Validate CaseSetQuery model inputs and filter depth."""
+
     def test_valid(self) -> None:
+        """Accept a CaseSetQuery with a label and valid filter."""
+
         composite = _uuid_filter()
         query = CaseSetQuery(label="x", filter=composite)
         assert query.label == "x"
         assert query.filter == composite
 
     def test_rejects_filter_beyond_maximum_composite_depth(self) -> None:
+        """Reject a CaseSetQuery filter nested beyond the supported depth."""
+
         nested_filter = CompositeFilter(filters=[_uuid_filter()])
 
         with pytest.raises(
@@ -319,6 +349,8 @@ class TestCaseSetQuery:
         ],
     )
     def test_invalid(self, label: str | None, with_filter: bool) -> None:
+        """Reject a missing label or a missing filter."""
+
         kwargs: dict = {"label": label}
         if with_filter:
             kwargs["filter"] = _uuid_filter()
@@ -327,7 +359,11 @@ class TestCaseSetQuery:
 
 
 class TestCaseRights:
+    """Validate case and case-set rights models."""
+
     def test_base_rights_requires_all_fields(self) -> None:
+        """Require every declared BaseCaseRights field."""
+
         kwargs = _base_rights_kwargs()
         assert BaseCaseRights(**kwargs).can_delete is False
         for key in kwargs:
@@ -336,6 +372,8 @@ class TestCaseRights:
                 BaseCaseRights(**incomplete)
 
     def test_case_rights(self) -> None:
+        """Retain CaseRights fields and non-persistable metadata."""
+
         case_id = uuid4()
         col_id = uuid4()
         rights = CaseRights(
@@ -351,10 +389,14 @@ class TestCaseRights:
         assert CaseRights.ENTITY.persistable is False
 
     def test_case_rights_requires_col_ids(self) -> None:
+        """Require read and write Col IDs for CaseRights."""
+
         with pytest.raises(ValidationError):
             CaseRights(**_base_rights_kwargs(), case_id=uuid4())  # type: ignore
 
     def test_case_set_rights(self) -> None:
+        """Retain CaseSetRights fields and non-persistable metadata."""
+
         case_set_id = uuid4()
         rights = CaseSetRights(
             **_base_rights_kwargs(),
@@ -369,15 +411,21 @@ class TestCaseRights:
         assert CaseSetRights.ENTITY.persistable is False
 
     def test_case_set_rights_requires_flags(self) -> None:
+        """Require read and write flags for CaseSetRights."""
+
         with pytest.raises(ValidationError):
             CaseSetRights(**_base_rights_kwargs(), case_set_id=uuid4())  # type: ignore
 
 
 class TestCaseQueryResult:
+    """Validate CaseQueryResult content and required fields."""
+
     @pytest.mark.parametrize(
         "case_ids", [[], [uuid4()], [uuid4(), uuid4()]], ids=["empty", "one", "many"]
     )
     def test_valid(self, case_ids: list) -> None:
+        """Accept results containing zero or more case IDs."""
+
         query = CaseQuery(case_type_id=uuid4())
         result = CaseQueryResult(
             case_query=query, case_ids=case_ids, is_max_results_exceeded=False
@@ -387,11 +435,15 @@ class TestCaseQueryResult:
         assert result.is_max_results_exceeded is False
 
     def test_missing_flag_is_invalid(self) -> None:
+        """Require the max-results-exceeded flag."""
+
         with pytest.raises(ValidationError):
             CaseQueryResult(case_query=CaseQuery(case_type_id=uuid4()), case_ids=[])  # type: ignore[call-arg]
 
 
 class TestCaseOmopdbCohortTrace:
+    """Validate the cohort-trace null-state helper."""
+
     @pytest.mark.parametrize(
         "cohort_id, cohort_definition_id, expected",
         [
@@ -402,6 +454,8 @@ class TestCaseOmopdbCohortTrace:
         ],
     )
     def test_is_null(self, cohort_id, cohort_definition_id, expected: bool) -> None:
+        """Identify traces whose cohort identifiers are both null."""
+
         link = CaseOmopdbCohortTrace(
             case_id=uuid4(),
             cohort_id=cohort_id,
@@ -410,12 +464,18 @@ class TestCaseOmopdbCohortTrace:
         assert link.is_null() is expected
 
     def test_requires_ids(self) -> None:
+        """Require cohort and case identifiers."""
+
         with pytest.raises(ValidationError):
             CaseOmopdbCohortTrace(case_id=uuid4())  # type: ignore[call-arg]
 
 
 class TestRefDataAccess:
+    """Validate RefDataAccess defaults and filter helpers."""
+
     def test_defaults_are_independent_empty_sets(self) -> None:
+        """Create independent empty sets for omitted access scopes."""
+
         first = RefDataAccess(user_id=None, is_full_access=False)
         second = RefDataAccess(user_id=uuid4(), is_full_access=False)
         for attr in REF_DATA_ACCESS_SET_ATTRIBUTES:
@@ -424,6 +484,8 @@ class TestRefDataAccess:
         assert second.case_type_ids == set()
 
     def test_requires_user_id_and_full_access(self) -> None:
+        """Require user and full-access state during construction."""
+
         with pytest.raises(ValidationError):
             RefDataAccess(is_full_access=False)  # type: ignore[call-arg]
         with pytest.raises(ValidationError):
@@ -431,6 +493,8 @@ class TestRefDataAccess:
 
     @pytest.mark.parametrize("method, attr", REF_FILTER_METHODS)
     def test_full_access_returns_none(self, method: str, attr: str) -> None:
+        """Return no filter when the user has full reference-data access."""
+
         access = RefDataAccess(
             user_id=uuid4(), is_full_access=True, **{attr: {uuid4()}}
         )
@@ -438,6 +502,8 @@ class TestRefDataAccess:
 
     @pytest.mark.parametrize("method, attr", REF_FILTER_METHODS)
     def test_restricted_returns_member_filter(self, method: str, attr: str) -> None:
+        """Filter restricted access to the configured members."""
+
         members = {uuid4(), uuid4()}
         access = RefDataAccess(user_id=uuid4(), is_full_access=False, **{attr: members})
         result = getattr(access, method)("field")
@@ -447,12 +513,16 @@ class TestRefDataAccess:
 
     @pytest.mark.parametrize("method", [m for m, _ in REF_FILTER_METHODS])
     def test_restricted_empty_members_matches_nothing(self, method: str) -> None:
+        """Return an empty-member filter for an empty restricted scope."""
+
         access = RefDataAccess(user_id=None, is_full_access=False)
         result = getattr(access, method)("field")
         assert isinstance(result, UuidSetFilter)
         assert result.members == frozenset()
 
     def test_each_method_uses_its_own_member_set(self) -> None:
+        """Keep each filter helper bound to its matching member set."""
+
         values = {attr: {uuid4()} for _, attr in REF_FILTER_METHODS}
         access = RefDataAccess(user_id=None, is_full_access=False, **values)
         for method, attr in REF_FILTER_METHODS:
@@ -460,7 +530,11 @@ class TestRefDataAccess:
 
 
 class TestSimilarCase:
+    """Validate SimilarCase required fields and values."""
+
     def test_valid(self) -> None:
+        """Accept a SimilarCase with an ID and timestamp."""
+
         case_id = uuid4()
         similar = SimilarCase(id=case_id, timed_at=NOW)
         assert similar.id == case_id
@@ -476,12 +550,18 @@ class TestSimilarCase:
         ],
     )
     def test_invalid(self, kwargs: dict) -> None:
+        """Reject missing or invalid SimilarCase fields."""
+
         with pytest.raises(ValidationError):
             SimilarCase(**kwargs)
 
 
 class TestCaseSeqDistance:
+    """Validate CaseSeqDistance serialization and input constraints."""
+
     def test_empty_distances(self) -> None:
+        """Accept a CaseSeqDistance with an empty distance mapping."""
+
         case_id = uuid4()
 
         result = CaseSeqDistance(id=case_id, distances={})
@@ -490,6 +570,8 @@ class TestCaseSeqDistance:
         assert result.distances == {}
 
     def test_uuid_distance_keys_round_trip_through_json(self) -> None:
+        """Serialize UUID distance keys as strings and restore them."""
+
         case_id = uuid4()
         target_case_id = uuid4()
         result = CaseSeqDistance(id=case_id, distances={target_case_id: 1.25})
@@ -518,5 +600,7 @@ class TestCaseSeqDistance:
         ],
     )
     def test_invalid(self, kwargs: dict) -> None:
+        """Reject missing or invalid CaseSeqDistance fields."""
+
         with pytest.raises(ValidationError):
             CaseSeqDistance(**kwargs)

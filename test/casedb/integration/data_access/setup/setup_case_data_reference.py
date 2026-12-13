@@ -11,6 +11,9 @@ import pytest
 
 from gen_epix.casedb.domain import enum as casedb_enum
 from gen_epix.casedb.domain import model
+
+# Ruff treats local test helpers as first-party imports; Pylint treats ``test`` as stdlib.
+# pylint: disable=wrong-import-order
 from test.casedb.casedb_test_client import CasedbTestClient as Env
 from test.casedb.integration.data_access.setup.define_edge_cases_reference import (
     CASE_TYPE_SETS,
@@ -18,12 +21,17 @@ from test.casedb.integration.data_access.setup.define_edge_cases_reference impor
     EDGE_CASES,
 )
 
+# pylint: enable=wrong-import-order
+
 VERBOSE = False  # Set to True to enable detailed print statements during setup for debugging purposes;
 
 
 # setup_case_data_reference depends on setup_test_users_and_organizations to ensure that users and
 # organizations are created before policies reference them.
 # The parameter is intentionally unused in the body — its presence enforces fixture ordering.
+# This cohesive fixture builds a full access-control scenario matrix; splitting it
+# would obscure the dependency and setup sequence.
+# pylint: disable=unused-argument,too-many-branches,too-many-locals,too-many-statements
 @pytest.fixture(scope="module")
 def setup_case_data_reference(
     env: Env,

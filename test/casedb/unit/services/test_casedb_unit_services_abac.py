@@ -1,19 +1,13 @@
 """
 Unit tests for AbacService.
 
-The tests focus on verifying the behavior of the AbacService class, including policy
-registration, ABAC (Attribute-Based Access Control) resolution for cases, and user
-organization update logic.
-
-The tests handle the following scenarios:
-1. Policy registration for ABAC commands.
-2. Retrieval of ABAC attributes for cases, including full access shortcuts and caching.
-3. Temporary update of a user's organization and the associated policy transfers and
-   deletions.
+The tests cover policy registration, case ABAC resolution, and organization updates,
+including caching, user changes, and policy transfers.
 """
 
 from __future__ import annotations
 
+# pylint: disable=protected-access  # Tests exercise service internals and cache hooks.
 from types import SimpleNamespace
 from typing import Any, cast
 from uuid import UUID, uuid4
@@ -28,12 +22,20 @@ from gen_epix.commondb.domain.enum import RoleSet as CommonRoleSet
 from gen_epix.commondb.domain.model.organization import User as OrgUser
 from gen_epix.fastapp import EventTiming
 from gen_epix.filter import CompositeFilter, UuidSetFilter
+
+# pylint: disable=wrong-import-order  # Pylint misclassifies local test imports.
 from test.util.mock_compat import MagicMock, Mock, patch
 
+# pylint: enable=wrong-import-order
 
+
+# Shared pytest fixtures store IDs and services on the test instance.
+# pylint: disable=too-many-instance-attributes
 class BaseAbacTestCase:
     """Base test case with common fixtures and utilities."""
 
+    # Pytest invokes setup_method instead of a unittest constructor.
+    # pylint: disable=attribute-defined-outside-init
     def setup_method(self) -> None:
         """Set up test fixtures."""
         self.user_id = UUID("aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa")
@@ -68,8 +70,8 @@ class BaseAbacTestCase:
         self.service.app.handle = Mock()  # type: ignore[method-assign]
 
         # Clear caches to ensure clean test state (class-level caches shared across instances)
-        AbacService._get_case_abac_cached.cache_clear()  # type: ignore[attr-defined]
-        AbacService._get_ref_data_access_cached.cache_clear()  # type: ignore[attr-defined]
+        AbacService._get_case_abac_cached.cache_clear()  # type: ignore[attr-defined]  # pylint: disable=no-member
+        AbacService._get_ref_data_access_cached.cache_clear()  # type: ignore[attr-defined]  # pylint: disable=no-member
 
         self.service.role_set_map = {
             CommonRoleSet.GE_APP_ADMIN: {"APP_ADMIN"},  # type: ignore[dict-item]
@@ -130,6 +132,8 @@ class BaseAbacTestCase:
             user=user, organization_id=tgt_org_id, is_new_user=is_new_user
         )
 
+    # This lightweight data stub exposes only the behavior under test.
+    # pylint: disable=too-few-public-methods
     class UserModelStub:
         """User model stub supporting model_copy used by update_user_own_organization."""
 
@@ -139,13 +143,19 @@ class BaseAbacTestCase:
             self.roles = roles
 
         def model_copy(self) -> "BaseAbacTestCase.UserModelStub":
+            """Return an independent copy of the user state."""
+
             return BaseAbacTestCase.UserModelStub(
                 self.id, self.organization_id, set(self.roles)
             )
 
+    # These test stubs model external policy objects rather than a full domain API.
+    # pylint: disable=too-few-public-methods,too-many-instance-attributes
     class OrgPolicyDumpStub:
         """Organization policy stub exposing model_dump used to generate new user policies."""
 
+        # The constructor mirrors the policy fields consumed by model_dump.
+        # pylint: disable=too-many-arguments,too-many-positional-arguments
         def __init__(
             self,
             *,
@@ -177,7 +187,11 @@ class BaseAbacTestCase:
             self.is_active = is_active
             self.from_data_collection_id = from_data_collection_id
 
+        # Keep the Pydantic-compatible signature; this stub does not filter fields.
+        # pylint: disable=unused-argument
         def model_dump(self, exclude: set[str] | None = None) -> dict[str, Any]:
+            """Return the stub's policy fields as a mapping."""
+
             return {
                 "case_type_set_id": self.case_type_set_id,
                 "data_collection_id": self.data_collection_id,
@@ -200,6 +214,8 @@ class TestRegisterPolicies(BaseAbacTestCase):
     """Test registration of policies."""
 
     def test_retrieve_seq_distances_is_registered_for_case_abac(self) -> None:
+        """Register sequence-distance retrieval as a Case ABAC command."""
+
         assert (
             command.RetrieveSeqDistancesByCasesCommand
             in BaseAbacService.CASE_ABAC_COMMANDS
@@ -433,6 +449,8 @@ class TestGetRefDataAccess(BaseAbacTestCase):
         read_col_set_id: UUID | None,
         write_col_set_id: UUID | None,
     ) -> SimpleNamespace:
+        """Build a minimal access policy with the supplied CaseType and ColSets."""
+
         return SimpleNamespace(
             case_type_set_id=case_type_set_id,
             data_collection_id=self.data_collection_id,
@@ -452,6 +470,8 @@ class TestGetRefDataAccess(BaseAbacTestCase):
         case_type_set_id: UUID,
         from_data_collection_id: UUID,
     ) -> SimpleNamespace:
+        """Build a minimal share policy for one source data collection."""
+
         return SimpleNamespace(
             case_type_set_id=case_type_set_id,
             data_collection_id=self.data_collection_id,
@@ -462,6 +482,8 @@ class TestGetRefDataAccess(BaseAbacTestCase):
             remove_case_set=False,
         )
 
+    # This policy matrix requires distinct IDs and collections to stay explicit.
+    # pylint: disable=too-many-locals
     def test_policy_pair_case_type_scope_matches_and_unions_by_data_collection(
         self,
     ) -> None:
@@ -527,6 +549,8 @@ class TestGetRefDataAccess(BaseAbacTestCase):
 
         assert case_type_ids == {case_type_2, case_type_3}
 
+    # This policy matrix requires distinct IDs and collections to stay explicit.
+    # pylint: disable=too-many-locals
     def test_access_policy_intersections_union_col_ids_by_data_collection(
         self,
     ) -> None:
@@ -651,6 +675,8 @@ class TestGetRefDataAccess(BaseAbacTestCase):
         assert read_fields_call.kwargs["filter"].key == "id"
         assert read_fields_call.kwargs["filter"].members == frozenset()
 
+    # The test constructs and verifies the full policy-to-scope pipeline.
+    # pylint: disable=too-many-locals,too-many-statements
     def test_intersects_org_user_policies_and_derives_scope_sets(self) -> None:
         """Matched target-collection policy pairs contribute the final scope."""
         user = self.create_user_stub(self.user_id, self.org_id, {"ORG_USER"})
@@ -861,8 +887,8 @@ class TestTempUpdateUserOrganization(BaseAbacTestCase):
     """Test update_user_own_organization behavior."""
 
     def test_no_change_same_org_returns_early(self) -> None:
-        self.app.get_feature_flag = Mock(return_value=True)  # type: ignore[method-assign]
         """When target org is same and not new user, returns early without side effects."""
+        self.app.get_feature_flag = Mock(return_value=True)  # type: ignore[method-assign]
         user = self.UserModelStub(self.user_id, self.org_id, {"ORG_USER"})
         cmd = self.create_update_user_cmd(user, self.org_id, is_new_user=False)
         with (

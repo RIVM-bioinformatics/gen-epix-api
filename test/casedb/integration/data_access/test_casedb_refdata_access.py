@@ -31,6 +31,9 @@ from gen_epix.commondb.domain.enum import AppType
 from gen_epix.commondb.domain.util import get_app_cfgs
 from gen_epix.fastapp import CrudOperation
 from gen_epix.seqdb.domain import enum as seqdb_enum
+
+# Ruff treats local test helpers as first-party imports; Pylint treats ``test`` as stdlib.
+# pylint: disable=wrong-import-order
 from test.casedb.casedb_test_client import CasedbTestClient as Env
 from test.casedb.integration.data_access.base_refdata import (
     DEV_REPOSITORY_CONFIG,
@@ -43,6 +46,8 @@ from test.casedb.integration.data_access.setup.define_edge_cases_reference impor
     EDGE_CASES,
     EdgeCaseSpec,
 )
+
+# pylint: enable=wrong-import-order
 
 SEQDB_APP_CFGS = get_app_cfgs(
     AppType.SEQDB,
@@ -89,6 +94,8 @@ def get_test_client() -> Env:
     "TC-RBAC-05-01",
 )
 @pytest.mark.integration
+# These fixture arguments enforce setup ordering for each access scenario.
+# pylint: disable=unused-argument
 class TestcasedbEdgeCasesRefDataAccess:
     """Test ABAC filtering on reference data (CaseType) access across all edge cases.
 
@@ -98,6 +105,8 @@ class TestcasedbEdgeCasesRefDataAccess:
 
     The root user is tested separately as a superuser baseline (not an ABAC edge case).
     """
+
+    env: Env
 
     @pytest.fixture(autouse=True, scope="class")
     def print_edge_cases(self) -> None:

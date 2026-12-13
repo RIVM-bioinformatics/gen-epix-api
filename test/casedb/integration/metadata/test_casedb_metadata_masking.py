@@ -24,9 +24,14 @@ from gen_epix.commondb.domain.enum import AppType
 from gen_epix.commondb.domain.util import get_app_cfgs
 from gen_epix.fastapp.enum import CrudOperation
 from gen_epix.seqdb.domain import enum as seqdb_enum
+
+# Ruff treats local test helpers as first-party imports; Pylint treats ``test`` as stdlib.
+# pylint: disable=wrong-import-order
 from test.casedb.casedb_test_client import CasedbTestClient as Env
 from test.test_client.enum import EnumTestType
 from test.test_client.pytest_params import BuildDbParams
+
+# pylint: enable=wrong-import-order
 
 TEST_TYPE = EnumTestType.CASEDB_INTEGRATION_METADATA_MASKING
 
@@ -65,10 +70,12 @@ _PARAMS = [
     ids=[p.id for p in _PARAMS],
 )
 def get_test_client(request) -> Env:
+    """Build the CaseDB test client for the selected repository backend."""
+
     params: BuildDbParams = request.param
     cfg_key = f"{TEST_TYPE.value}__{params.dev_repository_config.value}"
     app_cfg = copy.copy(CASEDB_APP_CFGS[cfg_key])
-    app_cfg._name = f"{TEST_TYPE.value}__{params.id}"
+    app_cfg._name = f"{TEST_TYPE.value}__{params.id}"  # pylint: disable=protected-access
     app_cfg.cfg["service"]["seqdb"]["props"]["local_client"]["app_cfg"] = (
         SEQDB_APP_CFGS[cfg_key]
     )
@@ -83,10 +90,10 @@ def get_test_client(request) -> Env:
 
 @pytest.fixture(scope="module", autouse=True)
 def setup_users_and_data(env: Env) -> None:
-    """
-    Minimal setup: root + org1 (from bootstrap), invite org_admin and org_user,
+    """Create users, CaseType, and policies needed by the masking scenarios.
 
-    create one CaseType with an org access policy so non-root users can read it.
+    The non-root users receive matching access policies so they can read
+    ``case_type_mask_1``.
     """
     root_user = env.get_root_user()
     root_user.name = "root1_1"
@@ -130,11 +137,17 @@ class TestCasedbMetadataMasking:
     Org admins and org users are subject to masking and see None for all three fields.
     """
 
+    env: Env
+
     @pytest.fixture(autouse=True)
     def setup(self, env: Env) -> None:
+        """Store the parametrized client on the test instance."""
+
         self.env = env
 
     def _read_all_case_types(self, user: model.User) -> list[model.CaseType]:
+        """Read all CaseTypes visible to ``user``."""
+
         result = self.env.app.handle(
             CaseTypeCrudCommand(user=user, operation=CrudOperation.READ_ALL)
         )

@@ -24,6 +24,9 @@ from gen_epix.filter import (
 )
 from gen_epix.util import map_paired_elements
 
+# This service keeps the related case and reference-data authorization flows together.
+# pylint: disable=too-many-lines
+
 
 class AbacService(BaseAbacService):
     """Encapsulates casedb ABAC policy registration and effective-rights lookup.
@@ -296,6 +299,8 @@ class AbacService(BaseAbacService):
         return user
 
     @cached(cache=_GET_CASE_ABAC_CACHE, key=lambda self, user_id: user_id)  # type: ignore[misc]
+    # Resolving the complete case-policy intersection requires these local maps.
+    # pylint: disable=too-many-locals
     def _get_case_abac_cached(
         self,
         user_id: UUID,
@@ -474,6 +479,8 @@ class AbacService(BaseAbacService):
         )
 
     @cached(cache=_GET_REF_DATA_ACCESS_CACHE, key=lambda self, user: user.id)
+    # Reference-data scope composes several policy and membership maps.
+    # pylint: disable=too-many-locals
     def _get_ref_data_access_cached(self, user: model.User) -> model.RefDataAccess:
         """Compute reference-data access from roles and organization policies.
 
@@ -955,6 +962,8 @@ class AbacService(BaseAbacService):
         return dict_
 
     @staticmethod
+    # Retain this helper's established call signature for callers outside this module.
+    # pylint: disable=unused-argument
     def get_case_type_share_abac_dict(
         policy: model.OrganizationShareCasePolicy | model.UserShareCasePolicy,
         data_collection_id: UUID,
@@ -1046,10 +1055,10 @@ class AbacService(BaseAbacService):
                     & y.remove_case_set_from_data_collection_ids,
                 )
         # Remove any CaseTypeShareAbac objects with no rights
-        for case_type_id in dict3:
+        for case_type_id, data_by_collection in dict3.items():
             to_pop_data_collection_ids = {
-                x for x, y in dict3[case_type_id].items() if not y.has_any_rights()
+                x for x, y in data_by_collection.items() if not y.has_any_rights()
             }
             for data_collection_id in to_pop_data_collection_ids:
-                dict3[case_type_id].pop(data_collection_id)
+                data_by_collection.pop(data_collection_id)
         return dict3
