@@ -7,7 +7,7 @@ import uuid
 from enum import Enum
 from functools import cached_property
 from pathlib import Path
-from typing import Any, Optional
+from typing import Any, ClassVar, Optional
 from uuid import UUID
 
 import numpy as np
@@ -107,7 +107,7 @@ class DistanceMatrix(BaseModel):
 
 
 class SeqdbTestClient(TestClient):
-    TEST_CLIENTS: dict[str, "SeqdbTestClient"] = {}
+    TEST_CLIENTS: ClassVar[dict[str, "SeqdbTestClient"]] = {}
 
     MODEL_KEY_MAP = TestClient.MODEL_KEY_MAP | {
         model.User: "name",
@@ -121,7 +121,7 @@ class SeqdbTestClient(TestClient):
         model.Seq: "id",
     }
 
-    DUMMY_VALUES: dict[str, Any] = {
+    DUMMY_VALUES: ClassVar[dict[str, Any]] = {
         "fwd_reads_uri1": "http://reads/sample_x_1.fastq",
         "rev_reads_uri1": "http://reads/sample_x_2.fastq",
         "fwd_fastq_content1": ["@read1", "A" * 100, "+", "I" * 100],

@@ -10,9 +10,9 @@ along with the expected access results for that scenario.
 
 The expectations are defined based on the principle that for reference data access,
 only org-level policies (both access and share) should determine access,
-while user-level policies should not grant any additional access beyond what the org-level policies provide.
-(implementation: expectations are *NOT* derived from querying the created policies (set up in setup_case_data_reference) directly,
-but from this principle and the org-level policies in each case).
+while access and share scope each require matching organization and user policies.
+Share policies contribute CaseType scope, while access policies determine Col
+visibility.
 
 
 - CaseTypes can also be accessed by being referred to by a Col
@@ -35,6 +35,8 @@ from itertools import product
 
 
 @dataclass
+# One scenario aggregates the policy and expected-result dimensions used by tests.
+# pylint: disable=too-many-instance-attributes
 class EdgeCaseSpec:
     """
     Declarative specification for a single ABAC edge case.
@@ -45,14 +47,12 @@ class EdgeCaseSpec:
     - org_share_policy_sets: CaseTypeSets granted at org level via OrganizationShareCasePolicy
     - user_access_policies: (case_type_set, ColSet) pairs granted directly to this user via UserAccessCasePolicy
     - user_share_policy_sets: CaseTypeSets granted directly to this user via UserShareCasePolicy
-    - expected_case_types: expected accessible CaseType names (union of org access + org share)
-    - expected_case_type_sets: expected accessible CaseTypeSet names (union of org access + org share)
-    - expected_col_sets: expected accessible ColSet names (from org access policies only — share policies do not grant Col access)
-    - expected_cols: expected accessible Col codes — intersection of Cols in accessible ColSets
-      with the accessible CaseTypes (Cols reference a CaseType via naming convention col{ct}_...)
+    - expected_case_types: CaseTypes in intersected access or share policies
+    - expected_case_type_sets: CaseTypeSets containing at least one visible CaseType
+    - expected_col_sets: ColSets containing at least one accessible Col
+    - expected_cols: Cols in intersected access-policy ColSets whose CaseTypes are visible
 
-    For reference data (CaseTypes / CaseTypeSets / ColSets), only org-level policies determine access.
-    User-level policies (both access and share) are intentionally ignored — tests verify this.
+    User-level policies constrain organization-level access and share scope.
 
     Both setup fixtures iterate EDGE_CASES to drive user/org creation and policy setup.
     Adding a new edge case is a single entry in EDGE_CASES below.
@@ -77,6 +77,8 @@ class EdgeCaseSpec:
 
     @property
     def description(self) -> str:
+        """Return a readable summary of the policy scenario and expected access."""
+
         def _fmt(items: list[str]) -> str:
             return ", ".join(items) if items else "∅"
 
@@ -110,9 +112,8 @@ class EdgeCaseSpec:
 # lets you test the cross-user dimension within one org.
 # The user within that org is determined by the user-level combo (access + share).
 #
-# For reference data (CaseTypes / CaseTypeSets), access = union of:
-#   OrganizationAccessCasePolicy ∪ OrganizationShareCasePolicy
-# User-level policies (both access and share) have NO influence.
+# For reference data, access and share scopes each require matching organization
+# and user policies. Shares contribute CaseType scope, not Col access.
 
 # Each entry is a list of (case_type_set, ColSet) tuples granted at org level via
 # OrganizationAccessCasePolicy. The ColSet is independent of the CaseTypeSet, enabling tests
@@ -134,7 +135,7 @@ _ORG_SHARE_COMBOS: list[list[str]] = [
 ]
 
 # Each entry is a list of (case_type_set, ColSet) tuples granted directly to one user
-# via UserAccessCasePolicy. User policies do NOT affect reference data access — tests verify this.
+# via UserAccessCasePolicy.
 _USER_ACCESS_COMBOS: list[list[tuple[str, str]]] = [
     [],  # no user-level access policy
     [("case_type_set1", "col_set1")],  # user access matching common org access
@@ -171,37 +172,54 @@ COL_SETS = {
 
 
 def _compute_expected_case_types(
-    org_access_policies: list[tuple[str, str]], org_share_sets: list[str]
+    org_access_policies: list[tuple[str, str]],
+    org_share_sets: list[str],
+    user_access_policies: list[tuple[str, str]],
+    user_share_sets: list[str],
 ) -> list[str]:
-    """For reference data access, only org-level policies determine access (union of access + share).
+    """Return CaseTypes from pairwise policy-member intersections.
 
-    CaseTypes are looked up from CASE_TYPE_SETS. User policies are intentionally ignored.
+    All policies in these edge cases target data_collection1. Production scope
+    resolution pairs policies by data_collection_id before intersecting members.
     """
-    case_type_sets = {x for x, _ in org_access_policies} | set(org_share_sets)
     result: set[str] = set()
-    for s in case_type_sets:
-        result.update(CASE_TYPE_SETS.get(s, []))
+    for organization_case_type_set, _ in org_access_policies:
+        for user_case_type_set, _ in user_access_policies:
+            result.update(
+                set(CASE_TYPE_SETS.get(organization_case_type_set, []))
+                & set(CASE_TYPE_SETS.get(user_case_type_set, []))
+            )
+    for organization_case_type_set in org_share_sets:
+        for user_case_type_set in user_share_sets:
+            result.update(
+                set(CASE_TYPE_SETS.get(organization_case_type_set, []))
+                & set(CASE_TYPE_SETS.get(user_case_type_set, []))
+            )
     return sorted(result)
 
 
 def _compute_expected_case_type_sets(
-    org_access_policies: list[tuple[str, str]], org_share_sets: list[str]
+    expected_case_types: list[str],
 ) -> list[str]:
-    """Only the CaseTypeSets referenced in org-level policies (access ∪ share) are accessible.
-
-    User policies are intentionally ignored — tests verify this explicitly."""
-    case_type_sets = {x for x, _ in org_access_policies} | set(org_share_sets)
-    return sorted(case_type_sets)
+    """Return every CaseTypeSet containing a visible CaseType."""
+    expected_case_type_ids = set(expected_case_types)
+    return sorted(
+        case_type_set
+        for case_type_set, case_types in CASE_TYPE_SETS.items()
+        if expected_case_type_ids.intersection(case_types)
+    )
 
 
 def _compute_expected_col_sets(
-    org_access_policies: list[tuple[str, str]],
+    expected_cols: list[str],
 ) -> list[str]:
-    """ColSet access comes exclusively from org access policies — not from share policies and not
-
-    from user-level policies. The ColSet is taken directly from each access policy tuple and is
-    independent of the CaseTypeSet, supporting inconsistent pairings."""
-    return sorted({col_set for _, col_set in org_access_policies})
+    """Return every ColSet containing an accessible Col."""
+    expected_col_ids = set(expected_cols)
+    return sorted(
+        col_set
+        for col_set, cols in COL_SETS.items()
+        if expected_col_ids.intersection(cols)
+    )
 
 
 def _generate_label(
@@ -241,7 +259,7 @@ def _generate_label(
         return f"{user_desc}, {org_desc} — user policies must not grant ref data access"
     if not has_user:
         return f"{org_desc} — should access org-level CaseTypes/sets"
-    return f"{org_desc} + {user_desc} — user policies must not extend ref data access beyond org"
+    return f"{org_desc} + {user_desc} — effective reference-data policy intersections"
 
 
 # Org index = combination of org-level policies (access × share).
@@ -265,24 +283,27 @@ def _get_case_type_from_col(col_code: str) -> str:
 
 def _compute_expected_cols(
     org_access_policies: list[tuple[str, str]],
-    org_share_sets: list[str],
+    user_access_policies: list[tuple[str, str]],
+    expected_case_types: list[str],
 ) -> list[str]:
-    """Accessible Cols = those in accessible ColSets whose embedded CaseType is accessible.
-
-    ColSet access = org access policies only (not share).
-    Accessible CaseTypes = org access policies + org share policies (union).
-    The intersection is restrictive: a Col is only included if its referenced CaseType
-    (embedded in the Col code as col{ct}_...) is in the accessible CaseTypes.
-    """
-    accessible_case_type_codes = set(
-        _compute_expected_case_types(org_access_policies, org_share_sets)
-    )
-    accessible_col_set_codes = _compute_expected_col_sets(org_access_policies)
+    """Return Cols shared by matching access policies and visible CaseTypes."""
+    accessible_case_type_codes = set(expected_case_types)
     result: set[str] = set()
-    for col_set_code in accessible_col_set_codes:
-        for col_code in COL_SETS.get(col_set_code, []):
-            if _get_case_type_from_col(col_code) in accessible_case_type_codes:
-                result.add(col_code)
+    for org_case_type_set, org_col_set in org_access_policies:
+        for user_case_type_set, user_col_set in user_access_policies:
+            shared_case_types = (
+                set(CASE_TYPE_SETS.get(org_case_type_set, []))
+                & set(CASE_TYPE_SETS.get(user_case_type_set, []))
+                & accessible_case_type_codes
+            )
+            shared_cols = set(COL_SETS.get(org_col_set, [])) & set(
+                COL_SETS.get(user_col_set, [])
+            )
+            result.update(
+                col_code
+                for col_code in shared_cols
+                if _get_case_type_from_col(col_code) in shared_case_types
+            )
     return sorted(result)
 
 
@@ -357,15 +378,45 @@ EDGE_CASES: list[EdgeCaseSpec] = [
         org_share_policy_sets=org_share,
         user_access_policies=user_access,
         user_share_policy_sets=user_share,
-        expected_case_types=_compute_expected_case_types(org_access, org_share),
-        expected_case_type_sets=_compute_expected_case_type_sets(org_access, org_share),
-        expected_col_sets=_compute_expected_col_sets(org_access),
-        expected_cols=_compute_expected_cols(org_access, org_share),
+        expected_case_types=_compute_expected_case_types(
+            org_access, org_share, user_access, user_share
+        ),
+        expected_case_type_sets=_compute_expected_case_type_sets(
+            _compute_expected_case_types(org_access, org_share, user_access, user_share)
+        ),
+        expected_cols=_compute_expected_cols(
+            org_access,
+            user_access,
+            _compute_expected_case_types(
+                org_access, org_share, user_access, user_share
+            ),
+        ),
+        expected_col_sets=_compute_expected_col_sets(
+            _compute_expected_cols(
+                org_access,
+                user_access,
+                _compute_expected_case_types(
+                    org_access, org_share, user_access, user_share
+                ),
+            )
+        ),
         expected_ref_cols=_compute_expected_ref_cols(
-            _compute_expected_cols(org_access, org_share)
+            _compute_expected_cols(
+                org_access,
+                user_access,
+                _compute_expected_case_types(
+                    org_access, org_share, user_access, user_share
+                ),
+            )
         ),
         expected_ref_dims=_compute_expected_ref_dims(
-            _compute_expected_cols(org_access, org_share)
+            _compute_expected_cols(
+                org_access,
+                user_access,
+                _compute_expected_case_types(
+                    org_access, org_share, user_access, user_share
+                ),
+            )
         ),
         expected_cases=_compute_expected_cases(
             org_access, org_share, user_access, user_share

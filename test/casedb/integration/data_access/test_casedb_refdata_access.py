@@ -11,6 +11,8 @@ It uses:
 """
 
 import logging
+from typing import cast
+from uuid import UUID
 
 import pytest
 from rich import print as rich_print
@@ -29,6 +31,9 @@ from gen_epix.commondb.domain.enum import AppType
 from gen_epix.commondb.domain.util import get_app_cfgs
 from gen_epix.fastapp import CrudOperation
 from gen_epix.seqdb.domain import enum as seqdb_enum
+
+# Ruff treats local test helpers as first-party imports; Pylint treats ``test`` as stdlib.
+# pylint: disable=wrong-import-order
 from test.casedb.casedb_test_client import CasedbTestClient as Env
 from test.casedb.integration.data_access.base_refdata import (
     DEV_REPOSITORY_CONFIG,
@@ -41,6 +46,8 @@ from test.casedb.integration.data_access.setup.define_edge_cases_reference impor
     EDGE_CASES,
     EdgeCaseSpec,
 )
+
+# pylint: enable=wrong-import-order
 
 SEQDB_APP_CFGS = get_app_cfgs(
     AppType.SEQDB,
@@ -87,6 +94,8 @@ def get_test_client() -> Env:
     "TC-RBAC-05-01",
 )
 @pytest.mark.integration
+# These fixture arguments enforce setup ordering for each access scenario.
+# pylint: disable=unused-argument
 class TestcasedbEdgeCasesRefDataAccess:
     """Test ABAC filtering on reference data (CaseType) access across all edge cases.
 
@@ -96,6 +105,8 @@ class TestcasedbEdgeCasesRefDataAccess:
 
     The root user is tested separately as a superuser baseline (not an ABAC edge case).
     """
+
+    env: Env
 
     @pytest.fixture(autouse=True, scope="class")
     def print_edge_cases(self) -> None:
@@ -125,6 +136,31 @@ class TestcasedbEdgeCasesRefDataAccess:
     def get_user(self, user_name: str) -> model.User:
         """Helper method to retrieve a user by name from the test client environment."""
         return self.env.get_obj(model.User, user_name)  # type: ignore[return-value]
+
+    def get_expected_col_ids(self, spec: EdgeCaseSpec) -> set[UUID]:
+        """Resolve expected accessible Col IDs from the edge-case contract."""
+        expected_case_type_names = set(spec.expected_case_types)
+        expected_ref_col_codes = set(spec.expected_ref_cols)
+        case_types = cast(dict[str, model.CaseType], self.env.db[model.CaseType])
+        visible_case_type_ids = {
+            case_type.id
+            for case_type in case_types.values()
+            if case_type.name in expected_case_type_names and case_type.id is not None
+        }
+        ref_cols = cast(dict[str, model.RefCol], self.env.db[model.RefCol])
+        expected_ref_col_ids = {
+            ref_col.id
+            for ref_col in ref_cols.values()
+            if ref_col.code in expected_ref_col_codes and ref_col.id is not None
+        }
+        cols = cast(dict[str, model.Col], self.env.db[model.Col])
+        return {
+            col.id
+            for col in cols.values()
+            if col.case_type_id in visible_case_type_ids
+            and col.ref_col_id in expected_ref_col_ids
+            and col.id is not None
+        }
 
     def test_root_user_has_access_to_all_case_types(
         self, setup_case_data_reference: None
@@ -223,17 +259,21 @@ class TestcasedbEdgeCasesRefDataAccess:
     def test_case_type_set_member_access_matches_expected(
         self, spec: EdgeCaseSpec, setup_case_data_reference: None
     ) -> None:
-        """Only expose membership rows belonging to organization-accessible sets.
+        """Only expose memberships for case types visible to the organization.
 
         User-level case policies must not broaden reference-data visibility.
         """
         user = self.get_user(spec.user_name)
-        expected_case_type_set_names = set(spec.expected_case_type_sets)
-        expected_case_type_set_ids = {
-            case_type_set.id
-            for case_type_set in self.env.db[model.CaseTypeSet].values()
-            if case_type_set.name in expected_case_type_set_names
-            and case_type_set.id is not None
+        expected_case_type_names = set(spec.expected_case_types)
+        case_types = cast(dict[str, model.CaseType], self.env.db[model.CaseType])
+        case_type_set_members = cast(
+            dict[str, model.CaseTypeSetMember],
+            self.env.db[model.CaseTypeSetMember],
+        )
+        expected_case_type_ids = {
+            case_type.id
+            for case_type in case_types.values()
+            if case_type.name in expected_case_type_names and case_type.id is not None
         }
 
         result = self.env.app.handle(
@@ -245,8 +285,8 @@ class TestcasedbEdgeCasesRefDataAccess:
         actual = {(member.case_type_set_id, member.case_type_id) for member in result}
         expected = {
             (member.case_type_set_id, member.case_type_id)
-            for member in self.env.db[model.CaseTypeSetMember].values()
-            if member.case_type_set_id in expected_case_type_set_ids
+            for member in case_type_set_members.values()
+            if member.case_type_id in expected_case_type_ids
         }
 
         assert actual == expected, (
@@ -255,7 +295,6 @@ class TestcasedbEdgeCasesRefDataAccess:
             f"\n  Actual memberships:   {sorted(actual)}"
         )
 
-    @pytest.mark.skip(reason="LSP-3081")
     @pytest.mark.parametrize(
         "spec",
         EDGE_CASES,
@@ -264,36 +303,58 @@ class TestcasedbEdgeCasesRefDataAccess:
     def test_col_set_access_matches_expected(
         self, spec: EdgeCaseSpec, setup_case_data_reference: None
     ) -> None:
-        """
-        For each edge case, assert that the set of accessible ColSets exactly matches
-
-        the expected set declared in EdgeCaseSpec.expected_col_sets — neither more nor less.
-
-        Only ColSets referenced in org-level policies should be accessible.
-        User policies must not grant access to additional ColSets.
-        """
+        """Return ColSets with at least one accessible Col."""
         user = self.get_user(spec.user_name)
+        accessible_col_ids = self.get_expected_col_ids(spec)
+        members = cast(dict[str, model.ColSetMember], self.env.db[model.ColSetMember])
+        expected_col_set_ids = {
+            member.col_set_id
+            for member in members.values()
+            if member.col_id in accessible_col_ids
+        }
 
-        if VERBOSE:
-            rich_print(EDGE_CASE_BY_USER[spec.user_name])
+        result = self.env.app.handle(
+            command.ColSetCrudCommand(user=user, operation=CrudOperation.READ_ALL)
+        )
+        assert isinstance(result, list)
+        actual_col_set_ids = {x.id for x in result if x.id is not None}
 
-        get_cmd = command.ColSetCrudCommand(user=user, operation=CrudOperation.READ_ALL)
-        result = self.env.app.handle(get_cmd)
-
-        # Fix: handle None or unexpected result type
-        if not isinstance(result, list):
-            actual = set()
-        else:
-            actual = {x.name for x in result}
-        expected = set(spec.expected_col_sets)
-
-        missing = expected - actual
-        unexpected = actual - expected
-
-        assert not missing and not unexpected, (
+        assert actual_col_set_ids == expected_col_set_ids, (
             f"\n{spec.description}"
-            f"\n  Missing access:    {sorted(missing) if missing else '∅'}"
-            f"\n  Unexpected access: {sorted(unexpected) if unexpected else '∅'}"
+            f"\n  Expected ColSets: {sorted(expected_col_set_ids)}"
+            f"\n  Actual ColSets:   {sorted(actual_col_set_ids)}"
+        )
+
+    @pytest.mark.parametrize(
+        "spec",
+        EDGE_CASES,
+        ids=[x.user_name for x in EDGE_CASES],
+    )
+    def test_col_set_member_access_matches_expected(
+        self, spec: EdgeCaseSpec, setup_case_data_reference: None
+    ) -> None:
+        """Return membership rows only for accessible Cols."""
+        user = self.get_user(spec.user_name)
+        accessible_col_ids = self.get_expected_col_ids(spec)
+        col_set_members = cast(
+            dict[str, model.ColSetMember], self.env.db[model.ColSetMember]
+        )
+        expected = {
+            (member.col_set_id, member.col_id)
+            for member in col_set_members.values()
+            if member.col_id in accessible_col_ids
+        }
+
+        result = self.env.app.handle(
+            command.ColSetMemberCrudCommand(user=user, operation=CrudOperation.READ_ALL)
+        )
+        assert isinstance(result, list)
+        actual = {(member.col_set_id, member.col_id) for member in result}
+
+        assert actual == expected, (
+            f"\n{spec.description}"
+            f"\n  Expected memberships: {sorted(expected)}"
+            f"\n  Actual memberships:   {sorted(actual)}"
         )
 
     @pytest.mark.parametrize(

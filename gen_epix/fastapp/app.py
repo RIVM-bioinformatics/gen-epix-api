@@ -12,7 +12,7 @@ import logging
 import uuid
 from collections.abc import Callable, Hashable
 from datetime import datetime
-from typing import Any, cast
+from typing import Any, ClassVar, cast
 
 from gen_epix.fastapp import exc
 from gen_epix.fastapp._thread_state import ThreadStack
@@ -52,14 +52,14 @@ class App:
     """
 
     DEFAULT_LOG_ITEM_CLASS = LogItem
-    DEFAULT_LOG_SUMMARIZATION_ENABLED: bool = True
-    DEFAULT_LOG_MAX_LIST_ITEMS: int = 3
-    DEFAULT_LOG_MAX_STRING_LENGTH: int = 500
-    DEFAULT_LOG_MAX_DICT_ITEMS: int = 30
+    DEFAULT_LOG_SUMMARIZATION_ENABLED: ClassVar[bool] = True
+    DEFAULT_LOG_MAX_LIST_ITEMS: ClassVar[int] = 3
+    DEFAULT_LOG_MAX_STRING_LENGTH: ClassVar[int] = 500
+    DEFAULT_LOG_MAX_DICT_ITEMS: ClassVar[int] = 30
     # Exceptions (e.g. DB integrity errors) get a longer, separate budget than
     # ordinary strings: their useful content (the driver's actual error) is
     # often at the very end, after a long echoed SQL statement.
-    DEFAULT_LOG_MAX_EXCEPTION_MESSAGE_LENGTH: int = 2000
+    DEFAULT_LOG_MAX_EXCEPTION_MESSAGE_LENGTH: ClassVar[int] = 2000
     _CFG_TRUE_VALUES: set[str] = {"1", "true", "yes", "on"}
     _CFG_FALSE_VALUES: set[str] = {"0", "false", "no", "off"}
 

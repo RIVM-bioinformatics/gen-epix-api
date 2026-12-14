@@ -10,15 +10,13 @@ from hashlib import sha256
 from typing import Any, cast
 from uuid import UUID
 
-import gen_epix.casedb.domain.command as command
-import gen_epix.casedb.domain.model as model
 import gen_epix.seqdb.domain.command as seqdb_command
 import gen_epix.seqdb.domain.model as seqdb_model
-from gen_epix.casedb.domain import enum, exc
+from gen_epix.casedb.domain import command, enum, exc, model
 from gen_epix.casedb.services.case.base import BaseCaseService
 from gen_epix.casedb.services.case.case_validator import CaseValidator
 from gen_epix.commondb.domain.command.base import UploadBatchCommandMixin
-from gen_epix.commondb.domain.enum import DataIssueType, RoleSet
+from gen_epix.commondb.domain.enum import DataIssueType
 from gen_epix.commondb.domain.literal import NULL_ID
 from gen_epix.commondb.domain.model.organization import IdentifierForUpload
 from gen_epix.commondb.domain.model.upload import BaseBatchUploadResult
@@ -193,7 +191,7 @@ class CaseBatchUploader(BatchUploader):
             # Get content of existing cases, keyed by case id to avoid relying on
             # result ordering from the DB.
             case_ids: list[UUID] = [
-                x.id
+                cast(UUID, x.id)
                 for x in cases_for_validation  # type: ignore[misc]
             ]
             existing_content_by_id: dict[UUID, dict] = {

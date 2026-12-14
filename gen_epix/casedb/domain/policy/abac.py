@@ -97,4 +97,4 @@ class BaseCaseAbacPolicy(Policy):
         Returns:
             The command user's reference-data access model.
         """
-        return self.abac_service.get_ref_data_access(cmd)
+        return self.abac_service.retrieve_ref_data_access(cmd)

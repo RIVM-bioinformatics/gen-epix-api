@@ -1,7 +1,7 @@
 import logging
 from collections.abc import Hashable
 from pathlib import Path
-from typing import Any, cast
+from typing import Any, ClassVar, cast
 from uuid import UUID
 
 import pandas as pd
@@ -58,7 +58,7 @@ def get_test_client() -> Env:
 
 
 class CaseUploadSetup:
-    ORDERED_MODEL_TO_SHEET_MAP: dict[type[model.Model], str] = {
+    ORDERED_MODEL_TO_SHEET_MAP: ClassVar[dict[type[model.Model], str]] = {
         model.ConceptSet: "ConceptSet",
         model.Concept: "Concept",
         model.ConceptRelation: "ConceptRelation",
@@ -89,7 +89,7 @@ class CaseUploadSetup:
         model.OrganizationShareCasePolicy: "OrganizationShareCasePolicy",
         model.UserShareCasePolicy: "UserShareCasePolicy",
     }
-    EXTRA_TABLE_TO_SHEET_MAP: dict[str, str] = {
+    EXTRA_TABLE_TO_SHEET_MAP: ClassVar[dict[str, str]] = {
         "command.validate_cases": "ValidateCasesCommand",
         "command.upload_cases": "UploadCasesCommand",
         "command._case_data": "_CaseData",

@@ -179,11 +179,13 @@ class RetryPolicy:
 class Client(App):
     """Encapsulates a remote application client that forwards commands as HTTP requests."""
 
-    DEFAULT_ROUTE_PREFIX = "/"
+    DEFAULT_ROUTE_PREFIX: ClassVar[str] = "/"
 
-    DEFAULT_REQUEST_TIMEOUT = 5.0
+    DEFAULT_REQUEST_TIMEOUT: ClassVar[float] = 5.0
 
-    DEFAULT_REQUEST_HEADERS: dict[str, str] = {"Content-Type": "application/json"}
+    DEFAULT_REQUEST_HEADERS: ClassVar[dict[str, str]] = {
+        "Content-Type": "application/json"
+    }
 
     def __init__(
         self,
@@ -529,7 +531,7 @@ class Client(App):
         form_data: dict[str, Any] | None = None,
         params: dict[str, Any] | None = None,
         exclude: set[str] | None = None,
-    ) -> Generator[str, None, None]:
+    ) -> Generator[str]:
         """
         Execute a streaming HTTP request for a command and yield decoded chunks.
 
@@ -555,18 +557,20 @@ class Client(App):
         url = route if route is not None else self.get_route(cmd)
         # Skip default headers when auth is embedded in form_data.
         headers = None if form_data is not None else self.get_headers(cmd)
-        with self.get_client(cmd) as client:
-            with client.stream(
+        with (
+            self.get_client(cmd) as client,
+            client.stream(
                 method.value,
                 url,
                 json=json_body,
                 data=form_data,
                 params=params,
                 headers=headers,
-            ) as response:
-                response.raise_for_status()
-                for chunk in response.iter_bytes():
-                    yield chunk.decode()
+            ) as response,
+        ):
+            response.raise_for_status()
+            for chunk in response.iter_bytes():
+                yield chunk.decode()
 
     def register_generated_crud_route(
         self,

@@ -54,7 +54,7 @@ def test_delete_all_operational_data_dispatches_each_model_in_order(
     def handle(crud_command):
         if crud_command.MODEL_CLASS is failed_models[0]:
             raise RuntimeError("delete failed")
-        return 7
+        return [f"id{i}" for i in range(7)]
 
     app, command_class, service = _make_operational_data_service(app_name, handle)
     failed_models.append(
@@ -69,9 +69,7 @@ def test_delete_all_operational_data_dispatches_each_model_in_order(
         crud_command.MODEL_CLASS for crud_command in dispatched_commands
     ] == expected_models
     assert all(
-        crud_command.operation == CrudOperation.DELETE_ALL
-        and crud_command.return_count
-        and not crud_command.return_id
+        crud_command.operation == CrudOperation.DELETE_ALL and crud_command.return_id
         for crud_command in dispatched_commands
     )
     assert result.success is False
@@ -94,7 +92,7 @@ def test_delete_all_operational_data_deletes_in_batches_until_a_short_batch(
         n_remaining = remaining.setdefault(crud_command.MODEL_CLASS, 2500)
         n_deleted = min(n_remaining, crud_command.limit)
         remaining[crud_command.MODEL_CLASS] = n_remaining - n_deleted
-        return n_deleted
+        return [f"id{i}" for i in range(n_deleted)]
 
     app, command_class, service = _make_operational_data_service(app_name, handle)
 
@@ -123,7 +121,7 @@ def test_delete_all_operational_data_one_more_call_when_the_last_batch_is_full()
         n_remaining = remaining.setdefault(crud_command.MODEL_CLASS, crud_command.limit)
         n_deleted = min(n_remaining, crud_command.limit)
         remaining[crud_command.MODEL_CLASS] = n_remaining - n_deleted
-        return n_deleted
+        return [f"id{i}" for i in range(n_deleted)]
 
     app, command_class, service = _make_operational_data_service("casedb", handle)
 
@@ -146,7 +144,7 @@ def test_delete_all_operational_data_logs_every_batch_and_each_model() -> None:
         n_remaining = remaining.setdefault(crud_command.MODEL_CLASS, 1)
         n_deleted = min(n_remaining, crud_command.limit)
         remaining[crud_command.MODEL_CLASS] = n_remaining - n_deleted
-        return n_deleted
+        return [f"id{i}" for i in range(n_deleted)]
 
     app, command_class, service = _make_operational_data_service("casedb", handle)
     app.create_log_message.side_effect = lambda code, msg, **kwargs: f"{code} {msg}"

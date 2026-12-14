@@ -4,7 +4,7 @@ import json
 import logging
 import ssl
 from threading import Lock
-from typing import Any
+from typing import Any, ClassVar
 from uuid import UUID
 
 import httpx
@@ -35,11 +35,11 @@ class OauthIdpClient(OauthTokenClient, IdpClient, OpenIdConnect):
     server-side validation of incoming tokens as a FastAPI security scheme.
     """
 
-    DEFAULT_INTROSPECTION_REQUEST_HEADERS: dict[str, str] = {
+    DEFAULT_INTROSPECTION_REQUEST_HEADERS: ClassVar[dict[str, str]] = {
         "Content-Type": "application/x-www-form-urlencoded",
     }
-    DEFAULT_INTROSPECTION_AUTH_METHOD: str = "client_secret_basic"
-    DEFAULT_ALLOWED_SIGNING_ALGORITHMS: list[str] = ["RS256"]
+    DEFAULT_INTROSPECTION_AUTH_METHOD: ClassVar[str] = "client_secret_basic"
+    DEFAULT_ALLOWED_SIGNING_ALGORITHMS: ClassVar[list[str]] = ["RS256"]
 
     def __init__(
         self,

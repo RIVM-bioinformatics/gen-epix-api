@@ -6,7 +6,7 @@ import re
 from collections.abc import Hashable
 from pathlib import Path
 from time import sleep
-from typing import Any, TypeVar, cast, overload
+from typing import Any, ClassVar, TypeVar, cast, overload
 from uuid import UUID
 
 from gen_epix.commondb.app_impl_details import AppImplDetails
@@ -28,9 +28,9 @@ class TestClient:
     Helpers use commands and the in-memory object store.
     """
 
-    DEFAULT_ROUTE_PREFIX_VALUE = "/v1"
+    DEFAULT_ROUTE_PREFIX_VALUE: ClassVar[str] = "/v1"
 
-    MODEL_KEY_MAP: dict[type[model.Model], str | tuple[str, ...]] = {
+    MODEL_KEY_MAP: ClassVar[dict[type[model.Model], str | tuple[str, ...]]] = {
         model.User: "name",
         model.UserInvitation: "email",
         model.Organization: "name",

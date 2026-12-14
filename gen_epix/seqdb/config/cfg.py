@@ -1,6 +1,6 @@
 """Seqdb-specific configuration, layered on top of the shared AppCfg spine."""
 
-from typing import Any
+from typing import Any, ClassVar
 
 from gen_epix.commondb.config.cfg import AppCfg
 from gen_epix.seqdb.domain import enum as seqdb_enum
@@ -19,7 +19,7 @@ class SeqdbAppCfg(AppCfg):
     AppCfg's own defaults.
     """
 
-    DEFAULT_SETTINGS: dict[str, Any] = AppCfg.deep_merge(
+    DEFAULT_SETTINGS: ClassVar[dict[str, Any]] = AppCfg.deep_merge(
         AppCfg.DEFAULT_SETTINGS,
         {
             "app": {"port": 8001},

@@ -4,7 +4,7 @@
 delegating settings loading and validation to `AppCfg`.
 """
 
-from typing import Any
+from typing import Any, ClassVar
 
 from gen_epix.commondb.config.cfg import AppCfg
 from gen_epix.omopdb.domain import enum as omopdb_enum
@@ -23,7 +23,7 @@ class OmopdbAppCfg(AppCfg):
     own defaults.
     """
 
-    DEFAULT_SETTINGS: dict[str, Any] = AppCfg.deep_merge(
+    DEFAULT_SETTINGS: ClassVar[dict[str, Any]] = AppCfg.deep_merge(
         AppCfg.DEFAULT_SETTINGS,
         {
             "app": {"port": 8002},

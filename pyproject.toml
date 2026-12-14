@@ -45,7 +45,7 @@ dependencies = [
 server = [
     # For compatibility with apache-airflow-core 3.3.0 used in other repositories, fastapi must be pinned to <0.137.0
     # "fastapi[standard]==0.141.1",
-    "fastapi[standard]==0.166.0",
+    "fastapi[standard]==0.168.0",
     "gunicorn==27.0.*",
     "starlette==1.10.*",
     "sqlalchemy==2.0.54",
@@ -68,10 +68,10 @@ server = [
 dev = [
     "pandas==3.1.2",
     "polars==2.2.0",
-    "xlsxwriter==3.3.5",
+    "xlsxwriter==3.3.6",
     "pytest",
     "pytest-asyncio",
-    "pytest-gremlins==1.15.1",
+    "pytest-gremlins==1.16.0",
     "pytest-xdist",
     "pytest-mock==3.17.*",
     "pytest-dependency==0.6.*",
