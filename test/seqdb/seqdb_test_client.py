@@ -614,6 +614,75 @@ class SeqdbTestClient(TestClient):
         seq_profile_type: enum.SeqProfileType | None = kwargs.pop(
             "seq_profile_type", None
         )
+        locus_set_id: UUID | None = kwargs.pop("locus_set_id", None)
+        ref_seq_id: UUID | None = kwargs.pop("ref_seq_id", None)
+
+        profile_type = seq_profile_type
+        if protocol_type == enum.ProtocolType.SEQ_DISTANCE:
+            profile_type = model.Protocol._get_seq_profile_type_for_distance_type(
+                seq_distance_type
+            )
+
+        root_user = self.get_root_user()
+        protocol_suffix = uuid.uuid4().hex
+        if (
+            profile_type
+            in model.Protocol.SEQ_PROFILE_TYPE_FIELD_DEPENDENCIES_MAP["locus_set_id"]
+            and locus_set_id is None
+        ):
+            locus = self.app.handle(
+                command.LocusCrudCommand(
+                    operation=CrudOperation.CREATE_ONE,
+                    user=root_user,
+                    objs=model.Locus(code=f"{code}_locus_{protocol_suffix}"),
+                )
+            )
+            locus_set = self.app.handle(
+                command.LocusSetCrudCommand(
+                    operation=CrudOperation.CREATE_ONE,
+                    user=root_user,
+                    objs=model.LocusSet(
+                        code=f"{code}_locus_set_{protocol_suffix}",
+                        name=f"{code} locus set {protocol_suffix}",
+                        locus_ids=[locus.id],
+                    ),
+                )
+            )
+            locus_set_id = locus_set.id
+        if (
+            profile_type
+            in model.Protocol.SEQ_PROFILE_TYPE_FIELD_DEPENDENCIES_MAP["ref_seq_id"]
+            and ref_seq_id is None
+        ):
+            taxon = self.app.handle(
+                command.TaxonCrudCommand(
+                    operation=CrudOperation.CREATE_ONE,
+                    user=root_user,
+                    objs=model.Taxon(
+                        code=f"{code}_taxon_{protocol_suffix}",
+                        name=f"{code} taxon {protocol_suffix}",
+                        rank=enum.TaxonRank.SPECIES,
+                        ancestor_taxon_ids=[],
+                    ),
+                )
+            )
+            ref_seq = self.app.handle(
+                command.RefSeqCrudCommand(
+                    operation=CrudOperation.CREATE_ONE,
+                    user=root_user,
+                    objs=model.RefSeq(
+                        code=f"{code}_ref_seq_{protocol_suffix}",
+                        name=f"{code} reference sequence {protocol_suffix}",
+                        taxon_id=taxon.id,
+                        seq="".join(
+                            "ACGT"[int(nucleotide, 16) % 4]
+                            for nucleotide in protocol_suffix
+                        ),
+                        seq_format=enum.SeqFormat.STR_DNA,
+                    ),
+                )
+            )
+            ref_seq_id = ref_seq.id
 
         # SEQ_CLASSIFICATION-specific field: required for SEQ_CLASSIFICATION protocol type;
         # create a real SeqCategorySet if none provided so the DB FK constraint is satisfied.
@@ -648,6 +717,8 @@ class SeqdbTestClient(TestClient):
                     is_integer_distance=is_integer_distance,
                     max_stored_distance=max_stored_distance,
                     seq_category_set_id=seq_category_set_id,
+                    locus_set_id=locus_set_id,
+                    ref_seq_id=ref_seq_id,
                     props=props,
                 ),
             )

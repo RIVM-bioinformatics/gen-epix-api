@@ -46,6 +46,15 @@ class UploadSamplesCommand(Command, UploadBatchCommandMixin):
        first encountered one.
     3) Upsert (create and/or update) the sample data.
 
+    The batch may register new protocols in its ``protocols`` field. They are created
+    in the same unit of work as the samples, before them, so that the entities in the
+    batch can be linked to these protocols without them necessarily needing to exist
+    already. This is primarily relevant for protocols that are linked to a (new) git
+    commit hash since loading such protocols in advance can be impractical due to not
+    all commits being actually used.
+    A batch protocol that fails these rules is a batch-level error, which fails the
+    whole batch even with ``fail_batch_on_item_error=False``.
+
     The return value contains the results of the upload
     operation, whether successful or otherwise, and with details for each sample and
     associated data item.
