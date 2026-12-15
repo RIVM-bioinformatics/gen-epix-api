@@ -1,5 +1,13 @@
 # CHANGELOG
 
+## [11.2.1](https://github.com/RIVM-bioinformatics/gen-epix-api/compare/v11.2.0...v11.2.1) (2026-12-04)
+
+
+### Bug Fixes
+
+* record version 11.2.0 in uv.lock ([5346c6e](https://github.com/RIVM-bioinformatics/gen-epix-api/commit/5346c6eedaa00fe8a415103775a8ef3f38475dd4))
+* record version 11.2.0 in uv.lock ([#941](https://github.com/RIVM-bioinformatics/gen-epix-api/issues/941)) ([3db3574](https://github.com/RIVM-bioinformatics/gen-epix-api/commit/3db357406df3b604f16e84cb7a270cb8805a7c36))
+
 ## [11.2.0](https://github.com/RIVM-bioinformatics/gen-epix-api/compare/v11.1.0...v11.2.0) (2026-12-04)
 
 
