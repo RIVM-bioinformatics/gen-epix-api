@@ -1835,8 +1835,31 @@ class BatchUploader:
         linked_model_code_field_name: str = "code",
         is_same_service: bool = True,
         is_frozen: bool = False,
+        skip_if_unresolved_field_name: str | None = None,
     ) -> bool:
-        """Set and verify entities provided by ID and/or code, filling in IDs and verifying consistency."""
+        """Set and verify entities provided by ID and/or code, filling in IDs and verifying consistency.
+
+        Args:
+            parent_result_pairs: The parents to upload, each with its upload result.
+            uow: The unit of work to read the linked entities with.
+            user: The user on whose behalf the linked entities are read.
+            child_field_name: The field of the parent that holds the children.
+            link_id_field_name: The child's field with the ID of the linked entity.
+            link_code_field_name: The child's field with the code of the linked entity.
+            linked_model_class: The model class of the linked entity.
+            linked_model_id_field_name: The ID field of the linked entity.
+            linked_model_code_field_name: The code field of the linked entity.
+            is_same_service: Whether the linked entity is read through this service.
+            is_frozen: Whether the children are frozen models, which are replaced in
+                their parent's list instead of updated in place.
+            skip_if_unresolved_field_name: A boolean field of the child. A child that
+                has it set to True and gives a code but no ID, where the code does not
+                exist, is skipped with a warning instead of failing. Without it, or
+                with the field False, such a child fails.
+
+        Returns:
+            Whether every child that was not skipped was verified successfully.
+        """
         success = True
         if not parent_result_pairs:
             return success
@@ -1865,6 +1888,17 @@ class BatchUploader:
             for child_index, (child_for_upload, child_result) in enumerate(
                 zip(children_for_upload, child_results)
             ):
+                if skip_if_unresolved_field_name and self._skip_unresolved_link(
+                    child_for_upload,
+                    child_result,
+                    link_id_field_name,
+                    link_code_field_name,
+                    linked_model_class,
+                    linked_model_code_field_name,
+                    code_id_map,
+                    skip_if_unresolved_field_name,
+                ):
+                    continue
                 success &= self._verify_one_link(
                     children_for_upload,
                     child_index,
@@ -1880,6 +1914,48 @@ class BatchUploader:
                     is_frozen,
                 )
         return success
+
+    @staticmethod
+    def _skip_unresolved_link(
+        child_for_upload: Model,
+        child_result: UploadResult,
+        link_id_field_name: str,
+        link_code_field_name: str,
+        linked_model_class: type[Model],
+        linked_model_code_field_name: str,
+        code_id_map: dict[str, UUID],
+        skip_if_unresolved_field_name: str,
+    ) -> bool:
+        """Skip a child flagged as optional whose link code does not exist.
+
+        Args:
+            child_for_upload: The child to verify.
+            child_result: The upload result of the child.
+            link_id_field_name: The child's field with the ID of the linked entity.
+            link_code_field_name: The child's field with the code of the linked entity.
+            linked_model_class: The model class of the linked entity.
+            linked_model_code_field_name: The code field of the linked entity.
+            code_id_map: The IDs of the existing linked entities, by code.
+            skip_if_unresolved_field_name: The boolean field of the child that marks
+                it as optional.
+
+        Returns:
+            Whether the child was skipped.
+        """
+        if not getattr(child_for_upload, skip_if_unresolved_field_name):
+            return False
+        link_id = getattr(child_for_upload, link_id_field_name)
+        link_code = getattr(child_for_upload, link_code_field_name)
+        if (link_id is not None and link_id != NULL_ID) or link_code is None:
+            return False
+        if link_code in code_id_map:
+            return False
+        child_result.status = EtlStatus.SKIPPED
+        child_result.add_warning(
+            "5b8e2d47",
+            f"{child_for_upload.__class__.NAME}.{link_code_field_name}={link_code} link to {linked_model_class.NAME}.{linked_model_code_field_name} does not exist and {skip_if_unresolved_field_name}=True: skipped",
+        )
+        return True
 
     @staticmethod
     def _get_link_lookup_values(

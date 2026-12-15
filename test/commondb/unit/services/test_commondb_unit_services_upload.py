@@ -2388,6 +2388,85 @@ class TestUploadEdgeCases(BaseUploadTestCase):
         assert success
         assert self.service.repository.read_fields.call_args.args[1] == None
 
+    def _verify_ref1_link_with_skip_flag(
+        self,
+        child1_for_upload: Child1ForUpload,
+        stored_refs: list[tuple[UUID, str]],
+    ) -> tuple[bool, UploadResult]:
+        """Run verify_link_id for one child with skip_if_ref1_unknown as skip field."""
+        parent_for_upload = self.create_parent_for_upload(children1=[child1_for_upload])
+        cmd = self.create_command_for_parents(parent_for_upload)
+        batch_result = self.batch_uploader.init_batch_upload_result(cmd)
+        self.service.repository.read_fields.return_value = stored_refs
+        parent_result_pairs = list(
+            self.batch_uploader.parent_result_items(cmd, batch_result)
+        )
+
+        success = self.batch_uploader.verify_link_id(
+            parent_result_pairs,
+            self.uow,
+            cmd.user,
+            "children1",
+            "ref1_id",
+            "ref1_code",
+            Ref1,
+            skip_if_unresolved_field_name="skip_if_ref1_unknown",
+        )
+
+        return success, parent_result_pairs[0][1].children1[0]
+
+    def test_verify_link_id_skips_flagged_child_with_unknown_code(self) -> None:
+        child1_for_upload = self.create_child1_for_upload(
+            ref1_code="unknown-code"
+        ).model_copy(update={"skip_if_ref1_unknown": True})
+
+        success, child_result = self._verify_ref1_link_with_skip_flag(
+            child1_for_upload, [(self.ref1_id, "known-code")]
+        )
+
+        assert success
+        assert child_result.status == EtlStatus.SKIPPED
+        assert child_result.has_log_code("5b8e2d47")
+        assert not child_result.has_errors()
+        assert child1_for_upload.ref1_id == NULL_ID
+
+    def test_verify_link_id_fails_unflagged_child_with_unknown_code(self) -> None:
+        child1_for_upload = self.create_child1_for_upload(ref1_code="unknown-code")
+
+        success, child_result = self._verify_ref1_link_with_skip_flag(
+            child1_for_upload, [(self.ref1_id, "known-code")]
+        )
+
+        assert not success
+        assert child_result.status == EtlStatus.FAILED
+        assert child_result.has_log_code("ff4ff6db")
+
+    def test_verify_link_id_resolves_flagged_child_with_known_code(self) -> None:
+        child1_for_upload = self.create_child1_for_upload(
+            ref1_code="known-code"
+        ).model_copy(update={"skip_if_ref1_unknown": True})
+
+        success, child_result = self._verify_ref1_link_with_skip_flag(
+            child1_for_upload, [(self.ref1_id, "known-code")]
+        )
+
+        assert success
+        assert child_result.status == EtlStatus.PENDING
+        assert child1_for_upload.ref1_id == self.ref1_id
+
+    def test_verify_link_id_fails_flagged_child_with_unknown_id(self) -> None:
+        child1_for_upload = self.create_child1_for_upload(
+            ref1_id=self.random_ids[0]
+        ).model_copy(update={"skip_if_ref1_unknown": True})
+
+        success, child_result = self._verify_ref1_link_with_skip_flag(
+            child1_for_upload, []
+        )
+
+        assert not success
+        assert child_result.status == EtlStatus.FAILED
+        assert not child_result.has_log_code("5b8e2d47")
+
     def test_inconsistent_child_parent_ids_fail(self) -> None:
         """Different non-null parent IDs across children in one parent should fail."""
         child1_a = self.create_child1_for_upload(

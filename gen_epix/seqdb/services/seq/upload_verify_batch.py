@@ -411,8 +411,11 @@ def _verify_children_seq_classifications(
 
     1. Replace protocol code by ID when only code is provided, and verify that the
        referenced Protocol exists and has the correct protocol_type.
-    2. Verify that seq_id links to a Seq within the same sample.
-    3. Detect existing SeqClassifications by their natural key (sample_id, protocol_id,
+    2. Replace primary category code by ID when only code is provided. A code that
+       does not exist fails the SeqClassification, or skips it with a warning when
+       its skip_if_category_unknown is True.
+    3. Verify that seq_id links to a Seq within the same sample.
+    4. Detect existing SeqClassifications by their natural key (sample_id, protocol_id,
        seq_id) so that a SeqClassification with a different primary_category_id for the
        same key will be rejected.
 
@@ -443,6 +446,7 @@ def _verify_children_seq_classifications(
         "primary_category_id",
         "primary_category_code",
         model.SeqCategory,
+        skip_if_unresolved_field_name="skip_if_category_unknown",
     )
 
     # Get dict[sample_id, dict[(protocol_id, seq_id), (primary_category_id, id)]]

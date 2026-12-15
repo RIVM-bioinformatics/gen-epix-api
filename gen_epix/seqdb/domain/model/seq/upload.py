@@ -171,11 +171,11 @@ class SeqProfileForUpload(SeqProfile, IdentifiersMixin, ValidateRefDataIdCodeMix
     )
     locus_code_map_id: UUID | None = Field(
         default=None,
-        description="The id of the locus code map that has to be used to map locus codes to locus IDs, if available. Must be provided if locus_code_map_code is not provided and any alleles have locus_code filled in. The use of locus_code_map_id is preferred over locus_code_map_code since the latter may change.",
+        description="The id of the locus code map that has to be used to map locus codes to locus IDs, if available. Must be provided if locus_code_map_code is not provided and the profile is given as locus_allele_id_map or locus_repeat_number_map, which are keyed by locus code. Only the loci of the protocol's locus set are read from those maps; other locus codes are left out with a warning. The use of locus_code_map_id is preferred over locus_code_map_code since the latter may change.",
     )
     locus_code_map_code: str | None = Field(
         default=None,
-        description="The code of the locus code map that has to be used to map locus codes to locus IDs, if available. Must be provided if locus_code_map_id is not provided and any alleles have locus_code filled in. The use of locus_code_map_code is meant for situations where the locus_code_map_id is not known, but the code is and/or improves human interpretation.",
+        description="The code of the locus code map that has to be used to map locus codes to locus IDs, if available. Must be provided if locus_code_map_id is not provided and the profile is given as locus_allele_id_map or locus_repeat_number_map. The use of locus_code_map_code is meant for situations where the locus_code_map_id is not known, but the code is and/or improves human interpretation.",
         max_length=255,
     )
     allele_ids: list[UUID | None] | None = Field(
@@ -684,6 +684,10 @@ class SeqClassificationForUpload(SeqClassification, ValidateRefDataIdCodeMixin):
         default=None,
         description="The code of the primary category. Must be present if primary_category_id is not present. The use of primary_category_code is meant for situations where the primary_category_id is not known, but the code is and/or improves human interpretation.",
         max_length=255,
+    )
+    skip_if_category_unknown: bool = Field(
+        default=False,
+        description="Whether to skip the sequence classification, with a warning, when it gives primary_category_code without primary_category_id and no category has that code. If False, an unknown code fails the sequence classification and its sample. For a client that cannot know which categories exist, e.g. one that classifies by the name a tool predicts.",
     )
 
     @model_validator(mode="after")
