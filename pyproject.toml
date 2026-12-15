@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "Gen-EpiX"
-version = "11.2.0"
+version = "11.3.0"
 authors = [
     { name="RIVM-bioinformatics", email="ids-bioinformatics@rivm.nl" },
 ]
@@ -45,7 +45,7 @@ dependencies = [
 server = [
     # For compatibility with apache-airflow-core 3.3.0 used in other repositories, fastapi must be pinned to <0.137.0
     # "fastapi[standard]==0.141.1",
-    "fastapi[standard]==0.168.1",
+    "fastapi[standard]==0.168.0",
     "gunicorn==27.0.*",
     "starlette==1.10.*",
     "sqlalchemy==2.0.54",
@@ -88,7 +88,7 @@ dev = [
     "types-PyYAML==6.0.*",
     "types-setuptools==84.2.*",
     "types-python-dateutil==2.9.*",
-    "uvicorn==0.57.0",
+    "uvicorn==0.56.0",
 ]
 # ERM diagram generation (run.py other_general_generate_erm_diagrams). Not part of
 # dev: erdantic builds pygraphviz, which needs the system Graphviz headers
