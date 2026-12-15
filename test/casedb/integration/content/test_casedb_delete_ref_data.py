@@ -1,19 +1,19 @@
 """Integration test for deleting casedb operational and reference data."""
 
 import logging
+from test.casedb.casedb_test_client import CasedbTestClient as Env
+from test.test_client.enum import (
+    EnumTestType as EnumTestType,  # to avoid PyTest warning
+)
 
 import pytest
 
-from gen_epix.casedb.domain import command, enum
+from gen_epix.casedb.domain import command, enum, model
 from gen_epix.commondb.domain.enum import AppType, DevRepositoryConfig
 from gen_epix.commondb.domain.util import get_app_cfgs
 from gen_epix.commondb.test.util import set_log_level
 from gen_epix.fastapp import CrudOperation
 from gen_epix.seqdb.domain import enum as seqdb_enum
-from test.casedb.casedb_test_client import CasedbTestClient as Env
-from test.test_client.enum import (
-    EnumTestType as EnumTestType,  # to avoid PyTest warning
-)
 
 TEST_TYPE = EnumTestType.CASEDB_INTEGRATION_CONTENT
 
@@ -70,8 +70,26 @@ class TestDeleteRefData:
         orgs_before = self._read_all(env, command.OrganizationCrudCommand, root_user)
         assert users_before, "expected demo users to exist before deletion"
         assert orgs_before, "expected demo organizations to exist before deletion"
-        assert self._read_all(env, command.CaseTypeCrudCommand, root_user), (
-            "expected demo case types (reference data) to exist before deletion"
+        assert self._read_all(
+            env, command.CaseTypeCrudCommand, root_user
+        ), "expected demo case types (reference data) to exist before deletion"
+        site = env.handle(
+            command.SiteCrudCommand(
+                user=root_user,
+                operation=CrudOperation.CREATE_ONE,
+                objs=model.Site(
+                    organization_id=orgs_before[0].id, name="Reference reset test site"
+                ),
+            )
+        )
+        env.handle(
+            command.ContactCrudCommand(
+                user=root_user,
+                operation=CrudOperation.CREATE_ONE,
+                objs=model.Contact(
+                    site_id=site.id, name="Reference reset test contact"
+                ),
+            )
         )
 
         ops_result = env.handle(command.DeleteAllOperationalDataCommand(user=root_user))
@@ -97,6 +115,8 @@ class TestDeleteRefData:
         assert self._read_all(env, command.CaseTypeCrudCommand, root_user) == []
         assert self._read_all(env, command.DiseaseCrudCommand, root_user) == []
         assert self._read_all(env, command.RegionCrudCommand, root_user) == []
+        assert self._read_all(env, command.ContactCrudCommand, root_user) == []
+        assert self._read_all(env, command.SiteCrudCommand, root_user) == []
 
         # Users and organizations were never reported in the deletion details.
         assert "user" not in result.details

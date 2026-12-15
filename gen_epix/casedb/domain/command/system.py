@@ -40,6 +40,8 @@ class DeleteAllRefDataCommand(CommonDeleteAllRefDataCommand):
         model.OrganizationShareCasePolicy,
         model.OrganizationIdentifierIssuerLink,
         model.IdentifierIssuer,
+        model.Contact,
+        model.Site,
         model.ColSetMember,
         model.Col,
         model.Dim,
