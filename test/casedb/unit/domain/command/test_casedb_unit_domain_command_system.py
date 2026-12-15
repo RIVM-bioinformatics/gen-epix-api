@@ -1,9 +1,10 @@
 """Test casedb system command model ordering."""
 
+from test.util.domain_order import assert_models_follow_reverse_dag_order
+
 import pytest
 
 from gen_epix.casedb.domain import DOMAIN, command, model
-from test.util.domain_order import assert_models_follow_reverse_dag_order
 
 
 @pytest.mark.parametrize(
@@ -49,6 +50,14 @@ def test_ref_data_reset_keeps_user_policies_and_their_targets() -> None:
     assert model.ColSetMember in deleted
     assert model.CaseType in deleted
     assert model.Col in deleted
+
+
+def test_ref_data_reset_deletes_identifier_issuers_and_organization_links() -> None:
+    """The reference-data reset deletes issuers after their organization links."""
+    deleted = command.DeleteAllRefDataCommand.SORTED_REF_DATA_MODEL_CLASSES
+    assert deleted.index(model.OrganizationIdentifierIssuerLink) < deleted.index(
+        model.IdentifierIssuer
+    )
 
 
 @pytest.mark.parametrize(
