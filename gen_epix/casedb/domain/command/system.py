@@ -38,6 +38,8 @@ class DeleteAllRefDataCommand(CommonDeleteAllRefDataCommand):
     SORTED_REF_DATA_MODEL_CLASSES = [
         model.OrganizationAccessCasePolicy,
         model.OrganizationShareCasePolicy,
+        model.OrganizationIdentifierIssuerLink,
+        model.IdentifierIssuer,
         model.ColSetMember,
         model.Col,
         model.Dim,
