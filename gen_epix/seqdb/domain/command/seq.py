@@ -13,7 +13,7 @@ from uuid import UUID
 
 from pydantic import Field, field_validator, model_validator
 
-from gen_epix.commondb.domain.command import Command, CrudCommand
+from gen_epix.commondb.domain.command import AddTracesCommand, Command, CrudCommand
 from gen_epix.commondb.domain.command.base import UploadBatchCommandMixin
 from gen_epix.seqdb.domain import enum, model
 
@@ -45,6 +45,15 @@ class UploadSamplesCommand(Command, UploadBatchCommandMixin):
        so that all errors can be reported back to the caller instead of just the
        first encountered one.
     3) Upsert (create and/or update) the sample data.
+
+    The batch may register new protocols in its ``protocols`` field. They are created
+    in the same unit of work as the samples, before them, so that the entities in the
+    batch can be linked to these protocols without them necessarily needing to exist
+    already. This is primarily relevant for protocols that are linked to a (new) git
+    commit hash since loading such protocols in advance can be impractical due to not
+    all commits being actually used.
+    A batch protocol that fails these rules is a batch-level error, which fails the
+    whole batch even with ``fail_batch_on_item_error=False``.
 
     The return value contains the results of the upload
     operation, whether successful or otherwise, and with details for each sample and
@@ -251,6 +260,21 @@ class RetrieveSamplesByIdCommand(Command):
         if len(set(sample_ids)) != len(sample_ids):
             raise ValueError("sample_ids must be unique")
         return sample_ids
+
+
+class AddSampleTracesCommand(AddTracesCommand):
+    """Represents a request to add entries to the trace fields of samples.
+
+    Sample.omopdb_specimen_trace holds the OMOPDB specimens that are the same
+    physical sample, as {specimen_id: person_id}. Sample.casedb_case_trace holds
+    the CASEDB cases derived from the sample, as {case_id: case_type_id}. Entries
+    are only added, see AddTracesCommand.
+    """
+
+    MODEL_CLASS: ClassVar = model.Sample
+    TRACE_FIELD_NAMES: ClassVar = frozenset(
+        {"omopdb_specimen_trace", "casedb_case_trace"}
+    )
 
 
 class RetrieveSampleIdentifiersByIdCommand(Command):

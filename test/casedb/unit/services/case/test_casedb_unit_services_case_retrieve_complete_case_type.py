@@ -1,7 +1,9 @@
 from typing import Any
 from uuid import UUID
 
-from gen_epix.casedb.domain import command, enum, model
+import pytest
+
+from gen_epix.casedb.domain import command, enum, exc, model
 from gen_epix.casedb.domain.model.abac.rights import CaseTypeAccessAbac
 from gen_epix.casedb.domain.policy import BaseCaseAbacPolicy
 from gen_epix.casedb.services.case.base import BaseCaseService
@@ -185,6 +187,17 @@ class TestRetrieveCompleteCaseType:
             return_value=case_abac,
         ):
             return case_service_retrieve_complete_case_type(self.service, cmd)
+
+    def test_denies_case_type_without_access(self) -> None:
+        """Raise unauthorized before reading when PDP denies case-type access."""
+        self.service.app.pdp.is_accessible_case_type.return_value = False
+
+        with pytest.raises(exc.UnauthorizedAuthError):
+            case_service_retrieve_complete_case_type(
+                self.service, self.create_command(self.user)
+            )
+
+        self.repository.uow.assert_not_called()
 
     def test_non_full_access_characterizes_complete_case_type(self) -> None:
         access = self.create_access_abac()

@@ -6,7 +6,7 @@ import subprocess
 import sys
 import threading
 import time
-from typing import Any
+from typing import Any, ClassVar
 
 import httpx
 import uvicorn
@@ -25,7 +25,7 @@ class ServerManager:
     - oauth server
     """
 
-    DEFAULT_PORTS: dict[ServerType, int] = {
+    DEFAULT_PORTS: ClassVar[dict[ServerType, int]] = {
         ServerType.COMMONDB: 8010,
         ServerType.CASEDB: 8000,
         ServerType.SEQDB: 8001,

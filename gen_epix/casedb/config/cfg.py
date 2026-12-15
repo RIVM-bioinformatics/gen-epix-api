@@ -1,6 +1,6 @@
 """Casedb-specific configuration, layered on top of the shared AppCfg spine."""
 
-from typing import Any, cast
+from typing import Any, ClassVar, cast
 
 from dynaconf import Validator
 
@@ -26,7 +26,7 @@ class CasedbAppCfg(AppCfg):
     seqdb app's API, on top of AppCfg's own defaults.
     """
 
-    DEFAULT_SETTINGS: dict[str, Any] = AppCfg.deep_merge(
+    DEFAULT_SETTINGS: ClassVar[dict[str, Any]] = AppCfg.deep_merge(
         AppCfg.DEFAULT_SETTINGS,
         {
             "app": {"port": 8000},

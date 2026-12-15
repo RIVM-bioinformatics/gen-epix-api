@@ -180,8 +180,11 @@ class RetrieveCasesByQueryCommand(Command):
     case_query: model.CaseQuery = Field(description="The query to filter cases by.")
 
 
-class RetrieveCaseCohortLinksByCaseTypeCommand(Command):
-    """Represents a request to retrieve case-to-cohort links for a case type.
+class RetrieveCaseOmopdbCohortTracesByCaseTypeCommand(Command):
+    """Represents a request to retrieve the omopdb cohort traces of a case type.
+
+    Returns one item per entry in Case.omopdb_cohort_trace of every case of the
+    case type.
 
     The request returns every case without pagination and is restricted to the
     application administrator role.
@@ -190,7 +193,7 @@ class RetrieveCaseCohortLinksByCaseTypeCommand(Command):
     case_type_id: UUID = Field(description="The CaseType ID to retrieve pairs for.")
     include_missing: bool = Field(
         default=False,
-        description="Whether to include cases that have no linked cohorts, with NULL_ID as the cohort_id and cohort_definition_id.",
+        description="Whether to include cases that have no omopdb cohort trace, with NULL_ID as the cohort_id and cohort_definition_id.",
     )
 
 

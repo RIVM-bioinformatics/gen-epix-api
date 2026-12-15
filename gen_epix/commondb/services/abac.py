@@ -9,7 +9,6 @@ from uuid import UUID
 from cachetools import TTLCache, cached
 
 from gen_epix.commondb import policies
-from gen_epix.commondb import policies as policies
 from gen_epix.commondb.app_impl_details import AppImplDetails
 from gen_epix.commondb.domain import command, enum, exc, model, policy
 from gen_epix.commondb.domain.policy import BaseReadOrganizationResultsOnlyPolicy
@@ -29,7 +28,7 @@ from gen_epix.filter import (
 class AbacService(BaseAbacService):
     """Encapsulates ABAC policy registration and organization administration resolution."""
 
-    CACHE_INVALIDATION_COMMANDS: tuple[type[Command], ...] = (
+    CACHE_INVALIDATION_COMMANDS: ClassVar[tuple[type[Command], ...]] = (
         command.UpdateUserOwnOrganizationCommand,
     )
     _GET_USER_BY_ID_CACHE: ClassVar[TTLCache] = TTLCache(maxsize=1024, ttl=300)

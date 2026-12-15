@@ -65,7 +65,7 @@ class RoleGenerator(CommonRoleGenerator):
             ),
             # retrieve
             (
-                command.RetrieveCaseCohortLinksByCaseTypeCommand,
+                command.RetrieveCaseOmopdbCohortTracesByCaseTypeCommand,
                 PermissionTypeSet.E,
             ),
             # abac
@@ -177,7 +177,8 @@ class RoleGenerator(CommonRoleGenerator):
             (command.RetrievePhylogeneticTreeByProfilesCommand, PermissionTypeSet.E),
             (command.RetrieveSimilarCasesCommand, PermissionTypeSet.E),
         },
-        Role.GUEST: COMMON_ROLE_PERMISSION_SETS[Role.GUEST] | set(),
+        Role.GUEST: COMMON_ROLE_PERMISSION_SETS[Role.GUEST]
+        | {(command.RetrieveRefDataAccessCommand, PermissionTypeSet.E)},
     }
 
     ROLE_HIERARCHY = CommonRoleGenerator.map_from_common_role_hierarchy(

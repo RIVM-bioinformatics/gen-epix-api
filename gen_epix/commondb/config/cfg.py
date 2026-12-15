@@ -11,7 +11,7 @@ from enum import Enum
 from fnmatch import fnmatchcase
 from locale import getpreferredencoding
 from pathlib import Path
-from typing import Any, cast
+from typing import Any, ClassVar, cast
 
 import yaml
 from dynaconf import Dynaconf, Validator  # type: ignore[import-untyped]
@@ -221,14 +221,14 @@ class AppCfg(BaseAppCfg):
     #
     # "feature_flags" is intentionally absent from this literal — see
     # _get_default_settings below.
-    DEFAULT_SETTINGS: dict[str, Any] = {
+    DEFAULT_SETTINGS: ClassVar[dict[str, Any]] = {
         "app": {"host": "0.0.0.0", "debug": False, "port": 8010},
         "api": {
             "default_route": "/openapi.json",
             "gzip_response_minimum_size": 1024,
             "http_header": {
                 "general": {
-                    "CacheControl": _HTTP_HEADER_NO_CACHE,
+                    "Cache-Control": _HTTP_HEADER_NO_CACHE,
                     "Content-Security-Policy": "default-src 'none'; frame-ancestors 'none'; sandbox",
                     "Content-Security-Policy-Report-Only": "default-src 'none'; frame-ancestors 'none'; sandbox",
                     "Cross-Origin-Opener-Policy": "same-origin",
@@ -241,7 +241,7 @@ class AppCfg(BaseAppCfg):
                     "X-XSS-Protection": _HTTP_HEADER_XSS_PROTECTION,
                 },
                 "openapi": {
-                    "CacheControl": _HTTP_HEADER_NO_CACHE,
+                    "Cache-Control": _HTTP_HEADER_NO_CACHE,
                     "Expires": "0",
                     "Pragma": "no-cache",
                     "Referrer-Policy": "strict-origin-when-cross-origin",
@@ -251,7 +251,7 @@ class AppCfg(BaseAppCfg):
                     "X-XSS-Protection": _HTTP_HEADER_XSS_PROTECTION,
                 },
                 "auth": {
-                    "CacheControl": _HTTP_HEADER_NO_CACHE,
+                    "Cache-Control": _HTTP_HEADER_NO_CACHE,
                     "Expires": "0",
                     "Pragma": "no-cache",
                     "Strict-Transport-Security": _HTTP_HEADER_HSTS,
@@ -303,13 +303,16 @@ class AppCfg(BaseAppCfg):
             "organization": {
                 "module": _SERVICES_MODULE,
                 "class_name": "OrganizationService",
+                "props": {
+                    # Invitation lifetimes in seconds: keyed (key set) and
+                    # open (no key) invitations
+                    "user_invitation_time_to_live": 604800,  # 7 days
+                    "open_user_invitation_time_to_live": 259200,  # 3 days
+                },
             },
             "rbac": {
                 "module": _SERVICES_MODULE,
                 "class_name": "RbacService",
-                "props": {
-                    "user_invitation_time_to_live": 604800
-                },  # one week, in seconds
             },
             "system": {
                 "module": _SERVICES_MODULE,

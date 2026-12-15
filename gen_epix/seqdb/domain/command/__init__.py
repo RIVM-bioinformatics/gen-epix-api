@@ -87,6 +87,9 @@ from gen_epix.commondb.domain.command.rbac import (
 from gen_epix.seqdb.domain import enum
 from gen_epix.seqdb.domain.command.file import CreateFileCommand as CreateFileCommand
 from gen_epix.seqdb.domain.command.file import FileCrudCommand as FileCrudCommand
+from gen_epix.seqdb.domain.command.seq import (
+    AddSampleTracesCommand as AddSampleTracesCommand,
+)
 from gen_epix.seqdb.domain.command.seq import AlleleCrudCommand as AlleleCrudCommand
 from gen_epix.seqdb.domain.command.seq import (
     AstMeasurementCrudCommand as AstMeasurementCrudCommand,
@@ -242,6 +245,7 @@ COMMANDS_BY_SERVICE_TYPE: dict[enum.ServiceType, set[type[fastapp.Command]]] = {
         RetrieveSamplesByQueryCommand,
         RetrieveSamplesByIdCommand,
         RetrieveSampleIdentifiersByIdCommand,
+        AddSampleTracesCommand,
         RetrieveSeqDistancesBySeqProfilesCommand,
         RetrieveSeqFastaCommand,
         RetrieveSimilarProfilesCommand,

@@ -220,7 +220,7 @@ The system supports three identity provider modes, selected at startup:
 | `MOCK` | `config/mock_identity_provider.toml` | Local mock OIDC settings — bypasses real token validation |
 | `NONE` | `config/no_identity_providers.toml` | No-provider path; falls back to root user dependencies |
 
-(Source: `gen_epix/commondb/util.py#L78-L85`; Source: `config/identity_providers.toml#L1-L34`; Source: `config/mock_identity_provider.toml#L1-L16`; Source: `config/no_identity_providers.toml#L1-L1`)
+(Source: `gen_epix/commondb/domain/util.py#L35-L45`; Source: `config/identity_providers.toml#L1-L34`; Source: `config/mock_identity_provider.toml#L1-L16`; Source: `config/no_identity_providers.toml#L1-L1`)
 
 **Security Note:** `NONE` mode is a real configuration path, not an error fallback. It materially changes trust posture. Before exposing any instance beyond a trusted environment, verify both IDP mode and repository mode. See [03-Security](./03-Security.md) for full risk analysis.
 
@@ -269,7 +269,7 @@ Runtime repository type handling is bounded to `DICT`, `SA_SQLITE`, and `SA_SQL`
 Local bootstrap is controlled by `run.py`, which orchestrates:
 
 1. Select app type, IDP mode, and repository mode.
-2. `set_env_variables(...)` assembles the ordered list of TOML settings files and writes them into `<APP>_SETTINGS_FILES` and `<APP>_LOG_CONFIG_FILE`. (Source: `gen_epix/commondb/util.py#L74-L119`)
+2. `set_env_variables(...)` assembles the ordered list of TOML settings files and writes them into `<APP>_SETTINGS_FILES` and `<APP>_LOG_CONFIG_FILE`. (Source: `gen_epix/commondb/domain/util.py#L80-L169`)
 3. Start uvicorn with reload enabled and optional TLS (if `cert/key.pem` and `cert/cert.pem` exist). (Source: `run.py#L82-L107`)
 
 Configuration load is then staged within the app:
@@ -280,7 +280,7 @@ Configuration load is then staged within the app:
 
 If startup fails at composition time, the system logs setup failure and re-raises, so deployment logs should show composition-stage failures explicitly. (Source: `gen_epix/commondb/env.py#L185-L197`)
 
-Developer Note: `CASEDB` env setup also sets `SEQDB` env variables, which can affect multi-app sessions. (Source: `gen_epix/commondb/util.py#L61-L64`)
+Developer Note: `CASEDB` env setup also sets `SEQDB` env variables, which can affect multi-app sessions. (Source: `gen_epix/commondb/domain/util.py#L125-L128`)
 
 ---
 

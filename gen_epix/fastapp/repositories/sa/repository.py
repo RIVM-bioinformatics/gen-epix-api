@@ -13,7 +13,8 @@ from sqlalchemy.engine import make_url
 from sqlalchemy.exc import ArgumentError, SAWarning
 from sqlalchemy.orm import Session, sessionmaker
 
-import gen_epix.fastapp.exc as exc
+from gen_epix.fastapp import exc
+from gen_epix.fastapp._thread_state import ThreadStack
 from gen_epix.fastapp.domain.entity import Entity
 from gen_epix.fastapp.enum import CrudOperation, IsolationLevel, IsolationLevelSet
 from gen_epix.fastapp.model import Model
@@ -54,6 +55,7 @@ class SARepository(BaseRepository):
 
     DEFAULT_MAX_INSERT_BATCH_SIZE = 2000
     DEFAULT_MAX_PARAMETERS_IN_CLAUSE = 1000
+    DEFAULT_ISOLATION_LEVEL = IsolationLevel.SERIALIZABLE
 
     @classmethod
     def _process_repository_params(
@@ -370,7 +372,7 @@ class SARepository(BaseRepository):
         # These dialects report their supported levels without opening a connection.
         dialect = engine.dialect
         supported_levels = dialect.get_isolation_level_values(None)  # type: ignore[arg-type]
-        self._default_isolation_level: IsolationLevel = IsolationLevel.SERIALIZABLE
+        self._default_isolation_level = self.DEFAULT_ISOLATION_LEVEL
         self._session_maker_by_isolation_level: dict[IsolationLevel, sessionmaker] = {}
         for isolation_level in IsolationLevel:
             sa_isolation_level = isolation_level.get_sqlalchemy_value()
@@ -398,7 +400,7 @@ class SARepository(BaseRepository):
         # Initialize remaining properties
         self._mapper_by_model: dict[type[Any], BaseSAMapper] = {}
         self._mapper_by_row: dict[type[Any], BaseSAMapper] = {}
-        self._uow_context_stack: list[BaseUnitOfWork] = []
+        self._uow_state = ThreadStack[BaseUnitOfWork]()
 
         # Register mappers if necessary
         if register_mappers:
@@ -440,17 +442,18 @@ class SARepository(BaseRepository):
 
         Nests within the active UoW when already inside a context.
         """
-        if self._uow_context_stack:
+        stack = self._uow_state.stack
+        if stack:
             # Nested within another context -> reuse the session of that context
             if kwargs:
                 raise exc.RepositoryServiceError(
                     "b78b8c87",
                     "Cannot pass arguments when creating a nested UnitOfWork",
                 )
-            last_uow: SAUnitOfWork = self._uow_context_stack[-1]  # type: ignore[assignment]
+            last_uow = cast(SAUnitOfWork, stack[-1])
             return SAUnitOfWork(
                 last_uow.session,
-                context_stack=self._uow_context_stack,
+                context_stack=stack,
             )
         isolation_level: IsolationLevel = kwargs.pop(
             "isolation_level", self._default_isolation_level
@@ -462,7 +465,7 @@ class SARepository(BaseRepository):
                 expire_on_commit=expire_on_commit,
                 **kwargs,
             ),
-            context_stack=self._uow_context_stack,
+            context_stack=stack,
         )
 
     def get_session(
@@ -1197,8 +1200,20 @@ class SARepository(BaseRepository):
         return_id: bool = False,
         limit: int = 0,
         **kwargs: Any,
-    ) -> list[Hashable] | int | None:
+    ) -> list[Hashable] | None:
         """Delete all rows, optionally filtered and limited.
+
+        A repository-side filter becomes the WHERE clause of the DELETE itself, and
+        the ids of the deleted rows come back from that same statement (``RETURNING``,
+        on SQL Server ``OUTPUT DELETED``). No id is bound as a parameter, so the
+        number of deleted rows is not bounded by the database's parameter limit.
+        On SQL Server ``OUTPUT`` without ``INTO`` is refused for a table with
+        triggers; none of the gen-epix tables has one.
+
+        A Python-side filter (``obj_filter``) cannot be expressed in SQL: the rows
+        matching the repository-side filter are read, the Python-side filter selects
+        among them, and the selected ids are deleted in chunks below the parameter
+        limit.
 
         Args:
             model_class: Model whose rows are deleted.
@@ -1208,64 +1223,92 @@ class SARepository(BaseRepository):
             limit: Delete at most this many rows when greater than zero. Repeating
                 the call until fewer than ``limit`` rows are deleted removes all
                 matching rows in bounded batches.
-            **kwargs: ``session``, ``obj_filter`` and ``return_count``. With
-                ``return_count`` the number of deleted rows is returned and the ids
-                are not read when no filter applies.
+            **kwargs: ``session`` and ``obj_filter``.
 
         Returns:
-            The deleted ids with ``return_id``, the number of deleted rows with
-            ``return_count``, otherwise None.
+            The deleted ids with ``return_id``, otherwise None.
         """
         session: Session = kwargs.get("session")  # type: ignore[assignment]
-        return_count: bool = kwargs.pop("return_count", False)
         mapper = self.get_mapper(model_class)
         row_class = mapper.row_class
         id_column = mapper.get_row_id_column()
         obj_filter: Filter | None = kwargs.get("obj_filter", None)
 
-        def _execute(session: Session) -> list[Hashable] | int | None:
+        def _execute(session: Session) -> list[Hashable] | None:
             """Execute the requested value."""
-            # filter and/or obj_filter provided
-            if filter or obj_filter:
-                # Read the row ids matching filter and obj_filter, then delete those
-                row_ids = self.read_all(  # type: ignore[assignment]
-                    model_class,
-                    filter,
-                    session=session,
-                    return_id=True,
-                    limit=limit,
-                    obj_filter=obj_filter,
+            if obj_filter:
+                return self._delete_all_with_obj_filter(
+                    session, model_class, mapper, filter, obj_filter, return_id, limit
                 )
-                assert row_ids is not None
-                if row_ids:
-                    session.execute(delete(row_class).where(id_column.in_(row_ids)))
-                if return_count:
-                    return len(row_ids)
-                return row_ids if return_id else None
-
-            # No filter
-            if return_id:
-                stmt = select(id_column)
-                if limit > 0:
-                    stmt = stmt.limit(limit)
-                row_ids = [x[0] for x in session.execute(stmt).all()]
-                if limit <= 0:
-                    session.execute(delete(row_class))
-                elif row_ids:
-                    session.execute(delete(row_class).where(id_column.in_(row_ids)))
-                return row_ids
+            where_clause = (
+                self.get_where_clause_from_filter(row_class, mapper, filter)
+                if filter
+                else None
+            )
             if limit > 0:
-                # Delete a batch without reading its ids into Python
-                result = session.execute(
-                    delete(row_class).where(
-                        id_column.in_(select(id_column).limit(limit))
-                    )
-                )
-            else:
-                result = session.execute(delete(row_class))
-            return result.rowcount if return_count else None  # type: ignore[attr-defined]
+                # Delete a batch: the rows to delete are selected by a subquery, so
+                # that neither their ids nor the limit end up as an IN list
+                subquery = select(id_column).limit(limit)
+                if where_clause is not None:
+                    subquery = subquery.where(where_clause)
+                where_clause = id_column.in_(subquery)
+            stmt = delete(row_class)
+            if where_clause is not None:
+                stmt = stmt.where(where_clause)
+            if not return_id:
+                session.execute(stmt)
+                return None
+            if session.get_bind().dialect.delete_returning:
+                return [row[0] for row in session.execute(stmt.returning(id_column))]
+            # Dialect without DELETE ... RETURNING: read the ids with the same WHERE
+            # clause, in the same transaction, then delete. Best effort, and not
+            # covered by tests: every dialect we support has RETURNING. The ids may
+            # differ from the deleted rows: with a limit the subquery has no ORDER
+            # BY, so the two statements may pick different rows, and rows inserted
+            # by another transaction between them are deleted but not returned.
+            select_stmt = select(id_column)
+            if stmt.whereclause is not None:
+                select_stmt = select_stmt.where(stmt.whereclause)
+            row_ids = [row[0] for row in session.execute(select_stmt).all()]
+            session.execute(stmt)
+            return row_ids
 
         return self._execute_sa(session, _execute, kwargs)
+
+    def _delete_all_with_obj_filter(
+        self,
+        session: Session,
+        model_class: type[Model],
+        mapper: BaseSAMapper,
+        filter: Filter | None,
+        obj_filter: Filter,
+        return_id: bool,
+        limit: int,
+    ) -> list[Hashable] | None:
+        """Delete the rows matching a filter that is partly applied in Python.
+
+        The ids are selected by ``read_all``'s logic and deleted in chunks of at
+        most the maximum number of parameters in an IN clause.
+        """
+        row_ids = cast(
+            list[Hashable],
+            self._execute_read_all(
+                session,
+                model_class,
+                mapper,
+                filter,
+                obj_filter,
+                True,
+                limit or -1,
+                0,
+            ),
+        )
+        id_column = mapper.get_row_id_column()
+        chunk_size = self._max_parameters_in_clause
+        for chunk_start in range(0, len(row_ids), chunk_size):
+            chunk = row_ids[chunk_start : chunk_start + chunk_size]
+            session.execute(delete(mapper.row_class).where(id_column.in_(chunk)))
+        return row_ids if return_id else None
 
     def exists_one(
         self, model_class: type[Model], obj_id: Hashable, **kwargs: Any
@@ -1773,13 +1816,21 @@ class SARepository(BaseRepository):
             sql_select = SARepository._select_with_id_join(
                 mapper, session, obj_ids, max_ids_in_clause=max_ids_in_clause
             )
+            rows = [x[0] for x in session.execute(sql_select).all()]
         else:
-            sql_select = select(row_class).where(
-                mapper.get_row_id_column().in_(obj_ids)
-            )
-
-        rows = session.execute(sql_select).all()
-        rows = [x[0] for x in rows]
+            # One IN per chunk of IDs, in the caller's session (and so in its
+            # transaction): SQL Server refuses a statement with more than 2100
+            # parameters, which a single IN over all IDs would exceed.
+            id_column = mapper.get_row_id_column()
+            rows = []
+            for chunk_start in range(0, len(obj_ids), max_ids_in_clause):
+                chunk_ids = obj_ids[chunk_start : chunk_start + max_ids_in_clause]
+                rows.extend(
+                    x[0]
+                    for x in session.execute(
+                        select(row_class).where(id_column.in_(chunk_ids))
+                    ).all()
+                )
         # Further process rows
         row_ids = [mapper.get_row_id(x) for x in rows]
         SARepository._in_session_verify_retrieved_ids(mapper, obj_ids, row_ids)

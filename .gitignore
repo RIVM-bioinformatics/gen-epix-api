@@ -212,3 +212,5 @@ graphify-out/????-??-??/
 gen_epix/*/config/secrets.repository.sa_sql.toml
 
 .github/docs
+# Rebuilt by `run.py etl_load_demo_data SEQDB`; larger than GitHub's 100 MB file limit.
+data/seqdb/demo/seqdb.sa_sqlite.seq.full.sqlite

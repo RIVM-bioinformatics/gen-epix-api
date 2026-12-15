@@ -333,7 +333,11 @@ In-memory storage backed by nested dicts: `_db[ModelClass][id] = instance`.
 - Loaded at startup from a `.pkl` / `.pkl.gz` snapshot or a `.zip` of JSON files.
 - Enforces unique keys and foreign-key constraints in Python.
 - `DictUnitOfWork` is a no-op (commit and rollback do nothing) — changes are
-  visible immediately.  Suitable only for dev / testing.
+  visible immediately.  Suitable only for dev / testing.  It sets
+  `UNDOES_WRITES_ON_ROLLBACK = False`, so code that reports on a rollback can tell
+  that the writes were kept. For example, a batch upload that fails partway
+  through then reports the items it wrote as stored, where the SQL repository
+  reports them as FAILED.
 
 ### SARepository (`repositories/sa/`)
 

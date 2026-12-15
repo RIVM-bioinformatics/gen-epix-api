@@ -260,9 +260,10 @@ erDiagram
         string code
         UUID case_type_id FK
         UUID created_in_data_collection_id FK
-        dict[UUID, UUID] cohort
+        dict[UUID, UUID] omopdb_cohort_trace
+        dict[UUID, UUID] seqdb_sample_trace
         int count
-        timestamp case_date
+        timestamp timed_at
         dict[UUID, string] content
     }
 

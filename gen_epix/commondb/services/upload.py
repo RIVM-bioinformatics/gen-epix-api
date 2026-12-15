@@ -49,6 +49,10 @@ class BatchUploader:
         self.stored_model_field_props = stored_model_field_props
         # Stored objects read during verification, reused by update_objects
         self._stored_objs: dict[type[Model], dict[UUID, Model]] = {}
+        # Linked objects that the batch itself provides and that verification accepted,
+        # by model class. They are not stored until the upsert, but verify_link_id
+        # resolves links to them as if they were. See docs/02b-Batch-Upload.md.
+        self.pending_link_objs: dict[type[Model], list[Model]] = {}
 
         # Derive some constants for convenience
         self.cmd_batch_field_name = (
@@ -133,6 +137,14 @@ class BatchUploader:
     ) -> BaseBatchUploadResult:
         """Verify and upload a batch through the configured upload workflow.
 
+        The batch is written in one unit of work. If any write fails, the whole unit
+        of work is rolled back, the batch gets error ``05358e8a``, and every result
+        that was CREATED, UPDATED or DELETED before the failure is marked FAILED with
+        error ``70eb9e8b`` (see `mark_rolled_back`), so that no result reports an
+        object that was not stored. A unit of work that cannot undo its writes
+        (``UNDOES_WRITES_ON_ROLLBACK`` False, the DICT repository) keeps them, so
+        then the results stay as they are and the batch gets warning ``b3e81f5a``.
+
         Args:
             cmd: Upload command carrying the batch and requesting user context.
 
@@ -153,6 +165,7 @@ class BatchUploader:
 
         # Initialize the upload result
         self._stored_objs = {}
+        self.pending_link_objs = {}
         batch_result = self.init_batch_upload_result(cmd)
         batch_result.add_info(
             code="4f9046fe",
@@ -220,10 +233,22 @@ class BatchUploader:
                     message="Upload had errors",
                 )
                 uow.rollback()
-                batch_result.add_info(
-                    code="7729440d",
-                    message="Upload had errors, changes have been rolled back",
-                )
+                if uow.UNDOES_WRITES_ON_ROLLBACK:
+                    self.mark_rolled_back(batch_result)
+                    batch_result.add_info(
+                        code="7729440d",
+                        message="Upload had errors, changes have been rolled back",
+                    )
+                else:
+                    # E.g. the DICT repository: what was written stays stored, so
+                    # the results of those writes stay as they are
+                    batch_result.add_warning(
+                        code="b3e81f5a",
+                        message=(
+                            "Upload had errors; this repository cannot roll back, "
+                            "so the items written before the error stay stored"
+                        ),
+                    )
         batch_result.add_info(
             code="7b9e4a2f",
             message="Upload ended",
@@ -233,6 +258,19 @@ class BatchUploader:
         batch_result.resolve_status()
 
         return batch_result
+
+    def mark_rolled_back(self, batch_result: BaseBatchUploadResult) -> None:
+        """Mark the results of everything the rolled-back unit of work wrote.
+
+        Without this, a parent written before another item failed would still
+        report CREATED or UPDATED. Override when part of the batch is stored in
+        another transaction that the rollback does not undo.
+
+        Args:
+            batch_result: The batch result, after the rollback.
+        """
+        for parent_result in batch_result.get_parent_results():
+            parent_result.mark_rolled_back()
 
     def _handle_verification_failure(
         self,
@@ -1875,10 +1913,44 @@ class BatchUploader:
         codes: set[str],
         is_same_service: bool,
     ) -> tuple[dict[UUID, str], dict[str, UUID]]:
-        """Retrieve linked models and index them by ID and code."""
+        """Retrieve linked models and index them by ID and code.
+
+        Linked models are read from storage and taken from the pending link objects of
+        this batch.
+        """
         if not ids and not codes:
             # NULL_ID still needs verification, but no lookup is needed.
             return {}, {}
+        id_code_map, code_id_map = self._get_stored_link_id_code_maps(
+            uow,
+            user,
+            linked_model_class,
+            linked_model_id_field_name,
+            linked_model_code_field_name,
+            ids,
+            codes,
+            is_same_service,
+        )
+        for pending_obj in self.pending_link_objs.get(linked_model_class, []):
+            pending_id = getattr(pending_obj, linked_model_id_field_name)
+            pending_code = getattr(pending_obj, linked_model_code_field_name)
+            if pending_id in ids or pending_code in codes:
+                id_code_map[pending_id] = pending_code
+                code_id_map[pending_code] = pending_id
+        return id_code_map, code_id_map
+
+    def _get_stored_link_id_code_maps(
+        self,
+        uow: fastapp.BaseUnitOfWork,
+        user: model.User | None,
+        linked_model_class: type[Model],
+        linked_model_id_field_name: str,
+        linked_model_code_field_name: str,
+        ids: set[UUID],
+        codes: set[str],
+        is_same_service: bool,
+    ) -> tuple[dict[UUID, str], dict[str, UUID]]:
+        """Read stored linked models and index them by ID and code."""
         query_filter = CompositeFilter(
             operator=LogicalOperator.OR,
             filters=[

@@ -11,6 +11,7 @@ from gen_epix.etl.enum import EtlStatus
 from gen_epix.fastapp.enum import CrudOperation
 from gen_epix.seqdb.domain import command, enum, model
 from gen_epix.seqdb.domain.literal import MLVA_NO_LOCUS_REPEAT_NUMBER
+from gen_epix.seqdb.services.seq.upload_verify_batch_protocols import _read_protocols
 
 
 def _verify_batch_refdata_allele_profiles(
@@ -86,13 +87,7 @@ def _load_profile_reference_data(
 ]:
     """Load protocols, locus sets, and optional reverse locus-code maps."""
     uq_protocol_ids = {profile.protocol_id for profile in profiles}
-    protocols: list[model.Protocol] = self.service.repository.crud(
-        uow,
-        user_id,
-        model.Protocol,
-        CrudOperation.READ_SOME,
-        obj_ids=list(uq_protocol_ids),
-    )
+    protocols = _read_protocols(self, uow, user_id, uq_protocol_ids)
     protocol_map = {cast(UUID, protocol.id): protocol for protocol in protocols}
     locus_set_ids = {
         protocol_map[profile.protocol_id].locus_set_id for profile in profiles
@@ -490,14 +485,10 @@ def _verify_batch_refdata_snp_profiles(
     )
     if not profiles:
         return True
-    protocols = self.service.repository.crud(
-        uow,
-        user_id,
-        model.Protocol,
-        CrudOperation.READ_SOME,
-        obj_ids=list({profile.protocol_id for profile in profiles}),
+    protocols = _read_protocols(
+        self, uow, user_id, {profile.protocol_id for profile in profiles}
     )
-    protocol_map = {x.id: x for x in protocols}
+    protocol_map = {cast(UUID, x.id): x for x in protocols}
     success = _verify_snp_reference_sequences(
         self, uow, user_id, profiles, protocol_map, batch_result
     )

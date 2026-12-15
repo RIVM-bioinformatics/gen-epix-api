@@ -4,7 +4,7 @@ from collections.abc import Callable, Iterable
 from datetime import datetime
 from enum import Enum
 from pathlib import Path
-from typing import Any
+from typing import Any, ClassVar
 from uuid import UUID
 
 import pandas as pd
@@ -75,8 +75,8 @@ class KeySet(Enum):
 
 
 class V2LogParser(LogParser):
-    LOG_LINE_PATTERN: str = r'\{"' + SourcePath.TIMESTAMP.value[0] + r'":'
-    LOG_LINE_KEY_MAP_: dict[SourcePath, Key] = {
+    LOG_LINE_PATTERN: ClassVar[str] = r'\{"' + SourcePath.TIMESTAMP.value[0] + r'":'
+    LOG_LINE_KEY_MAP_: ClassVar[dict[SourcePath, Key]] = {
         SourcePath.TIMESTAMP: Key.TIMESTAMP,
         SourcePath.LOG_LEVEL: Key.LOG_LEVEL,
         SourcePath.LOGGER: Key.LOGGER,
@@ -96,10 +96,10 @@ class V2LogParser(LogParser):
         SourcePath.CONTENT_EXCEPTION: Key.EXCEPTION,
         SourcePath.CONTENT_POLICY_CLASS: Key.POLICY_CLASS,
     }
-    LOG_LINE_KEY_MAP: dict[tuple, Key] = {
+    LOG_LINE_KEY_MAP: ClassVar[dict[tuple, Key]] = {
         x.value: y for x, y in LOG_LINE_KEY_MAP_.items()
     }
-    LOG_VALUE_TRANSFORMERS: dict[Key, Callable] = {
+    LOG_VALUE_TRANSFORMERS: ClassVar[dict[Key, Callable]] = {
         Key.TIMESTAMP: lambda x: None if x is None else datetime.fromisoformat(x),
         Key.COMMAND_ID: lambda x: None if x is None else UUID(x),
         Key.COMMAND_USER_ID: lambda x: None if x is None else UUID(x),
@@ -107,7 +107,7 @@ class V2LogParser(LogParser):
         Key.APP_ID: lambda x: None if x is None else UUID(x),
         Key.SERVICE_ID: lambda x: None if x is None else UUID(x),
     }
-    LOG_USER_JOURNEY_COLUMN_MAP: dict[Key, UserJourneyColumn] = {
+    LOG_USER_JOURNEY_COLUMN_MAP: ClassVar[dict[Key, UserJourneyColumn]] = {
         Key.TIMESTAMP: UserJourneyColumn.TIMESTAMP,
         Key.COMMAND_USER_ID: UserJourneyColumn.USER_ID,
         Key.COMMAND_NAME: UserJourneyColumn.COMMAND_NAME,

@@ -1,4 +1,5 @@
 from enum import Enum
+from typing import ClassVar
 from uuid import UUID
 
 import pytest
@@ -19,26 +20,26 @@ class ServiceType(Enum):
 class ModelA(Model):
     id: UUID
     NAME = None
-    ENTITY: Entity | None = None  # type: ignore[misc]
+    ENTITY: ClassVar[Entity | None] = None  # type: ignore[misc]
     a_to_b: UUID | None = None
 
 
 class ModelB(Model):
     id: UUID
     NAME = None
-    ENTITY: Entity | None = None  # type: ignore[misc]
+    ENTITY: ClassVar[Entity | None] = None  # type: ignore[misc]
 
 
 class ModelC(Model):
     id: UUID
     NAME = None
-    ENTITY: Entity | None = None  # type: ignore[misc]
+    ENTITY: ClassVar[Entity | None] = None  # type: ignore[misc]
     to_c: UUID | None = None
 
 
 class NonPersistModel(Model):
     NAME = None
-    ENTITY: Entity | None = None  # type: ignore[misc]
+    ENTITY: ClassVar[Entity | None] = None  # type: ignore[misc]
 
 
 class DummyNonCrud(Command):
@@ -48,78 +49,78 @@ class DummyNonCrud(Command):
 
 class CrudA(CrudCommand):
     NAME = None
-    MODEL_CLASS: type[Model] | None = None  # type: ignore[misc,assignment]
+    MODEL_CLASS: ClassVar[type[Model] | None] = None  # type: ignore[misc,assignment]
     PERMISSION_TYPE_SET = PermissionTypeSet.CRUD
 
 
 class CrudB(CrudCommand):
     NAME = None
-    MODEL_CLASS: type[Model] | None = None  # type: ignore[misc,assignment]
+    MODEL_CLASS: ClassVar[type[Model] | None] = None  # type: ignore[misc,assignment]
     PERMISSION_TYPE_SET = PermissionTypeSet.CRUD
 
 
 class BadCrudNoModel(CrudCommand):
     NAME = None
-    MODEL_CLASS: type[Model] | None = None  # type: ignore[misc,assignment]
+    MODEL_CLASS: ClassVar[type[Model] | None] = None  # type: ignore[misc,assignment]
     PERMISSION_TYPE_SET = PermissionTypeSet.CRUD
 
 
 class BadCrudNoModel2(CrudCommand):
     NAME = None
-    MODEL_CLASS: type[Model] | None = None  # type: ignore[misc,assignment]
+    MODEL_CLASS: ClassVar[type[Model] | None] = None  # type: ignore[misc,assignment]
     PERMISSION_TYPE_SET = PermissionTypeSet.CRUD
 
 
 class BadCrudNoEntity(CrudCommand):
     NAME = None
-    MODEL_CLASS: type[Model] | None = None  # type: ignore[misc,assignment]
+    MODEL_CLASS: ClassVar[type[Model] | None] = None  # type: ignore[misc,assignment]
     PERMISSION_TYPE_SET = PermissionTypeSet.CRUD
 
 
 class ModelD(Model):
     id: UUID
     NAME = None
-    ENTITY: Entity | None = None  # type: ignore[misc]
+    ENTITY: ClassVar[Entity | None] = None  # type: ignore[misc]
     to_c: UUID | None = None
 
 
 class ModelE(Model):
     id: UUID
     NAME = None
-    ENTITY: Entity | None = None  # type: ignore[misc]
+    ENTITY: ClassVar[Entity | None] = None  # type: ignore[misc]
     to_c: UUID | None = None
 
 
 class ModelF(Model):
     id: UUID
     NAME = None
-    ENTITY: Entity | None = None  # type: ignore[misc]
+    ENTITY: ClassVar[Entity | None] = None  # type: ignore[misc]
     to_c: UUID | None = None
 
 
 class ModelX(Model):
     id: UUID
     NAME = None
-    ENTITY: Entity | None = None  # type: ignore[misc]
+    ENTITY: ClassVar[Entity | None] = None  # type: ignore[misc]
     to_y: UUID | None = None
 
 
 class ModelY(Model):
     id: UUID
     NAME = None
-    ENTITY: Entity | None = None  # type: ignore[misc]
+    ENTITY: ClassVar[Entity | None] = None  # type: ignore[misc]
     to_x: UUID | None = None
 
 
 class CrudX(CrudCommand):
     NAME = None
-    MODEL_CLASS: type[Model] | None = None  # type: ignore[misc,assignment]
+    MODEL_CLASS: ClassVar[type[Model] | None] = None  # type: ignore[misc,assignment]
     PERMISSION_TYPE_SET = PermissionTypeSet.CRUD
 
 
 class CrudY(CrudCommand):
     NAME = None
-    MODEL_CLASS: type[Model] | None = None  # type: ignore[misc,assignment]
+    MODEL_CLASS: ClassVar[type[Model] | None] = None  # type: ignore[misc,assignment]
     PERMISSION_TYPE_SET = PermissionTypeSet.CRUD
 
 
@@ -537,7 +538,7 @@ class TestRegistrationAndLookups(BaseDomainTestCase):
 
         class NonPersistCrud(CrudCommand):
             NAME = None
-            MODEL_CLASS: type[Model] | None = NonPersistModel  # type: ignore[assignment, misc]
+            MODEL_CLASS: ClassVar[type[Model] | None] = NonPersistModel  # type: ignore[assignment, misc]
             PERMISSION_TYPE_SET = PermissionTypeSet.CRUD
 
         with pytest.raises(exc.DomainException):
@@ -743,44 +744,44 @@ class TestServiceTypeDagSorting:
         class RootS2(Model):
             id: UUID
             NAME = None
-            ENTITY: Entity | None = None  # type: ignore[misc]
+            ENTITY: ClassVar[Entity | None] = None  # type: ignore[misc]
 
         class MidS1(Model):
             id: UUID
             NAME = None
-            ENTITY: Entity | None = None  # type: ignore[misc]
+            ENTITY: ClassVar[Entity | None] = None  # type: ignore[misc]
             to_s2: UUID | None = None
 
         class MidS3(Model):
             id: UUID
             NAME = None
-            ENTITY: Entity | None = None  # type: ignore[misc]
+            ENTITY: ClassVar[Entity | None] = None  # type: ignore[misc]
             to_s2: UUID | None = None
 
         class LeafS1(Model):
             id: UUID
             NAME = None
-            ENTITY: Entity | None = None  # type: ignore[misc]
+            ENTITY: ClassVar[Entity | None] = None  # type: ignore[misc]
             to_s3: UUID | None = None
 
         class CrudRootS2(CrudCommand):
             NAME = None
-            MODEL_CLASS: type[Model] | None = None  # type: ignore[misc,assignment]
+            MODEL_CLASS: ClassVar[type[Model] | None] = None  # type: ignore[misc,assignment]
             PERMISSION_TYPE_SET = PermissionTypeSet.CRUD
 
         class CrudMidS1(CrudCommand):
             NAME = None
-            MODEL_CLASS: type[Model] | None = None  # type: ignore[misc,assignment]
+            MODEL_CLASS: ClassVar[type[Model] | None] = None  # type: ignore[misc,assignment]
             PERMISSION_TYPE_SET = PermissionTypeSet.CRUD
 
         class CrudMidS3(CrudCommand):
             NAME = None
-            MODEL_CLASS: type[Model] | None = None  # type: ignore[misc,assignment]
+            MODEL_CLASS: ClassVar[type[Model] | None] = None  # type: ignore[misc,assignment]
             PERMISSION_TYPE_SET = PermissionTypeSet.CRUD
 
         class CrudLeafS1(CrudCommand):
             NAME = None
-            MODEL_CLASS: type[Model] | None = None  # type: ignore[misc,assignment]
+            MODEL_CLASS: ClassVar[type[Model] | None] = None  # type: ignore[misc,assignment]
             PERMISSION_TYPE_SET = PermissionTypeSet.CRUD
 
         domain = Domain(name="SERVICE_DAG_NON_CONTIGUOUS")
@@ -827,43 +828,43 @@ class TestServiceTypeDagSorting:
         class AnchorS1(Model):
             id: UUID
             NAME = None
-            ENTITY: Entity | None = None  # type: ignore[misc]
+            ENTITY: ClassVar[Entity | None] = None  # type: ignore[misc]
 
         class AnchorS2(Model):
             id: UUID
             NAME = None
-            ENTITY: Entity | None = None  # type: ignore[misc]
+            ENTITY: ClassVar[Entity | None] = None  # type: ignore[misc]
 
         class DepS1OnS2(Model):
             id: UUID
             NAME = None
-            ENTITY: Entity | None = None  # type: ignore[misc]
+            ENTITY: ClassVar[Entity | None] = None  # type: ignore[misc]
             to_s2: UUID | None = None
 
         class DepS2OnS1(Model):
             id: UUID
             NAME = None
-            ENTITY: Entity | None = None  # type: ignore[misc]
+            ENTITY: ClassVar[Entity | None] = None  # type: ignore[misc]
             to_s1: UUID | None = None
 
         class CrudAnchorS1(CrudCommand):
             NAME = None
-            MODEL_CLASS: type[Model] | None = None  # type: ignore[misc,assignment]
+            MODEL_CLASS: ClassVar[type[Model] | None] = None  # type: ignore[misc,assignment]
             PERMISSION_TYPE_SET = PermissionTypeSet.CRUD
 
         class CrudAnchorS2(CrudCommand):
             NAME = None
-            MODEL_CLASS: type[Model] | None = None  # type: ignore[misc,assignment]
+            MODEL_CLASS: ClassVar[type[Model] | None] = None  # type: ignore[misc,assignment]
             PERMISSION_TYPE_SET = PermissionTypeSet.CRUD
 
         class CrudDepS1OnS2(CrudCommand):
             NAME = None
-            MODEL_CLASS: type[Model] | None = None  # type: ignore[misc,assignment]
+            MODEL_CLASS: ClassVar[type[Model] | None] = None  # type: ignore[misc,assignment]
             PERMISSION_TYPE_SET = PermissionTypeSet.CRUD
 
         class CrudDepS2OnS1(CrudCommand):
             NAME = None
-            MODEL_CLASS: type[Model] | None = None  # type: ignore[misc,assignment]
+            MODEL_CLASS: ClassVar[type[Model] | None] = None  # type: ignore[misc,assignment]
             PERMISSION_TYPE_SET = PermissionTypeSet.CRUD
 
         domain = Domain(name="SERVICE_DAG_CYCLE")

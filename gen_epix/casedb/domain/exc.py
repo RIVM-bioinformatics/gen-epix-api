@@ -22,6 +22,9 @@ from gen_epix.fastapp.exc import (
     FeatureDisabledServiceError as FeatureDisabledServiceError,
 )
 from gen_epix.fastapp.exc import IdsError as IdsError
+from gen_epix.fastapp.exc import (  # pylint: disable=unused-import
+    ImmutableFieldModificationError as ImmutableFieldModificationError,
+)
 from gen_epix.fastapp.exc import (
     InitializationServiceError as InitializationServiceError,
 )

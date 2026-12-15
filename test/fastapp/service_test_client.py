@@ -1,6 +1,6 @@
 from collections.abc import Hashable
 from pathlib import Path
-from typing import Any
+from typing import Any, ClassVar
 from uuid import UUID
 
 from gen_epix.fastapp import (
@@ -27,12 +27,14 @@ from test.test_client.util import get_test_name, get_test_root_output_dir
 
 
 class ServiceTestClient:
-    TEST_CLIENTS: dict[tuple[str, type[BaseRepository]], "ServiceTestClient"] = {}
+    TEST_CLIENTS: ClassVar[
+        dict[tuple[str, type[BaseRepository]], ServiceTestClient]
+    ] = {}
 
     @classmethod
     def get_test_client(
         cls, repository_class: type[BaseRepository], **kwargs: Any
-    ) -> "ServiceTestClient":
+    ) -> ServiceTestClient:
         key = (kwargs.get("test_type", repository_class.__name__), repository_class)
         if key not in cls.TEST_CLIENTS:
             cls.TEST_CLIENTS[key] = cls(repository_class, **kwargs)

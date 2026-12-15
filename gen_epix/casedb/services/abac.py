@@ -2,13 +2,14 @@
 
 from __future__ import annotations
 
+from collections.abc import Sequence
 from typing import Any, ClassVar
 from uuid import UUID
 
 from cachetools import TTLCache, cached
 
 from gen_epix.casedb import policies as policies
-from gen_epix.casedb.domain import command, exc, model
+from gen_epix.casedb.domain import command, enum, exc, model
 from gen_epix.casedb.domain.service.abac import BaseAbacService
 from gen_epix.commondb.domain import enum as commondb_enum
 from gen_epix.commondb.domain.enum import RoleSet as CommonRoleSet
@@ -23,6 +24,9 @@ from gen_epix.filter import (
 )
 from gen_epix.util import map_paired_elements
 
+# This service keeps the related case and reference-data authorization flows together.
+# pylint: disable=too-many-lines
+
 
 class AbacService(BaseAbacService):
     """Encapsulates casedb ABAC policy registration and effective-rights lookup.
@@ -33,7 +37,7 @@ class AbacService(BaseAbacService):
     after commands that can change those effective rights.
     """
 
-    CACHE_INVALIDATION_COMMANDS: tuple[type[Command], ...] = (
+    CACHE_INVALIDATION_COMMANDS: ClassVar[tuple[type[Command], ...]] = (
         command.UserAccessCasePolicyCrudCommand,
         command.UserShareCasePolicyCrudCommand,
         command.OrganizationAccessCasePolicyCrudCommand,
@@ -102,14 +106,16 @@ class AbacService(BaseAbacService):
         user_id: UUID = cmd.user.id  # type: ignore[assignment]
         return self._get_case_abac_cached(user_id)
 
-    def get_ref_data_access(self, cmd: command.Command) -> model.RefDataAccess:
-        """Return the reference-data scope for the command user.
+    def retrieve_ref_data_access(
+        self, cmd: command.RetrieveRefDataAccessCommand
+    ) -> model.RefDataAccess:
+        """Return the reference-data access for a user.
 
         Unauthenticated internal commands receive unrestricted access. Authenticated
         users receive their cached role- and organization-derived scope.
 
         Args:
-            cmd: Command whose user determines reference-data visibility.
+            cmd: RetrieveRefDataAccessCommand whose user determines reference-data visibility.
 
         Returns:
             Effective reference-data access for the command.
@@ -295,6 +301,8 @@ class AbacService(BaseAbacService):
         return user
 
     @cached(cache=_GET_CASE_ABAC_CACHE, key=lambda self, user_id: user_id)  # type: ignore[misc]
+    # Resolving the complete case-policy intersection requires these local maps.
+    # pylint: disable=too-many-locals
     def _get_case_abac_cached(
         self,
         user_id: UUID,
@@ -429,13 +437,13 @@ class AbacService(BaseAbacService):
             all_access_case_policies: list[
                 model.OrganizationAccessCasePolicy | model.UserAccessCasePolicy
             ] = organization_access_case_policies + user_access_case_policies
-            col_set_ids: set[UUID] = set(
+            col_set_ids: set[UUID] = {
                 x.read_col_set_id for x in all_access_case_policies if x.read_col_set_id
-            ) | set(
+            } | {
                 x.write_col_set_id
                 for x in all_access_case_policies
                 if x.write_col_set_id
-            )
+            }
             col_set_member_map: dict[UUID, set[UUID]] = map_paired_elements(  # type: ignore[assignment]
                 [
                     (x.col_set_id, x.col_id)
@@ -473,13 +481,16 @@ class AbacService(BaseAbacService):
         )
 
     @cached(cache=_GET_REF_DATA_ACCESS_CACHE, key=lambda self, user: user.id)
+    # Reference-data scope composes several policy and membership maps.
+    # pylint: disable=too-many-locals
     def _get_ref_data_access_cached(self, user: model.User) -> model.RefDataAccess:
         """Compute reference-data access from roles and organization policies.
 
         Reference-data administrators receive full access. Organization
         administrators include every organization covered by an active admin policy;
-        other users use only their own organization. Visible case types, columns, and
-        dimensions are then derived from active organization case policies.
+        other users receive the intersection of their active policies and their
+        organization's policies. Visible case types, columns, and dimensions are
+        derived from the resulting scope.
 
         Args:
             user: Persisted user whose scope is resolved.
@@ -503,10 +514,13 @@ class AbacService(BaseAbacService):
                 ref_col_ids=set(),
             )
 
+        is_org_admin = not self.role_set_map[CommonRoleSet.GE_ORG_ADMIN].isdisjoint(
+            user.roles
+        )
         with self.repository.uow() as uow:
             # Determine applicable organisation(s)
             organization_ids: set[UUID] = {user.organization_id}
-            if not self.role_set_map[CommonRoleSet.GE_ORG_ADMIN].isdisjoint(user.roles):
+            if is_org_admin:
                 # ORG_ADMIN (rest of roles handled earlier): add all organizations that this user is admin for
                 organization_admin_policies: list[model.OrganizationAdminPolicy] = (
                     self.repository.crud(
@@ -527,7 +541,7 @@ class AbacService(BaseAbacService):
                     x.organization_id for x in organization_admin_policies
                 }
 
-            # Create filters for all the policies
+            # Retrieve active organization policies for the applicable organizations.
             organization_ids_fs: frozenset[UUID] = frozenset(organization_ids)
             org_filter = CompositeFilter(
                 filters=[
@@ -556,19 +570,53 @@ class AbacService(BaseAbacService):
                     filter=org_filter,
                 )
             )
-            all_policies: list[
-                model.OrganizationAccessCasePolicy | model.OrganizationShareCasePolicy
-            ] = org_access_policies + org_share_policies
 
-        # Collect CaseTypeSet and ColSet IDs from policies
-        case_type_set_ids = {
-            x.case_type_set_id for x in all_policies if x.case_type_set_id
+            # Organization administrators use organization scope alone. Other
+            # users are constrained by their own active access and share policies.
+            user_access_policies: list[model.UserAccessCasePolicy] = []
+            user_share_policies: list[model.UserShareCasePolicy] = []
+            if not is_org_admin:
+                user_filter = CompositeFilter(
+                    filters=[
+                        EqualsBooleanFilter(key="is_active", value=True),
+                        EqualsUuidFilter(key="user_id", value=user.id),
+                    ],
+                    operator=LogicalOperator.AND,
+                )
+                user_access_policies = self.repository.crud(
+                    uow,
+                    user_id=user.id,
+                    model_class=model.UserAccessCasePolicy,
+                    operation=CrudOperation.READ_ALL,
+                    filter=user_filter,
+                )
+                user_share_policies = self.repository.crud(
+                    uow,
+                    user_id=user.id,
+                    model_class=model.UserShareCasePolicy,
+                    operation=CrudOperation.READ_ALL,
+                    filter=user_filter,
+                )
+
+        # Determine policy scopes and load their CaseTypeSet memberships.
+        case_policies: list[
+            model.OrganizationAccessCasePolicy
+            | model.OrganizationShareCasePolicy
+            | model.UserAccessCasePolicy
+            | model.UserShareCasePolicy
+        ] = (
+            org_access_policies
+            + org_share_policies
+            + user_access_policies
+            + user_share_policies
+        )
+        policy_case_type_set_ids = {policy.case_type_set_id for policy in case_policies}
+        policy_col_set_ids = {
+            col_set_id
+            for policy in org_access_policies + user_access_policies
+            for col_set_id in (policy.read_col_set_id, policy.write_col_set_id)
+            if col_set_id is not None
         }
-        col_set_ids = {
-            x.read_col_set_id for x in org_access_policies if x.read_col_set_id
-        } | {x.write_col_set_id for x in org_access_policies if x.write_col_set_id}
-
-        # Retrieve all CaseTypeSetMembers and from there derive the CaseType IDs
         case_type_set_members: list[model.CaseTypeSetMember] = self.app.handle(
             command.CaseTypeSetMemberCrudCommand(
                 user=user,
@@ -577,58 +625,135 @@ class AbacService(BaseAbacService):
                 operation=CrudOperation.READ_ALL,
                 query_filter=UuidSetFilter(
                     key="case_type_set_id",
-                    members=frozenset(case_type_set_ids),
+                    members=frozenset(policy_case_type_set_ids),
                 ),
             )
         )
-        case_type_ids: set[UUID] = {x.case_type_id for x in case_type_set_members}
+        case_type_set_member_map: dict[UUID, set[UUID]] = map_paired_elements(  # type:ignore[assignment]
+            [
+                (member.case_type_set_id, member.case_type_id)
+                for member in case_type_set_members
+            ],
+            as_set=True,
+        )
+        candidate_case_type_ids = set().union(*case_type_set_member_map.values())
 
-        # Retrieve all ColSetMembers and from there derive the Col IDs
+        # Load the columns and policy-set memberships needed to intersect access.
+        candidate_cols: list[model.Col] = self.app.handle(
+            command.ColCrudCommand(
+                user=None,  # User None to avoid ABAC checks, which otherwise would lead to a recursive call
+                operation=CrudOperation.READ_ALL,
+                query_filter=UuidSetFilter(
+                    key="case_type_id",
+                    members=frozenset(candidate_case_type_ids),
+                ),
+            )
+        )
+        candidate_col_ids = {col.id for col in candidate_cols if col.id is not None}
+
+        # Include policy-set memberships for access calculation and all candidate
+        # columns so the final ColSet scope can be derived from accessible columns.
         col_set_members: list[model.ColSetMember] = self.app.handle(
             command.ColSetMemberCrudCommand(
                 user=user,
                 objs=None,
                 obj_ids=None,
                 operation=CrudOperation.READ_ALL,
-                query_filter=UuidSetFilter(
-                    key="col_set_id",
-                    members=frozenset(col_set_ids),
-                ),
-            )
-        )
-        col_ids_from_sets: set[UUID] = {x.col_id for x in col_set_members}
-
-        # Retrieve all Cols for the allowed CaseTypes, and derive the allowed cols and CaseType dims from that
-        case_type_ids_fs = frozenset(case_type_ids)
-        col_ids_from_sets_fs = frozenset(col_ids_from_sets)
-        cols: list[model.Col] = self.app.handle(
-            command.ColCrudCommand(
-                user=None,  # User None to avoid ABAC checks, which otherwise would lead to a recursive call
-                operation=CrudOperation.READ_ALL,
                 query_filter=CompositeFilter(
                     filters=[
-                        UuidSetFilter(key="case_type_id", members=case_type_ids_fs),
-                        UuidSetFilter(key="id", members=col_ids_from_sets_fs),
+                        UuidSetFilter(
+                            key="col_set_id",
+                            members=frozenset(policy_col_set_ids),
+                        ),
+                        UuidSetFilter(
+                            key="col_id",
+                            members=frozenset(candidate_col_ids),
+                        ),
                     ],
-                    operator=LogicalOperator.AND,
+                    operator=LogicalOperator.OR,
                 ),
             )
         )
-        col_ids: set[UUID] = {x.id for x in cols if x.id is not None}
+
+        if is_org_admin:
+            case_type_ids = candidate_case_type_ids
+            col_ids = {
+                x.col_id
+                for x in col_set_members
+                if x.col_set_id in policy_col_set_ids and x.col_id in candidate_col_ids
+            }
+        else:
+            col_set_member_map: dict[UUID, set[UUID]] = map_paired_elements(  # type:ignore[assignment]
+                [(member.col_set_id, member.col_id) for member in col_set_members],
+                as_set=True,
+            )
+            case_abac = model.CaseAbac(
+                is_full_access=False,
+                case_type_access_abacs=self._get_access_intersect(
+                    org_access_policies,
+                    user_access_policies,
+                    case_type_set_member_map,
+                    map_paired_elements(  # type:ignore[arg-type]
+                        [
+                            (x.case_type_id, x.id)
+                            for x in candidate_cols
+                            if x.id is not None
+                        ],
+                        as_set=True,
+                    ),
+                    col_set_member_map,
+                ),
+                case_type_share_abacs=self._get_share_intersect(
+                    org_share_policies,
+                    user_share_policies,
+                    case_type_set_member_map,
+                ),
+            )
+            case_type_ids = self._get_policy_pair_case_type_ids(
+                org_access_policies,
+                user_access_policies,
+                case_type_set_member_map,
+            ) | self._get_policy_pair_case_type_ids(
+                org_share_policies,
+                user_share_policies,
+                case_type_set_member_map,
+            )
+            col_ids = case_abac.get_cols_with_any_rights()
+
+        # Derive sets from final visibility rather than policy references.
+        visible_case_type_set_members: list[model.CaseTypeSetMember] = self.app.handle(
+            command.CaseTypeSetMemberCrudCommand(
+                user=user,
+                objs=None,
+                obj_ids=None,
+                operation=CrudOperation.READ_ALL,
+                query_filter=UuidSetFilter(
+                    key="case_type_id",
+                    members=frozenset(case_type_ids),
+                ),
+            )
+        )
+        case_type_set_ids = {x.case_type_set_id for x in visible_case_type_set_members}
+        col_set_ids = {x.col_set_id for x in col_set_members if x.col_id in col_ids}
+
+        # Resolve metadata only for the final accessible columns.
+        cols = [col for col in candidate_cols if col.id in col_ids]
         dim_ids = {x.dim_id for x in cols}
         ref_col_ids = {x.ref_col_id for x in cols}
 
         # Cols have already constrained these IDs to the user's allowed scope.
-        # A userless internal command avoids re-entering the PDP while building its cache.
-        dims: list[model.Dim] = self.app.handle(
-            command.DimCrudCommand(
-                user=None,
-                objs=None,
-                obj_ids=list(dim_ids),
-                operation=CrudOperation.READ_SOME,
-            )
-        )
-        ref_dim_ids = {x.ref_dim_id for x in dims}
+        case_repository = self.app.impl.repositories[enum.ServiceType.CASE]
+        with case_repository.uow() as case_uow:
+            ref_dim_ids: set[UUID] = {
+                x
+                for (x,) in case_repository.read_fields(
+                    case_uow,
+                    user.id,
+                    model.RefCol,
+                    ["ref_dim_id"],
+                    filter=UuidSetFilter(key="id", members=frozenset(ref_col_ids)),
+                )
+            }
 
         return model.RefDataAccess(
             user_id=user.id,
@@ -641,6 +766,36 @@ class AbacService(BaseAbacService):
             ref_dim_ids=ref_dim_ids,
             ref_col_ids=ref_col_ids,
         )
+
+    @staticmethod
+    def _get_policy_pair_case_type_ids(
+        organization_policies: Sequence[
+            model.OrganizationAccessCasePolicy | model.OrganizationShareCasePolicy
+        ],
+        user_policies: Sequence[model.UserAccessCasePolicy | model.UserShareCasePolicy],
+        case_type_set_member_map: dict[UUID, set[UUID]],
+    ) -> set[UUID]:
+        """Return the union of CaseTypeSet-member intersections per collection pair.
+
+        A policy pair is matched by ``data_collection_id``; its CaseTypeSet IDs may
+        differ. Share source collections do not affect reference-data visibility.
+        """
+        case_type_ids: set[UUID] = set()
+        for organization_policy in organization_policies:
+            organization_case_type_ids = case_type_set_member_map.get(
+                organization_policy.case_type_set_id, set()
+            )
+            for user_policy in user_policies:
+                if (
+                    organization_policy.data_collection_id
+                    != user_policy.data_collection_id
+                ):
+                    continue
+                user_case_type_ids = case_type_set_member_map.get(
+                    user_policy.case_type_set_id, set()
+                )
+                case_type_ids.update(organization_case_type_ids & user_case_type_ids)
+        return case_type_ids
 
     @staticmethod
     def _get_access_dict(
@@ -809,6 +964,8 @@ class AbacService(BaseAbacService):
         return dict_
 
     @staticmethod
+    # Retain this helper's established call signature for callers outside this module.
+    # pylint: disable=unused-argument
     def get_case_type_share_abac_dict(
         policy: model.OrganizationShareCasePolicy | model.UserShareCasePolicy,
         data_collection_id: UUID,
@@ -900,10 +1057,10 @@ class AbacService(BaseAbacService):
                     & y.remove_case_set_from_data_collection_ids,
                 )
         # Remove any CaseTypeShareAbac objects with no rights
-        for case_type_id in dict3:
+        for case_type_id, data_by_collection in dict3.items():
             to_pop_data_collection_ids = {
-                x for x, y in dict3[case_type_id].items() if not y.has_any_rights()
+                x for x, y in data_by_collection.items() if not y.has_any_rights()
             }
             for data_collection_id in to_pop_data_collection_ids:
-                dict3[case_type_id].pop(data_collection_id)
+                data_by_collection.pop(data_collection_id)
         return dict3

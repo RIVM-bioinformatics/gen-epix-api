@@ -13,7 +13,7 @@ from __future__ import annotations
 
 import json
 from datetime import datetime, timezone
-from typing import Any, cast
+from typing import Any, ClassVar, cast
 from uuid import uuid4
 
 import httpx
@@ -50,7 +50,7 @@ class DerivedClient(CommondbClient):
     """Minimal subclass of CommondbClient for testing timeout configuration."""
 
     # Configure timeouts per command type for testing
-    DEFAULT_HTTP_TIMEOUTS: dict[type[Command], float] = {
+    DEFAULT_HTTP_TIMEOUTS: ClassVar[dict[type[Command], float]] = {
         DummyCommand: 30.0,
     }
 

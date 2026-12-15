@@ -1,6 +1,6 @@
 """Define organization, user invitation, and authorization API request models and routes."""
 
-from collections.abc import Callable
+from collections.abc import Callable, Hashable
 from typing import Any, NoReturn, cast
 from uuid import UUID
 
@@ -43,7 +43,7 @@ from gen_epix.fastapp.model import Permission
 def create_organization_endpoints(
     router: APIRouter | FastAPI,
     app: App,
-    service_type: enum.ServiceType = enum.ServiceType.ORGANIZATION,
+    service_type: Hashable = enum.ServiceType.ORGANIZATION,
     handle_exception: Callable[[str, Any, Exception], NoReturn] | None = None,
     api_permission_class: type = Permission,
     **kwargs: Any,
@@ -75,9 +75,9 @@ def create_organization_endpoints(
         name="Invite a user",
         description=invite_user_command_class.__doc__,
     )
-    async def invite_user(
-        user: registered_user_dependency,
-        user_invitation: InviteUserRequestBody,  # type: ignore[valid-type]
+    def invite_user(
+        user: registered_user_dependency,  # type: ignore[valid-type]
+        user_invitation: InviteUserRequestBody,
     ) -> user_invitation_class:  # type: ignore[valid-type]
         """See router description."""
         try:
@@ -102,7 +102,7 @@ def create_organization_endpoints(
         name="The constraints for inviting a user",
         description=retrieve_invite_user_constraints_command_class.__doc__,
     )
-    async def invite_user__constraints(
+    def invite_user__constraints(
         user: registered_user_dependency,  # type: ignore[valid-type]
     ) -> model.UserInvitationConstraints:
         """See router description."""
@@ -123,9 +123,9 @@ def create_organization_endpoints(
         name="Register InvitedUser",
         description=command.RegisterInvitedUserCommand.__doc__,
     )
-    async def user_registrations__post_one(
-        user: new_user_dependency,
-        token: str,  # type: ignore[valid-type]
+    def user_registrations__post_one(
+        user: new_user_dependency,  # type: ignore[valid-type]
+        token: str,
     ) -> user_class:  # type: ignore[valid-type]
         """See router description."""
         try:
@@ -144,7 +144,7 @@ def create_organization_endpoints(
         name="OrganizationSet_Organization",
         description=command.OrganizationSetOrganizationUpdateAssociationCommand.__doc__,
     )
-    async def organization_sets__put__organizations(
+    def organization_sets__put__organizations(
         user: registered_user_dependency,  # type: ignore[valid-type]
         organization_set_id: UUID,
         request_body: OrganizationSetOrganizationUpdateAssociationRequestBody,
@@ -172,7 +172,7 @@ def create_organization_endpoints(
         name="DataCollectionSet_DataCollection",
         description=command.DataCollectionSetDataCollectionUpdateAssociationCommand.__doc__,
     )
-    async def data_collection_sets__put__data_collections(
+    def data_collection_sets__put__data_collections(
         user: registered_user_dependency,  # type: ignore[valid-type]
         data_collection_set_id: UUID,
         request_body: DataCollectionSetDataCollectionUpdateAssociationRequestBody,
@@ -200,7 +200,7 @@ def create_organization_endpoints(
         name="UserMe",
         description=command.RetrieveOwnUserCommand.__doc__,
     )
-    async def user_me__get_one(
+    def user_me__get_one(
         user: registered_user_dependency,  # type: ignore[valid-type]
     ) -> user_class:  # type: ignore[valid-type]
         """See router description."""
@@ -218,7 +218,7 @@ def create_organization_endpoints(
         name="UserMe_Permissions",
         description=command.RetrieveOwnPermissionsCommand.__doc__,
     )
-    async def user_me__retrieve_permissions(
+    def user_me__retrieve_permissions(
         user: registered_user_dependency,  # type: ignore[valid-type]
     ) -> set[api_permission_class]:  # type: ignore[valid-type]
         """See router description."""
@@ -236,7 +236,7 @@ def create_organization_endpoints(
         name="AnonymizeUser",
         description=command.AnonymizeUserCommand.__doc__,
     )
-    async def anonymize_user(
+    def anonymize_user(
         user: registered_user_dependency,  # type: ignore[valid-type]
         user_id: UUID,
     ) -> None:
@@ -255,10 +255,10 @@ def create_organization_endpoints(
         name="UpdateUser",
         description=update_user_command_class.__doc__,
     )
-    async def update_user(
-        user: registered_user_dependency,
+    def update_user(
+        user: registered_user_dependency,  # type: ignore[valid-type]
         object_id: UUID,
-        request_body: UpdateUserRequestBody,  # type: ignore[valid-type]
+        request_body: UpdateUserRequestBody,
     ) -> user_class:  # type: ignore[valid-type]
         """See router description."""
         try:
@@ -280,9 +280,9 @@ def create_organization_endpoints(
         name="UpdateUserOwnOrganizationCommand",
         description=command.UpdateUserOwnOrganizationCommand.__doc__,
     )
-    async def update_user_own_organization(
-        user: registered_user_dependency,
-        data: UpdateUserOwnOrganizationRequestBody,  # type: ignore[valid-type]
+    def update_user_own_organization(
+        user: registered_user_dependency,  # type: ignore[valid-type]
+        data: UpdateUserOwnOrganizationRequestBody,
     ) -> user_class:  # type: ignore[valid-type]
         """See router description."""
         try:
@@ -301,7 +301,7 @@ def create_organization_endpoints(
         name="Update association between Organization and IdentifierIssuer",
         description=command.OrganizationIdentifierIssuerUpdateAssociationCommand.__doc__,
     )
-    async def organizations__put__identifier_issuers(
+    def organizations__put__identifier_issuers(
         user: registered_user_dependency,  # type: ignore[valid-type]
         organization_id: UUID,
         request_body: OrganizationIdentifierIssuerUpdateAssociationRequestBody,
@@ -329,7 +329,7 @@ def create_organization_endpoints(
         name="Retrieve organization contacts",
         description=command.RetrieveOrganizationContactsCommand.__doc__,
     )
-    async def retrieve__organization_contacts(
+    def retrieve__organization_contacts(
         user: registered_user_dependency,  # type: ignore[valid-type]
         request_body: RetrieveOrganizationContactsRequestBody,
     ) -> model.OrganizationContacts:

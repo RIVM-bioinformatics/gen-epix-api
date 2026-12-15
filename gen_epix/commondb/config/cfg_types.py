@@ -43,7 +43,7 @@ class AppSectionDict(TypedDict):
 GeneralHttpHeaderDict = TypedDict(
     "GeneralHttpHeaderDict",
     {
-        "CacheControl": str,
+        "Cache-Control": str,
         "Content-Security-Policy": str,
         "Content-Security-Policy-Report-Only": str,
         "Cross-Origin-Opener-Policy": str,
@@ -60,7 +60,7 @@ GeneralHttpHeaderDict = TypedDict(
 OpenapiHttpHeaderDict = TypedDict(
     "OpenapiHttpHeaderDict",
     {
-        "CacheControl": str,
+        "Cache-Control": str,
         "Expires": str,
         "Pragma": str,
         "Referrer-Policy": str,
@@ -74,7 +74,7 @@ OpenapiHttpHeaderDict = TypedDict(
 AuthHttpHeaderDict = TypedDict(
     "AuthHttpHeaderDict",
     {
-        "CacheControl": str,
+        "Cache-Control": str,
         "Expires": str,
         "Pragma": str,
         "Strict-Transport-Security": str,

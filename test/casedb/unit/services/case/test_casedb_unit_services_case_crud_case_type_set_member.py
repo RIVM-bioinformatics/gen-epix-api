@@ -58,13 +58,13 @@ class TestCaseTypeSetMemberCrud(BaseCrudTestCase):
         without_abac_handler.assert_called_once_with(self.service, self.uow, cmd)
         abac_handler.assert_not_called()
 
-    def test_restricted_read_filters_by_parent_case_type_set_id(
+    def test_restricted_read_filters_by_visible_case_type_id(
         self, monkeypatch: pytest.MonkeyPatch
     ) -> None:
         cmd = self.create_crud_command(CrudOperation.READ_SOME)
         ref_data_access = Mock(is_full_access=False)
         access_filter = object()
-        ref_data_access.get_case_type_set_filter.return_value = access_filter
+        ref_data_access.get_case_type_filter.return_value = access_filter
         expected_result = object()
         crud_with_filter = Mock(return_value=expected_result)
         monkeypatch.setattr(
@@ -81,9 +81,7 @@ class TestCaseTypeSetMemberCrud(BaseCrudTestCase):
         )
 
         assert result is expected_result
-        ref_data_access.get_case_type_set_filter.assert_called_once_with(
-            "case_type_set_id"
-        )
+        ref_data_access.get_case_type_filter.assert_called_once_with("case_type_id")
         crud_with_filter.assert_called_once_with(
             self.service, self.uow, cmd, access_filter
         )

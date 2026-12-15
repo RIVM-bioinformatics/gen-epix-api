@@ -25,6 +25,7 @@ def test_register_handlers_binds_sequence_commands_to_service_methods():
             command.RetrieveSampleIdentifiersByIdCommand,
             "retrieve_sample_identifiers_by_id",
         ),
+        (command.AddSampleTracesCommand, "add_sample_traces"),
         (
             command.RetrieveSeqDistancesBySeqProfilesCommand,
             "retrieve_seq_distances_by_seq_profiles",

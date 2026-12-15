@@ -2,11 +2,15 @@
 
 import abc
 from types import TracebackType
-from typing import Self
+from typing import ClassVar, Self
 
 
 class BaseUnitOfWork(abc.ABC):
     """Encapsulates the base context manager for repository transaction boundaries."""
+
+    # Whether rollback() undoes the writes made in this unit of work. A repository
+    # that applies writes immediately and cannot undo them sets it to False.
+    UNDOES_WRITES_ON_ROLLBACK: ClassVar[bool] = True
 
     def __init__(self) -> None:
         """Initialize a BaseUnitOfWork instance."""

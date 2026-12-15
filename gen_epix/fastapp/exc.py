@@ -123,6 +123,14 @@ class NotNullConstraintViolationError(DataException):
         self.column_names = column_names
 
 
+class ImmutableFieldModificationError(DataException):
+    """Error for an attempt to modify an immutable field."""
+
+    def __init__(self, code: str, message: str, ids: Iterable | None = None):
+        """Initialize an ImmutableFieldModificationError instance."""
+        super().__init__(code, message, ids=ids)
+
+
 class NoResultsError(DataException):
     """Error for an operation that expected matching data but found none."""
 
@@ -181,31 +189,21 @@ class RemoteServiceError(ServiceException):
     opaque 500.
     """
 
-    pass
-
 
 class InitializationServiceError(ServiceException):
     """Error while initializing an application service."""
-
-    pass
 
 
 class RepositoryInitializationServiceError(InitializationServiceError):
     """Error while initializing a repository-backed service."""
 
-    pass
-
 
 class RepositoryServiceError(ServiceException):
     """Error representing a failure in a repository-backed service operation."""
 
-    pass
-
 
 class AuthException(ServiceException):
     """Base error for authentication and authorization failures."""
-
-    pass
 
 
 class FeatureDisabledServiceError(ServiceException):
