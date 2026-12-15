@@ -1,5 +1,17 @@
 # CHANGELOG
 
+## [11.4.0](https://github.com/RIVM-bioinformatics/gen-epix-api/compare/v11.3.0...v11.4.0) (2026-12-15)
+
+
+### Features
+
+* add IdentifierIssuer and OrganizationIdentifierIssuerLink to ref data reset ([e63d764](https://github.com/RIVM-bioinformatics/gen-epix-api/commit/e63d764b0ee2f48979f9c8d7648ddab1f5493356))
+
+
+### Reverts
+
+* **casedb:** restore identifier issuer reset behavior ([92884c2](https://github.com/RIVM-bioinformatics/gen-epix-api/commit/92884c271b2ecb8475387f4c106c7626bdd04f55))
+
 ## [11.3.0](https://github.com/RIVM-bioinformatics/gen-epix-api/compare/v11.2.1...v11.3.0) (2026-12-15)
 
 
