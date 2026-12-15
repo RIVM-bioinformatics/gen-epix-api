@@ -28,7 +28,7 @@ dependencies = [
     "httpx==0.29.0",
     "httpx2==2.18.1",
     "pyjwt==2.15.1",
-    "urllib3==2.8.0",
+    "urllib3==2.8.1",
     "pydantic==2.14.4",
     "ulid-py==1.1.0",
     "dynaconf==3.3.3",
