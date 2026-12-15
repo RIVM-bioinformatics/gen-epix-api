@@ -309,3 +309,33 @@ def test_unflagged_classification_with_unknown_code_fails_the_sample(
     classification_result = result.samples[0].seq_classifications[0]  # type: ignore[index]
     assert classification_result.status == EtlStatus.FAILED
     assert "ff4ff6db" in _log_codes(classification_result)
+
+
+def test_flagged_unknown_category_keeps_the_failure_of_an_unknown_protocol(
+    env: Env, ref_data: SeqUploadRefData, classifier: Classifier
+) -> None:
+    """A protocol failure still fails the sample when the flagged category is unknown.
+
+    The other samples of the batch are uploaded.
+    """
+    failing = _classification_sample(
+        ref_data, classifier, "UNKNOWN_SEROTYPE", skip_if_category_unknown=True
+    )
+    failing.seq_classifications = [
+        x.model_copy(
+            update={"protocol_id": NULL_ID, "protocol_code": f"UNKNOWN_{uuid4().hex}"}
+        )
+        for x in failing.seq_classifications or []
+    ]
+    # Without a classification: one without a seq on the same protocol may already be
+    # stored by another test, and a DICT repository counts its NULL seq_id as equal.
+    other = create_sample_for_upload(ref_data)
+
+    result = _upload(env, [failing, other])
+
+    assert result.samples[0].status == EtlStatus.FAILED
+    classification_result = result.samples[0].seq_classifications[0]  # type: ignore[index]
+    assert classification_result.status == EtlStatus.FAILED
+    assert classification_result.has_errors()
+    assert "5b8e2d47" in _log_codes(classification_result)
+    assert result.samples[1].status == EtlStatus.CREATED

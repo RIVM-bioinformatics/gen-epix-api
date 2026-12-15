@@ -1928,6 +1928,10 @@ class BatchUploader:
     ) -> bool:
         """Skip a child flagged as optional whose link code does not exist.
 
+        Only a PENDING child becomes SKIPPED: a child that an earlier check already
+        failed stays FAILED, so that its failure still reaches its parent. Either way
+        the unknown code is a warning, not an error.
+
         Args:
             child_for_upload: The child to verify.
             child_result: The upload result of the child.
@@ -1950,7 +1954,8 @@ class BatchUploader:
             return False
         if link_code in code_id_map:
             return False
-        child_result.status = EtlStatus.SKIPPED
+        if child_result.status == EtlStatus.PENDING:
+            child_result.status = EtlStatus.SKIPPED
         child_result.add_warning(
             "5b8e2d47",
             f"{child_for_upload.__class__.NAME}.{link_code_field_name}={link_code} link to {linked_model_class.NAME}.{linked_model_code_field_name} does not exist and {skip_if_unresolved_field_name}=True: skipped",

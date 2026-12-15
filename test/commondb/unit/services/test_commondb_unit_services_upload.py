@@ -2392,8 +2392,12 @@ class TestUploadEdgeCases(BaseUploadTestCase):
         self,
         child1_for_upload: Child1ForUpload,
         stored_refs: list[tuple[UUID, str]],
+        failed_before: bool = False,
     ) -> tuple[bool, UploadResult]:
-        """Run verify_link_id for one child with skip_if_ref1_unknown as skip field."""
+        """Run verify_link_id for one child with skip_if_ref1_unknown as skip field.
+
+        With failed_before, an earlier check has already failed the child.
+        """
         parent_for_upload = self.create_parent_for_upload(children1=[child1_for_upload])
         cmd = self.create_command_for_parents(parent_for_upload)
         batch_result = self.batch_uploader.init_batch_upload_result(cmd)
@@ -2401,6 +2405,10 @@ class TestUploadEdgeCases(BaseUploadTestCase):
         parent_result_pairs = list(
             self.batch_uploader.parent_result_items(cmd, batch_result)
         )
+        if failed_before:
+            parent_result_pairs[0][1].children1[0].add_error(
+                "earlier01", "failed by an earlier check"
+            )
 
         success = self.batch_uploader.verify_link_id(
             parent_result_pairs,
@@ -2429,6 +2437,26 @@ class TestUploadEdgeCases(BaseUploadTestCase):
         assert child_result.has_log_code("5b8e2d47")
         assert not child_result.has_errors()
         assert child1_for_upload.ref1_id == NULL_ID
+
+    def test_verify_link_id_keeps_an_earlier_failure_of_a_flagged_child(
+        self,
+    ) -> None:
+        """An unknown optional link code keeps a failed child FAILED.
+
+        Skipping it would hide its failure from its parent.
+        """
+        child1_for_upload = self.create_child1_for_upload(
+            ref1_code="unknown-code"
+        ).model_copy(update={"skip_if_ref1_unknown": True})
+
+        _, child_result = self._verify_ref1_link_with_skip_flag(
+            child1_for_upload, [(self.ref1_id, "known-code")], failed_before=True
+        )
+
+        assert child_result.status == EtlStatus.FAILED
+        assert child_result.has_log_code("earlier01")
+        assert child_result.has_log_code("5b8e2d47")
+        assert not child_result.has_log_code("ff4ff6db")
 
     def test_verify_link_id_fails_unflagged_child_with_unknown_code(self) -> None:
         child1_for_upload = self.create_child1_for_upload(ref1_code="unknown-code")
