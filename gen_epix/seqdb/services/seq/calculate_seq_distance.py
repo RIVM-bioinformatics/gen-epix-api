@@ -552,7 +552,6 @@ def _prepare_existing_profile_chunk(
             model.SeqProfile,
             CrudOperation.READ_SOME,
             obj_ids=chunk_ids,
-            optimize_parameter_handling=True,
         )
     t_read = time.perf_counter()
     if logger:

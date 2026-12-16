@@ -1,5 +1,6 @@
 """SQLAlchemy repository implementation."""
 
+import json
 import re
 import uuid
 import warnings
@@ -49,12 +50,39 @@ from gen_epix.filter import (
     UuidSetFilter,
 )
 
+# Key in Session.info of the names of the temporary tables that get_in_clause created
+# in the session's transaction.
+IN_TEMP_TABLES_KEY = "in_temp_tables"
+
+
+def _drop_in_temp_tables(session: Session) -> None:
+    """Drop the temporary tables of get_in_clause before the session commits.
+
+    A temporary table lives as long as its connection, and a pooled connection is
+    not reset when it is returned. ``IF EXISTS``: a rolled back savepoint may have
+    undone the creation of a table already.
+    """
+    for table_name in session.info.pop(IN_TEMP_TABLES_KEY, []):
+        session.execute(sa.text(f"DROP TABLE IF EXISTS {table_name}"))
+
+
+def _forget_in_temp_tables(session: Session) -> None:
+    """Forget the temporary tables of get_in_clause after a rollback.
+
+    On SQL Server the rollback of the transaction undoes their creation.
+    """
+    session.info.pop(IN_TEMP_TABLES_KEY, None)
+
 
 class SARepository(BaseRepository):
     """Encapsulates a SQLAlchemy-backed repository."""
 
     DEFAULT_MAX_INSERT_BATCH_SIZE = 2000
-    DEFAULT_MAX_PARAMETERS_IN_CLAUSE = 1000
+    # The most values of IN clauses that one statement binds as parameters; more
+    # values compare with a temporary table (see get_in_clause). SQL Server refuses
+    # a statement with more than 2100 parameters: the rest is left for the
+    # statement's other parameters.
+    DEFAULT_MAX_PARAMETERS_IN_CLAUSE = 2000
     DEFAULT_ISOLATION_LEVEL = IsolationLevel.SERIALIZABLE
 
     @classmethod
@@ -393,9 +421,12 @@ class SARepository(BaseRepository):
                     f"mapped from {isolation_level.name}. Supported levels: "
                     f"{', '.join(sorted(supported_levels))}."
                 )
-            self._session_maker_by_isolation_level[isolation_level] = sessionmaker(
+            session_maker = sessionmaker(
                 engine.execution_options(isolation_level=sa_isolation_level)
             )
+            event.listen(session_maker, "before_commit", _drop_in_temp_tables)
+            event.listen(session_maker, "after_rollback", _forget_in_temp_tables)
+            self._session_maker_by_isolation_level[isolation_level] = session_maker
 
         # Initialize remaining properties
         self._mapper_by_model: dict[type[Any], BaseSAMapper] = {}
@@ -800,11 +831,10 @@ class SARepository(BaseRepository):
     def read_some(
         self, model_class: type[Model], obj_ids: Iterable[Hashable], **kwargs: Any
     ) -> list[Model]:
-        """
-        :param optimize_parameter_handling, optional kwarg:
-           if True, avoid parameterized query that using SQL's IN that is
-           more many parameters nonperformant by creating and joining with a temporary table instead
-           default = False, but possibly recommend to set dynamically based on number of parameters
+        """Fetch models by id, in the order of obj_ids.
+
+        Raises:
+            InvalidIdsError: An object does not exist.
         """
         # Check arguments
         session: Session = kwargs.get("session")  # type: ignore[assignment]
@@ -812,17 +842,10 @@ class SARepository(BaseRepository):
         SARepository._verify_duplicate_ids(model_class, obj_ids)
         # Retrieve rows and verify result
         mapper = self.get_mapper(model_class)
-        optimize_parameter_handling = kwargs.get("optimize_parameter_handling", False)
 
         def _execute(session: Session) -> list[Model]:
             """Execute the requested value."""
-            rows, row_ids = SARepository._in_session_read_some(
-                mapper,
-                session,
-                obj_ids,
-                optimize_parameter_handling=optimize_parameter_handling,
-                max_ids_in_clause=self._max_parameters_in_clause,
-            )
+            rows, row_ids = self._in_session_read_some(mapper, session, obj_ids)
 
             # Reorder objs to guarantee same order as obj_ids and at the
             # same time detect missing objs
@@ -929,7 +952,9 @@ class SARepository(BaseRepository):
             stmt = self._add_read_all_sql_pagination(stmt, limit, offset)
         if filter:
             stmt = stmt.where(
-                self.get_where_clause_from_filter(row_class, mapper, filter)
+                self.get_where_clause_from_filter(
+                    row_class, mapper, filter, session=session
+                )
             )
         if ids_only:
             return [row[0] for row in session.execute(stmt).all()]
@@ -961,9 +986,6 @@ class SARepository(BaseRepository):
         objs = objs if isinstance(objs, list) else list(objs)
         session: Session = kwargs.get("session")  # type: ignore[assignment]
         flush = kwargs.get("flush", True)
-        optimize_parameter_handling: bool = bool(
-            kwargs.get("optimize_parameter_handling", False)
-        )
         # Retrieve row
         mapper = self.get_mapper(model_class)
         row_class = mapper.row_class
@@ -974,13 +996,7 @@ class SARepository(BaseRepository):
         def _execute(session: Session) -> list[Model] | list[Hashable]:
             """Execute the requested value."""
             obj_ids = [mapper.get_id(x) for x in objs]
-            rows, row_ids = SARepository._in_session_read_some(
-                mapper,
-                session,
-                obj_ids,
-                optimize_parameter_handling=optimize_parameter_handling,
-                max_ids_in_clause=self._max_parameters_in_clause,
-            )
+            rows, row_ids = self._in_session_read_some(mapper, session, obj_ids)
             map_rows = dict(zip(row_ids, rows))
             for obj in objs:
                 row = map_rows[mapper.get_id(obj)]
@@ -1017,19 +1033,12 @@ class SARepository(BaseRepository):
         return_id: bool = False,
         **kwargs: Any,
     ) -> list[Model] | list[Hashable]:
-        """
-        Insert new objects and update existing ones in a single call.
-
-        Existence is checked in batches to respect SQL Server's parameter limit.
-        """
+        """Insert new objects and update existing ones in a single call."""
         objs = objs if isinstance(objs, list) else list(objs)
         if not objs:
             return []
         session: Session = kwargs.get("session")  # type: ignore[assignment]
         flush = kwargs.get("flush", True)
-        optimize_parameter_handling: bool = bool(
-            kwargs.get("optimize_parameter_handling", False)
-        )
         max_batch_size = self._max_insert_batch_size
 
         if not all(isinstance(x, model_class) for x in objs):
@@ -1045,9 +1054,14 @@ class SARepository(BaseRepository):
             """Execute the requested value."""
             obj_ids = [mapper.get_id(x) for x in objs]
             row_id_col = mapper.get_row_id_column()
-            existing_ids = self._get_existing_upsert_ids(
-                session, obj_ids, row_id_col, max_batch_size
-            )
+            existing_ids = {
+                row[0]
+                for row in session.execute(
+                    select(row_id_col).where(
+                        self.get_in_clause(session, row_id_col, obj_ids)
+                    )
+                ).all()
+            }
 
             new_objs = [o for o, oid in zip(objs, obj_ids) if oid not in existing_ids]
             existing_objs = [o for o, oid in zip(objs, obj_ids) if oid in existing_ids]
@@ -1055,13 +1069,7 @@ class SARepository(BaseRepository):
             new_rows: list[Any] = self.to_sql(user_id, model_class, new_objs)
             self._insert_upsert_rows(session, new_rows, max_batch_size, flush)
             updated_rows = self._update_upsert_rows(
-                session,
-                mapper,
-                user_id,
-                existing_objs,
-                max_batch_size,
-                optimize_parameter_handling,
-                flush,
+                session, mapper, user_id, existing_objs, flush
             )
 
             row_by_id = {mapper.get_row_id(row): row for row in new_rows + updated_rows}
@@ -1074,24 +1082,6 @@ class SARepository(BaseRepository):
             session, _execute, kwargs
         )
         return retval
-
-    @staticmethod
-    def _get_existing_upsert_ids(
-        session: Session,
-        obj_ids: list[Hashable],
-        row_id_column: Any,
-        max_batch_size: int,
-    ) -> set[Hashable]:
-        """Query existing IDs in chunks within database parameter limits."""
-        # Chunk the existence check to avoid SQL Server's 2100-parameter limit.
-        existing_ids: set[Hashable] = set()
-        for chunk_start in range(0, len(obj_ids), max_batch_size):
-            chunk = obj_ids[chunk_start : chunk_start + max_batch_size]
-            chunk_rows = session.execute(
-                select(row_id_column).where(row_id_column.in_(chunk))
-            ).all()
-            existing_ids.update(row[0] for row in chunk_rows)
-        return existing_ids
 
     @staticmethod
     def _insert_upsert_rows(
@@ -1115,28 +1105,15 @@ class SARepository(BaseRepository):
         mapper: BaseSAMapper,
         user_id: Hashable,
         existing_objs: list[Model],
-        max_batch_size: int,
-        optimize_parameter_handling: bool,
         flush: bool,
     ) -> list[Any]:
-        """Update existing SQL rows in parameter-safe chunks."""
+        """Update existing SQL rows."""
         if not existing_objs:
             return []
         existing_obj_ids = [mapper.get_id(obj) for obj in existing_objs]
-        all_rows: list[Any] = []
-        all_row_ids: list[Hashable] = []
-        # Update existing objects in chunks to avoid SQL Server's 2100-parameter limit.
-        for chunk_start in range(0, len(existing_obj_ids), max_batch_size):
-            chunk_ids = existing_obj_ids[chunk_start : chunk_start + max_batch_size]
-            chunk_rows, chunk_row_ids = SARepository._in_session_read_some(
-                mapper,
-                session,
-                chunk_ids,
-                optimize_parameter_handling=optimize_parameter_handling,
-                max_ids_in_clause=self._max_parameters_in_clause,
-            )
-            all_rows.extend(chunk_rows)
-            all_row_ids.extend(chunk_row_ids)
+        all_rows, all_row_ids = self._in_session_read_some(
+            mapper, session, existing_obj_ids
+        )
         map_rows = dict(zip(all_row_ids, all_rows))
         for obj in existing_objs:
             row = map_rows[mapper.get_id(obj)]
@@ -1183,8 +1160,9 @@ class SARepository(BaseRepository):
                     f"{model_class} object(s) do not exist: {invalid_ids_str}",
                     ids=invalid_ids,
                 )
+            id_column = mapper.get_row_id_column()
             session.execute(
-                delete(row_class).where(mapper.get_row_id_column().in_(row_ids))
+                delete(row_class).where(self.get_in_clause(session, id_column, row_ids))
             )
             if flush:
                 session.flush()
@@ -1212,8 +1190,7 @@ class SARepository(BaseRepository):
 
         A Python-side filter (``obj_filter``) cannot be expressed in SQL: the rows
         matching the repository-side filter are read, the Python-side filter selects
-        among them, and the selected ids are deleted in chunks below the parameter
-        limit.
+        among them, and the selected ids are deleted with ``get_in_clause``.
 
         Args:
             model_class: Model whose rows are deleted.
@@ -1241,7 +1218,9 @@ class SARepository(BaseRepository):
                     session, model_class, mapper, filter, obj_filter, return_id, limit
                 )
             where_clause = (
-                self.get_where_clause_from_filter(row_class, mapper, filter)
+                self.get_where_clause_from_filter(
+                    row_class, mapper, filter, session=session
+                )
                 if filter
                 else None
             )
@@ -1287,8 +1266,7 @@ class SARepository(BaseRepository):
     ) -> list[Hashable] | None:
         """Delete the rows matching a filter that is partly applied in Python.
 
-        The ids are selected by ``read_all``'s logic and deleted in chunks of at
-        most the maximum number of parameters in an IN clause.
+        The ids are selected by ``read_all``'s logic and deleted in one statement.
         """
         row_ids = cast(
             list[Hashable],
@@ -1303,11 +1281,13 @@ class SARepository(BaseRepository):
                 0,
             ),
         )
-        id_column = mapper.get_row_id_column()
-        chunk_size = self._max_parameters_in_clause
-        for chunk_start in range(0, len(row_ids), chunk_size):
-            chunk = row_ids[chunk_start : chunk_start + chunk_size]
-            session.execute(delete(mapper.row_class).where(id_column.in_(chunk)))
+        if row_ids:
+            id_column = mapper.get_row_id_column()
+            session.execute(
+                delete(mapper.row_class).where(
+                    self.get_in_clause(session, id_column, row_ids)
+                )
+            )
         return row_ids if return_id else None
 
     def exists_one(
@@ -1331,7 +1311,9 @@ class SARepository(BaseRepository):
             """Execute the requested value."""
             row_id_col = mapper.get_row_id_column()
             rows: Sequence = session.execute(
-                select(row_id_col).where(row_id_col.in_(obj_ids))
+                select(row_id_col).where(
+                    self.get_in_clause(session, row_id_col, obj_ids)
+                )
             ).all()
             found_obj_ids = {x[0] for x in rows}
             is_existing_obj = [x in found_obj_ids for x in obj_ids]
@@ -1363,7 +1345,9 @@ class SARepository(BaseRepository):
             if filter:
                 # Convert filter to where clause and add to statement
                 stmt = stmt.where(
-                    self.get_where_clause_from_filter(row_class, mapper, filter)
+                    self.get_where_clause_from_filter(
+                        row_class, mapper, filter, session=session
+                    )
                 )
             for row in session.execute(stmt):
                 yield tuple(row)
@@ -1388,21 +1372,101 @@ class SARepository(BaseRepository):
         mapper: BaseSAMapper | None,
         filter: Filter,
         column_function_map: dict[str, Callable] | None = None,
+        session: Session | None = None,
     ) -> Any:
-        """Recursively convert a Filter tree to a SQLAlchemy where-clause."""
-        column_function_map = column_function_map or {}
+        """Recursively convert a Filter tree to a SQLAlchemy where-clause.
+
+        Args:
+            row_class: The row class the filter applies to.
+            mapper: The mapper of the row class, or None if the filter keys are
+                row field names.
+            filter: The filter to convert.
+            column_function_map: Functions to apply to a column, by row field name.
+            session: The session that executes the statement. Needed for a set
+                filter that compares with a temporary table, see
+                ``_get_temp_table_set_filter_ids`` and ``get_in_clause``.
+
+        Returns:
+            The where-clause.
+
+        Raises:
+            InvalidArgumentsError: The filter is not supported.
+        """
+        return self._get_where_clause(
+            row_class,
+            mapper,
+            filter,
+            column_function_map or {},
+            session,
+            self._get_temp_table_set_filter_ids(filter),
+        )
+
+    def _get_temp_table_set_filter_ids(self, filter: Filter) -> set[int]:
+        """Choose the set filters of a filter that compare with a temporary table.
+
+        The IN clauses of one statement bind at most ``max_parameter_batch_size``
+        values as parameters. Every other leaf filter takes up to two parameters of
+        that budget. The rest goes to the set filters, smallest first: the ones that
+        fit stay a plain IN, the others compare with a temporary table on SQL Server
+        (see ``get_in_clause``).
+
+        Args:
+            filter: The filter whose where-clause is built.
+
+        Returns:
+            The ``id()`` of each set filter that compares with a temporary table.
+        """
+        set_filters: list[StringSetFilter | NumberSetFilter | UuidSetFilter] = []
+        n_other_leaves = 0
+        pending = [filter]
+        while pending:
+            current = pending.pop()
+            if isinstance(current, CompositeFilter):
+                pending.extend(current.filters)
+            elif isinstance(current, (StringSetFilter, NumberSetFilter, UuidSetFilter)):
+                set_filters.append(current)
+            else:
+                n_other_leaves += 1
+        budget = self._max_parameters_in_clause - 2 * n_other_leaves
+        temp_table_ids: set[int] = set()
+        for set_filter in sorted(set_filters, key=lambda x: len(x.members)):
+            if len(set_filter.members) <= budget:
+                budget -= len(set_filter.members)
+            else:
+                temp_table_ids.add(id(set_filter))
+        return temp_table_ids
+
+    def _get_where_clause(
+        self,
+        row_class: type,
+        mapper: BaseSAMapper | None,
+        filter: Filter,
+        column_function_map: dict[str, Callable],
+        session: Session | None,
+        temp_table_set_filter_ids: set[int],
+    ) -> Any:
+        """Convert a Filter tree to a where-clause; see get_where_clause_from_filter."""
         if isinstance(filter, CompositeFilter):
-            return self._get_composite_where_clause(row_class, mapper, filter)
+            return self._get_composite_where_clause(
+                row_class,
+                mapper,
+                filter,
+                column_function_map,
+                session,
+                temp_table_set_filter_ids,
+            )
         result_column = self._get_filter_column(
             row_class, mapper, filter, column_function_map
         )
         invert = filter.invert
-        if (
-            isinstance(filter, StringSetFilter)
-            or isinstance(filter, NumberSetFilter)
-            or isinstance(filter, UuidSetFilter)
-        ):
-            return self._get_set_where_clause(filter, result_column, invert)
+        if isinstance(filter, (StringSetFilter, NumberSetFilter, UuidSetFilter)):
+            return self._get_set_where_clause(
+                filter,
+                result_column,
+                invert,
+                session,
+                use_temp_table=id(filter) in temp_table_set_filter_ids,
+            )
         if isinstance(filter, ExistsFilter):
             return result_column != None if not invert else result_column == None
         if isinstance(filter, EqualsFilter):
@@ -1428,10 +1492,20 @@ class SARepository(BaseRepository):
         row_class: type,
         mapper: BaseSAMapper | None,
         filter: CompositeFilter,
+        column_function_map: dict[str, Callable],
+        session: Session | None,
+        temp_table_set_filter_ids: set[int],
     ) -> Any:
         """Convert a composite filter and apply its inversion."""
         args = [
-            self.get_where_clause_from_filter(row_class, mapper, sub_filter)
+            self._get_where_clause(
+                row_class,
+                mapper,
+                sub_filter,
+                column_function_map,
+                session,
+                temp_table_set_filter_ids,
+            )
             for sub_filter in filter.filters
         ]
         if filter.operator == LogicalOperator.AND:
@@ -1467,11 +1541,13 @@ class SARepository(BaseRepository):
         column_function = column_function_map.get(row_field_name)
         return column_function(column) if column_function else column
 
-    @staticmethod
     def _get_set_where_clause(
+        self,
         filter: StringSetFilter | NumberSetFilter | UuidSetFilter,
         column: Any,
         invert: bool,
+        session: Session | None,
+        use_temp_table: bool = False,
     ) -> Any:
         """Build an IN predicate, converting Enum members when needed."""
         members = filter.members
@@ -1479,7 +1555,7 @@ class SARepository(BaseRepository):
         enum_class = getattr(column.type, "enum_class", None)
         if enum_class is not None:
             members = frozenset(enum_class(value) for value in members)
-        clause = column.in_(members)
+        clause = self._get_in_clause(session, column, list(members), use_temp_table)
         return sa.not_(clause) if invert else clause
 
     @staticmethod
@@ -1674,164 +1750,144 @@ class SARepository(BaseRepository):
                     "e1eb6e15", "Invalid obj_ids", ids=None
                 ) from e
 
+    def get_in_clause(
+        self, session: Session | None, column: Any, values: Iterable[Any]
+    ) -> Any:
+        """Return ``column IN values``, binding a bounded number of parameters.
+
+        SQL Server refuses a statement with more than 2100 parameters, and a plain
+        IN binds one parameter per value. On SQL Server, more values than
+        ``max_parameter_batch_size`` (the budget of a statement with a single IN
+        over a caller's values) are therefore put in a temporary table in the
+        session's transaction, and the clause becomes ``column IN (SELECT v FROM
+        #in_...)``. Unlike running a statement per chunk of values, that clause is
+        valid in any position: in an AND or OR, under NOT, with LIMIT and OFFSET,
+        and in a DELETE. The table is dropped when the session commits. With fewer
+        values, and on other dialects, the clause is a plain IN.
+
+        Args:
+            session: The session that executes the statement. Needed only when a
+                temporary table is used.
+            column: The column, or column expression, to compare.
+            values: The values to compare with. Duplicates are ignored.
+
+        Returns:
+            The IN clause.
+
+        Raises:
+            RepositoryServiceError: A temporary table is needed but no session
+                is given.
+        """
+        unique_values = list(dict.fromkeys(values))
+        use_temp_table = len(unique_values) > self._max_parameters_in_clause
+        return self._get_in_clause(session, column, unique_values, use_temp_table)
+
+    def _get_in_clause(
+        self,
+        session: Session | None,
+        column: Any,
+        values: list[Any],
+        use_temp_table: bool,
+    ) -> Any:
+        """Return ``column IN values``, through a temporary table if asked.
+
+        A temporary table is only used on SQL Server, and not for an empty list.
+
+        Args:
+            session: The session that executes the statement.
+            column: The column, or column expression, to compare.
+            values: The values to compare with, without duplicates.
+            use_temp_table: Compare with a temporary table instead of binding the
+                values as parameters.
+
+        Returns:
+            The IN clause.
+
+        Raises:
+            RepositoryServiceError: A temporary table is needed but no session
+                is given.
+        """
+        if not use_temp_table or not values or self._engine.dialect.name != "mssql":
+            return column.in_(values)
+        if session is None:
+            raise exc.RepositoryServiceError(
+                "25fc6173",
+                f"An IN clause over {len(values)} values needs a session",
+            )
+        temp_table = self._create_in_temp_table(session, column.type, values)
+        return column.in_(select(temp_table.c.v))
+
     @staticmethod
-    def create_unique_values_temp_table(
-        session: Session,
-        metadata: sa.MetaData,
-        col_name: str,
-        col_type: sa.types.TypeEngine,
-        values: list[uuid.UUID],
-        max_insert_batch_size: int = DEFAULT_MAX_INSERT_BATCH_SIZE,
-        table_name: str | None = None,
+    def _create_in_temp_table(
+        session: Session, type_: sa.types.TypeEngine, values: list[Any]
     ) -> sa.Table:
-        """
-        Create an SQL temp table with a single columns with unique values. This can be
-        used e.g. to optimize queries with filters on many values or where otherwise a
-        size limit would be exceeded.
+        """Create and fill a temporary table with one column ``v`` of the given type.
 
-        IN() on uniqueidentifier FK columns via pyodbc raises ODBC 07002
-        regardless of list size; a temp-table JOIN avoids the parameter
-        binding entirely.
+        The table gets its own MetaData, so that nothing is added to the models'
+        metadata. A string column keeps the collation of the compared column, or
+        gets the database's instead of tempdb's, so that the comparison cannot fail
+        on a collation conflict.
 
-        The table_name parameter can be used to specify a name for the temp table and
-        must not contain a "#" prefix. If not provided, a random name will be generated.
+        The values are sent as one JSON array parameter and inserted with
+        ``INSERT ... SELECT CAST(value AS <type>) FROM OPENJSON(?)``: one statement
+        whatever the number of values, and about four times faster than multi-row
+        INSERTs (LSP-4404 benchmark). Each value is first converted by the column
+        type's own bind processor, as for any parameter.
+
+        Args:
+            session: The session whose transaction holds the table.
+            type_: The type of the compared column.
+            values: The values to insert, without duplicates.
+
+        Returns:
+            The table, registered in the session for dropping on commit.
         """
-        if not table_name:
-            temp_table_name = f"#{uuid.uuid4().hex}"
-        elif isinstance(table_name, str):
-            if table_name.startswith("#"):
-                raise ValueError("table_name must not contain a '#' prefix")
-            temp_table_name = f"#{table_name}"
         dialect = session.get_bind().dialect
-        col_sql = col_type.compile(dialect=dialect)
-        temp_table = sa.Table(
-            temp_table_name,
-            metadata,
-            sa.Column(col_name, col_type),
-        )
+        cast_type = type_
+        if isinstance(type_, sa.String):
+            # CAST takes no collation; the column of the table gets it
+            cast_type = type_.copy()
+            cast_type.collation = None
+            type_ = type_.copy()
+            type_.collation = type_.collation or "DATABASE_DEFAULT"
+        table_name = f"#in_{uuid.uuid4().hex}"
+        temp_table = sa.Table(table_name, sa.MetaData(), sa.Column("v", type_))
+        temp_table.create(session.connection())
+        session.info.setdefault(IN_TEMP_TABLES_KEY, []).append(table_name)
+        bind_processor = type_.dialect_impl(dialect).bind_processor(dialect)
+        if bind_processor is not None:
+            values = [bind_processor(x) for x in values]
+        values_json = sa.func.openjson(
+            sa.bindparam(
+                "in_values_json", json.dumps(values, default=str), type_=sa.UnicodeText
+            )
+        ).table_valued("value")
         session.execute(
-            sa.text(f"CREATE TABLE {temp_table_name} ({col_name} {col_sql})")
+            sa.insert(temp_table).from_select(
+                ["v"], select(sa.cast(values_json.c.value, cast_type))
+            )
         )
-        batch_size = max_insert_batch_size
-        for i in range(0, len(values), batch_size):
-            insert_values = [{col_name: x} for x in values[i : i + batch_size]]
-            session.execute(sa.insert(temp_table), insert_values)
-            session.flush()
         return temp_table
 
-    @staticmethod
-    def _select_with_id_join(
-        mapper: BaseSAMapper,
-        session: Session,
-        obj_ids: list[Hashable],
-        max_ids_in_clause: int = DEFAULT_MAX_PARAMETERS_IN_CLAUSE,
-    ) -> sa.sql.Select:
-        """Build a SELECT restricted to the given ids via a temp-table JOIN.
-
-        Avoids ODBC 07002 errors on MSSQL for UNIQUEIDENTIFIER IN() queries.
-        Falls back to a plain IN() clause on non-MSSQL dialects.
-        """
-        row_class = mapper.row_class
-        table = cast(sa.Table, row_class.__table__)  # type: ignore[attr-defined]
-        id_col = mapper.get_row_id_column()
-        dialect = session.get_bind().dialect
-        if dialect.name != "mssql":
-            # Non-mssql dialects (e.g. SQLite) don't have the ODBC 07002
-            # IN() / UNIQUEIDENTIFIER bind issue — fall back to a plain
-            # IN() filter so optimize_parameter_handling=True is safe in
-            # tests and on other backends.
-            return select(row_class).where(id_col.in_(obj_ids))
-
-        # TODO: check if temp table exists and take a different name in that case
-        temp_table_name = f"#temp_{str(uuid.uuid4()).replace('-', '_')}"
-        id_col_name = id_col.name
-        id_datatype = table.c[id_col_name].type
-        id_datatype_sql = id_datatype.compile(dialect=dialect)
-        # TODO: finalize this part
-        # Create the temp table
-        # we might think to introspect after CREATE TABLE, but that opens us up to session/database sync and lock issues...
-        # which we did experience in testing
-        temp_table_obj = sa.Table(
-            temp_table_name,
-            row_class.metadata,
-            sa.Column(id_col_name, id_datatype),  # type: ignore[attr-defined]
-        )
-        session.execute(
-            sa.text(f"CREATE TABLE {temp_table_name} ({id_col_name} {id_datatype_sql})")
-        )
-        # session.flush()  # need to be able to introspect!
-        # temp_table_obj = sa.Table(temp_table_name, row_class.metadata, autoload_with=session.get_bind().engine)
-        # hard-coded batch size; MS SQL Server limit is 2,100; we just use something reasonable
-        # no urgent need to turn hard-coding into a parameter as this is dialect-specific issues
-        # handled in dialect-specific code
-        batch_size = max_ids_in_clause
-        for i in range(0, len(obj_ids), batch_size):
-            oid_batch = obj_ids[i : i + batch_size]
-            values = [{id_col_name: x} for x in oid_batch]
-            session.execute(sa.insert(temp_table_obj), values)
-            session.flush()
-
-        # Select with join to restrict to ids passed (mssql temp-table path)
-        sql_select: sa.sql.Select = select(row_class).join(
-            temp_table_obj,
-            table.c[id_col_name] == temp_table_obj.c[id_col_name],
-        )
-        return sql_select
-
-    @staticmethod
     def _in_session_read_some(
+        self,
         mapper: BaseSAMapper,
         session: Session,
         obj_ids: list[Hashable],
-        optimize_parameter_handling: bool = False,
-        max_ids_in_clause: int = DEFAULT_MAX_PARAMETERS_IN_CLAUSE,
     ) -> tuple[list[Any], list[Hashable]]:
-        """
-        :param optimize_parameter_handling: if True, avoid parameterized query that using SQL's IN that is
-           more many parameters nonperformant by creating and joining with a temporary table instead
-           default = False, but possibly recommend to set dynamically based on number of parameters
-        """
-        # n = len(obj_ids)
-        # Get rows as list[(Row,)], convert to list[Row]
-        row_class = mapper.row_class
-        if obj_ids and optimize_parameter_handling:
-            # TODO: finalize this part, remove the example
-            # One approach to optmization relative to parameterized query with many params
-            # is to create CTE and join with it; this improves performance relative to
-            # parameterized query with many params and avoids dialect issues and works with
-            # arbitrarily many parameters, but is less performant than temporary table
-            # method.
-            # Testing on IlesSampleContext:
-            #   parameterized query on IlesResult: approx 20 rows per second
-            #   CTE method: approx 1,400 rows per second (10k rows)
-            #   temporary table method: approx 7,000 rows per second (10k rows)
-            # Leaving here in case anyone wants to revisit
-            # create a SQLAlchemy CTE from the obj_ids passed as parameters
-            # union_stmt = sa.union_all(*[select(sa.literal(oid).label("obj_ids")) for oid in obj_ids])
-            # cte = union_stmt.cte("cte_parms")
-            # id_col_name = get_row_id(row_class).name
-            # sql_select = select(row_class).join(cte, row_class.__table__.c[id_col_name] == cte.c.obj_ids)
+        """Read the rows with the given IDs in the session, in one statement.
 
-            # Or.... the temporary table method
-            sql_select = SARepository._select_with_id_join(
-                mapper, session, obj_ids, max_ids_in_clause=max_ids_in_clause
-            )
-            rows = [x[0] for x in session.execute(sql_select).all()]
-        else:
-            # One IN per chunk of IDs, in the caller's session (and so in its
-            # transaction): SQL Server refuses a statement with more than 2100
-            # parameters, which a single IN over all IDs would exceed.
-            id_column = mapper.get_row_id_column()
-            rows = []
-            for chunk_start in range(0, len(obj_ids), max_ids_in_clause):
-                chunk_ids = obj_ids[chunk_start : chunk_start + max_ids_in_clause]
-                rows.extend(
-                    x[0]
-                    for x in session.execute(
-                        select(row_class).where(id_column.in_(chunk_ids))
-                    ).all()
+        Raises:
+            InvalidIdsError: A row does not exist.
+        """
+        id_column = mapper.get_row_id_column()
+        rows: list[Any] = list(
+            session.scalars(
+                select(mapper.row_class).where(
+                    self.get_in_clause(session, id_column, obj_ids)
                 )
-        # Further process rows
+            )
+        )
         row_ids = [mapper.get_row_id(x) for x in rows]
         SARepository._in_session_verify_retrieved_ids(mapper, obj_ids, row_ids)
         return rows, row_ids

@@ -16,7 +16,12 @@ from gen_epix.fastapp.repositories.dict.repository import DictRepository
 from gen_epix.fastapp.repositories.sa.repository import SARepository
 from gen_epix.fastapp.repositories.sa.unit_of_work import SAUnitOfWork
 from gen_epix.fastapp.repository import BaseRepository
-from gen_epix.filter import RangeFilter
+from gen_epix.filter import (
+    CompositeFilter,
+    LogicalOperator,
+    RangeFilter,
+    StringSetFilter,
+)
 
 pytestmark = pytest.mark.integration
 
@@ -417,7 +422,8 @@ def test_sa_delete_all_with_filter_stays_below_parameter_limit(
 
     LSP-4284. The SQL-side filter is the DELETE's own WHERE clause: one statement
     whose parameters do not depend on the number of rows. The Python-side filter
-    deletes the selected ids in chunks of at most ``max_parameter_batch_size``.
+    deletes the selected ids in one statement, through a temporary table on SQL
+    Server (LSP-4404).
     """
     if create_delete_all_repository.backend == "dict":  # type: ignore[attr-defined]
         pytest.skip("Parameter limits only apply to SQL repositories")
@@ -454,7 +460,113 @@ def test_sa_delete_all_with_filter_stays_below_parameter_limit(
     assert set(deleted_ids) == {f"id{i}" for i in range(n_kept, n_rows)}
     assert _read_ids(repository) == {f"id{i}" for i in range(n_kept)}
     if python_side:
-        assert len(delete_parameter_counts) == -(-(n_rows - n_kept) // max_parameters)
-        assert max(delete_parameter_counts) <= max_parameters
+        assert len(delete_parameter_counts) == 1
+        if create_delete_all_repository.backend == "mssql":  # type: ignore[attr-defined]
+            assert delete_parameter_counts == [0]
     else:
         assert delete_parameter_counts == [1]
+
+
+def _count_in_temp_tables(repository: BaseRepository) -> int:
+    """Count the temporary tables of get_in_clause on the SQL Server."""
+    engine = repository._engine  # type: ignore[attr-defined]  # pylint: disable=protected-access
+    with engine.connect() as connection:
+        return cast(
+            int,
+            connection.execute(
+                sa.text(
+                    "SELECT COUNT(*) FROM tempdb.sys.tables WHERE name LIKE '#in[_]%'"
+                )
+            ).scalar(),
+        )
+
+
+def test_crud_over_more_ids_than_sql_server_parameter_limit(
+    create_delete_all_repository: DeleteAllRepositoryFactory,
+) -> None:
+    """Every CRUD operation over more IDs than SQL Server's 2100-parameter limit.
+
+    LSP-4404. On SQL Server, an IN over more values than max_parameter_batch_size
+    compares with a temporary table, in any position of a filter, and the table is
+    dropped on commit. The results are the same in all backends.
+    """
+    n_rows = 2500
+    repository = create_delete_all_repository(n_rows)
+    backend = create_delete_all_repository.backend  # type: ignore[attr-defined]
+    all_ids = [f"id{i}" for i in range(n_rows)]
+    set_ids = frozenset(all_ids[:2200])
+    id_filter = StringSetFilter(key="id", members=set_ids)
+    parameter_counts: list[int] = []
+
+    def count_parameters(
+        conn: Any,
+        cursor: Any,
+        statement: str,
+        parameters: Any,
+        context: Any,
+        executemany: bool,
+    ) -> None:
+        rows = parameters if executemany else [parameters]
+        parameter_counts.extend(len(x) for x in rows)
+
+    engine = getattr(repository, "_engine", None)
+    if engine is not None:
+        sa.event.listen(engine, "before_cursor_execute", count_parameters)
+
+    def crud(operation: CrudOperation, **kwargs: Any) -> Any:
+        with repository.uow() as uow:
+            return repository.crud(uow, "user", LifecycleModel, operation, **kwargs)
+
+    try:
+        read = crud(CrudOperation.READ_SOME, obj_ids=all_ids[::-1])
+        assert [x.id for x in read] == all_ids[::-1]
+        assert {x.id for x in crud(CrudOperation.READ_ALL, filter=id_filter)} == set(
+            set_ids
+        )
+        inverted = StringSetFilter(key="id", members=set_ids, invert=True)
+        assert {x.id for x in crud(CrudOperation.READ_ALL, filter=inverted)} == set(
+            all_ids[2200:]
+        )
+        or_filter = CompositeFilter(
+            filters=[id_filter, RangeFilter(key="value", lower_bound=2400)],
+            operator=LogicalOperator.OR,
+        )
+        assert len(crud(CrudOperation.READ_ALL, filter=or_filter)) == 2300
+        # Without offset: SQL Server needs an ORDER BY for an OFFSET
+        assert len(crud(CrudOperation.READ_ALL, filter=or_filter, limit=10)) == 10
+        with repository.uow() as uow:
+            fields = list(
+                repository.read_fields(uow, None, LifecycleModel, ["id"], id_filter)
+            )
+        assert len(fields) == 2200
+        exists = crud(CrudOperation.EXISTS_SOME, obj_ids=all_ids + ["missing"])
+        assert exists == [True] * n_rows + [False]
+        crud(
+            CrudOperation.UPDATE_SOME,
+            objs=[LifecycleModel(id=x, value=-1) for x in all_ids],
+        )
+        upserted = crud(
+            CrudOperation.UPSERT_SOME,
+            objs=[LifecycleModel(id=x, value=-2) for x in all_ids + ["new"]],
+        )
+        assert {x.value for x in upserted} == {-2}
+        crud(CrudOperation.DELETE_SOME, obj_ids=all_ids[:2200])
+        assert crud(
+            CrudOperation.DELETE_ALL,
+            filter=StringSetFilter(key="id", members=frozenset(all_ids[2200:])),
+            return_id=True,
+        )
+        assert _read_ids(repository) == {"new"}
+        # A rollback undoes the creation of the temporary table
+        with pytest.raises(RuntimeError), repository.uow() as uow:
+            repository.crud(
+                uow, "user", LifecycleModel, CrudOperation.READ_ALL, filter=id_filter
+            )
+            raise RuntimeError("roll back")
+    finally:
+        if engine is not None:
+            sa.event.remove(engine, "before_cursor_execute", count_parameters)
+
+    if backend == "mssql":
+        assert max(parameter_counts) <= 2100
+        assert _count_in_temp_tables(repository) == 0
