@@ -38,25 +38,24 @@ def _read_filters(service: Mock) -> list[frozenset[UUID]]:
     ]
 
 
-def test_read_by_ids_reads_in_chunks_and_leaves_out_missing_ids(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    monkeypatch.setattr(trace, "MAX_IDS_PER_READ", 2)
+def test_read_by_ids_reads_once_and_leaves_out_missing_ids() -> None:
     ids = [uuid4() for _ in range(5)]
     service = _make_service(set(ids[:4]))
 
     objs = trace.read_by_ids(service, Mock(), None, omopdb_model.Cohort, ids + ids[:1])
 
     assert {x.cohort_id for x in objs} == set(ids[:4])
-    assert _read_filters(service) == [
-        frozenset(ids[:2]),
-        frozenset(ids[2:4]),
-        frozenset(ids[4:]),
-    ]
+    assert _read_filters(service) == [frozenset(ids)]
 
 
-def test_add_traces_reads_in_chunks(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setattr(trace, "MAX_IDS_PER_READ", 2)
+def test_read_by_ids_without_ids_does_not_read() -> None:
+    service = _make_service(set())
+
+    assert not trace.read_by_ids(service, Mock(), None, omopdb_model.Cohort, [])
+    assert not _read_filters(service)
+
+
+def test_add_traces_reads_once() -> None:
     ids = [uuid4() for _ in range(3)]
     service = _make_service(set(ids[:2]))
     case_id = uuid4()
@@ -68,7 +67,7 @@ def test_add_traces_reads_in_chunks(monkeypatch: pytest.MonkeyPatch) -> None:
 
     result = trace.add_traces(service, cmd)
 
-    assert len(_read_filters(service)) == 2
+    assert len(_read_filters(service)) == 1
     assert result.updated_ids == ids[:2]
     assert result.missing_ids == ids[2:]
 
