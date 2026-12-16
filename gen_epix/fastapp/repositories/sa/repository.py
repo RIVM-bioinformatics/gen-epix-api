@@ -1,10 +1,13 @@
 """SQLAlchemy repository implementation."""
 
 import json
+import logging
+import math
 import re
 import uuid
 import warnings
 from collections.abc import Callable, Hashable, Iterable, Sequence
+from decimal import Decimal
 from pathlib import Path
 from typing import Any, Self, cast
 
@@ -50,28 +53,33 @@ from gen_epix.filter import (
     UuidSetFilter,
 )
 
-# Key in Session.info of the names of the temporary tables that get_in_clause created
-# in the session's transaction.
+logger = logging.getLogger(__name__)
+
+# Key in the info of a pooled connection of the names of the temporary tables that
+# get_in_clause created on it.
 IN_TEMP_TABLES_KEY = "in_temp_tables"
 
 
-def _drop_in_temp_tables(session: Session) -> None:
-    """Drop the temporary tables of get_in_clause before the session commits.
+def _drop_in_temp_tables(dbapi_connection: Any, connection_record: Any) -> None:
+    """Drop the temporary tables of get_in_clause when a connection returns to the pool.
 
     A temporary table lives as long as its connection, and a pooled connection is
-    not reset when it is returned. ``IF EXISTS``: a rolled back savepoint may have
-    undone the creation of a table already.
+    not reset when it is returned. A rollback does not always remove the tables
+    either: on SQLite a table created before the transaction's first data change
+    survives it, hence ``IF EXISTS``. A table that cannot be dropped is left to its
+    connection: its name is unique.
     """
-    for table_name in session.info.pop(IN_TEMP_TABLES_KEY, []):
-        session.execute(sa.text(f"DROP TABLE IF EXISTS {table_name}"))
-
-
-def _forget_in_temp_tables(session: Session) -> None:
-    """Forget the temporary tables of get_in_clause after a rollback.
-
-    On SQL Server the rollback of the transaction undoes their creation.
-    """
-    session.info.pop(IN_TEMP_TABLES_KEY, None)
+    table_names = connection_record.info.pop(IN_TEMP_TABLES_KEY, None)
+    if not table_names or dbapi_connection is None:
+        return
+    try:
+        cursor = dbapi_connection.cursor()
+        for table_name in table_names:
+            cursor.execute(f"DROP TABLE IF EXISTS {table_name}")
+        cursor.close()
+        dbapi_connection.commit()
+    except Exception:  # pylint: disable=broad-exception-caught
+        logger.warning("Could not drop temporary tables %s", table_names, exc_info=True)
 
 
 class SARepository(BaseRepository):
@@ -421,12 +429,13 @@ class SARepository(BaseRepository):
                     f"mapped from {isolation_level.name}. Supported levels: "
                     f"{', '.join(sorted(supported_levels))}."
                 )
-            session_maker = sessionmaker(
+            self._session_maker_by_isolation_level[isolation_level] = sessionmaker(
                 engine.execution_options(isolation_level=sa_isolation_level)
             )
-            event.listen(session_maker, "before_commit", _drop_in_temp_tables)
-            event.listen(session_maker, "after_rollback", _forget_in_temp_tables)
-            self._session_maker_by_isolation_level[isolation_level] = session_maker
+        # The pool's own listeners: event.contains looks up the pool by id(), which
+        # a new pool can share with a disposed one
+        if _drop_in_temp_tables not in engine.pool.dispatch.checkin:
+            event.listen(engine.pool, "checkin", _drop_in_temp_tables)
 
         # Initialize remaining properties
         self._mapper_by_model: dict[type[Any], BaseSAMapper] = {}
@@ -1407,8 +1416,8 @@ class SARepository(BaseRepository):
         The IN clauses of one statement bind at most ``max_parameter_batch_size``
         values as parameters. Every other leaf filter takes up to two parameters of
         that budget. The rest goes to the set filters, smallest first: the ones that
-        fit stay a plain IN, the others compare with a temporary table on SQL Server
-        (see ``get_in_clause``).
+        fit stay a plain IN, the others compare with a temporary table (see
+        ``get_in_clause``).
 
         Args:
             filter: The filter whose where-clause is built.
@@ -1755,15 +1764,15 @@ class SARepository(BaseRepository):
     ) -> Any:
         """Return ``column IN values``, binding a bounded number of parameters.
 
-        SQL Server refuses a statement with more than 2100 parameters, and a plain
-        IN binds one parameter per value. On SQL Server, more values than
-        ``max_parameter_batch_size`` (the budget of a statement with a single IN
-        over a caller's values) are therefore put in a temporary table in the
-        session's transaction, and the clause becomes ``column IN (SELECT v FROM
-        #in_...)``. Unlike running a statement per chunk of values, that clause is
+        SQL Server refuses a statement with more than 2100 parameters, SQLite one
+        with more than 32766, and a plain IN binds one parameter per value. More
+        values than ``max_parameter_batch_size`` (the budget of a statement with a
+        single IN over a caller's values) are therefore put in a temporary table on
+        the session's connection, and the clause becomes ``column IN (SELECT v FROM
+        <table>)``. Unlike running a statement per chunk of values, that clause is
         valid in any position: in an AND or OR, under NOT, with LIMIT and OFFSET,
-        and in a DELETE. The table is dropped when the session commits. With fewer
-        values, and on other dialects, the clause is a plain IN.
+        and in a DELETE. The table is dropped when the connection returns to the
+        pool. With fewer values the clause is a plain IN.
 
         Args:
             session: The session that executes the statement. Needed only when a
@@ -1791,7 +1800,8 @@ class SARepository(BaseRepository):
     ) -> Any:
         """Return ``column IN values``, through a temporary table if asked.
 
-        A temporary table is only used on SQL Server, and not for an empty list.
+        A temporary table is only used on SQL Server and SQLite, and not for an
+        empty list.
 
         Args:
             session: The session that executes the statement.
@@ -1807,15 +1817,53 @@ class SARepository(BaseRepository):
             RepositoryServiceError: A temporary table is needed but no session
                 is given.
         """
-        if not use_temp_table or not values or self._engine.dialect.name != "mssql":
+        if (
+            not use_temp_table
+            or not values
+            or self._engine.dialect.name not in {"mssql", "sqlite"}
+        ):
             return column.in_(values)
         if session is None:
             raise exc.RepositoryServiceError(
                 "25fc6173",
                 f"An IN clause over {len(values)} values needs a session",
             )
+        values = self._get_comparable_values(column.type, values)
+        if not values:
+            return column.in_(values)
         temp_table = self._create_in_temp_table(session, column.type, values)
         return column.in_(select(temp_table.c.v))
+
+    @staticmethod
+    def _get_comparable_values(
+        type_: sa.types.TypeEngine, values: list[Any]
+    ) -> list[Any]:
+        """Return the values that a column of the given type can equal.
+
+        A temporary table stores the values in a column of the compared column's
+        type. For an integer column a fractional number cannot be stored, and
+        cannot equal any row either, so it is left out; a whole one becomes an
+        int. The result of IN and NOT IN is then that of a plain IN.
+
+        Args:
+            type_: The type of the compared column.
+            values: The values to compare with, without duplicates.
+
+        Returns:
+            The values to put in the temporary table.
+        """
+        if isinstance(type_, sa.TypeDecorator):
+            type_ = type_.impl_instance
+        if not isinstance(type_, sa.Integer):
+            return values
+        comparable_values = []
+        for value in values:
+            if isinstance(value, float | Decimal):
+                if not math.isfinite(value) or value % 1:
+                    continue
+                value = int(value)
+            comparable_values.append(value)
+        return comparable_values
 
     @staticmethod
     def _create_in_temp_table(
@@ -1824,25 +1872,45 @@ class SARepository(BaseRepository):
         """Create and fill a temporary table with one column ``v`` of the given type.
 
         The table gets its own MetaData, so that nothing is added to the models'
-        metadata. A string column keeps the collation of the compared column, or
-        gets the database's instead of tempdb's, so that the comparison cannot fail
-        on a collation conflict.
+        metadata. A string column gets no maximum length, so that a longer value
+        is not truncated to one that a row may equal.
 
-        The values are sent as one JSON array parameter and inserted with
-        ``INSERT ... SELECT CAST(value AS <type>) FROM OPENJSON(?)``: one statement
-        whatever the number of values, and about four times faster than multi-row
-        INSERTs (LSP-4404 benchmark). Each value is first converted by the column
-        type's own bind processor, as for any parameter.
+        On SQL Server the string column keeps the collation of the compared column,
+        or gets the database's instead of tempdb's, so that the comparison cannot
+        fail on a collation conflict. The values are sent as one JSON array
+        parameter and inserted with ``INSERT ... SELECT CAST(value AS <type>) FROM
+        OPENJSON(?)``: one statement whatever the number of values, and about four
+        times faster than multi-row INSERTs (LSP-4404 benchmark). Each value is
+        first converted by the column type's own bind processor, as for any
+        parameter. On SQLite, which runs in the process, the values are inserted
+        with one executemany.
 
         Args:
-            session: The session whose transaction holds the table.
+            session: The session whose connection holds the table.
             type_: The type of the compared column.
             values: The values to insert, without duplicates.
 
         Returns:
-            The table, registered in the session for dropping on commit.
+            The table, registered on the connection for dropping when it returns
+            to the pool.
         """
-        dialect = session.get_bind().dialect
+        connection = session.connection()
+        dialect = connection.dialect
+        if isinstance(type_, sa.String) and not isinstance(type_, sa.Enum):
+            type_ = type_.copy()
+            type_.length = None
+        if dialect.name == "sqlite":
+            table_name = f"in_{uuid.uuid4().hex}"
+            temp_table = sa.Table(
+                table_name,
+                sa.MetaData(),
+                sa.Column("v", type_),
+                prefixes=["TEMPORARY"],
+            )
+            temp_table.create(connection)
+            connection.info.setdefault(IN_TEMP_TABLES_KEY, []).append(table_name)
+            session.execute(sa.insert(temp_table), [{"v": x} for x in values])
+            return temp_table
         cast_type = type_
         if isinstance(type_, sa.String):
             # CAST takes no collation; the column of the table gets it
@@ -1852,8 +1920,8 @@ class SARepository(BaseRepository):
             type_.collation = type_.collation or "DATABASE_DEFAULT"
         table_name = f"#in_{uuid.uuid4().hex}"
         temp_table = sa.Table(table_name, sa.MetaData(), sa.Column("v", type_))
-        temp_table.create(session.connection())
-        session.info.setdefault(IN_TEMP_TABLES_KEY, []).append(table_name)
+        temp_table.create(connection)
+        connection.info.setdefault(IN_TEMP_TABLES_KEY, []).append(table_name)
         bind_processor = type_.dialect_impl(dialect).bind_processor(dialect)
         if bind_processor is not None:
             values = [bind_processor(x) for x in values]

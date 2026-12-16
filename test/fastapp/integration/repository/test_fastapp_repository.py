@@ -19,6 +19,7 @@ from gen_epix.fastapp.repository import BaseRepository
 from gen_epix.filter import (
     CompositeFilter,
     LogicalOperator,
+    NumberSetFilter,
     RangeFilter,
     StringSetFilter,
 )
@@ -468,17 +469,19 @@ def test_sa_delete_all_with_filter_stays_below_parameter_limit(
 
 
 def _count_in_temp_tables(repository: BaseRepository) -> int:
-    """Count the temporary tables of get_in_clause on the SQL Server."""
+    """Count the temporary tables of get_in_clause on SQL Server or SQLite.
+
+    On SQLite a temporary table belongs to one connection: the tests use one at a
+    time, so the pool holds just that one.
+    """
     engine = repository._engine  # type: ignore[attr-defined]  # pylint: disable=protected-access
+    query = (
+        "SELECT COUNT(*) FROM sqlite_temp_master WHERE name LIKE 'in\\_%' ESCAPE '\\'"
+        if engine.dialect.name == "sqlite"
+        else "SELECT COUNT(*) FROM tempdb.sys.tables WHERE name LIKE '#in[_]%'"
+    )
     with engine.connect() as connection:
-        return cast(
-            int,
-            connection.execute(
-                sa.text(
-                    "SELECT COUNT(*) FROM tempdb.sys.tables WHERE name LIKE '#in[_]%'"
-                )
-            ).scalar(),
-        )
+        return cast(int, connection.execute(sa.text(query)).scalar())
 
 
 def test_crud_over_more_ids_than_sql_server_parameter_limit(
@@ -486,9 +489,10 @@ def test_crud_over_more_ids_than_sql_server_parameter_limit(
 ) -> None:
     """Every CRUD operation over more IDs than SQL Server's 2100-parameter limit.
 
-    LSP-4404. On SQL Server, an IN over more values than max_parameter_batch_size
-    compares with a temporary table, in any position of a filter, and the table is
-    dropped on commit. The results are the same in all backends.
+    LSP-4404. On SQL Server and SQLite, an IN over more values than
+    max_parameter_batch_size compares with a temporary table, in any position of a
+    filter, and the table is dropped when its connection returns to the pool. The
+    results are the same in all backends.
     """
     n_rows = 2500
     repository = create_delete_all_repository(n_rows)
@@ -557,7 +561,7 @@ def test_crud_over_more_ids_than_sql_server_parameter_limit(
             return_id=True,
         )
         assert _read_ids(repository) == {"new"}
-        # A rollback undoes the creation of the temporary table
+        # The temporary table is also dropped after a rollback
         with pytest.raises(RuntimeError), repository.uow() as uow:
             repository.crud(
                 uow, "user", LifecycleModel, CrudOperation.READ_ALL, filter=id_filter
@@ -567,6 +571,55 @@ def test_crud_over_more_ids_than_sql_server_parameter_limit(
         if engine is not None:
             sa.event.remove(engine, "before_cursor_execute", count_parameters)
 
-    if backend == "mssql":
+    if backend != "dict":
         assert max(parameter_counts) <= 2100
+        assert _count_in_temp_tables(repository) == 0
+
+
+def test_set_filter_over_parameter_limit_matches_as_plain_in(
+    create_delete_all_repository: DeleteAllRepositoryFactory,
+) -> None:
+    """A set filter through a temporary table matches the rows a plain IN would.
+
+    LSP-4404. A string longer than the column is not truncated to a value that a
+    row has, and a fractional number compared with an integer column matches
+    nothing instead of failing. For IN, NOT IN and DELETE, in all backends.
+    """
+    n_rows = 2500
+    repository = create_delete_all_repository(n_rows)
+    backend = create_delete_all_repository.backend  # type: ignore[attr-defined]
+    all_ids = [f"id{i}" for i in range(n_rows)]
+    long_id = "x" * 64  # the length of the id column
+
+    def crud(operation: CrudOperation, **kwargs: Any) -> Any:
+        with repository.uow() as uow:
+            return repository.crud(uow, "user", LifecycleModel, operation, **kwargs)
+
+    def read_ids(filter_: Any) -> set[str]:
+        return {x.id for x in crud(CrudOperation.READ_ALL, filter=filter_)}
+
+    crud(CrudOperation.CREATE_ONE, objs=LifecycleModel(id=long_id, value=-1))
+    id_members = frozenset(all_ids[:2200]) | {long_id + "y"}
+    value_members = frozenset(range(2200)) | {x + 0.5 for x in range(-1, 2200)}
+
+    assert read_ids(StringSetFilter(key="id", members=id_members)) == set(
+        all_ids[:2200]
+    )
+    assert read_ids(StringSetFilter(key="id", members=id_members, invert=True)) == set(
+        all_ids[2200:]
+    ) | {long_id}
+    assert read_ids(NumberSetFilter(key="value", members=value_members)) == set(
+        all_ids[:2200]
+    )
+    assert read_ids(
+        NumberSetFilter(key="value", members=value_members, invert=True)
+    ) == set(all_ids[2200:]) | {long_id}
+    deleted_ids = crud(
+        CrudOperation.DELETE_ALL,
+        filter=StringSetFilter(key="id", members=id_members),
+        return_id=True,
+    )
+    assert set(deleted_ids) == set(all_ids[:2200])
+    assert _read_ids(repository) == set(all_ids[2200:]) | {long_id}
+    if backend != "dict":
         assert _count_in_temp_tables(repository) == 0
