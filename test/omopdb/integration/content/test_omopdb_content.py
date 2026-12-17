@@ -4,6 +4,7 @@ import logging
 
 import pytest
 
+from gen_epix.commondb.domain import command as common_command
 from gen_epix.commondb.domain.enum import AppType, DevRepositoryConfig
 from gen_epix.commondb.domain.util import get_app_cfgs
 from gen_epix.fastapp import CrudOperation
@@ -36,7 +37,7 @@ class TestContent:
     """Exercise and clean up OMOPDB operational content."""
 
     def test_content(self, env: Env) -> None:
-        """Read demo content, then delete all declared operational models."""
+        """Reset demo operational data and then reference data."""
         root_user = env.get_root_user()
         assert env.handle(
             command.PersonCrudCommand(
@@ -66,6 +67,17 @@ class TestContent:
             == []
         )
 
+        issuer_reads = [
+            common_command.OrganizationIdentifierIssuerLinkCrudCommand(
+                user=root_user, operation=CrudOperation.READ_ALL
+            ),
+            common_command.IdentifierIssuerCrudCommand(
+                user=root_user, operation=CrudOperation.READ_ALL
+            ),
+        ]
+        for issuer_read in issuer_reads:
+            assert env.handle(issuer_read)
+
         ref_result = env.handle(command.DeleteAllRefDataCommand(user=root_user))
         assert ref_result.success, {
             key: value[:300]
@@ -76,6 +88,8 @@ class TestContent:
             model_class.ENTITY.name
             for model_class in command.DeleteAllRefDataCommand.SORTED_REF_DATA_MODEL_CLASSES
         }
+        for issuer_read in issuer_reads:
+            assert env.handle(issuer_read) == []
         assert (
             env.handle(
                 command.VocabularyCrudCommand(

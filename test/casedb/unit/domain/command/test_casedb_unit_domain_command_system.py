@@ -51,6 +51,14 @@ def test_ref_data_reset_keeps_user_policies_and_their_targets() -> None:
     assert model.Col in deleted
 
 
+def test_ref_data_reset_deletes_identifier_issuers_and_organization_links() -> None:
+    """The reference-data reset deletes issuers after their organization links."""
+    deleted = command.DeleteAllRefDataCommand.SORTED_REF_DATA_MODEL_CLASSES
+    assert deleted.index(model.OrganizationIdentifierIssuerLink) < deleted.index(
+        model.IdentifierIssuer
+    )
+
+
 @pytest.mark.parametrize(
     "kept_class", [model.UserAccessCasePolicy, model.UserShareCasePolicy]
 )

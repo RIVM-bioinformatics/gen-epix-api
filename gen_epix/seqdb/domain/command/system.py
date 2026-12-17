@@ -38,6 +38,8 @@ class DeleteAllRefDataCommand(CommonDeleteAllRefDataCommand):
     """Request deletion of all persisted seqdb reference data."""
 
     SORTED_REF_DATA_MODEL_CLASSES = [
+        model.OrganizationIdentifierIssuerLink,
+        model.IdentifierIssuer,
         model.ProtocolSetMember,
         model.Protocol,
         model.SeqCategory,
