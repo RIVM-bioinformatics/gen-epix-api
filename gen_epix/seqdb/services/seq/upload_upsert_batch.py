@@ -30,8 +30,7 @@ def _create_sample_refdata(
     # sample data
     if not _create_batch_protocols(self, cmd, batch_result, uow):
         return False
-    if not _create_batch_seq_categories(self, cmd, batch_result, uow):
-        return False
+    _create_batch_seq_categories(self, cmd, batch_result, uow)
 
     # Add any new alleles. Alleles are content-addressed and immutable, so
     # UPSERT_SOME is safe for both UPDATE and SKIP (re-writing identical data is
@@ -123,22 +122,19 @@ def _create_batch_seq_categories(
     cmd: command.UploadSamplesCommand,
     batch_result: model.SampleBatchUploadResult,
     uow: BaseUnitOfWork,
-) -> bool:
+) -> None:
     """Create the batch categories that verification accepted as new, each with a warning.
 
     A parallel upload may have created some of them since verification. Their ids are
     derived from set and code, so a stored category with the same id is the same
-    category and is skipped. Categories are only ever created, never upserted, so that
-    a name that reference data has set since is kept.
-
-    Returns:
-        Always True: a category that is stored meanwhile is not a conflict.
+    category and is skipped, not a conflict. Categories are only ever created, never
+    upserted, so that a name that reference data has set since is kept.
     """
     pending_categories = cast(
         list[model.SeqCategory], self.pending_link_objs.get(model.SeqCategory, [])
     )
     if not pending_categories:
-        return True
+        return
     user_id = cmd.user.id if cmd.user else None
     stored_ids = {
         row[0]
@@ -169,7 +165,6 @@ def _create_batch_seq_categories(
             f"id {seq_category.id}) created in seq category set "
             f"{seq_category.seq_category_set_id}",
         )
-    return True
 
 
 def _update_profile_distances(
