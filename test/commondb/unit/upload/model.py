@@ -177,10 +177,6 @@ class Child1ForUpload(Child1):
         default=None,
         description="The code of the Ref1 model, if available. Otherwise put None.",
     )
-    skip_if_ref1_unknown: bool = Field(
-        default=False,
-        description="Whether to skip the child when its ref1_code does not exist.",
-    )
 
     @model_validator(mode="after")
     def _validate_ref1_fields(self) -> Self:

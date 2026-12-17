@@ -167,7 +167,7 @@ The apps extend verification around the base steps:
 
 | App | Extra verification |
 |---|---|
-| SEQDB | Batch protocols first (§8); per child type: protocol and its type, sequence hashes, links to sequences and read sets; profile reference data (loci, alleles, reference sequences); `verify_immutable_fields` last |
+| SEQDB | Batch protocols and categories first (§8); per child type: protocol and its type, sequence hashes, links to sequences and read sets; profile reference data (loci, alleles, reference sequences); `verify_immutable_fields` last |
 | CASEDB | Sends the read sets and sequences to SEQDB's upload with `verify_only=True` first; after the base steps: default data collection, data-collection access (ABAC), and case content |
 | OMOPDB | After the base steps: person content |
 
@@ -233,14 +233,15 @@ which holds a result per child and per identifier, in the same order as the payl
 Children normally link to reference data that is already stored and maintained through its
 own CRUD commands. A batch can also carry new reference data itself, so that a single
 upload is enough when a record needs something new. SEQDB's `SampleBatchForUpload` carries
-two kinds:
+three kinds:
 
 | Field | Contents | Created with |
 |---|---|---|
 | `alleles` | New alleles referenced by the batch's allele profiles; the id is the sequence hash | `CREATE_SOME`, or `UPSERT_SOME` unless `on_exists=ERROR` |
 | `protocols` | New protocols with caller-supplied codes (`ProtocolForUpload`); rules in [SEQDB Protocols](./02c-Protocols.md) §5 | `CREATE_SOME` only: an upload never updates a stored protocol |
+| `seq_categories` | Sequence categories that classifications reference by code (`SeqCategoryForUpload`); rules below | `CREATE_SOME` only, with warning `391d12ff` per created category |
 
-Both are created at the start of the upsert, before the samples. `merge` combines them
+All are created at the start of the upsert, before the samples. `merge` combines them
 across batches and `subset` drops the ones no remaining child references. (Source:
 `gen_epix/seqdb/domain/model/seq/upload.py#L837-L880`; Source:
 `gen_epix/seqdb/domain/model/seq/upload.py#L925-L1090`; Source:
@@ -248,7 +249,8 @@ across batches and `subset` drops the ones no remaining child references. (Sourc
 
 ### Pending Link Objects
 
-A child that links to a batch protocol points at something that is not stored yet.
+A child that links to a batch protocol or category points at something that is not stored
+yet.
 Verification must accept that link without storing anything (§4). The uploader therefore
 keeps **pending link objects**, `BatchUploader.pending_link_objs`: per model class, the
 objects that the batch provides and verification has accepted. They exist only in memory
@@ -263,6 +265,34 @@ and are reset at the start of every upload. (Source:
 
 (Source: `gen_epix/commondb/services/upload.py#L1872-L1963`; Source:
 `gen_epix/seqdb/services/seq/upload_verify_batch_protocols.py#L138-L177`)
+
+### Batch Categories
+
+A client that classifies by what a tool predicts, such as a serotype, can't know which
+categories are stored. It sends the category of each classification in
+`seq_categories`, with its code, name and set (by id or code), and the classification
+refers to it by `primary_category_code`. A category's id is
+`SeqCategory.derive_id(seq_category_set_id, code)`, so a category created by an upload
+and the same category in reference data get the same id.
+
+`_verify_batch_seq_categories` resolves the set codes, derives the ids, and reads the
+stored categories with the id, code or name of a batch category. Per batch category:
+
+| Case | Result |
+|---|---|
+| Unknown set code, or a given id that is not the derived one | Batch error (`7e3f0b58`, `3d0ca11d`) |
+| The code is stored in the same set | Info `2b9d4c61`; the stored category is used, also when its name differs |
+| The code is stored in another set, or the name is stored with another code | Batch error `5c1e7a92` |
+| No match | Accepted: made pending |
+
+Two new batch categories with the same name conflict (`99dc290b`); codes are unique by
+model validation. A classification that refers to a new batch category must have a
+protocol with that category's set; otherwise the classification fails (`71a4a25a`), and
+with it its sample. A code that is neither stored nor in the batch fails the
+classification (`ff4ff6db`), as before. The upsert creates the pending categories that a
+parallel upload hasn't created meanwhile (same id, so the same category), each with
+warning `391d12ff`. (Source: `gen_epix/seqdb/services/seq/upload_verify_batch_seq_categories.py`;
+Source: `gen_epix/seqdb/services/seq/upload_upsert_batch.py`)
 
 ---
 
@@ -369,6 +399,7 @@ active one, so it reads the protocols created earlier in the same upload. (Sourc
 - `gen_epix/seqdb/services/seq/upload.py#L20-L97`
 - `gen_epix/seqdb/domain/model/seq/upload.py#L55-L1090`
 - `gen_epix/seqdb/services/seq/upload_verify_batch_protocols.py#L1-L379`
+- `gen_epix/seqdb/services/seq/upload_verify_batch_seq_categories.py`
 - `gen_epix/seqdb/services/seq/upload_upsert_batch.py#L15-L116`
 - `gen_epix/casedb/services/case/upload.py#L37-L613`
 - `gen_epix/omopdb/services/omop/upload.py#L21-L130`

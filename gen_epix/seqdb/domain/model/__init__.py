@@ -86,6 +86,9 @@ from gen_epix.seqdb.domain.model.seq import SampleQueryResult as SampleQueryResu
 from gen_epix.seqdb.domain.model.seq import SampleUploadResult as SampleUploadResult
 from gen_epix.seqdb.domain.model.seq import Seq as Seq
 from gen_epix.seqdb.domain.model.seq import SeqCategory as SeqCategory
+from gen_epix.seqdb.domain.model.seq import (
+    SeqCategoryForUpload as SeqCategoryForUpload,
+)
 from gen_epix.seqdb.domain.model.seq import SeqCategorySet as SeqCategorySet
 from gen_epix.seqdb.domain.model.seq import SeqClassification as SeqClassification
 from gen_epix.seqdb.domain.model.seq import (
@@ -164,6 +167,7 @@ SORTED_MODELS_BY_SERVICE_TYPE: dict[enum.ServiceType, list[type[fastapp.Model]]]
         SeqForUpload,
         AlleleForUpload,
         ProtocolForUpload,
+        SeqCategoryForUpload,
         SeqProfileForUpload,
         SampleForUpload,
         FullSample,

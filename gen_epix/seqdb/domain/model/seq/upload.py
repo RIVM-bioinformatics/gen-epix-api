@@ -22,6 +22,7 @@ from gen_epix.commondb.domain.model.upload import (
 )
 from gen_epix.etl.model import LogItem
 from gen_epix.seqdb.domain import enum
+from gen_epix.seqdb.domain.model.seq.category import SeqCategory
 from gen_epix.seqdb.domain.model.seq.classification import (
     SeqClassification,
     SeqTaxonomy,
@@ -641,6 +642,92 @@ class ProtocolForUpload(Protocol):
         return Protocol.model_validate(protocol_data)
 
 
+class SeqCategoryForUpload(SeqCategory):
+    """Represents a sequence category carried by a sample upload.
+
+    A sample upload creates it in the same unit of work as its samples, unless a
+    category with its code is already stored. The stored category then wins, also when
+    its name differs. Codes and names are supplied by the caller and are not
+    interpreted by this model.
+
+    Its id is SeqCategory.derive_id of its set id and code. When the set id is not
+    supplied, the upload resolves the set code and derives the id.
+
+    Model validation: the set must be given by id or by code. When the set id is
+    known, the id is derived; a given id must equal the derived one.
+    """
+
+    ENTITY: ClassVar = SeqCategory.model_entity().clone(update={"persistable": False})
+    NAME: ClassVar = "SeqCategoryForUpload"
+
+    id: UUID = Field(
+        default=NULL_ID,
+        description="The UUID of the category. Must equal SeqCategory.derive_id of its "
+        "set id and code. If the null ID is put, it is derived once the set id is known.",
+    )
+    code: str = Field(
+        min_length=1, description="The code of the category", max_length=255
+    )
+    name: str = Field(
+        min_length=1, description="The name of the category", max_length=255
+    )
+    seq_category_set_id: UUID = Field(
+        default=NULL_ID,
+        description="The ID of the sequence category set. If not available, the null "
+        "ID is put and seq_category_set_code must be given.",
+    )
+    seq_category_set_code: str | None = Field(
+        default=None,
+        min_length=1,
+        description="The code of the sequence category set. Must be present if "
+        "seq_category_set_id is not present. The upload resolves it to "
+        "seq_category_set_id.",
+        max_length=255,
+    )
+
+    @model_validator(mode="after")
+    def _validate_upload_category(self) -> Self:
+        """Require a set reference and derive the id when the set id is known."""
+        if self.seq_category_set_id == NULL_ID:
+            if not self.seq_category_set_code:
+                raise ValueError(
+                    "seq_category_set_id or seq_category_set_code must be filled for "
+                    "a category for upload."
+                )
+            return self
+        derived_id = self.derive_id(self.seq_category_set_id, self.code)
+        if self.id == NULL_ID:
+            self.id = derived_id
+        elif self.id != derived_id:
+            raise ValueError(
+                f"Category id {self.id} must equal {derived_id}, derived from its set "
+                "id and code."
+            )
+        return self
+
+    def to_seq_category(self) -> SeqCategory:
+        """Return the category to store, without the upload-only fields.
+
+        Raises:
+            ValueError: If the set id is unresolved or the id differs from the derived
+                id.
+        """
+        if self.seq_category_set_id == NULL_ID:
+            raise ValueError(
+                "The set id must be resolved before converting a category for upload."
+            )
+        derived_id = self.derive_id(self.seq_category_set_id, self.code)
+        if self.id not in (NULL_ID, derived_id):
+            raise ValueError(
+                f"Category id {self.id} must equal {derived_id}, derived from its set "
+                "id and code."
+            )
+        category_data = self.model_dump(include=set(SeqCategory.model_fields))
+        category_data["id"] = derived_id
+        category_data["seq_category_set"] = None
+        return SeqCategory.model_validate(category_data)
+
+
 class SeqClassificationForUpload(SeqClassification, ValidateRefDataIdCodeMixin):
     """Represents a sequence classification intended for upload.
 
@@ -684,10 +771,6 @@ class SeqClassificationForUpload(SeqClassification, ValidateRefDataIdCodeMixin):
         default=None,
         description="The code of the primary category. Must be present if primary_category_id is not present. The use of primary_category_code is meant for situations where the primary_category_id is not known, but the code is and/or improves human interpretation.",
         max_length=255,
-    )
-    skip_if_category_unknown: bool = Field(
-        default=False,
-        description="Whether to skip the sequence classification, with a warning, when it gives primary_category_code without primary_category_id and no category has that code. If False, an unknown code fails the sequence classification and its sample. For a client that cannot know which categories exist, e.g. one that classifies by the name a tool predicts.",
     )
 
     @model_validator(mode="after")
@@ -856,10 +939,10 @@ def _extend_upload_result_errors(
 class SampleBatchForUpload(BaseBatchForUpload):
     """Represents a batch of samples intended for upload.
 
-    The batch can include new reference data required to store its samples: alleles
-    and commit-derived protocols.
+    The batch can include new reference data required to store its samples: alleles,
+    commit-derived protocols and sequence categories.
 
-    Model validation: Batch protocol codes must be unique.
+    Model validation: Batch protocol codes and batch category codes must be unique.
     """
 
     ENTITY: ClassVar = SampleForUpload.model_entity().clone()
@@ -886,6 +969,26 @@ class SampleBatchForUpload(BaseBatchForUpload):
         "is skipped; see UploadSamplesCommand for the rules a new one must meet. Codes "
         "must be unique within the batch.",
     )
+
+    seq_categories: list[SeqCategoryForUpload] | None = Field(
+        default=None,
+        description="Sequence categories that classifications in this batch reference "
+        "by code and that may not be stored yet. A category whose code is already "
+        "stored is skipped and the stored one is used, also when its name differs. A "
+        "new one is created in the same unit of work as the samples, with a warning. "
+        "Codes must be unique within the batch.",
+    )
+
+    @model_validator(mode="after")
+    def _validate_unique_seq_category_codes(self) -> Self:
+        """Require each batch category code to occur only once."""
+        codes = [x.code for x in self.seq_categories or []]
+        duplicates = sorted({x for x in codes if codes.count(x) > 1})
+        if duplicates:
+            raise ValueError(
+                f"Batch seq categories must have unique codes, duplicated: {duplicates}."
+            )
+        return self
 
     @model_validator(mode="after")
     def _validate_unique_protocol_codes(self) -> Self:
@@ -1056,6 +1159,38 @@ class SampleBatchForUpload(BaseBatchForUpload):
             if x.id not in unreferenced_ids and x.code not in unreferenced_codes
         ] or None
 
+    def get_referenced_seq_category_keys(self) -> tuple[set[UUID], set[str]]:
+        """Return the category ids and codes that any classification references."""
+        classifications = [
+            x for sample in self.samples for x in sample.seq_classifications or []
+        ]
+        ids = {
+            x.primary_category_id
+            for x in classifications
+            if x.primary_category_id != NULL_ID
+        }
+        codes = {x.primary_category_code for x in classifications}
+        return ids, {x for x in codes if x}
+
+    def get_unreferenced_seq_categories(self) -> list[SeqCategoryForUpload]:
+        """Return the batch categories that no classification references."""
+        referenced_ids, referenced_codes = self.get_referenced_seq_category_keys()
+        return [
+            x
+            for x in self.seq_categories or []
+            if x.code not in referenced_codes
+            and (x.id == NULL_ID or x.id not in referenced_ids)
+        ]
+
+    def trim_seq_categories(self) -> None:
+        """Drop categories from self.seq_categories that nothing references, in place."""
+        if not self.seq_categories:
+            return
+        unreferenced_codes = {x.code for x in self.get_unreferenced_seq_categories()}
+        self.seq_categories = [
+            x for x in self.seq_categories if x.code not in unreferenced_codes
+        ] or None
+
     def _rebuild_with_parents(
         self,
         parents: list[ParentForUpload],
@@ -1063,10 +1198,11 @@ class SampleBatchForUpload(BaseBatchForUpload):
         id: UUID | None = None,
         created_at: datetime.datetime | None = None,
     ) -> Self:
-        """Rebuild with a new parent list, then re-trim alleles and protocols to match it."""
+        """Rebuild with a new parent list, then re-trim the batch reference data to match it."""
         result = super()._rebuild_with_parents(parents, id=id, created_at=created_at)
         result.trim_alleles()
         result.trim_protocols()
+        result.trim_seq_categories()
         return result
 
     @classmethod
@@ -1077,7 +1213,7 @@ class SampleBatchForUpload(BaseBatchForUpload):
         id: UUID | None = None,
         created_at: datetime.datetime | None = None,
     ) -> Self:
-        """Merge batches, unioning alleles and protocols before pruning.
+        """Merge batches, unioning alleles, protocols and categories before pruning.
 
         Union rather than the base class's plain "copy batches[0]" behavior:
         result.alleles must cover every source's alleles or the merged batch
@@ -1086,7 +1222,8 @@ class SampleBatchForUpload(BaseBatchForUpload):
         a non-None result here can manufacture a spurious "missing allele"
         requirement out of nothing. Protocols are unioned the same way, since a child may
         reference a protocol that only another source carries. A protocol whose id awaits
-        set-code resolution is deduplicated by code instead.
+        set-code resolution is deduplicated by code instead. Categories are unioned by
+        code.
         """
         cls._check_mergeable(batches)
         allele_map: dict[UUID, AlleleForUpload] = {}
@@ -1103,10 +1240,15 @@ class SampleBatchForUpload(BaseBatchForUpload):
             for protocol in batch.protocols or []:
                 protocol_key = protocol.id if protocol.id != NULL_ID else protocol.code
                 protocol_map.setdefault(protocol_key, protocol)
+        seq_category_map: dict[str, SeqCategoryForUpload] = {}
+        for batch in batches:
+            for seq_category in batch.seq_categories or []:
+                seq_category_map.setdefault(seq_category.code, seq_category)
         seed = batches[0].model_copy(
             update={
                 "alleles": merged_alleles,
                 "protocols": list(protocol_map.values()) or None,
+                "seq_categories": list(seq_category_map.values()) or None,
             }
         )
         parents = [

@@ -1,6 +1,7 @@
 """Implement seqdb sequence service behavior for services.seq.upload_upsert_batch."""
 
 from typing import cast
+from uuid import UUID
 
 from gen_epix.commondb.domain.enum import UploadAction
 from gen_epix.commondb.services import BatchUploader
@@ -25,8 +26,11 @@ def _create_sample_refdata(
     """Upsert reference data as part of creating or updating the sample data."""
     user_id = cmd.user.id if cmd.user else None
 
-    # Add any new protocols first: they are reference data of the sample data
+    # Add any new protocols and categories first: they are reference data of the
+    # sample data
     if not _create_batch_protocols(self, cmd, batch_result, uow):
+        return False
+    if not _create_batch_seq_categories(self, cmd, batch_result, uow):
         return False
 
     # Add any new alleles. Alleles are content-addressed and immutable, so
@@ -111,6 +115,60 @@ def _create_batch_protocols(
         code="a04e0236",
         message=f"{len(new_protocols)} protocol(s) created",
     )
+    return True
+
+
+def _create_batch_seq_categories(
+    self: BatchUploader,
+    cmd: command.UploadSamplesCommand,
+    batch_result: model.SampleBatchUploadResult,
+    uow: BaseUnitOfWork,
+) -> bool:
+    """Create the batch categories that verification accepted as new, each with a warning.
+
+    A parallel upload may have created some of them since verification. Their ids are
+    derived from set and code, so a stored category with the same id is the same
+    category and is skipped. Categories are only ever created, never upserted, so that
+    a name that reference data has set since is kept.
+
+    Returns:
+        Always True: a category that is stored meanwhile is not a conflict.
+    """
+    pending_categories = cast(
+        list[model.SeqCategory], self.pending_link_objs.get(model.SeqCategory, [])
+    )
+    if not pending_categories:
+        return True
+    user_id = cmd.user.id if cmd.user else None
+    stored_ids = {
+        row[0]
+        for row in self.service.repository.read_fields(
+            uow,
+            user_id,
+            model.SeqCategory,
+            ["id"],
+            filter=UuidSetFilter(
+                key="id",
+                members=frozenset(cast(UUID, x.id) for x in pending_categories),
+            ),
+        )
+    }
+    new_categories = [x for x in pending_categories if x.id not in stored_ids]
+    if new_categories:
+        self.service.repository.crud(
+            uow,
+            user_id,
+            model.SeqCategory,
+            CrudOperation.CREATE_SOME,
+            objs=new_categories,
+        )
+    for seq_category in new_categories:
+        batch_result.add_warning(
+            code="391d12ff",
+            message=f"Seq category {seq_category.code} (name {seq_category.name!r}, "
+            f"id {seq_category.id}) created in seq category set "
+            f"{seq_category.seq_category_set_id}",
+        )
     return True
 
 

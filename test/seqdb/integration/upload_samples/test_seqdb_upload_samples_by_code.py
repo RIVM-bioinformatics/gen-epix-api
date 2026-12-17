@@ -3,8 +3,8 @@
 Runs UploadSamplesCommand against empty DICT and SQLite SEQDB apps, directly and over
 HTTP. An allele profile is keyed by locus code, with its locus code map given by code
 and its alleles without a locus: SEQDB resolves both. A classification gives its
-category by code: an unknown code fails the classification and its sample, unless the
-classification says to skip it.
+category by code. The batch may carry new categories, which the upload creates; an
+unknown code without a batch category fails the classification and its sample.
 """
 
 from dataclasses import dataclass
@@ -40,6 +40,9 @@ class Classifier:
     protocol_id: UUID
     category_id: UUID
     category_code: str
+    category_name: str
+    category_set_id: UUID
+    category_set_code: str
 
 
 def _create_locus_scheme(env: Env, map_all_loci: bool = True) -> LocusScheme:
@@ -100,11 +103,13 @@ def _create_locus_scheme(env: Env, map_all_loci: bool = True) -> LocusScheme:
     return LocusScheme(locus_codes, locus_ids, locus_code_map.code, protocol.id)
 
 
-@pytest.fixture(scope="package")
+@pytest.fixture
 def classifier(env: Env, ref_data: SeqUploadRefData) -> Classifier:
-    """A classification protocol and one category of its set.
+    """A new classification protocol and one category of its set, per test.
 
-    Depends on ref_data, which registers the root user with the test client.
+    A DICT repository counts two classifications without a seq on the same protocol as
+    duplicates, so each test that stores one gets its own protocol. Depends on
+    ref_data, which registers the root user with the test client.
     """
     user = env.get_root_user()
     protocol = env.create_seq_classification_protocol(
@@ -124,20 +129,35 @@ def classifier(env: Env, ref_data: SeqUploadRefData) -> Classifier:
         )
     )
     assert category.id is not None
-    return Classifier(protocol.id, category.id, category_code)
+    category_set: model.SeqCategorySet = env.app.handle(
+        command.SeqCategorySetCrudCommand(
+            user=user,
+            operation=CrudOperation.READ_ONE,
+            obj_ids=protocol.seq_category_set_id,
+        )
+    )
+    return Classifier(
+        protocol.id,
+        category.id,
+        category_code,
+        category.name,
+        protocol.seq_category_set_id,
+        category_set.code,
+    )
 
 
 def _upload(
     env: Env,
     samples: list[model.SampleForUpload],
     alleles: list[model.AlleleForUpload] | None = None,
+    seq_categories: list[model.SeqCategoryForUpload] | None = None,
 ) -> model.SampleBatchUploadResult:
     # As lsp-data uploads: a failed sample does not stop the others
     return env.handle(  # type: ignore[no-any-return]
         command.UploadSamplesCommand(
             user=env.get_root_user(),
             sample_batch=model.SampleBatchForUpload(
-                samples=samples, alleles=alleles or []
+                samples=samples, alleles=alleles or [], seq_categories=seq_categories
             ),
             calculate_distances=False,
             fail_batch_on_item_error=False,
@@ -173,16 +193,14 @@ def _profile_sample(
 
 def _classification_sample(
     ref_data: SeqUploadRefData,
-    classifier: Classifier,
     category_code: str,
-    skip_if_category_unknown: bool,
+    protocol_id: UUID,
 ) -> model.SampleForUpload:
     sample = create_sample_for_upload(ref_data)
     sample.seq_classifications = [
         model.SeqClassificationForUpload(  # type: ignore[call-arg]
-            protocol_id=classifier.protocol_id,
+            protocol_id=protocol_id,
             primary_category_code=category_code,
-            skip_if_category_unknown=skip_if_category_unknown,
             format=enum.SeqClassificationFormat.PRIMARY_CATEGORY_ONLY,
             content_hash=NULL_ID,
             content="",
@@ -257,11 +275,20 @@ def test_locus_code_map_gap_fails_the_sample_not_the_request(
     assert result.samples[1].status == EtlStatus.CREATED
 
 
+def _new_code() -> str:
+    return f"NEW_{uuid4().hex.upper()}"
+
+
+def _read_category(env: Env, category_id: UUID) -> model.SeqCategory | None:
+    categories: list[model.SeqCategory] = _read_all(env, command.SeqCategoryCrudCommand)
+    return next((x for x in categories if x.id == category_id), None)
+
+
 def test_classification_by_code_is_stored(
     env: Env, ref_data: SeqUploadRefData, classifier: Classifier
 ) -> None:
     sample = _classification_sample(
-        ref_data, classifier, classifier.category_code, skip_if_category_unknown=True
+        ref_data, classifier.category_code, classifier.protocol_id
     )
 
     result = _upload(env, [sample])
@@ -276,32 +303,66 @@ def test_classification_by_code_is_stored(
     assert stored.primary_category_id == classifier.category_id
 
 
-def test_flagged_classification_with_unknown_code_is_skipped(
+def test_new_batch_category_is_created_with_a_warning(
     env: Env, ref_data: SeqUploadRefData, classifier: Classifier
 ) -> None:
-    sample = _classification_sample(
-        ref_data, classifier, "UNKNOWN_SEROTYPE", skip_if_category_unknown=True
+    code = _new_code()
+    sample = _classification_sample(ref_data, code, classifier.protocol_id)
+    seq_category = model.SeqCategoryForUpload(
+        code=code,
+        name=code.title(),
+        seq_category_set_code=classifier.category_set_code,
     )
-    classifications_before = len(_read_all(env, command.SeqClassificationCrudCommand))
 
-    result = _upload(env, [sample])
+    result = _upload(env, [sample], seq_categories=[seq_category])
 
     assert result.samples[0].status == EtlStatus.CREATED
-    classification_result = result.samples[0].seq_classifications[0]  # type: ignore[index]
-    assert classification_result.status == EtlStatus.SKIPPED
-    assert "5b8e2d47" in _log_codes(classification_result)
-    assert (
-        len(_read_all(env, command.SeqClassificationCrudCommand))
-        == classifications_before
+    assert "391d12ff" in _log_codes(result)
+    category_id = model.SeqCategory.derive_id(classifier.category_set_id, code)
+    stored_category = _read_category(env, category_id)
+    assert stored_category is not None
+    assert (stored_category.code, stored_category.name) == (code, code.title())
+    assert stored_category.seq_category_set_id == classifier.category_set_id
+    classifications: list[model.SeqClassification] = _read_all(
+        env, command.SeqClassificationCrudCommand
     )
+    classification_id = result.samples[0].seq_classifications[0].id  # type: ignore[index]
+    stored = next(x for x in classifications if x.id == classification_id)
+    assert stored.primary_category_id == category_id
 
 
-def test_unflagged_classification_with_unknown_code_fails_the_sample(
+def test_stored_category_wins_over_a_batch_category_with_another_name(
     env: Env, ref_data: SeqUploadRefData, classifier: Classifier
 ) -> None:
     sample = _classification_sample(
-        ref_data, classifier, "UNKNOWN_SEROTYPE", skip_if_category_unknown=False
+        ref_data, classifier.category_code, classifier.protocol_id
     )
+    seq_category = model.SeqCategoryForUpload(
+        code=classifier.category_code,
+        name=f"Other name {uuid4().hex}",
+        seq_category_set_id=classifier.category_set_id,
+    )
+
+    result = _upload(env, [sample], seq_categories=[seq_category])
+
+    assert result.samples[0].status == EtlStatus.CREATED
+    assert "2b9d4c61" in _log_codes(result)
+    assert "391d12ff" not in _log_codes(result)
+    stored_category = _read_category(env, classifier.category_id)
+    assert stored_category is not None
+    assert stored_category.name == classifier.category_name
+    classifications: list[model.SeqClassification] = _read_all(
+        env, command.SeqClassificationCrudCommand
+    )
+    classification_id = result.samples[0].seq_classifications[0].id  # type: ignore[index]
+    stored = next(x for x in classifications if x.id == classification_id)
+    assert stored.primary_category_id == classifier.category_id
+
+
+def test_unknown_code_without_batch_category_fails_the_sample(
+    env: Env, ref_data: SeqUploadRefData, classifier: Classifier
+) -> None:
+    sample = _classification_sample(ref_data, _new_code(), classifier.protocol_id)
 
     result = _upload(env, [sample])
 
@@ -311,31 +372,67 @@ def test_unflagged_classification_with_unknown_code_fails_the_sample(
     assert "ff4ff6db" in _log_codes(classification_result)
 
 
-def test_flagged_unknown_category_keeps_the_failure_of_an_unknown_protocol(
+def test_new_batch_category_outside_the_protocol_set_fails_the_sample(
     env: Env, ref_data: SeqUploadRefData, classifier: Classifier
 ) -> None:
-    """A protocol failure still fails the sample when the flagged category is unknown.
+    """A new category in a set other than its classification protocol's fails the sample.
 
     The other samples of the batch are uploaded.
     """
-    failing = _classification_sample(
-        ref_data, classifier, "UNKNOWN_SEROTYPE", skip_if_category_unknown=True
+    other_protocol = env.create_seq_classification_protocol(
+        env.get_root_user(), f"classification_{uuid4().hex}"
     )
-    failing.seq_classifications = [
-        x.model_copy(
-            update={"protocol_id": NULL_ID, "protocol_code": f"UNKNOWN_{uuid4().hex}"}
-        )
-        for x in failing.seq_classifications or []
-    ]
-    # Without a classification: one without a seq on the same protocol may already be
-    # stored by another test, and a DICT repository counts its NULL seq_id as equal.
+    assert other_protocol.seq_category_set_id is not None
+    code = _new_code()
+    failing = _classification_sample(ref_data, code, classifier.protocol_id)
+    seq_category = model.SeqCategoryForUpload(
+        code=code,
+        name=code.title(),
+        seq_category_set_id=other_protocol.seq_category_set_id,
+    )
     other = create_sample_for_upload(ref_data)
 
-    result = _upload(env, [failing, other])
+    result = _upload(env, [failing, other], seq_categories=[seq_category])
 
     assert result.samples[0].status == EtlStatus.FAILED
     classification_result = result.samples[0].seq_classifications[0]  # type: ignore[index]
-    assert classification_result.status == EtlStatus.FAILED
-    assert classification_result.has_errors()
-    assert "5b8e2d47" in _log_codes(classification_result)
+    assert "71a4a25a" in _log_codes(classification_result)
     assert result.samples[1].status == EtlStatus.CREATED
+
+
+def test_batch_category_with_unknown_set_code_fails_the_batch(
+    env: Env, ref_data: SeqUploadRefData, classifier: Classifier
+) -> None:
+    code = _new_code()
+    sample = _classification_sample(ref_data, code, classifier.protocol_id)
+    seq_category = model.SeqCategoryForUpload(
+        code=code, name=code.title(), seq_category_set_code=f"UNKNOWN_{uuid4().hex}"
+    )
+
+    result = _upload(env, [sample], seq_categories=[seq_category])
+
+    assert result.status == EtlStatus.FAILED
+    assert "7e3f0b58" in _log_codes(result)
+    assert (
+        _read_category(
+            env, model.SeqCategory.derive_id(classifier.category_set_id, code)
+        )
+        is None
+    )
+
+
+def test_batch_category_with_a_stored_name_under_another_code_fails_the_batch(
+    env: Env, ref_data: SeqUploadRefData, classifier: Classifier
+) -> None:
+    code = _new_code()
+    sample = _classification_sample(ref_data, code, classifier.protocol_id)
+    seq_category = model.SeqCategoryForUpload(
+        code=code,
+        name=classifier.category_name,
+        seq_category_set_id=classifier.category_set_id,
+    )
+
+    result = _upload(env, [sample], seq_categories=[seq_category])
+
+    assert result.status == EtlStatus.FAILED
+    assert "5c1e7a92" in _log_codes(result)
