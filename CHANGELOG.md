@@ -1,5 +1,37 @@
 # CHANGELOG
 
+## [11.4.0](https://github.com/RIVM-bioinformatics/gen-epix-api/compare/v11.3.0...v11.4.0) (2026-12-15)
+
+
+### Features
+
+* add IdentifierIssuer and OrganizationIdentifierIssuerLink to ref data reset ([e63d764](https://github.com/RIVM-bioinformatics/gen-epix-api/commit/e63d764b0ee2f48979f9c8d7648ddab1f5493356))
+
+
+### Bug Fixes
+
+* **refdata:** clear stale identifier issuers on reset ([#981](https://github.com/RIVM-bioinformatics/gen-epix-api/issues/981)) ([63d5ddb](https://github.com/RIVM-bioinformatics/gen-epix-api/commit/63d5ddb19994c894bcb56be9cd6222cdb2d923e2))
+
+
+### Reverts
+
+* **casedb:** restore identifier issuer reset behavior ([92884c2](https://github.com/RIVM-bioinformatics/gen-epix-api/commit/92884c271b2ecb8475387f4c106c7626bdd04f55))
+
+## [11.3.0](https://github.com/RIVM-bioinformatics/gen-epix-api/compare/v11.2.1...v11.3.0) (2026-12-15)
+
+
+### Features
+
+* release 8 ([#974](https://github.com/RIVM-bioinformatics/gen-epix-api/issues/974)) ([8b65f21](https://github.com/RIVM-bioinformatics/gen-epix-api/commit/8b65f21cda12ae5dad4bdb1b3b454a178da106d7))
+
+## [11.2.1](https://github.com/RIVM-bioinformatics/gen-epix-api/compare/v11.2.0...v11.2.1) (2026-12-04)
+
+
+### Bug Fixes
+
+* record version 11.2.0 in uv.lock ([5346c6e](https://github.com/RIVM-bioinformatics/gen-epix-api/commit/5346c6eedaa00fe8a415103775a8ef3f38475dd4))
+* record version 11.2.0 in uv.lock ([#941](https://github.com/RIVM-bioinformatics/gen-epix-api/issues/941)) ([3db3574](https://github.com/RIVM-bioinformatics/gen-epix-api/commit/3db357406df3b604f16e84cb7a270cb8805a7c36))
+
 ## [11.2.0](https://github.com/RIVM-bioinformatics/gen-epix-api/compare/v11.1.0...v11.2.0) (2026-12-04)
 
 

@@ -4,7 +4,7 @@ import logging
 
 import pytest
 
-from gen_epix.casedb.domain import command, enum
+from gen_epix.casedb.domain import command, enum, model
 from gen_epix.commondb.domain.enum import AppType, DevRepositoryConfig
 from gen_epix.commondb.domain.util import get_app_cfgs
 from gen_epix.commondb.test.util import set_log_level
@@ -73,6 +73,24 @@ class TestDeleteRefData:
         assert self._read_all(env, command.CaseTypeCrudCommand, root_user), (
             "expected demo case types (reference data) to exist before deletion"
         )
+        site = env.handle(
+            command.SiteCrudCommand(
+                user=root_user,
+                operation=CrudOperation.CREATE_ONE,
+                objs=model.Site(
+                    organization_id=orgs_before[0].id, name="Reference reset test site"
+                ),
+            )
+        )
+        env.handle(
+            command.ContactCrudCommand(
+                user=root_user,
+                operation=CrudOperation.CREATE_ONE,
+                objs=model.Contact(
+                    site_id=site.id, name="Reference reset test contact"
+                ),
+            )
+        )
 
         ops_result = env.handle(command.DeleteAllOperationalDataCommand(user=root_user))
         assert ops_result.success, ops_result.details
@@ -97,6 +115,8 @@ class TestDeleteRefData:
         assert self._read_all(env, command.CaseTypeCrudCommand, root_user) == []
         assert self._read_all(env, command.DiseaseCrudCommand, root_user) == []
         assert self._read_all(env, command.RegionCrudCommand, root_user) == []
+        assert self._read_all(env, command.ContactCrudCommand, root_user) == []
+        assert self._read_all(env, command.SiteCrudCommand, root_user) == []
 
         # Users and organizations were never reported in the deletion details.
         assert "user" not in result.details
