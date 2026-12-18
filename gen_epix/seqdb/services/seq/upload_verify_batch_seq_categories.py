@@ -114,6 +114,24 @@ def _resolve_set_codes(
     Returns:
         Whether every set was resolved and every id is the derived one.
     """
+    stored_sets = _read_category_sets(self, uow, user_id, seq_categories)
+    code_id_map: dict[str, UUID] = {row[1]: row[0] for row in stored_sets}
+    id_code_map: dict[UUID, str] = {row[0]: row[1] for row in stored_sets}
+    success = True
+    for seq_category in seq_categories:
+        success &= _resolve_set_code(
+            seq_category, code_id_map, id_code_map, batch_result
+        )
+    return success
+
+
+def _read_category_sets(
+    self: BatchUploader,
+    uow: fastapp.BaseUnitOfWork,
+    user_id: UUID | None,
+    seq_categories: list[model.SeqCategoryForUpload],
+) -> list[tuple[UUID, str]]:
+    """Read the id and code of the stored sets the batch categories give by code or id."""
     codes = {x.seq_category_set_code for x in seq_categories if x.seq_category_set_code}
     ids = {x.seq_category_set_id for x in seq_categories} - {NULL_ID}
     code_filter = (
@@ -125,55 +143,78 @@ def _resolve_set_codes(
         if code_filter and id_filter
         else code_filter or id_filter
     )
-    # read_fields returns an iterator; both maps below need the rows
-    stored_sets = (
-        list(
-            self.service.repository.read_fields(
-                uow, user_id, model.SeqCategorySet, ["id", "code"], filter=set_filter
-            )
+    if not set_filter:
+        return []
+    # read_fields returns an iterator; the caller builds two maps from the rows
+    return [
+        (row[0], row[1])
+        for row in self.service.repository.read_fields(
+            uow, user_id, model.SeqCategorySet, ["id", "code"], filter=set_filter
         )
-        if set_filter
-        else []
+    ]
+
+
+def _resolve_set_code(
+    seq_category: model.SeqCategoryForUpload,
+    code_id_map: dict[str, UUID],
+    id_code_map: dict[UUID, str],
+    batch_result: model.SampleBatchUploadResult,
+) -> bool:
+    """Fill in the set id and set code of one batch category and derive its id.
+
+    Returns:
+        Whether its set was resolved and its id is the derived one.
+    """
+    given_code = seq_category.seq_category_set_code
+    given_id = seq_category.seq_category_set_id
+    set_id = code_id_map.get(given_code) if given_code else given_id
+    set_code = id_code_map.get(set_id) if set_id is not None else None
+    if set_id is None or set_code is None or given_id not in (NULL_ID, set_id):
+        batch_result.add_error(
+            code="7e3f0b58",
+            message=_unknown_set_message(seq_category, set_code),
+        )
+        return False
+    seq_category.seq_category_set_id = set_id
+    seq_category.seq_category_set_code = set_code
+    derived_id = model.SeqCategory.derive_id(set_code, seq_category.code)
+    if seq_category.id == NULL_ID:
+        seq_category.id = derived_id
+    elif seq_category.id != derived_id:
+        batch_result.add_error(
+            code="3d0ca11d",
+            message=f"Batch seq category {_describe(seq_category)} has id "
+            f"{seq_category.id}, but its set code and code derive id {derived_id}",
+        )
+        return False
+    return True
+
+
+def _unknown_set_message(
+    seq_category: model.SeqCategoryForUpload, set_code: str | None
+) -> str:
+    """Return the message for a batch category whose set is not resolved.
+
+    Args:
+        seq_category: The batch category, with its set code and set id as given.
+        set_code: The stored code of the set the category resolved to, if any.
+    """
+    given_code = seq_category.seq_category_set_code
+    given_id = seq_category.seq_category_set_id
+    given_set = (
+        f"seq_category_set_code {given_code}"
+        if given_code
+        else f"seq_category_set_id {given_id}"
     )
-    code_id_map: dict[str, UUID] = {row[1]: row[0] for row in stored_sets}
-    id_code_map: dict[UUID, str] = {row[0]: row[1] for row in stored_sets}
-    success = True
-    for seq_category in seq_categories:
-        given_code = seq_category.seq_category_set_code
-        given_id = seq_category.seq_category_set_id
-        set_id = code_id_map.get(given_code) if given_code else given_id
-        set_code = id_code_map.get(set_id) if set_id is not None else None
-        if set_id is None or set_code is None or given_id not in (NULL_ID, set_id):
-            success = False
-            batch_result.add_error(
-                code="7e3f0b58",
-                message=f"Batch seq category {_describe(seq_category)} has "
-                + (
-                    f"seq_category_set_code {given_code}"
-                    if given_code
-                    else f"seq_category_set_id {given_id}"
-                )
-                + ", which is not a stored SeqCategorySet"
-                + (
-                    f" with id {given_id}"
-                    if given_code and given_id != NULL_ID and set_code is not None
-                    else ""
-                ),
-            )
-            continue
-        seq_category.seq_category_set_id = set_id
-        seq_category.seq_category_set_code = set_code
-        derived_id = model.SeqCategory.derive_id(set_code, seq_category.code)
-        if seq_category.id == NULL_ID:
-            seq_category.id = derived_id
-        elif seq_category.id != derived_id:
-            success = False
-            batch_result.add_error(
-                code="3d0ca11d",
-                message=f"Batch seq category {_describe(seq_category)} has id "
-                f"{seq_category.id}, but its set code and code derive id {derived_id}",
-            )
-    return success
+    with_id = (
+        f" with id {given_id}"
+        if given_code and given_id != NULL_ID and set_code is not None
+        else ""
+    )
+    return (
+        f"Batch seq category {_describe(seq_category)} has {given_set}, "
+        f"which is not a stored SeqCategorySet{with_id}"
+    )
 
 
 def _read_matching_categories(
