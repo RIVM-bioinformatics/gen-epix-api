@@ -54,7 +54,7 @@ server = [
     "slowapi==0.1.10",
     "cryptography==51.0.1",
     "oauthlib==4.0.1",
-    "python-multipart==0.0.34",
+    "python-multipart==0.0.36",
     "scipy==1.18.1",
     "numpy==2.5.5",
     "biopython==1.88",
