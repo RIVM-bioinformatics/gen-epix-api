@@ -159,6 +159,47 @@ def _convert_allele_profiles_to_ids(
     return success, unique_allele_ids
 
 
+def _get_values_by_locus_code[T](
+    locus_value_map: dict[str, T],
+    profile_result: UploadResult,
+    locus_ids: list[UUID],
+    reverse_locus_code_map: dict[UUID, str],
+) -> list[T | None] | None:
+    """Order a profile's values by locus code into the order of its locus set.
+
+    A locus of the set without a value gets None. A locus code of the profile that
+    is not in the set is left out, with one warning that counts them.
+
+    Args:
+        locus_value_map: The profile's value per locus code, e.g. its allele IDs.
+        profile_result: The upload result of the profile.
+        locus_ids: The loci of the profile's locus set, in their order.
+        reverse_locus_code_map: The locus code of each locus, from the profile's
+            locus code map.
+
+    Returns:
+        The values in the order of the locus set, or None when the locus code map
+        has no code for a locus of the set (an error on the profile).
+    """
+    missing_locus_ids = [x for x in locus_ids if x not in reverse_locus_code_map]
+    if missing_locus_ids:
+        profile_result.add_error(
+            "8c41f0a9",
+            f"Locus code map has no code for {len(missing_locus_ids)} locus/loci of the locus set: {_format_ids(set(missing_locus_ids))}",
+        )
+        return None
+    locus_codes = [reverse_locus_code_map[x] for x in locus_ids]
+    outside_codes = locus_value_map.keys() - set(locus_codes)
+    if outside_codes:
+        first_codes = ", ".join(sorted(outside_codes)[:5])
+        profile_result.add_warning(
+            "3fd9a6e2",
+            f"{len(outside_codes)} locus code(s) not in the locus set, left out: {first_codes}"
+            + (", ..." if len(outside_codes) > 5 else ""),
+        )
+    return [locus_value_map.get(x) for x in locus_codes]
+
+
 def _get_allele_ids_for_profile(
     profile: model.SeqProfileForUpload,
     profile_result: UploadResult,
@@ -168,11 +209,14 @@ def _get_allele_ids_for_profile(
     """Resolve one allele profile's supported input representation to IDs."""
     if profile.locus_allele_id_map is not None:
         # Convert locus_allele_id_map representation to allele_ids.
-        reverse_locus_code_map = reverse_locus_code_maps[profile.locus_code_map_id]
-        allele_ids = [
-            profile.locus_allele_id_map.get(reverse_locus_code_map[locus_id])
-            for locus_id in locus_ids
-        ]
+        allele_ids = _get_values_by_locus_code(
+            profile.locus_allele_id_map,
+            profile_result,
+            locus_ids,
+            reverse_locus_code_maps[profile.locus_code_map_id],
+        )
+        if allele_ids is None:
+            return None
         profile.allele_ids = allele_ids
         profile.locus_allele_id_map = None
         return allele_ids
@@ -279,13 +323,13 @@ def _reconcile_provided_alleles(
     missing_allele_ids = set(new_allele_locus_map) - seen_allele_ids
     if missing_allele_ids:
         success = False
-        missing_alleles_str = _format_allele_ids(missing_allele_ids)
+        missing_alleles_str = _format_ids(missing_allele_ids)
         batch_result.add_error(
             "7eeced9e", f"Missing new alleles: {missing_alleles_str}"
         )
     extra_allele_ids = seen_allele_ids - set(new_allele_locus_map)
     if extra_allele_ids:
-        extra_alleles_str = _format_allele_ids(extra_allele_ids)
+        extra_alleles_str = _format_ids(extra_allele_ids)
         batch_result.add_warning(
             "dda74ae0", f"Superfluous new alleles provided: {extra_alleles_str}"
         )
@@ -298,10 +342,10 @@ def _reconcile_provided_alleles(
     return success
 
 
-def _format_allele_ids(allele_ids: set[UUID]) -> str:
-    """Format a bounded list of allele IDs for upload diagnostics."""
-    sorted_ids = sorted(allele_ids)
-    formatted_ids = ", ".join(str(allele_id) for allele_id in sorted_ids[:5])
+def _format_ids(ids: set[UUID]) -> str:
+    """Format a bounded list of IDs for upload diagnostics."""
+    sorted_ids = sorted(ids)
+    formatted_ids = ", ".join(str(x) for x in sorted_ids[:5])
     if len(sorted_ids) > 5:
         formatted_ids += f", ... (and {len(sorted_ids) - 5} more)"
     return formatted_ids
@@ -439,11 +483,14 @@ def _get_repeat_numbers_for_profile(
 ) -> list[int | None] | None:
     """Resolve a profile's supported MLVA representation to repeat numbers."""
     if profile.locus_repeat_number_map is not None:
-        reverse_locus_code_map = reverse_locus_code_maps[profile.locus_code_map_id]
-        repeat_numbers = [
-            profile.locus_repeat_number_map.get(reverse_locus_code_map[locus_id])
-            for locus_id in locus_ids
-        ]
+        repeat_numbers = _get_values_by_locus_code(
+            profile.locus_repeat_number_map,
+            profile_result,
+            locus_ids,
+            reverse_locus_code_maps[profile.locus_code_map_id],
+        )
+        if repeat_numbers is None:
+            return None
         profile.repeat_numbers = repeat_numbers
         profile.locus_repeat_number_map = None
         return repeat_numbers

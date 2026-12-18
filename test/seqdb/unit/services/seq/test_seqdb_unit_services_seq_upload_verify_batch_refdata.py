@@ -26,7 +26,7 @@ from gen_epix.seqdb.services.seq.upload_verify_batch_refdata import (
     _collect_pending_allele_profiles,
     _collect_pending_profiles,
     _convert_allele_profiles_to_ids,
-    _format_allele_ids,
+    _format_ids,
     _get_allele_ids_for_profile,
     _get_existing_allele_ids,
     _get_repeat_numbers_for_profile,
@@ -698,6 +698,53 @@ class TestAlleleProfiles(BaseSnpUploadTestCase):
         assert profile.allele_ids == [first_allele_id, second_allele_id]
         assert profile.locus_allele_id_map is None
 
+    def test_get_allele_ids_for_profile_leaves_out_codes_outside_locus_set(
+        self,
+    ) -> None:
+        locus_id, allele_id, code_map_id = uuid4(), uuid4(), uuid4()
+        profile = self.create_profile(
+            enum.SeqProfileType.ALLELE,
+            enum.SeqProfileFormat.ORDERED_ALLELE_IDS,
+        )
+        profile.locus_code_map_id = code_map_id
+        profile.locus_allele_id_map = {"in_set": allele_id, "other": uuid4()}
+        profile_result = UploadResult()
+
+        allele_ids = _get_allele_ids_for_profile(
+            profile,
+            profile_result,
+            [locus_id],
+            {code_map_id: {locus_id: "in_set"}},
+        )
+
+        assert allele_ids == [allele_id]
+        assert not profile_result.has_errors()
+        assert [x.code for x in profile_result.logs] == ["3fd9a6e2"]
+        assert "1 locus code(s)" in profile_result.logs[0].message
+        assert "other" in profile_result.logs[0].message
+
+    def test_get_allele_ids_for_profile_fails_profile_on_code_map_gap(self) -> None:
+        first_locus_id, second_locus_id, code_map_id = uuid4(), uuid4(), uuid4()
+        profile = self.create_profile(
+            enum.SeqProfileType.ALLELE,
+            enum.SeqProfileFormat.ORDERED_ALLELE_IDS,
+        )
+        profile.locus_code_map_id = code_map_id
+        profile.locus_allele_id_map = {"first": uuid4()}
+        profile_result = UploadResult()
+
+        allele_ids = _get_allele_ids_for_profile(
+            profile,
+            profile_result,
+            [first_locus_id, second_locus_id],
+            {code_map_id: {first_locus_id: "first"}},
+        )
+
+        assert allele_ids is None
+        assert profile_result.status == EtlStatus.FAILED
+        assert [x.code for x in profile_result.logs] == ["8c41f0a9"]
+        assert str(second_locus_id) in profile_result.logs[0].message
+
     def test_convert_allele_profiles_rejects_incomplete_and_malformed_inputs(
         self,
     ) -> None:
@@ -813,12 +860,12 @@ class TestAlleleProfiles(BaseSnpUploadTestCase):
         [(5, ""), (6, "... (and 1 more)")],
         ids=["within-display-limit", "truncated"],
     )
-    def test_format_allele_ids_bounds_diagnostic_list(
+    def test_format_ids_bounds_diagnostic_list(
         self, n_ids: int, expected_suffix: str
     ) -> None:
         allele_ids = {UUID(int=value) for value in range(1, n_ids + 1)}
 
-        formatted = _format_allele_ids(allele_ids)
+        formatted = _format_ids(allele_ids)
 
         assert formatted.endswith(expected_suffix)
         assert formatted.count(",") == min(n_ids - 1, 5)
@@ -966,6 +1013,24 @@ class TestMlvaProfiles(BaseSnpUploadTestCase):
         assert repeat_numbers == [3, 8]
         assert profile.repeat_numbers == [3, 8]
         assert profile.locus_repeat_number_map is None
+
+    def test_repeat_number_map_fails_profile_on_code_map_gap(self) -> None:
+        locus_id, code_map_id = uuid4(), uuid4()
+        profile = self.create_profile(
+            enum.SeqProfileType.MLVA,
+            enum.SeqProfileFormat.ORDERED_REPEAT_NUMBERS,
+        )
+        profile.locus_code_map_id = code_map_id
+        profile.locus_repeat_number_map = {"L1": 3}
+        profile_result = UploadResult()
+
+        repeat_numbers = _get_repeat_numbers_for_profile(
+            profile, profile_result, [locus_id], {code_map_id: {}}
+        )
+
+        assert repeat_numbers is None
+        assert profile_result.status == EtlStatus.FAILED
+        assert [x.code for x in profile_result.logs] == ["8c41f0a9"]
 
     @pytest.mark.parametrize(
         ("representation", "expected_values", "expected_error"),

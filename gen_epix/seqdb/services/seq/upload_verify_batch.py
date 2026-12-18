@@ -18,6 +18,9 @@ from gen_epix.seqdb.services.seq.upload_verify_batch_refdata import (
     _verify_batch_refdata_mlva_profiles,
     _verify_batch_refdata_snp_profiles,
 )
+from gen_epix.seqdb.services.seq.upload_verify_batch_seq_categories import (
+    _get_pending_category_set_ids,
+)
 
 
 def _verify_sample_children(
@@ -411,8 +414,12 @@ def _verify_children_seq_classifications(
 
     1. Replace protocol code by ID when only code is provided, and verify that the
        referenced Protocol exists and has the correct protocol_type.
-    2. Verify that seq_id links to a Seq within the same sample.
-    3. Detect existing SeqClassifications by their natural key (sample_id, protocol_id,
+    2. Replace primary category code by ID when only code is provided. The code may
+       be that of a new batch category (see _verify_batch_seq_categories), which must
+       then be in the category set of the classification's protocol. Any other code
+       that does not exist fails the SeqClassification.
+    3. Verify that seq_id links to a Seq within the same sample.
+    4. Detect existing SeqClassifications by their natural key (sample_id, protocol_id,
        seq_id) so that a SeqClassification with a different primary_category_id for the
        same key will be rejected.
 
@@ -444,6 +451,7 @@ def _verify_children_seq_classifications(
         "primary_category_code",
         model.SeqCategory,
     )
+    success &= _verify_new_category_sets(self, cmd, batch_result, uow)
 
     # Get dict[sample_id, dict[(protocol_id, seq_id), (primary_category_id, id)]]
     natural_key_map: defaultdict[
@@ -504,6 +512,60 @@ def _verify_children_seq_classifications(
                 existing_seq_classification_data,
                 existing_seq_id_to_sample_id,
             )
+    return success
+
+
+def _verify_new_category_sets(
+    self: BatchUploader,
+    cmd: command.UploadSamplesCommand,
+    batch_result: model.SampleBatchUploadResult,
+    uow: fastapp.BaseUnitOfWork,
+) -> bool:
+    """Require a new batch category to be in the category set of its classification's protocol.
+
+    A new category is created in the set the batch gives for it. A classification that
+    refers to it from a protocol with another category set fails, so that a category
+    is never created in a set its classifications don't use. Categories that are
+    already stored are not checked here.
+    """
+    pending_set_ids = _get_pending_category_set_ids(self)
+    if not pending_set_ids:
+        return True
+    pairs = [
+        (classification, result)
+        for sample, sample_result in zip(cmd.sample_batch.samples, batch_result.samples)
+        for classification, result in zip(
+            sample.seq_classifications or [], sample_result.seq_classifications or []
+        )
+        if classification.primary_category_id in pending_set_ids
+        and result.status == EtlStatus.PENDING
+    ]
+    if not pairs:
+        return True
+    protocol_map = {
+        x.id: x
+        for x in _read_protocols(
+            self,
+            uow,
+            cmd.user.id if cmd.user else None,
+            {x.protocol_id for x, _ in pairs if x.protocol_id != NULL_ID},
+        )
+    }
+    success = True
+    for classification, result in pairs:
+        protocol = protocol_map.get(classification.protocol_id)
+        category_set_id = pending_set_ids[classification.primary_category_id]
+        if protocol is not None and protocol.seq_category_set_id == category_set_id:
+            continue
+        success = False
+        result.add_error(
+            "71a4a25a",
+            f"SeqClassification has primary_category_code "
+            f"{classification.primary_category_code} of a new batch seq category in "
+            f"seq category set {category_set_id}, but its protocol "
+            f"({classification.protocol_id}) has seq category set "
+            f"{protocol.seq_category_set_id if protocol else None}",
+        )
     return success
 
 
