@@ -318,7 +318,7 @@ def test_new_batch_category_is_created_with_a_warning(
 
     assert result.samples[0].status == EtlStatus.CREATED
     assert "391d12ff" in _log_codes(result)
-    category_id = model.SeqCategory.derive_id(classifier.category_set_id, code)
+    category_id = model.SeqCategory.derive_id(classifier.category_set_code, code)
     stored_category = _read_category(env, category_id)
     assert stored_category is not None
     assert (stored_category.code, stored_category.name) == (code, code.title())
@@ -415,10 +415,46 @@ def test_batch_category_with_unknown_set_code_fails_the_batch(
     assert "7e3f0b58" in _log_codes(result)
     assert (
         _read_category(
-            env, model.SeqCategory.derive_id(classifier.category_set_id, code)
+            env, model.SeqCategory.derive_id(classifier.category_set_code, code)
         )
         is None
     )
+
+
+def test_batch_category_given_by_set_id_gets_the_id_of_its_set_code(
+    env: Env, ref_data: SeqUploadRefData, classifier: Classifier
+) -> None:
+    code = _new_code()
+    sample = _classification_sample(ref_data, code, classifier.protocol_id)
+    seq_category = model.SeqCategoryForUpload(
+        code=code,
+        name=code.title(),
+        seq_category_set_id=classifier.category_set_id,
+    )
+
+    result = _upload(env, [sample], seq_categories=[seq_category])
+
+    assert result.samples[0].status == EtlStatus.CREATED
+    stored_category = _read_category(
+        env, model.SeqCategory.derive_id(classifier.category_set_code, code)
+    )
+    assert stored_category is not None
+    assert stored_category.code == code
+
+
+def test_batch_category_with_unknown_set_id_fails_the_batch(
+    env: Env, ref_data: SeqUploadRefData, classifier: Classifier
+) -> None:
+    code = _new_code()
+    sample = _classification_sample(ref_data, code, classifier.protocol_id)
+    seq_category = model.SeqCategoryForUpload(
+        code=code, name=code.title(), seq_category_set_id=uuid4()
+    )
+
+    result = _upload(env, [sample], seq_categories=[seq_category])
+
+    assert result.status == EtlStatus.FAILED
+    assert "7e3f0b58" in _log_codes(result)
 
 
 def test_batch_category_with_a_stored_name_under_another_code_fails_the_batch(

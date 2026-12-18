@@ -2407,31 +2407,38 @@ class TestSeqCategoryForUpload:
     derived id.
     """
 
-    def test_derive_id_is_reproducible_and_depends_on_set_and_code(self) -> None:
-        set_id = uuid4()
-
-        assert model.SeqCategory.derive_id(set_id, "X") == model.SeqCategory.derive_id(
-            set_id, "X"
+    def test_derive_id_is_reproducible_and_depends_on_set_code_and_code(self) -> None:
+        assert model.SeqCategory.derive_id("SET", "X") == model.SeqCategory.derive_id(
+            "SET", "X"
         )
-        assert model.SeqCategory.derive_id(set_id, "X") != model.SeqCategory.derive_id(
-            set_id, "Y"
+        assert model.SeqCategory.derive_id("SET", "X") != model.SeqCategory.derive_id(
+            "SET", "Y"
         )
-        assert model.SeqCategory.derive_id(set_id, "X") != model.SeqCategory.derive_id(
-            uuid4(), "X"
+        assert model.SeqCategory.derive_id("SET", "X") != model.SeqCategory.derive_id(
+            "OTHER", "X"
         )
 
-    def test_id_is_derived_from_set_id(self) -> None:
-        set_id = uuid4()
+    def test_derive_id_keeps_the_case_of_the_code(self) -> None:
+        assert model.SeqCategory.derive_id(
+            "SET", "Enteritidis"
+        ) != model.SeqCategory.derive_id("SET", "ENTERITIDIS")
 
-        category = model.SeqCategoryForUpload(
-            code="X", name="x", seq_category_set_id=set_id
+    def test_derive_id_is_pinned(self) -> None:
+        # Reference data and stored categories depend on these ids: they must not change.
+        assert model.SeqCategory.derive_id("SALM.SEROTYPE", "Enteritidis") == UUID(
+            "d30b4c8f-ac47-5951-b1b4-a42c9df5dd88"
         )
 
-        assert category.id == model.SeqCategory.derive_id(set_id, "X")
-
-    def test_id_waits_for_set_code_resolution(self) -> None:
+    def test_id_is_derived_from_set_code(self) -> None:
         category = model.SeqCategoryForUpload(
             code="X", name="x", seq_category_set_code="SET"
+        )
+
+        assert category.id == model.SeqCategory.derive_id("SET", "X")
+
+    def test_id_waits_for_set_id_resolution(self) -> None:
+        category = model.SeqCategoryForUpload(
+            code="X", name="x", seq_category_set_id=uuid4()
         )
 
         assert category.id == NULL_ID
@@ -2445,7 +2452,7 @@ class TestSeqCategoryForUpload:
     def test_given_id_must_be_the_derived_one(self) -> None:
         with pytest.raises(ValidationError, match="must equal"):
             model.SeqCategoryForUpload(
-                id=uuid4(), code="X", name="x", seq_category_set_id=uuid4()
+                id=uuid4(), code="X", name="x", seq_category_set_code="SET"
             )
 
     def test_to_seq_category_drops_the_set_code(self) -> None:
@@ -2457,7 +2464,7 @@ class TestSeqCategoryForUpload:
         result = category.to_seq_category()
 
         assert type(result) is model.SeqCategory
-        assert result.id == model.SeqCategory.derive_id(set_id, "X")
+        assert result.id == model.SeqCategory.derive_id("SET", "X")
         assert (result.code, result.name, result.seq_category_set_id) == (
             "X",
             "x",
@@ -2501,9 +2508,7 @@ class TestSampleBatchForUploadSeqCategoryHandling:
 
     def test_trim_keeps_categories_referenced_by_code_or_id(self) -> None:
         by_code = self._make_category("A")
-        by_id = model.SeqCategoryForUpload(
-            code="B", name="b", seq_category_set_id=uuid4()
-        )
+        by_id = self._make_category("B")
         unreferenced = self._make_category("C")
         batch = model.SampleBatchForUpload(
             samples=[

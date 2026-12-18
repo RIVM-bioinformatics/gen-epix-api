@@ -25,8 +25,8 @@ class SeqCategorySet(Model):
 class SeqCategory(Model):
     """Represents a sequence classification within a named sequence category set.
 
-    Its id can be derived from its set and code with derive_id. A sample upload creates
-    a new category with that id; reference data may use it too.
+    Its id can be derived from its set's code and its own code with derive_id. A sample
+    upload creates a new category with that id; reference data may use it too.
     """
 
     # The namespace of the ids derived by derive_id
@@ -57,18 +57,19 @@ class SeqCategory(Model):
     )
 
     @staticmethod
-    def derive_id(seq_category_set_id: UUID, code: str) -> UUID:
+    def derive_id(seq_category_set_code: str, code: str) -> UUID:
         """Return the reproducible id of a category.
 
-        The id is the uuid5 of "<seq_category_set_id>.<code>" in ID_NAMESPACE, so that a
-        category created by a sample upload and the same category in reference data get
-        the same id.
+        The id is the uuid5 of "<seq_category_set_code>.<code>" in ID_NAMESPACE, so that
+        a category created by a sample upload and the same category in reference data get
+        the same id. It depends on the codes only, not on the id of the set. The code is
+        used as given: codes that differ only in case give different ids.
 
         Args:
-            seq_category_set_id: The id of the category set.
+            seq_category_set_code: The code of the category set.
             code: The code of the category.
 
         Returns:
-            The id derived from the set id and the code.
+            The id derived from the set code and the code.
         """
-        return uuid5(SeqCategory.ID_NAMESPACE, f"{seq_category_set_id}.{code}")
+        return uuid5(SeqCategory.ID_NAMESPACE, f"{seq_category_set_code}.{code}")

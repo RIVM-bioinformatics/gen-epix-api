@@ -650,10 +650,11 @@ class SeqCategoryForUpload(SeqCategory):
     its name differs. Codes and names are supplied by the caller and are not
     interpreted by this model.
 
-    Its id is SeqCategory.derive_id of its set id and code. When the set id is not
-    supplied, the upload resolves the set code and derives the id.
+    Its id is SeqCategory.derive_id of its set code and code. The upload resolves the
+    set code to the set id, or the set id to the set code when only the id is given,
+    and derives the id.
 
-    Model validation: the set must be given by id or by code. When the set id is
+    Model validation: the set must be given by id or by code. When the set code is
     known, the id is derived; a given id must equal the derived one.
     """
 
@@ -663,7 +664,8 @@ class SeqCategoryForUpload(SeqCategory):
     id: UUID = Field(
         default=NULL_ID,
         description="The UUID of the category. Must equal SeqCategory.derive_id of its "
-        "set id and code. If the null ID is put, it is derived once the set id is known.",
+        "set code and code. If the null ID is put, it is derived once the set code is "
+        "known.",
     )
     code: str = Field(
         min_length=1, description="The code of the category", max_length=255
@@ -681,27 +683,27 @@ class SeqCategoryForUpload(SeqCategory):
         min_length=1,
         description="The code of the sequence category set. Must be present if "
         "seq_category_set_id is not present. The upload resolves it to "
-        "seq_category_set_id.",
+        "seq_category_set_id, or fills it in from seq_category_set_id.",
         max_length=255,
     )
 
     @model_validator(mode="after")
     def _validate_upload_category(self) -> Self:
-        """Require a set reference and derive the id when the set id is known."""
-        if self.seq_category_set_id == NULL_ID:
-            if not self.seq_category_set_code:
+        """Require a set reference and derive the id when the set code is known."""
+        if not self.seq_category_set_code:
+            if self.seq_category_set_id == NULL_ID:
                 raise ValueError(
                     "seq_category_set_id or seq_category_set_code must be filled for "
                     "a category for upload."
                 )
             return self
-        derived_id = self.derive_id(self.seq_category_set_id, self.code)
+        derived_id = self.derive_id(self.seq_category_set_code, self.code)
         if self.id == NULL_ID:
             self.id = derived_id
         elif self.id != derived_id:
             raise ValueError(
                 f"Category id {self.id} must equal {derived_id}, derived from its set "
-                "id and code."
+                "code and code."
             )
         return self
 
@@ -709,18 +711,19 @@ class SeqCategoryForUpload(SeqCategory):
         """Return the category to store, without the upload-only fields.
 
         Raises:
-            ValueError: If the set id is unresolved or the id differs from the derived
-                id.
+            ValueError: If the set id or the set code is unresolved, or the id differs
+                from the derived id.
         """
-        if self.seq_category_set_id == NULL_ID:
+        if self.seq_category_set_id == NULL_ID or not self.seq_category_set_code:
             raise ValueError(
-                "The set id must be resolved before converting a category for upload."
+                "The set id and code must be resolved before converting a category "
+                "for upload."
             )
-        derived_id = self.derive_id(self.seq_category_set_id, self.code)
+        derived_id = self.derive_id(self.seq_category_set_code, self.code)
         if self.id not in (NULL_ID, derived_id):
             raise ValueError(
                 f"Category id {self.id} must equal {derived_id}, derived from its set "
-                "id and code."
+                "code and code."
             )
         category_data = self.model_dump(include=set(SeqCategory.model_fields))
         category_data["id"] = derived_id

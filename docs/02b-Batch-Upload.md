@@ -272,15 +272,17 @@ A client that classifies by what a tool predicts, such as a serotype, can't know
 categories are stored. It sends the category of each classification in
 `seq_categories`, with its code, name and set (by id or code), and the classification
 refers to it by `primary_category_code`. A category's id is
-`SeqCategory.derive_id(seq_category_set_id, code)`, so a category created by an upload
-and the same category in reference data get the same id.
+`SeqCategory.derive_id(seq_category_set_code, code)`, the uuid5 of
+`<set code>.<code>`, so a category created by an upload and the same category in
+reference data get the same id. The code is used as given, case included.
 
-`_verify_batch_seq_categories` resolves the set codes, derives the ids, and reads the
+`_verify_batch_seq_categories` resolves the set codes to set ids (and a set given only
+by id to its code), derives the ids, and reads the
 stored categories with the id, code or name of a batch category. Per batch category:
 
 | Case | Result |
 |---|---|
-| Unknown set code, or a given id that is not the derived one | Batch error (`7e3f0b58`, `3d0ca11d`) |
+| Unknown set code or set id, a set id and code of different sets, or a given id that is not the derived one | Batch error (`7e3f0b58`, `3d0ca11d`) |
 | The code is stored in the same set | Info `2b9d4c61`; the stored category is used, also when its name differs |
 | The code is stored in another set, or the name is stored with another code | Batch error `5c1e7a92` |
 | No match | Accepted: made pending |
