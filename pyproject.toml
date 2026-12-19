@@ -47,7 +47,7 @@ server = [
     # "fastapi[standard]==0.141.1",
     "fastapi[standard]==0.168.3",
     "gunicorn==27.0.*",
-    "starlette==1.10.*",
+    "starlette==1.11.*",
     "sqlalchemy==2.0.54",
     "sqlalchemy_utils==0.43.0",
     "alembic==1.20.1",
