@@ -9,7 +9,8 @@ asked to review and commit each step themselves.
 
 The [implementation plan](plan.md) and [issue record](../LSP-4500.md) contain
 the requested scope. The user-supplied [DNA-COMPACT paper](DNA-COMPACT.pdf) is
-the primary design input.
+the sole implementation source. The decisions below supersede conflicting
+source-port and compatibility gates in those documents.
 
 ## Algorithm comparison
 
@@ -25,8 +26,8 @@ implementation. Unknown properties are marked unverified rather than inferred.
 | GeCo2, [Pratas et al. (2019)](https://doi.org/10.1007/978-3-030-23873-5_17) | Yes | No, as above | [Official repository](https://github.com/cobilab/geco2); license qualification as above | Chimpanzee chromosomes against human reference: 4.02% of input in conditional mode, approximately 0.322 bpb calculated as 8 x 0.0402 | [374 kB/s](https://pmc.ncbi.nlm.nih.gov/articles/PMC7657843/); hardware, threads and reference-preparation inclusion unverified | Unverified / unverified, model-dependent | Combines models trained on the reference and target. |
 | GeCo3, [Silva et al. (2020)](https://doi.org/10.1093/gigascience/giaa119) | No | No; [encoder](https://github.com/cobilab/geco3/blob/master/src/geco3.c) discards non-uppercase A/C/G/T | [Official repository](https://github.com/cobilab/geco3); GPL-3.0, with a conflicting research-only notice in its [arithmetic-coder file](https://github.com/cobilab/geco3/blob/master/src/arith.c) | EsCo: 4.24:1, approximately 1.89 bpb calculated as 8/4.24 | 19.24 s in the [GraSS comparison](https://pmc.ncbi.nlm.nih.gov/articles/PMC11735755/), on the same AWS machine; thread count unverified | Unverified / fixed-model memory described as independent of sequence length; formal bound unverified | A neural network mixes context-model predictions. |
 | GeCo3, [Silva et al. (2020)](https://doi.org/10.1093/gigascience/giaa119) | Yes | No, as above | [Official repository](https://github.com/cobilab/geco3); license qualification as above | Chimpanzee chromosomes against human reference: 3.52% of input in conditional mode, approximately 0.282 bpb calculated as 8 x 0.0352 | [224 kB/s](https://pmc.ncbi.nlm.nih.gov/articles/PMC7657843/); hardware, threads and reference-preparation inclusion unverified | Unverified / unverified | Neural mixing of reference-trained and target-trained models. |
-| DNA-COMPACT, [Li et al. (2013)](https://doi.org/10.1371/journal.pone.0080377) | No | Unverified for the entire required alphabet | [Official source archive](https://sourceforge.net/projects/dnacompact/files/); port permissions unverified | Mean across five bacterial sequences: 1.7204 bpb, published | Throughput unverified; Xeon 3.6 GHz, 96 GB; thread count unverified | Unverified / unverified | First-pass repeat matching followed by pattern-aware context modelling and arithmetic coding. |
-| DNA-COMPACT, [Li et al. (2013)](https://doi.org/10.1371/journal.pone.0080377) | Yes | Unverified for the entire required alphabet | [Official source archive](https://sourceforge.net/projects/dnacompact/files/); port permissions unverified | Korean human genome against another Korean reference: 15.8 MB, reported 189:1; bpb unverified because source-size reporting differs | Throughput and indexing inclusion unverified; same machine | Unverified / unverified | Reference-relative matching followed by contextual encoding. |
+| DNA-COMPACT, [Li et al. (2013)](https://doi.org/10.1371/journal.pone.0080377) | No | Unverified for the entire required alphabet | Implementation based on the paper only | Mean across five bacterial sequences: 1.7204 bpb, published | Throughput unverified; Xeon 3.6 GHz, 96 GB; thread count unverified | Unverified / unverified | First-pass repeat matching followed by pattern-aware context modelling and arithmetic coding. |
+| DNA-COMPACT, [Li et al. (2013)](https://doi.org/10.1371/journal.pone.0080377) | Yes | Unverified for the entire required alphabet | Implementation based on the paper only | Korean human genome against another Korean reference: 15.8 MB, reported 189:1; bpb unverified because source-size reporting differs | Throughput and indexing inclusion unverified; same machine | Unverified / unverified | Reference-relative matching followed by contextual encoding. |
 | JDNA, [Alves et al. (2015)](https://doi.org/10.1371/journal.pone.0132460) | Yes | No; [documentation](https://github.com/fernandoblalves/jdna) describes A/C/G/T/N | [Repository](https://github.com/fernandoblalves/jdna); paper states BSD Simplified, but usable source permissions remain unverified | Human HG00173: approximately 3 GB to 4.1 MB; bpb unverified | Approximately 44 s for the genome, single-threaded Xeon E5520, including on-demand indexing; throughput unverified | Unverified / unverified | Searches locally and builds reference indexes on demand. |
 | FRESCO, [Wandelt and Leser (2013)](https://doi.org/10.1109/TCBB.2013.122) | Yes | Unverified | [Official repository](https://github.com/hubsw/FRESCO); port permissions unverified | Human chromosome comparison; individual compressed size and bpb unverified | 36.08 s/chromosome average including indexing versus JDNA 4.28 s, on the same E5520 machine; threads and throughput unverified, as reported by [Alves et al.](https://doi.org/10.1371/journal.pone.0132460) | Matching worst case unverified / fixed-k index space inferred O(reference length), total memory unverified | Indexes reference k-mers and encodes matches. |
 
@@ -43,8 +44,7 @@ required IUPAC symbols, especially `u`. GraSS explicitly supports the full
 alphabet but is reference-free. JDNA is a reference-based candidate requiring
 an ambiguity-preserving adaptation; neither JDNA nor the selected
 DNA-COMPACT implementation is verified here to preserve the entire required
-alphabet as-is. The publication's license is not automatically the software
-source license.
+alphabet as-is.
 
 ## DNA-COMPACT research and open gates
 
@@ -54,19 +54,13 @@ source license.
   several model contexts and benchmark parameters, but does not fully specify
   the model lookup tables and updates, mixing initialization, arithmetic
   bitstream, framing, and decoder. Some reference-free experiments use dnaX.
-- The [official archive listing](https://sourceforge.net/projects/dnacompact/files/)
-  offers source. An attempt to obtain the archive for license inspection
-  returned an HTML page rather than a valid ZIP; the source and third-party
-  component permissions have not been verified. The paper describes software
-  availability for research; do not assume that is permission to port and
-  redistribute it. No original source code has been copied.
 - The article describes supplementary File S1 as containing a logistic
   regression diagram, the sparse-context selection diagram and supplementary
-  results. The actual file has not yet been assessed for the missing details.
-- An independent Python implementation based on the paper would need explicit
-  choices where the paper is incomplete. It must not be represented as
-  bitstream-compatible with the original without evidence. The user requested
-  code TODOs explaining those gaps and best-guess implementations.
+  results. It has not been assessed and is not an implementation source.
+- The Python implementation will be based on the paper only, with explicit
+  choices where its description is incomplete. Compatibility with the original
+  tool is not required. The user requested code TODOs explaining those gaps
+  and best-guess implementations.
 - A versioned format should specify the mode, parameters, decoded length,
   integrity checks and any reference identity required by the decoder. A
   deterministic integer or fixed-point design is a candidate, but model
@@ -83,8 +77,9 @@ source license.
 
 ## Proposed format contract
 
-This is a requirements-level proposal, not a finalized bitstream specification
-or a claim of compatibility with the original tool:
+This is a requirements-level proposal, not a finalized bitstream specification.
+The format will be distinct; compatibility with the original tool is not
+required:
 
 1. Encode each string independently. The public list API retains input order
    and boundaries. Normalize input to lowercase; accept the complete required
@@ -140,6 +135,5 @@ sequences; streaming would need separate specification and validation.
 
 ## Verification
 
-This item is research and documentation only. No tests, benchmarks, builds,
-commits or Jira changes have been performed. The user will review and decide
-what to commit; existing staged issue and plan files were not modified.
+This item is research and documentation only. No application code, tests,
+benchmarks, builds or Jira changes have been made.
