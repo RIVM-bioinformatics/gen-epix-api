@@ -1,0 +1,145 @@
+# LSP-4500 implementation report
+
+## Status
+
+Research and specification are in progress. No application code has been
+implemented or tested. DNA-COMPACT was selected for both modes; the user
+requested Python-only implementation, with a possible later Rust port, and
+asked to review and commit each step themselves.
+
+The [implementation plan](plan.md) and [issue record](../LSP-4500.md) contain
+the requested scope. The user-supplied [DNA-COMPACT paper](DNA-COMPACT.pdf) is
+the primary design input.
+
+## Algorithm comparison
+
+Reference-free methods use the target sequence alone. Reference-based methods
+also require an independently stored reference for decompression. Results
+below are reported native-tool measurements, not predictions for a Python
+implementation. Unknown properties are marked unverified rather than inferred.
+
+| Algorithm and publication | Reference | Full IUPAC including U | Code and license | Reported compression | Speed and conditions | Time / memory complexity | Approach |
+|---|---|---|---|---|---|---|---|
+| GraSS, [Roy et al. (2025)](https://doi.org/10.1093/bfgp/elae050) | No | Yes, per paper | [Official repository](https://github.com/AnshuOishik/GraSS); GPL-3.0 | *E. coli* EsCo: 4.07:1, approximately 1.97 bpb calculated as 8/4.07 | 2.91 s for EsCo; AWS Xeon E5-2643 v3; thread count unverified | Unverified / unverified | Separates auxiliary symbols and uses grammatical, statistical and substitution rules followed by block-sorting compression. |
+| GeCo2, [Pratas et al. (2019)](https://doi.org/10.1007/978-3-030-23873-5_17) | No | No; [encoder](https://github.com/cobilab/geco2/blob/master/src/geco2.c) discards non-uppercase A/C/G/T | [Official repository](https://github.com/cobilab/geco2); GPL-3.0, with a conflicting research-only notice in its [arithmetic-coder file](https://github.com/cobilab/geco2/blob/master/src/arith.c) | EsCo: 4.23:1, approximately 1.89 bpb calculated as 8/4.23 | 2.93 s in the [GraSS comparison](https://pmc.ncbi.nlm.nih.gov/articles/PMC11735755/), on the same AWS machine; thread count unverified | Unverified / unverified, model-dependent | Mixes context and substitution-tolerant models, followed by arithmetic coding. |
+| GeCo2, [Pratas et al. (2019)](https://doi.org/10.1007/978-3-030-23873-5_17) | Yes | No, as above | [Official repository](https://github.com/cobilab/geco2); license qualification as above | Chimpanzee chromosomes against human reference: 4.02% of input in conditional mode, approximately 0.322 bpb calculated as 8 x 0.0402 | [374 kB/s](https://pmc.ncbi.nlm.nih.gov/articles/PMC7657843/); hardware, threads and reference-preparation inclusion unverified | Unverified / unverified, model-dependent | Combines models trained on the reference and target. |
+| GeCo3, [Silva et al. (2020)](https://doi.org/10.1093/gigascience/giaa119) | No | No; [encoder](https://github.com/cobilab/geco3/blob/master/src/geco3.c) discards non-uppercase A/C/G/T | [Official repository](https://github.com/cobilab/geco3); GPL-3.0, with a conflicting research-only notice in its [arithmetic-coder file](https://github.com/cobilab/geco3/blob/master/src/arith.c) | EsCo: 4.24:1, approximately 1.89 bpb calculated as 8/4.24 | 19.24 s in the [GraSS comparison](https://pmc.ncbi.nlm.nih.gov/articles/PMC11735755/), on the same AWS machine; thread count unverified | Unverified / fixed-model memory described as independent of sequence length; formal bound unverified | A neural network mixes context-model predictions. |
+| GeCo3, [Silva et al. (2020)](https://doi.org/10.1093/gigascience/giaa119) | Yes | No, as above | [Official repository](https://github.com/cobilab/geco3); license qualification as above | Chimpanzee chromosomes against human reference: 3.52% of input in conditional mode, approximately 0.282 bpb calculated as 8 x 0.0352 | [224 kB/s](https://pmc.ncbi.nlm.nih.gov/articles/PMC7657843/); hardware, threads and reference-preparation inclusion unverified | Unverified / unverified | Neural mixing of reference-trained and target-trained models. |
+| DNA-COMPACT, [Li et al. (2013)](https://doi.org/10.1371/journal.pone.0080377) | No | Unverified for the entire required alphabet | [Official source archive](https://sourceforge.net/projects/dnacompact/files/); port permissions unverified | Mean across five bacterial sequences: 1.7204 bpb, published | Throughput unverified; Xeon 3.6 GHz, 96 GB; thread count unverified | Unverified / unverified | First-pass repeat matching followed by pattern-aware context modelling and arithmetic coding. |
+| DNA-COMPACT, [Li et al. (2013)](https://doi.org/10.1371/journal.pone.0080377) | Yes | Unverified for the entire required alphabet | [Official source archive](https://sourceforge.net/projects/dnacompact/files/); port permissions unverified | Korean human genome against another Korean reference: 15.8 MB, reported 189:1; bpb unverified because source-size reporting differs | Throughput and indexing inclusion unverified; same machine | Unverified / unverified | Reference-relative matching followed by contextual encoding. |
+| JDNA, [Alves et al. (2015)](https://doi.org/10.1371/journal.pone.0132460) | Yes | No; [documentation](https://github.com/fernandoblalves/jdna) describes A/C/G/T/N | [Repository](https://github.com/fernandoblalves/jdna); paper states BSD Simplified, but usable source permissions remain unverified | Human HG00173: approximately 3 GB to 4.1 MB; bpb unverified | Approximately 44 s for the genome, single-threaded Xeon E5520, including on-demand indexing; throughput unverified | Unverified / unverified | Searches locally and builds reference indexes on demand. |
+| FRESCO, [Wandelt and Leser (2013)](https://doi.org/10.1109/TCBB.2013.122) | Yes | Unverified | [Official repository](https://github.com/hubsw/FRESCO); port permissions unverified | Human chromosome comparison; individual compressed size and bpb unverified | 36.08 s/chromosome average including indexing versus JDNA 4.28 s, on the same E5520 machine; threads and throughput unverified, as reported by [Alves et al.](https://doi.org/10.1371/journal.pone.0132460) | Matching worst case unverified / fixed-k index space inferred O(reference length), total memory unverified | Indexes reference k-mers and encodes matches. |
+
+The EsCo results are from the [GraSS paper](https://pmc.ncbi.nlm.nih.gov/articles/PMC11735755/).
+The reference-based GeCo measurements aggregate independently compressed
+chromosome pairs. Datasets, hardware and measured phases differ, so numbers
+from different studies must not be ranked as directly comparable. GeCo3 also
+[warns](https://github.com/cobilab/geco3) that floating-point differences
+between builds can prevent decoding.
+
+The paper reports DNA-COMPACT preserving a 21-symbol alphabet in one
+reference-based experiment, but that does not establish support for all
+required IUPAC symbols, especially `u`. GraSS explicitly supports the full
+alphabet but is reference-free. JDNA is a reference-based candidate requiring
+an ambiguity-preserving adaptation; neither JDNA nor the selected
+DNA-COMPACT implementation is verified here to preserve the entire required
+alphabet as-is. The publication's license is not automatically the software
+source license.
+
+## DNA-COMPACT research and open gates
+
+- The [paper](https://doi.org/10.1371/journal.pone.0080377) describes
+  reference-free repeat matching and reference-based rLZ matching, followed by
+  context models, logistic model mixing and arithmetic coding. It specifies
+  several model contexts and benchmark parameters, but does not fully specify
+  the model lookup tables and updates, mixing initialization, arithmetic
+  bitstream, framing, and decoder. Some reference-free experiments use dnaX.
+- The [official archive listing](https://sourceforge.net/projects/dnacompact/files/)
+  offers source. An attempt to obtain the archive for license inspection
+  returned an HTML page rather than a valid ZIP; the source and third-party
+  component permissions have not been verified. The paper describes software
+  availability for research; do not assume that is permission to port and
+  redistribute it. No original source code has been copied.
+- The article describes supplementary File S1 as containing a logistic
+  regression diagram, the sparse-context selection diagram and supplementary
+  results. The actual file has not yet been assessed for the missing details.
+- An independent Python implementation based on the paper would need explicit
+  choices where the paper is incomplete. It must not be represented as
+  bitstream-compatible with the original without evidence. The user requested
+  code TODOs explaining those gaps and best-guess implementations.
+- A versioned format should specify the mode, parameters, decoded length,
+  integrity checks and any reference identity required by the decoder. A
+  deterministic integer or fixed-point design is a candidate, but model
+  arithmetic and precise framing remain to be specified and reviewed. Preserve
+  a clear boundary between Python orchestration and codec operations to enable
+  a future Rust port without changing the format.
+- The format and its reference identity mechanism must reject unsupported
+  versions, invalid or truncated inputs, wrong references, decoded-length
+  mismatches and contig-hash mismatches. Checksums cannot guarantee detection
+  of every corruption.
+- The plan's optimization stopping rule specifies less than 1% improvement,
+  but does not define the metric or measurement noise policy. Clarification is
+  needed before applying that stopping criterion.
+
+## Proposed format contract
+
+This is a requirements-level proposal, not a finalized bitstream specification
+or a claim of compatibility with the original tool:
+
+1. Encode each string independently. The public list API retains input order
+   and boundaries. Normalize input to lowercase; accept the complete required
+   IUPAC alphabet and raise an exception if other symbols are present, except
+   gaps (dashes) and only when explicitly set to be filtered.
+2. Frame each payload with a codec identifier, format version, mode and
+   decoder-relevant parameters, or identify those parameters unambiguously by
+   version. Record the expected decoded length and an integrity check. A
+   reference-based frame also identifies the normalized reference content;
+   the reference itself is stored independently.
+3. Compression and decompression use explicitly specified integer operations,
+   ranges, rounding, initialization and state transitions. Any lookup tables
+   used by the decoder are part of the versioned specification. Golden vectors
+   must be decoded in supported environments, including a future Rust
+   implementation before claiming interoperability.
+4. Reject unsupported modes or versions, invalid framing, missing or wrong
+   references, incomplete or malformed payloads, and length or integrity
+   mismatches. Integration additionally checks the existing contig hash. Define
+   resource limits before accepting untrusted declared lengths or allocations.
+5. Document byte order, field widths and bounds, coder termination, payload
+   length, ambiguity representation, reference digest and algorithm-specific
+   modelling details before implementing the format. A checksum is not a
+   guarantee that every corrupted stream will be detected.
+
+The paper alone does not establish a non-seekable streaming interface or
+bounded-memory behaviour. The agreed interface processes lists of complete
+sequences; streaming would need separate specification and validation.
+
+## Publications
+
+- Roy S, Maity DK, Mukhopadhyay A. A lossless reference-free sequence
+  compression algorithm leveraging grammatical, statistical, and substitution
+  rules. *Briefings in Functional Genomics* 24, elae050 (2025).
+  [doi:10.1093/bfgp/elae050](https://doi.org/10.1093/bfgp/elae050).
+- Pratas D, Hosseini M, Pinho AJ. GeCo2: An Optimized Tool for Lossless
+  Compression and Analysis of DNA Sequences. *Practical Applications of
+  Computational Biology and Bioinformatics*, 13th International Conference.
+  [doi:10.1007/978-3-030-23873-5_17](https://doi.org/10.1007/978-3-030-23873-5_17).
+- Silva M, Pratas D, Pinho AJ. Efficient DNA sequence compression with neural
+  networks. *GigaScience* 9(11), giaa119 (2020).
+  [doi:10.1093/gigascience/giaa119](https://doi.org/10.1093/gigascience/giaa119).
+- Li P, Wang S, Kim J, Xiong H, Ohno-Machado L, Jiang X. DNA-COMPACT: DNA
+  COMpression Based on a Pattern-Aware Contextual Modeling Technique.
+  *PLOS ONE* 8(11), e80377 (2013).
+  [doi:10.1371/journal.pone.0080377](https://doi.org/10.1371/journal.pone.0080377).
+- Alves F, Cogo V, Wandelt S, Leser U, Bessani A. On-Demand Indexing for
+  Referential Compression of DNA Sequences. *PLOS ONE* 10(7), e0132460 (2015).
+  [doi:10.1371/journal.pone.0132460](https://doi.org/10.1371/journal.pone.0132460).
+- Wandelt S, Leser U. FRESCO: Referential Compression of Highly Similar
+  Sequences. *IEEE/ACM Transactions on Computational Biology and Bioinformatics*
+  10(5), 1275-1288 (2013).
+  [doi:10.1109/TCBB.2013.122](https://doi.org/10.1109/TCBB.2013.122).
+
+## Verification
+
+This item is research and documentation only. No tests, benchmarks, builds,
+commits or Jira changes have been performed. The user will review and decide
+what to commit; existing staged issue and plan files were not modified.
