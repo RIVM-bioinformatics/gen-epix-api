@@ -3,9 +3,8 @@
 ## Status
 
 Implementation is in progress. The `DnaCompactSeqCompressor` class contains
-framing, first-pass matching, contextual modelling, arithmetic coding and
-payload serialization; the public codec API and seqdb integration are not yet
-implemented.
+framing, first-pass matching, contextual modelling, arithmetic coding, payload
+serialization and the public codec API. Seqdb integration is not yet implemented.
 DNA-COMPACT was selected for both modes; the user requested Python-only
 implementation, with a possible later Rust port, and asked to review and
 commit each step themselves.
@@ -45,9 +44,9 @@ The paper reports DNA-COMPACT preserving a 21-symbol alphabet in one
 reference-based experiment, but that does not establish support for all
 required IUPAC symbols, especially `u`. GraSS explicitly supports the full
 alphabet but is reference-free. JDNA is a reference-based candidate requiring
-an ambiguity-preserving adaptation; neither JDNA nor the selected
-DNA-COMPACT implementation is verified here to preserve the entire required
-alphabet as-is.
+an ambiguity-preserving adaptation; neither JDNA nor the original DNA-COMPACT
+tool is verified here to preserve the entire required alphabet as-is. The
+independent implementation's IUPAC preservation is covered by unit tests.
 
 ## DNA-COMPACT research and open gates
 
@@ -60,16 +59,14 @@ alphabet as-is.
 - The article describes supplementary File S1 as containing a logistic
   regression diagram, the sparse-context selection diagram and supplementary
   results. It has not been assessed and is not an implementation source.
-- The Python implementation will be based on the paper only, with explicit
+- The Python implementation is based on the paper only, with explicit
   choices where its description is incomplete. Compatibility with the original
   tool is not required. The user requested code TODOs explaining those gaps
   and best-guess implementations.
-- A versioned format should specify the mode, parameters, decoded length,
-  integrity checks and any reference identity required by the decoder. A
-  deterministic integer or fixed-point design is a candidate, but model
-  arithmetic and precise framing remain to be specified and reviewed. Preserve
-  a clear boundary between Python orchestration and codec operations to enable
-  a future Rust port without changing the format.
+- The versioned format specifies mode, parameters, decoded length, integrity
+  checks, reference identity and fixed-point operations below. Golden vectors
+  still require verification on every supported environment and against any
+  future Rust implementation.
 - The format and its reference identity mechanism must reject unsupported
   versions, invalid or truncated inputs, wrong references, decoded-length
   mismatches and contig-hash mismatches. Checksums cannot guarantee detection
@@ -78,11 +75,9 @@ alphabet as-is.
   but does not define the metric or measurement noise policy. Clarification is
   needed before applying that stopping criterion.
 
-## Proposed format contract
+## Format contract
 
-This is a requirements-level proposal, not a finalized bitstream specification.
-The format will be distinct; compatibility with the original tool is not
-required:
+The format is distinct; compatibility with the original tool is not required:
 
 1. Encode each string independently. The public list API retains input order
    and boundaries. Normalize input to lowercase; accept the complete required
@@ -101,8 +96,8 @@ required:
 4. Reject unsupported modes or versions, invalid framing, missing or wrong
    references, incomplete or malformed payloads, and length or integrity
    mismatches. Integration additionally checks the existing contig hash.
-   The caller must supply a maximum decoded length per contig; reject declared
-   lengths exceeding it before allocating decoded data.
+   The caller may supply a maximum decoded length per contig; reject declared
+   lengths exceeding a supplied limit before allocating decoded data.
 5. Document byte order, field widths and bounds, coder termination, payload
    length, ambiguity representation, reference digest and algorithm-specific
    modelling details before implementing the format. A checksum is not a
@@ -222,8 +217,8 @@ are not permitted in reference-based mode. Unknown tags, zero-length
 literals, too many records, records exceeding the frame's decoded length,
 invalid match bounds, and a final decoded length mismatch are errors. Since
 each record contributes at least one byte, the record count cannot exceed the
-decoded length. The frame's caller-supplied decoded-length limit is checked
-before payload decoding.
+decoded length. Any caller-supplied decoded-length limit is checked before
+payload decoding.
 
 The decoder re-encodes each decoded bit using the same model and requires the
 resulting arithmetic stream, including its padding and four lookahead bytes,
@@ -232,6 +227,28 @@ and extra arithmetic bytes; the enclosing frame validates its checksum and
 later the reconstructed sequence digest. The public codec must also validate
 the normalized IUPAC alphabet. These payload fields are independent format
 choices because the paper does not define a complete serialized bitstream.
+
+### Public codec interface
+
+`compress` accepts a list of strings, an optional reference string and an
+opt-in `filter_gaps` flag. It returns one frame per input sequence in the same
+order. `decompress` accepts the frame list, the optional reference and a
+optional `max_decoded_length` limit applied separately to each contig; it
+returns the corresponding lowercase strings. The default `None` applies no
+limit and may allow excessive resource use for untrusted frames; supply a
+finite limit when decoding them. This user decision supersedes the earlier
+requirement for a mandatory limit. Empty lists and sequences are valid. A
+`None` reference selects reference-free mode; an empty reference is a distinct,
+valid reference-based input.
+
+Inputs must be ASCII IUPAC DNA/RNA symbols `acgturyswkmbdhvn`, regardless
+of case. Only `-` in target strings may be discarded, and only when
+`filter_gaps=True`. References must never contain gaps, even when target gap
+filtering is enabled. Both directions normalize reference case identically.
+The decoder checks the frame and limit before decoding, rejects non-IUPAC
+reconstruction, and compares the reconstructed sequence's SHA-256 digest with
+the frame. Seqdb integration must additionally validate the existing contig
+hash. The checksum and digest detect corruption but are not authentication.
 
 ## Publications
 
@@ -264,13 +281,18 @@ The framing, matching, context model, arithmetic-coding and payload methods
 have focused unit tests, including golden frames and hand-calculated coding vectors, model
 adaptation, changing probabilities, reference and corruption checks,
 first-pass reconstruction, window boundaries, reverse complements and
-malformed records. The focused run passed 128 tests with 100% measured line
-coverage for the class module. End-to-end codec behaviour, performance
-benchmarks and seqdb integration have not yet been implemented or tested.
+malformed records. The focused run passed 161 tests with 100% measured line
+coverage for the class module. Performance benchmarks and seqdb integration
+have not yet been implemented or tested.
 
-The isolated curated non-E2E suite reported 8,544 passed, 183 skipped and one
+The isolated curated non-E2E suite reported 8,577 passed, 183 skipped and one
 failure: the existing `gen_epix.util`
 package lacks a docstring. The repository-wide format check also reported a
 missing final newline in `scripts/__init__.py`. Targeted Ruff, Pylint and mypy
-checks passed for the current implementation; Pylint's
-too-few-public-methods warning is suppressed until the public codec API exists.
+checks passed for the current implementation.
+Before the optional-limit change, an isolated client-only installation had no
+server-extra packages; its import checks passed seven tests with one expected
+skip, and the installed codec round-tripped a sequence outside the source
+checkout. After the change, an optional-limit round trip also passed with
+server-only imports blocked. These checks used Windows and Python 3.14;
+cross-environment golden-vector validation remains open.

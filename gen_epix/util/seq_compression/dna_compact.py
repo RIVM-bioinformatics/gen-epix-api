@@ -8,12 +8,11 @@ from dataclasses import dataclass, field
 from typing import NamedTuple
 
 
-class DnaCompactSeqCompressor:  # pylint: disable=too-few-public-methods
+class DnaCompactSeqCompressor:
     """Encapsulate the independent DNA-COMPACT-based compressor.
 
-    Framing, first-pass matching, contextual modelling, arithmetic coding and
-    payload serialization are implemented; the public codec API is not yet
-    available. The implementation is based on Li P, Wang S, Kim J, Xiong H,
+    Its reference-free and reference-based list APIs use an independent,
+    versioned representation. The implementation is based on Li P, Wang S, Kim J, Xiong H,
     Ohno-Machado L, et al. (2013),
     DNA-COMPACT: DNA COMpression Based on a Pattern-Aware Contextual Modeling
     Technique, PLoS ONE 8(11), e80377, doi:10.1371/journal.pone.0080377.
@@ -31,6 +30,7 @@ class DnaCompactSeqCompressor:  # pylint: disable=too-few-public-methods
     _MIN_MATCH_LENGTH = 12
     _WINDOW_SIZE = 4096
     _COMPLEMENT = bytes.maketrans(b"acgtryswkmbdhvn", b"tgcayrswmkvhdbn")
+    _IUPAC = frozenset(b"acgturyswkmbdhvn")
     _CODER_HALF = 1 << 31
     _CODER_QUARTER = 1 << 30
     _CODER_THREE_QUARTERS = 3 << 30
@@ -122,6 +122,112 @@ class DnaCompactSeqCompressor:  # pylint: disable=too-few-public-methods
         decoder: DnaCompactSeqCompressor._Decoder
         encoder: DnaCompactSeqCompressor._Encoder
         model: DnaCompactSeqCompressor._ContextModel
+
+    @classmethod
+    def compress(
+        cls,
+        sequences: list[str],
+        reference: str | None = None,
+        filter_gaps: bool = False,
+    ) -> list[bytes]:
+        """Compress sequences independently, optionally against one reference.
+
+        Args:
+            sequences: DNA/RNA IUPAC strings to encode, in their original order.
+            reference: Independent reference, or None for reference-free encoding.
+                References cannot contain gaps.
+            filter_gaps: Remove dashes from target sequences before encoding.
+
+        Returns:
+            One versioned frame per input sequence.
+
+        Raises:
+            TypeError: If an input has an unsupported type.
+            ValueError: If a sequence contains an unsupported symbol.
+        """
+        if not isinstance(sequences, list):
+            raise TypeError("Sequences must be a list")
+        if not isinstance(filter_gaps, bool):
+            raise TypeError("filter_gaps must be a boolean")
+        normalized_reference = (
+            None if reference is None else cls._normalize_sequence(reference, False)
+        )
+        frames = []
+        for sequence in sequences:
+            normalized = cls._normalize_sequence(sequence, filter_gaps)
+            records = cls._encode_matches(normalized, normalized_reference)
+            payload = cls._encode_payload(records)
+            frames.append(cls._pack_frame(normalized, payload, normalized_reference))
+        return frames
+
+    @classmethod
+    def decompress(
+        cls,
+        sequences: list[bytes],
+        reference: str | None = None,
+        max_decoded_length: int | None = None,
+    ) -> list[str]:
+        """Decode and validate independent sequence frames.
+
+        Args:
+            sequences: Frames to decode, in their original order.
+            reference: Independent reference, or None for reference-free frames.
+                References cannot contain gaps.
+            max_decoded_length: Maximum decoded bytes permitted for each frame,
+                or None for no maximum. Supply a limit for untrusted frames.
+
+        Returns:
+            The normalized lowercase DNA/RNA strings.
+
+        Raises:
+            TypeError: If an input has an unsupported type.
+            ValueError: If a limit, reference, frame or decoded sequence is invalid.
+        """
+        if not isinstance(sequences, list):
+            raise TypeError("Sequences must be a list")
+        if max_decoded_length is not None and not cls._is_nonnegative_integer(
+            max_decoded_length
+        ):
+            raise ValueError("Maximum decoded length must be a non-negative integer")
+        normalized_reference = (
+            None if reference is None else cls._normalize_sequence(reference, False)
+        )
+        decoded_sequences = []
+        for sequence in sequences:
+            if not isinstance(sequence, bytes):
+                raise TypeError("Sequence frames must be bytes")
+            frame = cls._unpack_frame(
+                sequence, max_decoded_length, normalized_reference
+            )
+            decoded = cls._decode_payload(
+                frame.payload, frame.decoded_length, normalized_reference
+            )
+            if not cls._IUPAC.issuperset(decoded):
+                raise ValueError("Decoded sequence contains invalid IUPAC symbols")
+            if hashlib.sha256(decoded).digest() != frame.decoded_digest:
+                raise ValueError("Decoded sequence digest does not match the frame")
+            decoded_sequences.append(decoded.decode("ascii"))
+        return decoded_sequences
+
+    @classmethod
+    def _normalize_sequence(cls, sequence: str, filter_gaps: bool) -> bytes:
+        """Normalize and validate an ASCII DNA/RNA IUPAC sequence.
+
+        Raises:
+            TypeError: If the input is not a string.
+            ValueError: If the input contains an unsupported symbol.
+        """
+        if not isinstance(sequence, str):
+            raise TypeError("DNA/RNA sequences must be strings")
+        try:
+            normalized = sequence.encode("ascii").lower()
+        except UnicodeEncodeError as error:
+            raise ValueError("Sequence contains invalid IUPAC symbols") from error
+        if filter_gaps:
+            normalized = normalized.replace(b"-", b"")
+        if not cls._IUPAC.issuperset(normalized):
+            raise ValueError("Sequence contains invalid IUPAC symbols")
+        return normalized
 
     @classmethod
     def _create_context_model(cls) -> DnaCompactSeqCompressor._ContextModel:
@@ -512,7 +618,7 @@ class DnaCompactSeqCompressor:  # pylint: disable=too-few-public-methods
     ) -> bytes:
         """Reconstruct and validate a payload within its framed length.
 
-        The caller must enforce its decoded-length limit before calling this
+        The caller must enforce any decoded-length limit before calling this
         method and validate the reconstructed sequence's alphabet and digest.
 
         Raises:
@@ -759,16 +865,16 @@ class DnaCompactSeqCompressor:  # pylint: disable=too-few-public-methods
 
     @classmethod
     def _unpack_frame(
-        cls, frame: bytes, max_decoded_length: int, reference: bytes | None
+        cls, frame: bytes, max_decoded_length: int | None, reference: bytes | None
     ) -> DnaCompactSeqCompressor._Frame:
         """Validate a frame and return its payload and decoded-sequence metadata.
 
         The caller must validate the reconstructed sequence against the returned
-        length and digest. The maximum applies before decoded data is allocated.
+        length and digest. A supplied maximum applies before decoded data is allocated.
 
         Args:
             frame: The complete framed payload.
-            max_decoded_length: Caller-supplied maximum decoded length in bytes.
+            max_decoded_length: Maximum decoded length in bytes, or None for no limit.
             reference: The normalized reference, or None for reference-free data.
 
         Returns:
@@ -777,11 +883,9 @@ class DnaCompactSeqCompressor:  # pylint: disable=too-few-public-methods
         Raises:
             ValueError: If the limit, frame or supplied reference is invalid.
         """
-        if isinstance(max_decoded_length, bool) or not isinstance(
-            max_decoded_length, int
+        if max_decoded_length is not None and not cls._is_nonnegative_integer(
+            max_decoded_length
         ):
-            raise ValueError("Maximum decoded length must be a non-negative integer")
-        if max_decoded_length < 0:
             raise ValueError("Maximum decoded length must be a non-negative integer")
         if len(frame) < cls._HEADER.size + cls._CHECKSUM_SIZE:
             raise ValueError("Truncated sequence frame")
@@ -795,7 +899,7 @@ class DnaCompactSeqCompressor:  # pylint: disable=too-few-public-methods
             or mode not in (cls._REFERENCE_FREE, cls._REFERENCE_BASED)
         ):
             raise ValueError("Unsupported sequence frame")
-        if decoded_length > max_decoded_length:
+        if max_decoded_length is not None and decoded_length > max_decoded_length:
             raise ValueError("Decoded sequence exceeds the supplied maximum")
         if len(frame) != cls._HEADER.size + payload_length + cls._CHECKSUM_SIZE:
             raise ValueError("Invalid sequence frame length")
