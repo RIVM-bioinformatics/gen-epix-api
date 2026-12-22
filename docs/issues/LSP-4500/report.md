@@ -3,10 +3,10 @@
 ## Status
 
 Implementation is in progress. The `DnaCompactSeqCompressor` class contains
-framing methods; matching, contextual coding and seqdb integration are not yet
-implemented. DNA-COMPACT was selected for both modes; the user requested
-Python-only implementation, with a possible later Rust port, and asked to
-review and commit each step themselves.
+framing and first-pass matching methods; contextual coding, the public codec
+API and seqdb integration are not yet implemented. DNA-COMPACT was selected for
+both modes; the user requested Python-only implementation, with a possible later
+Rust port, and asked to review and commit each step themselves.
 
 The [implementation plan](plan.md) and [issue record](../LSP-4500.md) contain
 the requested scope. The user-supplied [DNA-COMPACT paper](DNA-COMPACT.pdf) is
@@ -126,6 +126,24 @@ The frame checksum detects accidental corruption but is not authentication.
 The decoded sequence digest is checked after decoding; reference-based
 decoding checks the reference digest before using the payload.
 
+### First-pass matching
+
+The internal first pass represents unmatched runs as literals and exact
+matches as a source position, length and orientation. Reference-free matches
+use only already decoded symbols in a 4,096-base sliding window, including
+reverse-complement matches. Reference-based matches use the independent
+reference. Reverse-complement matching excludes `u`, because representing both
+`t` and `u` requires a distinction that ordinary complementation loses.
+Those bases remain eligible for literal or forward-match encoding.
+
+The minimum match length is 12 bases. Longest matches win; ties are broken by
+distance to the current target position, then by lower source position, then
+by forward orientation. The window size, threshold and tie-breaking are
+independent implementation choices rather than claims about the original
+tool. These internal records are not yet a serialized payload format.
+The reference search scans the full reference and has not been benchmarked;
+its performance and any reusable index remain to be evaluated.
+
 ## Publications
 
 - Roy S, Maity DK, Mukhopadhyay A. A lossless reference-free sequence
@@ -153,15 +171,16 @@ decoding checks the reference digest before using the payload.
 
 ## Verification
 
-The framing methods have focused unit tests, including a golden frame and
-invalid-frame, length-limit and reference checks. End-to-end codec behaviour,
-performance benchmarks and seqdb integration have not yet been implemented or
-tested.
+The framing and matching methods have focused unit tests, including a golden
+frame, reference and corruption checks, first-pass reconstruction, window
+boundaries, reverse complements and malformed records. The focused run passed
+51 tests with 100% measured line coverage for the class module. End-to-end
+codec behaviour, performance benchmarks and seqdb integration have not yet
+been implemented or tested.
 
-The focused framing tests passed (20 tests; 100% measured line coverage for
-the current class module). In an isolated repository copy, the curated
-non-E2E suite reported 8,436 passed, 183 skipped and one failure: the existing
-`gen_epix.util` package lacks a docstring. The repository-wide format check
-also reported a missing final newline in `scripts/__init__.py`. Targeted Ruff
-and mypy checks passed; Pylint reports that the still-incomplete class has too
-few public methods.
+The isolated curated non-E2E suite reported 8,467 passed, 183 skipped and one
+failure: the existing `gen_epix.util`
+package lacks a docstring. The repository-wide format check also reported a
+missing final newline in `scripts/__init__.py`. Targeted Ruff, Pylint and mypy
+checks passed for the current matching implementation; Pylint's
+too-few-public-methods warning is suppressed until the public codec API exists.

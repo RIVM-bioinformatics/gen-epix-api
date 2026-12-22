@@ -83,3 +83,133 @@ def test_nonzero_reference_digest_in_reference_free_frame_is_rejected():
     frame[-32:] = hashlib.sha256(frame[:-32]).digest()
     with pytest.raises(ValueError, match="reference-free"):
         DnaCompactSeqCompressor._unpack_frame(bytes(frame), 0, None)
+
+
+@pytest.mark.parametrize(
+    "sequence,reference",
+    [
+        (b"", None),
+        (b"acgturyswkmbdhvn", None),
+        (b"acgt" * 20 + b"nu", None),
+        (b"acgtacgtacgtnacgtacgtacgt", b"ttttacgtacgtacgtgggg"),
+        (b"acgturyswkmbdhvn", b""),
+        (b"ttttacgtacgtacgtgggg", b"ttttacgtacgtacgtgggg"),
+    ],
+)
+def test_first_pass_reconstructs_sequences(sequence, reference):
+    records = DnaCompactSeqCompressor._encode_matches(sequence, reference)
+    assert (
+        DnaCompactSeqCompressor._decode_matches(records, len(sequence), reference)
+        == sequence
+    )
+
+
+def test_first_pass_encodes_reverse_complement_match():
+    first = b"aaaaccccgggt"
+    sequence = first + b"acccggggtttt"
+    records = DnaCompactSeqCompressor._encode_matches(sequence, None)
+    assert records == [
+        DnaCompactSeqCompressor._Literal(first),
+        DnaCompactSeqCompressor._Match(0, 12, True),
+    ]
+    assert (
+        DnaCompactSeqCompressor._decode_matches(records, len(sequence), None)
+        == sequence
+    )
+
+
+def test_reverse_complement_preserves_iupac_ambiguities():
+    first = b"ryswkmbdhvna"
+    sequence = first + b"tnbdhvkmwsry"
+    records = DnaCompactSeqCompressor._encode_matches(sequence, None)
+    assert records == [
+        DnaCompactSeqCompressor._Literal(first),
+        DnaCompactSeqCompressor._Match(0, 12, True),
+    ]
+    assert (
+        DnaCompactSeqCompressor._decode_matches(records, len(sequence), None)
+        == sequence
+    )
+
+
+def test_first_pass_prefers_forward_for_an_equal_reverse_match():
+    sequence = b"acgt" * 8
+    assert DnaCompactSeqCompressor._find_match(sequence, 16, None) == (
+        DnaCompactSeqCompressor._Match(0, 16, False)
+    )
+
+
+def test_first_pass_uses_nearest_equal_match():
+    sequence = b"c" * 12 + b"g" * 12 + b"c" * 12 + b"a" * 12 + b"c" * 12
+    assert DnaCompactSeqCompressor._find_match(sequence, 48, None) == (
+        DnaCompactSeqCompressor._Match(24, 12, False)
+    )
+
+
+@pytest.mark.parametrize("distance,expected", [(4096, 0), (4097, None)])
+def test_first_pass_respects_sliding_window(distance, expected):
+    sequence = b"c" * 12 + b"u" * (distance - 12) + b"c" * 12
+    match = DnaCompactSeqCompressor._find_match(sequence, distance, None)
+    assert (match.position if match is not None else None) == expected
+
+
+def test_first_pass_preserves_uracil_instead_of_reverse_complementing_it():
+    sequence = b"u" * 12 + b"a" * 12
+    records = DnaCompactSeqCompressor._encode_matches(sequence, None)
+    assert records == [DnaCompactSeqCompressor._Literal(sequence)]
+    assert (
+        DnaCompactSeqCompressor._decode_matches(records, len(sequence), None)
+        == sequence
+    )
+
+
+def test_reverse_match_extension_stops_before_uracil():
+    sequence = b"u" + b"aaaaccccgggt" + b"acccggggtttt" + b"a"
+    assert DnaCompactSeqCompressor._find_match(sequence, 13, None) == (
+        DnaCompactSeqCompressor._Match(1, 12, True)
+    )
+
+
+@pytest.mark.parametrize("expected_length", [-1, True, 1.5, None])
+def test_first_pass_rejects_invalid_expected_length(expected_length):
+    with pytest.raises(ValueError, match="non-negative integer"):
+        DnaCompactSeqCompressor._decode_matches([], expected_length, None)
+
+
+@pytest.mark.parametrize(
+    "records,expected_length,reference",
+    [
+        ([object()], 0, None),
+        ([DnaCompactSeqCompressor._Literal(b"")], 0, None),
+        ([DnaCompactSeqCompressor._Literal(b"ac")], 1, None),
+        ([DnaCompactSeqCompressor._Match(-1, 12, False)], 12, b"a" * 12),
+        ([DnaCompactSeqCompressor._Match(0, 11, False)], 11, b"a" * 12),
+        ([DnaCompactSeqCompressor._Match(0, 12, 1)], 12, b"a" * 12),
+        ([DnaCompactSeqCompressor._Match(0, 12, False)], 11, b"a" * 12),
+        ([DnaCompactSeqCompressor._Match(1, 12, False)], 12, b"a" * 12),
+        ([DnaCompactSeqCompressor._Match(0, 12, True)], 12, b"a" * 12),
+        ([DnaCompactSeqCompressor._Match(0, 12, False)], 12, None),
+        ([DnaCompactSeqCompressor._Literal(b"a")], 2, None),
+    ],
+)
+def test_first_pass_rejects_invalid_records(records, expected_length, reference):
+    with pytest.raises(ValueError):
+        DnaCompactSeqCompressor._decode_matches(records, expected_length, reference)
+
+
+def test_first_pass_rejects_reverse_match_containing_uracil():
+    records = [
+        DnaCompactSeqCompressor._Literal(b"u" * 12),
+        DnaCompactSeqCompressor._Match(0, 12, True),
+    ]
+    with pytest.raises(ValueError, match="uracil"):
+        DnaCompactSeqCompressor._decode_matches(records, 24, None)
+
+
+def test_first_pass_rejects_match_outside_sliding_window():
+    records = [
+        DnaCompactSeqCompressor._Literal(b"a" * 4097),
+        DnaCompactSeqCompressor._Match(0, 12, False),
+    ]
+    with pytest.raises(ValueError, match="sliding window"):
+        DnaCompactSeqCompressor._decode_matches(records, 4109, None)
