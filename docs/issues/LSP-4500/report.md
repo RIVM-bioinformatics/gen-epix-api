@@ -3,8 +3,9 @@
 ## Status
 
 Implementation is in progress. The `DnaCompactSeqCompressor` class contains
-framing, first-pass matching, contextual modelling and arithmetic-coding methods;
-the public codec API and seqdb integration are not yet implemented.
+framing, first-pass matching, contextual modelling, arithmetic coding and
+payload serialization; the public codec API and seqdb integration are not yet
+implemented.
 DNA-COMPACT was selected for both modes; the user requested Python-only
 implementation, with a possible later Rust port, and asked to review and
 commit each step themselves.
@@ -120,8 +121,8 @@ reference-free or 1 for reference-based), decoded length (8 bytes), payload
 length (8 bytes), SHA-256 of the normalized decoded sequence (32 bytes), and
 SHA-256 of the normalized reference (32 bytes, all zero for reference-free).
 The header is followed by the payload and a 32-byte SHA-256 digest of the
-header and payload. The payload encoding and its decoder parameters still need
-to be specified before the complete codec is implemented.
+header and payload. The payload encoding and its decoder parameters are
+specified below.
 
 The frame checksum detects accidental corruption but is not authentication.
 The decoded sequence digest is checked after decoding; reference-based
@@ -141,7 +142,7 @@ The minimum match length is 12 bases. Longest matches win; ties are broken by
 distance to the current target position, then by lower source position, then
 by forward orientation. The window size, threshold and tie-breaking are
 independent implementation choices rather than claims about the original
-tool. These internal records are not yet a serialized payload format.
+tool. Their serialized representation is specified below.
 The reference search scans the full reference and has not been benchmarked;
 its performance and any reusable index remain to be evaluated.
 
@@ -160,11 +161,10 @@ below `2^30`, or one otherwise, followed by the deferred opposite bits.
 Complete the last byte with zero bits, then append four zero bytes for decoder
 lookahead. Bits within each byte are most significant first. The decoder
 starts with the first 32 bits, uses the same interval updates, and requires
-the expected number of bits from its enclosing format. The frame checksum and
-future payload framing must detect truncation and extraneous data; the
-arithmetic decoder alone does not establish a canonical encoding. These are
-explicit choices where the paper does not specify a bitstream; the contextual
-model and payload layout are not yet finalized.
+the expected number of bits from its enclosing format. The payload decoder
+validates the canonical arithmetic encoding; the arithmetic decoder alone
+cannot do so. These are explicit choices where the paper does not specify a
+bitstream.
 
 ### Context model
 
@@ -200,9 +200,38 @@ The run, stationary and nonstationary estimates, hash collisions, initial
 weights and adaptation are best guesses because the paper does not fully
 specify the lookup tables or training. The rational sigmoid approximates the
 paper's logistic mixer using deterministic integer arithmetic; it is not the
-original tool's logistic-regression implementation. State resets and the
-representation of symbols and records in a payload will be specified with the
-payload format. No compression or performance claim follows from these choices.
+original tool's logistic-regression implementation. The model resets for each
+payload; record serialization is specified below. No compression or performance
+claim follows from these choices.
+
+### Payload version 1
+
+The frame payload begins with an unsigned 64-bit big-endian record count,
+followed by the arithmetic-coded record bytes. The arithmetic encoder and
+context model both start fresh for each payload. Record bytes and integer
+fields are coded most significant bit first. Record fields are:
+
+| Tag | Fields |
+|---|---|
+| `0` | unsigned 64-bit big-endian positive literal length, then exactly that many literal bytes |
+| `1` | unsigned 64-bit big-endian source position and match length, for a forward match |
+| `2` | unsigned 64-bit big-endian source position and match length, for a reverse-complement match |
+
+Matches must satisfy the first-pass source and length rules. Reverse matches
+are not permitted in reference-based mode. Unknown tags, zero-length
+literals, too many records, records exceeding the frame's decoded length,
+invalid match bounds, and a final decoded length mismatch are errors. Since
+each record contributes at least one byte, the record count cannot exceed the
+decoded length. The frame's caller-supplied decoded-length limit is checked
+before payload decoding.
+
+The decoder re-encodes each decoded bit using the same model and requires the
+resulting arithmetic stream, including its padding and four lookahead bytes,
+to equal the supplied stream. This rejects noncanonical encodings, truncation,
+and extra arithmetic bytes; the enclosing frame validates its checksum and
+later the reconstructed sequence digest. The public codec must also validate
+the normalized IUPAC alphabet. These payload fields are independent format
+choices because the paper does not define a complete serialized bitstream.
 
 ## Publications
 
@@ -231,15 +260,15 @@ payload format. No compression or performance claim follows from these choices.
 
 ## Verification
 
-The framing, matching, context model and arithmetic-coding methods have focused
-unit tests, including golden frames and hand-calculated coding vectors, model
+The framing, matching, context model, arithmetic-coding and payload methods
+have focused unit tests, including golden frames and hand-calculated coding vectors, model
 adaptation, changing probabilities, reference and corruption checks,
 first-pass reconstruction, window boundaries, reverse complements and
-malformed records. The focused run passed 96 tests with 100% measured line
+malformed records. The focused run passed 128 tests with 100% measured line
 coverage for the class module. End-to-end codec behaviour, performance
 benchmarks and seqdb integration have not yet been implemented or tested.
 
-The isolated curated non-E2E suite reported 8,512 passed, 183 skipped and one
+The isolated curated non-E2E suite reported 8,544 passed, 183 skipped and one
 failure: the existing `gen_epix.util`
 package lacks a docstring. The repository-wide format check also reported a
 missing final newline in `scripts/__init__.py`. Targeted Ruff, Pylint and mypy

@@ -11,9 +11,10 @@ from typing import NamedTuple
 class DnaCompactSeqCompressor:  # pylint: disable=too-few-public-methods
     """Encapsulate the independent DNA-COMPACT-based compressor.
 
-    Framing, first-pass matching, contextual modelling and arithmetic coding
-    are implemented; compression and decompression are not yet available. The
-    implementation is based on Li P, Wang S, Kim J, Xiong H, Ohno-Machado L, et al. (2013),
+    Framing, first-pass matching, contextual modelling, arithmetic coding and
+    payload serialization are implemented; the public codec API is not yet
+    available. The implementation is based on Li P, Wang S, Kim J, Xiong H,
+    Ohno-Machado L, et al. (2013),
     DNA-COMPACT: DNA COMpression Based on a Pattern-Aware Contextual Modeling
     Technique, PLoS ONE 8(11), e80377, doi:10.1371/journal.pone.0080377.
 
@@ -34,6 +35,9 @@ class DnaCompactSeqCompressor:  # pylint: disable=too-few-public-methods
     _CODER_QUARTER = 1 << 30
     _CODER_THREE_QUARTERS = 3 << 30
     _PROBABILITY_TOTAL = 4096
+    _PAYLOAD_COUNT = struct.Struct(">Q")
+    _PAYLOAD_LITERAL = struct.Struct(">BQ")
+    _PAYLOAD_MATCH = struct.Struct(">BQQ")
     _CONTEXT_SLOTS = 4096
     _CONTEXT_HISTORY_MASK = (1 << 128) - 1
     _CONTEXT_MASKS = tuple(
@@ -111,6 +115,13 @@ class DnaCompactSeqCompressor:  # pylint: disable=too-few-public-methods
         probability_zero: int
         slots: list[int]
         features: list[int]
+
+    class _PayloadReader(NamedTuple):
+        """Group the decoder and validation state for a payload."""
+
+        decoder: DnaCompactSeqCompressor._Decoder
+        encoder: DnaCompactSeqCompressor._Encoder
+        model: DnaCompactSeqCompressor._ContextModel
 
     @classmethod
     def _create_context_model(cls) -> DnaCompactSeqCompressor._ContextModel:
@@ -383,6 +394,149 @@ class DnaCompactSeqCompressor:  # pylint: disable=too-few-public-methods
                 decoder
             )
         return bit
+
+    @classmethod
+    def _write_payload_bytes(
+        cls,
+        encoder: DnaCompactSeqCompressor._Encoder,
+        model: DnaCompactSeqCompressor._ContextModel,
+        data: bytes,
+    ) -> None:
+        """Encode bytes in the shared adaptive context."""
+        for byte in data:
+            for shift in range(7, -1, -1):
+                bit = (byte >> shift) & 1
+                prediction = cls._predict_context(model)
+                cls._encode_coder_bit(encoder, bit, prediction.probability_zero)
+                cls._update_context(model, prediction, bit)
+
+    @classmethod
+    def _read_payload_byte(cls, reader: DnaCompactSeqCompressor._PayloadReader) -> int:
+        """Decode one byte and simultaneously reproduce its canonical encoding."""
+        value = 0
+        for _ in range(8):
+            prediction = cls._predict_context(reader.model)
+            bit = cls._decode_coder_bit(reader.decoder, prediction.probability_zero)
+            cls._encode_coder_bit(reader.encoder, bit, prediction.probability_zero)
+            cls._update_context(reader.model, prediction, bit)
+            value = (value << 1) | bit
+        return value
+
+    @classmethod
+    def _read_payload_uint64(
+        cls, reader: DnaCompactSeqCompressor._PayloadReader
+    ) -> int:
+        """Decode an unsigned big-endian 64-bit record field."""
+        return int.from_bytes(
+            bytes(cls._read_payload_byte(reader) for _ in range(8)), "big"
+        )
+
+    @classmethod
+    def _encode_payload(
+        cls,
+        records: list[
+            DnaCompactSeqCompressor._Literal | DnaCompactSeqCompressor._Match
+        ],
+    ) -> bytes:
+        """Serialize first-pass records into a contextual arithmetic payload.
+
+        Raises:
+            ValueError: If a record is malformed or cannot be represented.
+        """
+        encoder = cls._Encoder()
+        model = cls._create_context_model()
+        # TODO: The paper does not specify record serialization or stream
+        # boundaries; these fields define the independent version 1 payload.
+        for record in records:
+            if isinstance(record, cls._Literal):
+                if not isinstance(record.data, bytes) or not record.data:
+                    raise ValueError("Invalid literal record")
+                cls._write_payload_bytes(
+                    encoder, model, cls._PAYLOAD_LITERAL.pack(0, len(record.data))
+                )
+                cls._write_payload_bytes(encoder, model, record.data)
+            elif isinstance(record, cls._Match):
+                if (
+                    not cls._is_nonnegative_integer(record.position)
+                    or not cls._is_nonnegative_integer(record.length)
+                    or record.position >= 1 << 64
+                    or not cls._MIN_MATCH_LENGTH <= record.length < 1 << 64
+                    or not isinstance(record.reverse, bool)
+                ):
+                    raise ValueError("Invalid match record")
+                tag = 2 if record.reverse else 1
+                cls._write_payload_bytes(
+                    encoder,
+                    model,
+                    cls._PAYLOAD_MATCH.pack(tag, record.position, record.length),
+                )
+            else:
+                raise ValueError("Invalid first-pass record")
+        return cls._PAYLOAD_COUNT.pack(len(records)) + cls._finish_coder(encoder)
+
+    @classmethod
+    def _decode_payload_record(
+        cls,
+        reader: DnaCompactSeqCompressor._PayloadReader,
+        output: bytearray,
+        expected_length: int,
+        reference: bytes | None,
+    ) -> None:
+        """Decode one bounded literal or match into the reconstructed output.
+
+        Raises:
+            ValueError: If the record, its source or its length is invalid.
+        """
+        tag = cls._read_payload_byte(reader)
+        if tag == 0:
+            length = cls._read_payload_uint64(reader)
+            if length == 0 or length > expected_length - len(output):
+                raise ValueError("Invalid literal record length")
+            for _ in range(length):
+                output.append(cls._read_payload_byte(reader))
+        elif tag in (1, 2):
+            position = cls._read_payload_uint64(reader)
+            length = cls._read_payload_uint64(reader)
+            match = cls._Match(position, length, tag == 2)
+            output.extend(
+                cls._decode_match(
+                    match, output, expected_length - len(output), reference
+                )
+            )
+        else:
+            raise ValueError("Unsupported payload record tag")
+
+    @classmethod
+    def _decode_payload(
+        cls, payload: bytes, expected_length: int, reference: bytes | None
+    ) -> bytes:
+        """Reconstruct and validate a payload within its framed length.
+
+        The caller must enforce its decoded-length limit before calling this
+        method and validate the reconstructed sequence's alphabet and digest.
+
+        Raises:
+            ValueError: If the expected length or payload is invalid.
+        """
+        if not cls._is_nonnegative_integer(expected_length):
+            raise ValueError("Expected length must be a non-negative integer")
+        if not isinstance(payload, bytes) or len(payload) < cls._PAYLOAD_COUNT.size + 5:
+            raise ValueError("Truncated or invalid sequence payload")
+        count = cls._PAYLOAD_COUNT.unpack_from(payload)[0]
+        if count > expected_length:
+            raise ValueError("Payload record count exceeds expected length")
+        coded = payload[cls._PAYLOAD_COUNT.size :]
+        reader = cls._PayloadReader(
+            cls._start_coder(coded), cls._Encoder(), cls._create_context_model()
+        )
+        output = bytearray()
+        for _ in range(count):
+            cls._decode_payload_record(reader, output, expected_length, reference)
+        if len(output) != expected_length:
+            raise ValueError("Decoded sequence length does not match the frame")
+        if cls._finish_coder(reader.encoder) != coded:
+            raise ValueError("Noncanonical or truncated arithmetic payload")
+        return bytes(output)
 
     @classmethod
     def _find_match(

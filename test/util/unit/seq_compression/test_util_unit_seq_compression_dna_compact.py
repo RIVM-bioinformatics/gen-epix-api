@@ -13,6 +13,115 @@ EMPTY_FRAME = bytes.fromhex(
 )
 
 
+def make_raw_payload(count, records):
+    encoder = DnaCompactSeqCompressor._Encoder()
+    model = DnaCompactSeqCompressor._create_context_model()
+    DnaCompactSeqCompressor._write_payload_bytes(encoder, model, records)
+    return count.to_bytes(8, "big") + DnaCompactSeqCompressor._finish_coder(encoder)
+
+
+@pytest.mark.parametrize(
+    "sequence,reference",
+    [
+        (b"", None),
+        (b"acgturyswkmbdhvn", None),
+        (b"aaaaccccgggtacccggggtttt", None),
+        (b"acgt" * 8 + b"nu", b"tttt" + b"acgt" * 8),
+        (b"acgturyswkmbdhvn", b""),
+    ],
+)
+def test_payload_round_trip_preserves_first_pass_output(sequence, reference):
+    records = DnaCompactSeqCompressor._encode_matches(sequence, reference)
+    payload = DnaCompactSeqCompressor._encode_payload(records)
+    assert (
+        DnaCompactSeqCompressor._decode_payload(payload, len(sequence), reference)
+        == sequence
+    )
+
+
+def test_empty_payload_matches_format_golden_vector():
+    payload = bytes(8) + b"\x40" + bytes(4)
+    assert DnaCompactSeqCompressor._encode_payload([]) == payload
+    assert DnaCompactSeqCompressor._decode_payload(payload, 0, None) == b""
+
+
+@pytest.mark.parametrize("expected_length", [-1, True, 1.5, None])
+def test_payload_rejects_invalid_expected_length(expected_length):
+    with pytest.raises(ValueError, match="non-negative integer"):
+        DnaCompactSeqCompressor._decode_payload(b"", expected_length, None)
+
+
+@pytest.mark.parametrize("payload", [b"", bytes(12), None, bytearray(13)])
+def test_payload_rejects_invalid_or_short_input(payload):
+    with pytest.raises(ValueError, match="Truncated or invalid"):
+        DnaCompactSeqCompressor._decode_payload(payload, 0, None)
+
+
+def test_payload_rejects_record_count_above_decoded_length():
+    payload = (2).to_bytes(8, "big") + b"\x40" + bytes(4)
+    with pytest.raises(ValueError, match="record count"):
+        DnaCompactSeqCompressor._decode_payload(payload, 1, None)
+
+
+@pytest.mark.parametrize("suffix", [b"", b"\x00", b"\x01"])
+def test_payload_rejects_truncation_and_extra_coder_data(suffix):
+    payload = DnaCompactSeqCompressor._encode_payload(
+        [DnaCompactSeqCompressor._Literal(b"acgt")]
+    )
+    invalid = payload[:-1] if not suffix else payload + suffix
+    with pytest.raises(ValueError):
+        DnaCompactSeqCompressor._decode_payload(invalid, 4, None)
+
+
+@pytest.mark.parametrize(
+    "records,expected_length,error",
+    [
+        (b"\x03", 1, "record tag"),
+        (b"\x00" + bytes(8), 1, "literal record length"),
+        (b"\x00" + (2).to_bytes(8, "big"), 1, "literal record length"),
+        (b"\x00" + (2**64 - 1).to_bytes(8, "big"), 1, "literal record length"),
+    ],
+)
+def test_payload_rejects_malformed_record_fields(records, expected_length, error):
+    payload = make_raw_payload(1, records)
+    with pytest.raises(ValueError, match=error):
+        DnaCompactSeqCompressor._decode_payload(payload, expected_length, None)
+
+
+def test_payload_rejects_match_with_unavailable_source():
+    payload = DnaCompactSeqCompressor._encode_payload(
+        [DnaCompactSeqCompressor._Match(0, 12, False)]
+    )
+    with pytest.raises(ValueError, match="available source"):
+        DnaCompactSeqCompressor._decode_payload(payload, 12, None)
+
+
+def test_payload_rejects_incorrect_final_decoded_length():
+    payload = DnaCompactSeqCompressor._encode_payload(
+        [DnaCompactSeqCompressor._Literal(b"a")]
+    )
+    with pytest.raises(ValueError, match="length does not match"):
+        DnaCompactSeqCompressor._decode_payload(payload, 2, None)
+
+
+@pytest.mark.parametrize(
+    "record",
+    [
+        DnaCompactSeqCompressor._Literal(b""),
+        DnaCompactSeqCompressor._Literal("a"),
+        DnaCompactSeqCompressor._Match(-1, 12, False),
+        DnaCompactSeqCompressor._Match(2**64, 12, False),
+        DnaCompactSeqCompressor._Match(0, 11, False),
+        DnaCompactSeqCompressor._Match(0, 2**64, False),
+        DnaCompactSeqCompressor._Match(0, 12, 1),
+        object(),
+    ],
+)
+def test_payload_encoder_rejects_invalid_records(record):
+    with pytest.raises(ValueError, match="Invalid"):
+        DnaCompactSeqCompressor._encode_payload([record])
+
+
 @pytest.mark.parametrize("bit,expected", [(0, 2181), (1, 1983)])
 def test_context_model_initial_and_second_predictions(bit, expected):
     model = DnaCompactSeqCompressor._create_context_model()
