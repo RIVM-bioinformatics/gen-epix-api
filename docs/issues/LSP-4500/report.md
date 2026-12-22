@@ -2,10 +2,11 @@
 
 ## Status
 
-Research and specification are in progress. No application code has been
-implemented or tested. DNA-COMPACT was selected for both modes; the user
-requested Python-only implementation, with a possible later Rust port, and
-asked to review and commit each step themselves.
+Implementation is in progress. The `DnaCompactSeqCompressor` class contains
+framing methods; matching, contextual coding and seqdb integration are not yet
+implemented. DNA-COMPACT was selected for both modes; the user requested
+Python-only implementation, with a possible later Rust port, and asked to
+review and commit each step themselves.
 
 The [implementation plan](plan.md) and [issue record](../LSP-4500.md) contain
 the requested scope. The user-supplied [DNA-COMPACT paper](DNA-COMPACT.pdf) is
@@ -97,8 +98,9 @@ required:
    implementation before claiming interoperability.
 4. Reject unsupported modes or versions, invalid framing, missing or wrong
    references, incomplete or malformed payloads, and length or integrity
-   mismatches. Integration additionally checks the existing contig hash. Define
-   resource limits before accepting untrusted declared lengths or allocations.
+   mismatches. Integration additionally checks the existing contig hash.
+   The caller must supply a maximum decoded length per contig; reject declared
+   lengths exceeding it before allocating decoded data.
 5. Document byte order, field widths and bounds, coder termination, payload
    length, ambiguity representation, reference digest and algorithm-specific
    modelling details before implementing the format. A checksum is not a
@@ -107,6 +109,22 @@ required:
 The paper alone does not establish a non-seekable streaming interface or
 bounded-memory behaviour. The agreed interface processes lists of complete
 sequences; streaming would need separate specification and validation.
+
+### Frame version 1
+
+The following framing identifies the independent implementation, not the
+original tool's format. Integers are unsigned and big-endian. The header has
+magic `DNAC` (4 bytes), version (1 byte, value 1), mode (1 byte, 0 for
+reference-free or 1 for reference-based), decoded length (8 bytes), payload
+length (8 bytes), SHA-256 of the normalized decoded sequence (32 bytes), and
+SHA-256 of the normalized reference (32 bytes, all zero for reference-free).
+The header is followed by the payload and a 32-byte SHA-256 digest of the
+header and payload. The payload encoding and its decoder parameters still need
+to be specified before the complete codec is implemented.
+
+The frame checksum detects accidental corruption but is not authentication.
+The decoded sequence digest is checked after decoding; reference-based
+decoding checks the reference digest before using the payload.
 
 ## Publications
 
@@ -135,5 +153,15 @@ sequences; streaming would need separate specification and validation.
 
 ## Verification
 
-This item is research and documentation only. No application code, tests,
-benchmarks, builds or Jira changes have been made.
+The framing methods have focused unit tests, including a golden frame and
+invalid-frame, length-limit and reference checks. End-to-end codec behaviour,
+performance benchmarks and seqdb integration have not yet been implemented or
+tested.
+
+The focused framing tests passed (20 tests; 100% measured line coverage for
+the current class module). In an isolated repository copy, the curated
+non-E2E suite reported 8,436 passed, 183 skipped and one failure: the existing
+`gen_epix.util` package lacks a docstring. The repository-wide format check
+also reported a missing final newline in `scripts/__init__.py`. Targeted Ruff
+and mypy checks passed; Pylint reports that the still-incomplete class has too
+few public methods.

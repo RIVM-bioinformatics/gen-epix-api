@@ -2248,6 +2248,30 @@
         "justMyCode": true
 },
 {
+        "name": "test.util.unit",
+        "type": "debugpy",
+        "request": "launch",
+        "program": "run.py",
+        "args": [
+                "run_test",
+                "test${pathSeparator}util${pathSeparator}unit"
+        ],
+        "console": "integratedTerminal",
+        "justMyCode": true
+},
+{
+        "name": "test.util.unit.seq_compression",
+        "type": "debugpy",
+        "request": "launch",
+        "program": "run.py",
+        "args": [
+                "run_test",
+                "test${pathSeparator}util${pathSeparator}unit${pathSeparator}seq_compression"
+        ],
+        "console": "integratedTerminal",
+        "justMyCode": true
+},
+{
         "name": "Run Current File",
         "type": "debugpy",
         "request": "launch",
