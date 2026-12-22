@@ -4,14 +4,16 @@ from __future__ import annotations
 
 import hashlib
 import struct
+from dataclasses import dataclass, field
 from typing import NamedTuple
 
 
 class DnaCompactSeqCompressor:  # pylint: disable=too-few-public-methods
     """Encapsulate the independent DNA-COMPACT-based compressor.
 
-    Framing and first-pass matching are implemented; compression and
-    decompression are not yet available. The implementation is based on Li P,
+    Framing, first-pass matching and binary arithmetic coding are implemented;
+    compression and decompression are not yet available. The implementation is
+    based on Li P,
     Wang S, Kim J, Xiong H, Ohno-Machado L, et al. (2013), DNA-COMPACT: DNA
     COMpression Based on a Pattern-Aware Contextual Modeling Technique, PLoS
     ONE 8(11), e80377, doi:10.1371/journal.pone.0080377. Its format is not
@@ -28,6 +30,10 @@ class DnaCompactSeqCompressor:  # pylint: disable=too-few-public-methods
     _MIN_MATCH_LENGTH = 12
     _WINDOW_SIZE = 4096
     _COMPLEMENT = bytes.maketrans(b"acgtryswkmbdhvn", b"tgcayrswmkvhdbn")
+    _CODER_HALF = 1 << 31
+    _CODER_QUARTER = 1 << 30
+    _CODER_THREE_QUARTERS = 3 << 30
+    _PROBABILITY_TOTAL = 4096
 
     class _Frame(NamedTuple):
         """Represent a validated frame and its expected decoded content."""
@@ -47,6 +53,185 @@ class DnaCompactSeqCompressor:  # pylint: disable=too-few-public-methods
         position: int
         length: int
         reverse: bool
+
+    @dataclass
+    class _Encoder:
+        """Hold the mutable state of one binary arithmetic encoder."""
+
+        low: int = 0
+        high: int = (1 << 32) - 1
+        pending: int = 0
+        output: bytearray = field(default_factory=bytearray)
+        byte: int = 0
+        bit_count: int = 0
+        finished: bool = False
+
+    @dataclass
+    class _Decoder:
+        """Hold the mutable state of one binary arithmetic decoder."""
+
+        payload: bytes
+        value: int
+        bit_offset: int = 32
+        low: int = 0
+        high: int = (1 << 32) - 1
+
+    @classmethod
+    def _validate_probability(cls, probability_zero: int) -> None:
+        """Reject probabilities outside the supported integer range.
+
+        Raises:
+            ValueError: If the probability is not an integer from 1 to 4095.
+        """
+        if (
+            not cls._is_nonnegative_integer(probability_zero)
+            or not 1 <= probability_zero < cls._PROBABILITY_TOTAL
+        ):
+            raise ValueError("Probability must be an integer between 1 and 4095")
+
+    @staticmethod
+    def _write_coder_bit(encoder: DnaCompactSeqCompressor._Encoder, bit: int) -> None:
+        """Append one bit, flushing completed bytes most significant bit first."""
+        encoder.byte = (encoder.byte << 1) | bit
+        encoder.bit_count += 1
+        if encoder.bit_count == 8:
+            encoder.output.append(encoder.byte)
+            encoder.byte = 0
+            encoder.bit_count = 0
+
+    @classmethod
+    def _emit_coder_bit(
+        cls, encoder: DnaCompactSeqCompressor._Encoder, bit: int
+    ) -> None:
+        """Emit a resolved bit and all deferred opposite bits."""
+        cls._write_coder_bit(encoder, bit)
+        while encoder.pending:
+            cls._write_coder_bit(encoder, 1 - bit)
+            encoder.pending -= 1
+
+    @classmethod
+    def _encode_coder_bit(
+        cls, encoder: DnaCompactSeqCompressor._Encoder, bit: int, probability_zero: int
+    ) -> None:
+        """Encode one bit using the supplied fixed-point probability.
+
+        Raises:
+            ValueError: If the bit or probability is invalid, or the encoder
+                has already been finalized.
+        """
+        if encoder.finished:
+            raise ValueError("Arithmetic encoder is already finalized")
+        if not cls._is_nonnegative_integer(bit) or bit not in (0, 1):
+            raise ValueError("Arithmetic coding requires an integer bit")
+        cls._validate_probability(probability_zero)
+        width = encoder.high - encoder.low + 1
+        split = encoder.low + width * probability_zero // cls._PROBABILITY_TOTAL - 1
+        if bit == 0:
+            encoder.high = split
+        else:
+            encoder.low = split + 1
+
+        # TODO: The paper does not define the binary coder's interval,
+        # rounding or termination; these are independent format choices.
+        while True:
+            if encoder.high < cls._CODER_HALF:
+                cls._emit_coder_bit(encoder, 0)
+            elif encoder.low >= cls._CODER_HALF:
+                cls._emit_coder_bit(encoder, 1)
+                encoder.low -= cls._CODER_HALF
+                encoder.high -= cls._CODER_HALF
+            elif (
+                encoder.low >= cls._CODER_QUARTER
+                and encoder.high < cls._CODER_THREE_QUARTERS
+            ):
+                encoder.pending += 1
+                encoder.low -= cls._CODER_QUARTER
+                encoder.high -= cls._CODER_QUARTER
+            else:
+                break
+            encoder.low <<= 1
+            encoder.high = (encoder.high << 1) | 1
+
+    @classmethod
+    def _finish_coder(cls, encoder: DnaCompactSeqCompressor._Encoder) -> bytes:
+        """Finalize one encoder with padding and decoder lookahead.
+
+        Raises:
+            ValueError: If the encoder has already been finalized.
+        """
+        if encoder.finished:
+            raise ValueError("Arithmetic encoder is already finalized")
+        encoder.pending += 1
+        cls._emit_coder_bit(encoder, int(encoder.low >= cls._CODER_QUARTER))
+        if encoder.bit_count:
+            encoder.output.append(encoder.byte << (8 - encoder.bit_count))
+        encoder.output.extend(bytes(4))
+        encoder.finished = True
+        return bytes(encoder.output)
+
+    @classmethod
+    def _start_coder(cls, payload: bytes) -> DnaCompactSeqCompressor._Decoder:
+        """Initialize a decoder from the first 32 bits of its payload.
+
+        Raises:
+            ValueError: If the payload is not bytes or lacks decoder lookahead.
+        """
+        if not isinstance(payload, bytes) or len(payload) < 4:
+            raise ValueError("Truncated or invalid arithmetic-coded payload")
+        return cls._Decoder(payload=payload, value=int.from_bytes(payload[:4], "big"))
+
+    @staticmethod
+    def _read_coder_bit(decoder: DnaCompactSeqCompressor._Decoder) -> int:
+        """Read one bit of decoder lookahead.
+
+        Raises:
+            ValueError: If the payload does not contain another bit.
+        """
+        if decoder.bit_offset >= len(decoder.payload) * 8:
+            raise ValueError("Truncated arithmetic-coded payload")
+        bit = (
+            decoder.payload[decoder.bit_offset // 8] >> (7 - decoder.bit_offset % 8)
+        ) & 1
+        decoder.bit_offset += 1
+        return bit
+
+    @classmethod
+    def _decode_coder_bit(
+        cls, decoder: DnaCompactSeqCompressor._Decoder, probability_zero: int
+    ) -> int:
+        """Decode one bit using the supplied fixed-point probability.
+
+        Raises:
+            ValueError: If the probability is invalid or the payload is truncated.
+        """
+        cls._validate_probability(probability_zero)
+        width = decoder.high - decoder.low + 1
+        split = decoder.low + width * probability_zero // cls._PROBABILITY_TOTAL - 1
+        if decoder.value <= split:
+            bit = 0
+            decoder.high = split
+        else:
+            bit = 1
+            decoder.low = split + 1
+
+        while True:
+            if decoder.high < cls._CODER_HALF:
+                offset = 0
+            elif decoder.low >= cls._CODER_HALF:
+                offset = cls._CODER_HALF
+            elif (
+                decoder.low >= cls._CODER_QUARTER
+                and decoder.high < cls._CODER_THREE_QUARTERS
+            ):
+                offset = cls._CODER_QUARTER
+            else:
+                break
+            decoder.low = (decoder.low - offset) << 1
+            decoder.high = ((decoder.high - offset) << 1) | 1
+            decoder.value = ((decoder.value - offset) << 1) | cls._read_coder_bit(
+                decoder
+            )
+        return bit
 
     @classmethod
     def _find_match(

@@ -1,4 +1,5 @@
 import hashlib
+import random
 
 import pytest
 
@@ -10,6 +11,89 @@ EMPTY_FRAME = bytes.fromhex(
     "0000000000000000000000000000000000000000000000000000000000000000"
     "2e37a919676b3c3ca7775eb8d3f135c449dbb9b376e423ca2dd014af427c317c"
 )
+
+
+@pytest.mark.parametrize(
+    "bits,probabilities,expected",
+    [
+        ([], [], b"\x40"),
+        ([0], [2048], b"\x20"),
+        ([1], [2048], b"\xa0"),
+        ([0, 1, 0, 1], [2048] * 4, b"\x54"),
+        ([0, 1], [1024, 3072], b"\x34"),
+        ([0, 1], [3072, 2048], b"\x80"),
+    ],
+)
+def test_arithmetic_coder_hand_calculated_vectors(bits, probabilities, expected):
+    encoder = DnaCompactSeqCompressor._Encoder()
+    for bit, probability in zip(bits, probabilities):
+        DnaCompactSeqCompressor._encode_coder_bit(encoder, bit, probability)
+    payload = DnaCompactSeqCompressor._finish_coder(encoder)
+    assert payload == expected + bytes(4)
+
+    decoder = DnaCompactSeqCompressor._start_coder(payload)
+    assert [
+        DnaCompactSeqCompressor._decode_coder_bit(decoder, probability)
+        for probability in probabilities
+    ] == bits
+
+
+@pytest.mark.parametrize("seed", [0, 1, 2])
+def test_arithmetic_coder_round_trip_with_changing_probabilities(seed):
+    generator = random.Random(seed)
+    bits = [generator.randrange(2) for _ in range(1000)]
+    probabilities = [
+        generator.choice([1, 2, 1024, 2048, 3072, 4094, 4095]) for _ in bits
+    ]
+    encoder = DnaCompactSeqCompressor._Encoder()
+    for bit, probability in zip(bits, probabilities):
+        DnaCompactSeqCompressor._encode_coder_bit(encoder, bit, probability)
+    decoder = DnaCompactSeqCompressor._start_coder(
+        DnaCompactSeqCompressor._finish_coder(encoder)
+    )
+    assert [
+        DnaCompactSeqCompressor._decode_coder_bit(decoder, probability)
+        for probability in probabilities
+    ] == bits
+
+
+@pytest.mark.parametrize("probability", [0, 4096, -1, True, 1.5, None])
+def test_arithmetic_coder_rejects_invalid_probabilities(probability):
+    encoder = DnaCompactSeqCompressor._Encoder()
+    decoder = DnaCompactSeqCompressor._start_coder(bytes(4))
+    with pytest.raises(ValueError, match="Probability"):
+        DnaCompactSeqCompressor._encode_coder_bit(encoder, 0, probability)
+    with pytest.raises(ValueError, match="Probability"):
+        DnaCompactSeqCompressor._decode_coder_bit(decoder, probability)
+
+
+@pytest.mark.parametrize("bit", [-1, 2, True, 0.0, None])
+def test_arithmetic_coder_rejects_invalid_bits(bit):
+    with pytest.raises(ValueError, match="integer bit"):
+        DnaCompactSeqCompressor._encode_coder_bit(
+            DnaCompactSeqCompressor._Encoder(), bit, 2048
+        )
+
+
+def test_arithmetic_coder_rejects_use_after_finalization():
+    encoder = DnaCompactSeqCompressor._Encoder()
+    DnaCompactSeqCompressor._finish_coder(encoder)
+    with pytest.raises(ValueError, match="already finalized"):
+        DnaCompactSeqCompressor._finish_coder(encoder)
+    with pytest.raises(ValueError, match="already finalized"):
+        DnaCompactSeqCompressor._encode_coder_bit(encoder, 0, 2048)
+
+
+@pytest.mark.parametrize("payload", [b"", b"\x00" * 3, None, bytearray(4)])
+def test_arithmetic_decoder_rejects_invalid_or_short_payload(payload):
+    with pytest.raises(ValueError, match="Truncated or invalid"):
+        DnaCompactSeqCompressor._start_coder(payload)
+
+
+def test_arithmetic_decoder_rejects_missing_lookahead_bits():
+    decoder = DnaCompactSeqCompressor._start_coder(bytes(4))
+    with pytest.raises(ValueError, match="Truncated"):
+        DnaCompactSeqCompressor._decode_coder_bit(decoder, 2048)
 
 
 @pytest.mark.parametrize("reference", [None, b"", b"acgt"])

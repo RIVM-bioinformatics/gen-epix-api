@@ -3,10 +3,11 @@
 ## Status
 
 Implementation is in progress. The `DnaCompactSeqCompressor` class contains
-framing and first-pass matching methods; contextual coding, the public codec
-API and seqdb integration are not yet implemented. DNA-COMPACT was selected for
-both modes; the user requested Python-only implementation, with a possible later
-Rust port, and asked to review and commit each step themselves.
+framing, first-pass matching and binary arithmetic-coding methods; contextual
+modelling, the public codec API and seqdb integration are not yet implemented.
+DNA-COMPACT was selected for both modes; the user requested Python-only
+implementation, with a possible later Rust port, and asked to review and
+commit each step themselves.
 
 The [implementation plan](plan.md) and [issue record](../LSP-4500.md) contain
 the requested scope. The user-supplied [DNA-COMPACT paper](DNA-COMPACT.pdf) is
@@ -144,6 +145,27 @@ tool. These internal records are not yet a serialized payload format.
 The reference search scans the full reference and has not been benchmarked;
 its performance and any reusable index remain to be evaluated.
 
+### Binary arithmetic coding
+
+The independent implementation uses an inclusive 32-bit interval initialized
+to `[0, 2^32 - 1]`. A bit probability is represented by an integer `p0` in
+`[1, 4095]`, with total 4,096. For interval width `w = high - low + 1`,
+the zero interval ends at `low + floor(w * p0 / 4096) - 1`; the one interval
+begins immediately afterwards. Renormalization uses the standard lower-half,
+upper-half and middle-half cases, emitting deferred opposite bits when the
+interval leaves the middle half.
+
+At termination, increment the deferred-bit count and emit zero if `low` is
+below `2^30`, or one otherwise, followed by the deferred opposite bits.
+Complete the last byte with zero bits, then append four zero bytes for decoder
+lookahead. Bits within each byte are most significant first. The decoder
+starts with the first 32 bits, uses the same interval updates, and requires
+the expected number of bits from its enclosing format. The frame checksum and
+future payload framing must detect truncation and extraneous data; the
+arithmetic decoder alone does not establish a canonical encoding. These are
+explicit choices where the paper does not specify a bitstream; the contextual
+model and payload layout are not yet finalized.
+
 ## Publications
 
 - Roy S, Maity DK, Mukhopadhyay A. A lossless reference-free sequence
@@ -171,16 +193,18 @@ its performance and any reusable index remain to be evaluated.
 
 ## Verification
 
-The framing and matching methods have focused unit tests, including a golden
-frame, reference and corruption checks, first-pass reconstruction, window
-boundaries, reverse complements and malformed records. The focused run passed
-51 tests with 100% measured line coverage for the class module. End-to-end
+The framing, matching and arithmetic-coding methods have focused unit tests,
+including golden frames and hand-calculated coding vectors, changing
+probabilities, reference and corruption checks, first-pass reconstruction,
+window boundaries, reverse complements and malformed records. The focused run
+passed 77 tests with 100% measured line coverage for the class module. End-to-end
 codec behaviour, performance benchmarks and seqdb integration have not yet
 been implemented or tested.
 
-The isolated curated non-E2E suite reported 8,467 passed, 183 skipped and one
+The isolated curated non-E2E suite reported 8,493 passed, 183 skipped and one
 failure: the existing `gen_epix.util`
-package lacks a docstring. The repository-wide format check also reported a
+package lacks a docstring. This run preceded two docstring-only edits in the
+arithmetic coder. The repository-wide format check also reported a
 missing final newline in `scripts/__init__.py`. Targeted Ruff, Pylint and mypy
-checks passed for the current matching implementation; Pylint's
+checks passed for the current implementation; Pylint's
 too-few-public-methods warning is suppressed until the public codec API exists.
