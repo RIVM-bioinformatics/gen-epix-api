@@ -11,13 +11,13 @@ from typing import NamedTuple
 class DnaCompactSeqCompressor:  # pylint: disable=too-few-public-methods
     """Encapsulate the independent DNA-COMPACT-based compressor.
 
-    Framing, first-pass matching and binary arithmetic coding are implemented;
-    compression and decompression are not yet available. The implementation is
-    based on Li P,
-    Wang S, Kim J, Xiong H, Ohno-Machado L, et al. (2013), DNA-COMPACT: DNA
-    COMpression Based on a Pattern-Aware Contextual Modeling Technique, PLoS
-    ONE 8(11), e80377, doi:10.1371/journal.pone.0080377. Its format is not
-    compatible with the original tool.
+    Framing, first-pass matching, contextual modelling and arithmetic coding
+    are implemented; compression and decompression are not yet available. The
+    implementation is based on Li P, Wang S, Kim J, Xiong H, Ohno-Machado L, et al. (2013),
+    DNA-COMPACT: DNA COMpression Based on a Pattern-Aware Contextual Modeling
+    Technique, PLoS ONE 8(11), e80377, doi:10.1371/journal.pone.0080377.
+
+    Its format is not compatible with the original tool.
     """
 
     _MAGIC = b"DNAC"
@@ -34,6 +34,23 @@ class DnaCompactSeqCompressor:  # pylint: disable=too-few-public-methods
     _CODER_QUARTER = 1 << 30
     _CODER_THREE_QUARTERS = 3 << 30
     _PROBABILITY_TOTAL = 4096
+    _CONTEXT_SLOTS = 4096
+    _CONTEXT_HISTORY_MASK = (1 << 128) - 1
+    _CONTEXT_MASKS = tuple(
+        (1 << (8 * order)) - 1 for order in (1, 2, 4, 6, 8, 10, 11, 12, 13, 14, 16)
+    ) + (
+        0x00F0F0F0,
+        0xF0F0F0F0,
+        0x00F8F8F8,
+        0xF8F8F8F8,
+        0x00E0E0E0,
+        0xE0E0E0E0,
+        0x00F0F0FE,
+        0xAAAAAAAA,
+        0xF00F00FA,
+        0xF000F0FD,
+        0xF0000F00,
+    )
 
     class _Frame(NamedTuple):
         """Represent a validated frame and its expected decoded content."""
@@ -75,6 +92,140 @@ class DnaCompactSeqCompressor:  # pylint: disable=too-few-public-methods
         bit_offset: int = 32
         low: int = 0
         high: int = (1 << 32) - 1
+
+    @dataclass
+    class _ContextModel:
+        """Hold independent adaptive state for a contextual bit model."""
+
+        zero_counts: list[int]
+        one_counts: list[int]
+        last_bits: bytearray
+        run_lengths: bytearray
+        estimates: list[int]
+        weights: list[int]
+        history: int = 0
+
+    class _ContextPrediction(NamedTuple):
+        """Capture a prediction and its context before observing a bit."""
+
+        probability_zero: int
+        slots: list[int]
+        features: list[int]
+
+    @classmethod
+    def _create_context_model(cls) -> DnaCompactSeqCompressor._ContextModel:
+        """Create a fresh context model with independent initialized state."""
+        size = len(cls._CONTEXT_MASKS) * cls._CONTEXT_SLOTS
+        return cls._ContextModel(
+            zero_counts=[1] * size,
+            one_counts=[1] * size,
+            last_bits=bytearray(size),
+            run_lengths=bytearray(size),
+            estimates=[2048] * size,
+            weights=[64] * (len(cls._CONTEXT_MASKS) * 3) + [0],
+        )
+
+    @staticmethod
+    def _divide_toward_zero(numerator: int, denominator: int) -> int:
+        """Divide signed integers toward zero when the denominator is positive."""
+        if numerator < 0:
+            return -((-numerator) // denominator)
+        return numerator // denominator
+
+    @classmethod
+    def _get_context_slot(cls, history: int, mask: int, context_index: int) -> int:
+        """Map one masked history to its bounded, context-specific slot."""
+        context = history & mask
+        folded = context
+        for shift in range(12, 128, 12):
+            folded ^= context >> shift
+        return context_index * cls._CONTEXT_SLOTS + (folded & (cls._CONTEXT_SLOTS - 1))
+
+    @classmethod
+    def _predict_context(
+        cls, model: DnaCompactSeqCompressor._ContextModel
+    ) -> DnaCompactSeqCompressor._ContextPrediction:
+        """Predict the next bit without changing the model state."""
+        slots: list[int] = []
+        features: list[int] = []
+        # TODO: The paper does not define the three map tables or collisions.
+        # These run, count and recency estimators are deterministic substitutes.
+        for context_index, mask in enumerate(cls._CONTEXT_MASKS):
+            slot = cls._get_context_slot(model.history, mask, context_index)
+            slots.append(slot)
+            last_bit = model.last_bits[slot]
+            run_length = model.run_lengths[slot]
+            if last_bit == 0:
+                run_probability = 2048
+            elif last_bit == 1:
+                run_probability = (run_length + 1) * 4096 // (run_length + 2)
+            else:
+                run_probability = 4096 // (run_length + 2)
+            count_probability = (
+                model.zero_counts[slot]
+                * 4096
+                // (model.zero_counts[slot] + model.one_counts[slot])
+            )
+            for probability in (
+                run_probability,
+                count_probability,
+                model.estimates[slot],
+            ):
+                features.append(max(1, min(4095, probability)) - 2048)
+
+        # TODO: The paper omits mixer initialization and update details. Use
+        # a fixed-point rational sigmoid and bounded online updates instead.
+        weighted_sum = sum(
+            model.weights[index] * feature for index, feature in enumerate(features)
+        )
+        # The final weight is the bias, not a feature coefficient.
+        score = model.weights[-1] + cls._divide_toward_zero(weighted_sum, 4096)
+        probability_zero = 2048 + cls._divide_toward_zero(
+            2048 * score, 8192 + abs(score)
+        )
+        return cls._ContextPrediction(
+            max(1, min(4095, probability_zero)), slots, features
+        )
+
+    @classmethod
+    def _update_context(
+        cls,
+        model: DnaCompactSeqCompressor._ContextModel,
+        prediction: DnaCompactSeqCompressor._ContextPrediction,
+        bit: int,
+    ) -> None:
+        """Update a model after coding the bit associated with its prediction.
+
+        Raises:
+            ValueError: If the observed bit is not an integer zero or one.
+        """
+        if not cls._is_nonnegative_integer(bit) or bit not in (0, 1):
+            raise ValueError("Context model requires an integer bit")
+        for slot in prediction.slots:
+            if bit == 0:
+                model.zero_counts[slot] += 1
+            else:
+                model.one_counts[slot] += 1
+            if model.zero_counts[slot] + model.one_counts[slot] >= 1024:
+                model.zero_counts[slot] = (model.zero_counts[slot] + 1) // 2
+                model.one_counts[slot] = (model.one_counts[slot] + 1) // 2
+            if model.last_bits[slot] == bit + 1:
+                model.run_lengths[slot] = min(255, model.run_lengths[slot] + 1)
+            else:
+                model.last_bits[slot] = bit + 1
+                model.run_lengths[slot] = 1
+            model.estimates[slot] = (7 * model.estimates[slot] + 4096 * (bit == 0)) // 8
+
+        error = 4096 * (bit == 0) - prediction.probability_zero
+        model.weights[-1] = max(
+            -32768, min(32768, model.weights[-1] + cls._divide_toward_zero(error, 128))
+        )
+        for index, feature in enumerate(prediction.features):
+            adjustment = cls._divide_toward_zero(error * feature, 4096 * 128)
+            model.weights[index] = max(
+                -32768, min(32768, model.weights[index] + adjustment)
+            )
+        model.history = ((model.history << 1) | bit) & cls._CONTEXT_HISTORY_MASK
 
     @classmethod
     def _validate_probability(cls, probability_zero: int) -> None:

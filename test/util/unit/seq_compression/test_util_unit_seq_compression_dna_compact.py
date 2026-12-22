@@ -13,6 +13,95 @@ EMPTY_FRAME = bytes.fromhex(
 )
 
 
+@pytest.mark.parametrize("bit,expected", [(0, 2181), (1, 1983)])
+def test_context_model_initial_and_second_predictions(bit, expected):
+    model = DnaCompactSeqCompressor._create_context_model()
+    prediction = DnaCompactSeqCompressor._predict_context(model)
+    assert prediction.probability_zero == 2048
+    DnaCompactSeqCompressor._update_context(model, prediction, bit)
+    assert DnaCompactSeqCompressor._predict_context(model).probability_zero == expected
+
+
+@pytest.mark.parametrize("bits,expected", [([0, 1], b"\x50"), ([1, 0], b"\x90")])
+def test_context_model_arithmetic_golden_vectors(bits, expected):
+    model = DnaCompactSeqCompressor._create_context_model()
+    encoder = DnaCompactSeqCompressor._Encoder()
+    for bit in bits:
+        prediction = DnaCompactSeqCompressor._predict_context(model)
+        DnaCompactSeqCompressor._encode_coder_bit(
+            encoder, bit, prediction.probability_zero
+        )
+        DnaCompactSeqCompressor._update_context(model, prediction, bit)
+    assert DnaCompactSeqCompressor._finish_coder(encoder) == expected + bytes(4)
+
+
+def test_context_model_instances_have_independent_state():
+    first = DnaCompactSeqCompressor._create_context_model()
+    second = DnaCompactSeqCompressor._create_context_model()
+    prediction = DnaCompactSeqCompressor._predict_context(first)
+    DnaCompactSeqCompressor._update_context(first, prediction, 0)
+    assert DnaCompactSeqCompressor._predict_context(second).probability_zero == 2048
+
+
+def test_context_model_rescales_counts_and_caps_runs():
+    model = DnaCompactSeqCompressor._create_context_model()
+    for _ in range(1022):
+        prediction = DnaCompactSeqCompressor._predict_context(model)
+        DnaCompactSeqCompressor._update_context(model, prediction, 0)
+    assert (model.zero_counts[0], model.one_counts[0]) == (512, 1)
+    assert model.run_lengths[0] == 255
+    prediction = DnaCompactSeqCompressor._predict_context(model)
+    DnaCompactSeqCompressor._update_context(model, prediction, 1)
+    assert (model.last_bits[0], model.run_lengths[0]) == (2, 1)
+
+
+@pytest.mark.parametrize("bit", [-1, 2, True, 0.0, None])
+def test_context_model_rejects_invalid_bits_without_changing_state(bit):
+    model = DnaCompactSeqCompressor._create_context_model()
+    prediction = DnaCompactSeqCompressor._predict_context(model)
+    with pytest.raises(ValueError, match="integer bit"):
+        DnaCompactSeqCompressor._update_context(model, prediction, bit)
+    assert DnaCompactSeqCompressor._predict_context(model) == prediction
+
+
+@pytest.mark.parametrize("numerator,expected", [(-5, -2), (-1, 0), (0, 0), (5, 2)])
+def test_context_model_signed_division_rounds_toward_zero(numerator, expected):
+    assert DnaCompactSeqCompressor._divide_toward_zero(numerator, 2) == expected
+
+
+@pytest.mark.parametrize(
+    "data", [b"", b"gattacanu", bytes(range(32)), bytes([255] * 24)]
+)
+def test_context_model_and_arithmetic_coder_round_trip(data):
+    bits = [(byte >> shift) & 1 for byte in data for shift in range(7, -1, -1)]
+    encoder = DnaCompactSeqCompressor._Encoder()
+    encoder_model = DnaCompactSeqCompressor._create_context_model()
+    probabilities = []
+    for bit in bits:
+        prediction = DnaCompactSeqCompressor._predict_context(encoder_model)
+        probabilities.append(prediction.probability_zero)
+        DnaCompactSeqCompressor._encode_coder_bit(
+            encoder, bit, prediction.probability_zero
+        )
+        DnaCompactSeqCompressor._update_context(encoder_model, prediction, bit)
+
+    decoder = DnaCompactSeqCompressor._start_coder(
+        DnaCompactSeqCompressor._finish_coder(encoder)
+    )
+    decoder_model = DnaCompactSeqCompressor._create_context_model()
+    decoded = []
+    for probability in probabilities:
+        prediction = DnaCompactSeqCompressor._predict_context(decoder_model)
+        assert prediction.probability_zero == probability
+        bit = DnaCompactSeqCompressor._decode_coder_bit(
+            decoder, prediction.probability_zero
+        )
+        DnaCompactSeqCompressor._update_context(decoder_model, prediction, bit)
+        decoded.append(bit)
+    assert decoded == bits
+    assert decoder_model.history == encoder_model.history
+
+
 @pytest.mark.parametrize(
     "bits,probabilities,expected",
     [

@@ -3,8 +3,8 @@
 ## Status
 
 Implementation is in progress. The `DnaCompactSeqCompressor` class contains
-framing, first-pass matching and binary arithmetic-coding methods; contextual
-modelling, the public codec API and seqdb integration are not yet implemented.
+framing, first-pass matching, contextual modelling and arithmetic-coding methods;
+the public codec API and seqdb integration are not yet implemented.
 DNA-COMPACT was selected for both modes; the user requested Python-only
 implementation, with a possible later Rust port, and asked to review and
 commit each step themselves.
@@ -166,6 +166,44 @@ arithmetic decoder alone does not establish a canonical encoding. These are
 explicit choices where the paper does not specify a bitstream; the contextual
 model and payload layout are not yet finalized.
 
+### Context model
+
+The independent model predicts each bit in order. It retains the last 128 bits,
+initially zero, and uses 11 sequential masks covering the last 1, 2, 4, 6, 8,
+10, 11, 12, 13, 14 and 16 bytes. The 11 additional masks from the paper are
+`00F0F0F0`, `F0F0F0F0`, `00F8F8F8`, `F8F8F8F8`, `00E0E0E0`,
+`E0E0E0E0`, `00F0F0FE`, `AAAAAAAA`, `F00F00FA`, `F000F0FD` and
+`F0000F00`. These operate on the least significant 32 history bits. Masked
+histories are folded by XORing their 12-bit chunks and selecting the low
+12 bits. Each mask owns 4,096 independent slots.
+
+Each slot starts with zero and one counts of one, no last bit or run, and a
+zero-probability estimate of 2,048 on a 4,096 scale. Its three predictions
+are: `(run+1)*4096/(run+2)` when the last bit was zero (or
+`4096/(run+2)` for one, with 2,048 when there is no run), the zero count
+times 4,096 divided by the total counts, and the stored estimate. These
+non-negative divisions round down; predictions are clamped to 1 through 4,095.
+After coding a bit, increment its count; when the total reaches 1,024, replace
+both counts with `(count+1)//2`. Update the last-bit run, capped at 255, and
+replace the estimate with `(7*estimate + 4096*(bit == 0))//8`.
+
+The 66 predictions become signed features by subtracting 2,048. All 66 weights
+start at 64; the bias starts at zero. Let `score` be the bias plus the sum of
+weight times feature divided by 4,096. The mixed zero probability is
+`2048 + 2048*score/(8192+abs(score))`, clamped to 1 through 4,095. Signed
+divisions in the mixer and its updates round toward zero. After coding, let
+`error = 4096*(bit == 0) - probability`; add `error/128` to the bias and
+`error*feature/(4096*128)` to each corresponding weight. Clamp both bias and
+weights to `[-32768, 32768]`, then shift the coded bit into the history.
+
+The run, stationary and nonstationary estimates, hash collisions, initial
+weights and adaptation are best guesses because the paper does not fully
+specify the lookup tables or training. The rational sigmoid approximates the
+paper's logistic mixer using deterministic integer arithmetic; it is not the
+original tool's logistic-regression implementation. State resets and the
+representation of symbols and records in a payload will be specified with the
+payload format. No compression or performance claim follows from these choices.
+
 ## Publications
 
 - Roy S, Maity DK, Mukhopadhyay A. A lossless reference-free sequence
@@ -193,18 +231,17 @@ model and payload layout are not yet finalized.
 
 ## Verification
 
-The framing, matching and arithmetic-coding methods have focused unit tests,
-including golden frames and hand-calculated coding vectors, changing
-probabilities, reference and corruption checks, first-pass reconstruction,
-window boundaries, reverse complements and malformed records. The focused run
-passed 77 tests with 100% measured line coverage for the class module. End-to-end
-codec behaviour, performance benchmarks and seqdb integration have not yet
-been implemented or tested.
+The framing, matching, context model and arithmetic-coding methods have focused
+unit tests, including golden frames and hand-calculated coding vectors, model
+adaptation, changing probabilities, reference and corruption checks,
+first-pass reconstruction, window boundaries, reverse complements and
+malformed records. The focused run passed 96 tests with 100% measured line
+coverage for the class module. End-to-end codec behaviour, performance
+benchmarks and seqdb integration have not yet been implemented or tested.
 
-The isolated curated non-E2E suite reported 8,493 passed, 183 skipped and one
+The isolated curated non-E2E suite reported 8,512 passed, 183 skipped and one
 failure: the existing `gen_epix.util`
-package lacks a docstring. This run preceded two docstring-only edits in the
-arithmetic coder. The repository-wide format check also reported a
+package lacks a docstring. The repository-wide format check also reported a
 missing final newline in `scripts/__init__.py`. Targeted Ruff, Pylint and mypy
 checks passed for the current implementation; Pylint's
 too-few-public-methods warning is suppressed until the public codec API exists.
