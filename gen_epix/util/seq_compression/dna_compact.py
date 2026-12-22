@@ -6,6 +6,7 @@ import hashlib
 import struct
 from dataclasses import dataclass, field
 from typing import NamedTuple
+from uuid import UUID
 
 
 class DnaCompactSeqCompressor:
@@ -62,6 +63,21 @@ class DnaCompactSeqCompressor:
         decoded_length: int
         decoded_digest: bytes
         payload: bytes
+        mode: int
+        reference_digest: bytes
+
+    class FrameInfo(NamedTuple):
+        """Represent unverified sequence metadata declared by a checked frame.
+
+        Attributes:
+            decoded_length: Declared decoded length in bytes.
+            sequence_id: Declared UUID derived from the sequence digest.
+            reference_id: Declared UUID of the normalized reference, or None.
+        """
+
+        decoded_length: int
+        sequence_id: UUID
+        reference_id: UUID | None
 
     class _Literal(NamedTuple):
         """Represent unmatched normalized sequence data."""
@@ -208,6 +224,41 @@ class DnaCompactSeqCompressor:
                 raise ValueError("Decoded sequence digest does not match the frame")
             decoded_sequences.append(decoded.decode("ascii"))
         return decoded_sequences
+
+    @classmethod
+    def inspect_frame(
+        cls, frame: bytes, max_decoded_length: int | None = None
+    ) -> DnaCompactSeqCompressor.FrameInfo:
+        """Inspect declared frame metadata without decoding its sequence.
+
+        This checks the frame structure and checksum, but not the payload,
+        decoded sequence, or reference identity. The returned metadata is
+        untrusted and must not replace full decompression before persistence.
+
+        Args:
+            frame: Complete versioned sequence frame.
+            max_decoded_length: Maximum declared decoded length, or None.
+
+        Returns:
+            Unverified metadata declared by the frame.
+
+        Raises:
+            TypeError: If the frame is not bytes.
+            ValueError: If the limit or frame is invalid.
+        """
+        if not isinstance(frame, bytes):
+            raise TypeError("Sequence frame must be bytes")
+        parsed = cls._inspect_frame(frame, max_decoded_length)
+        reference_id = (
+            UUID(bytes=parsed.reference_digest[:16])
+            if parsed.mode == cls._REFERENCE_BASED
+            else None
+        )
+        return cls.FrameInfo(
+            decoded_length=parsed.decoded_length,
+            sequence_id=UUID(bytes=parsed.decoded_digest[:16]),
+            reference_id=reference_id,
+        )
 
     @classmethod
     def _normalize_sequence(cls, sequence: str, filter_gaps: bool) -> bytes:
@@ -883,6 +934,26 @@ class DnaCompactSeqCompressor:
         Raises:
             ValueError: If the limit, frame or supplied reference is invalid.
         """
+        parsed = cls._inspect_frame(frame, max_decoded_length)
+        if parsed.mode == cls._REFERENCE_FREE:
+            if reference is not None:
+                raise ValueError("Reference supplied for reference-free sequence frame")
+        elif (
+            reference is None
+            or hashlib.sha256(reference).digest() != parsed.reference_digest
+        ):
+            raise ValueError("Missing or incorrect reference sequence")
+        return parsed
+
+    @classmethod
+    def _inspect_frame(
+        cls, frame: bytes, max_decoded_length: int | None
+    ) -> DnaCompactSeqCompressor._Frame:
+        """Check frame structure and checksum without verifying its content.
+
+        Raises:
+            ValueError: If the limit, frame structure or checksum is invalid.
+        """
         if max_decoded_length is not None and not cls._is_nonnegative_integer(
             max_decoded_length
         ):
@@ -909,11 +980,14 @@ class DnaCompactSeqCompressor:
         ):
             raise ValueError("Sequence frame checksum mismatch")
 
-        if mode == cls._REFERENCE_FREE:
-            if reference is not None or ref_digest != cls._ZERO_DIGEST:
-                raise ValueError("Reference supplied for reference-free sequence frame")
-        elif reference is None or hashlib.sha256(reference).digest() != ref_digest:
-            raise ValueError("Missing or incorrect reference sequence")
+        if mode == cls._REFERENCE_FREE and ref_digest != cls._ZERO_DIGEST:
+            raise ValueError(
+                "Invalid reference digest in reference-free sequence frame"
+            )
         return cls._Frame(
-            decoded_length, digest, frame[cls._HEADER.size : -cls._CHECKSUM_SIZE]
+            decoded_length,
+            digest,
+            frame[cls._HEADER.size : -cls._CHECKSUM_SIZE],
+            mode,
+            ref_digest,
         )

@@ -129,6 +129,12 @@ The frame checksum detects accidental corruption but is not authentication.
 The decoded sequence digest is checked after decoding; reference-based
 decoding checks the reference digest before using the payload.
 
+`DnaCompactSeqCompressor.inspect_frame` checks framing and checksum and exposes
+the declared decoded length, sequence ID and optional reference ID without a
+reference. It does not decode or validate the payload or authenticate the
+metadata. These values are untrusted until the frame is fully decompressed
+against its reference and the resulting sequence and contig hash are verified.
+
 ### First-pass matching
 
 The internal first pass represents unmatched runs as literals and exact

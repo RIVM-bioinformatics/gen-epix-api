@@ -46,6 +46,9 @@ permission to port the original source or guarantee original-tool compatibility.
   unchecked. Keep authorization in existing command policy phases and storage
   behind repository interfaces. Users prepare DNA-COMPACT-compressed data
   themselves; model construction and upload must not compress it server-side.
+  Reference-based contigs may be structurally validated before the reference is
+  available, but all persistence paths must resolve it and fully validate the
+  decoded sequence and contig hash before writing.
 - **Open decisions:** Confirm compatibility target and lawful source use;
   choose the deterministic numerical design and dependencies; specify
   reference mismatch detection and limits for malformed input; and settle the

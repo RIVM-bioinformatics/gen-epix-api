@@ -131,6 +131,43 @@ def test_reference_digest_stores_uuid_of_normalized_reference(reference):
     assert DnaCompactSeqCompressor.decompress([frame], reference.lower()) == ["acgt"]
 
 
+@pytest.mark.parametrize("reference", [None, "", "ACGTURYSWKMBDHVN"])
+def test_inspect_frame_returns_declared_ids_without_reference(reference):
+    frame = DnaCompactSeqCompressor.compress(["ACGTU"], reference)[0]
+    info = DnaCompactSeqCompressor.inspect_frame(frame, 5)
+
+    assert info.decoded_length == 5
+    assert info.sequence_id == str_to_uuid("acgtu")
+    assert info.reference_id == (
+        None if reference is None else str_to_uuid(reference.lower())
+    )
+
+
+def test_inspect_frame_does_not_claim_to_validate_payload():
+    frame = DnaCompactSeqCompressor._pack_frame(b"acgt", b"invalid", b"acgt")
+
+    info = DnaCompactSeqCompressor.inspect_frame(frame)
+
+    assert info.sequence_id == str_to_uuid("acgt")
+    assert info.reference_id == str_to_uuid("acgt")
+    with pytest.raises(ValueError):
+        DnaCompactSeqCompressor._decode_payload(b"invalid", 4, b"acgt")
+
+
+def test_inspect_frame_rejects_bad_type_limit_and_checksum():
+    frame = DnaCompactSeqCompressor.compress(["acgt"])[0]
+    with pytest.raises(TypeError, match="bytes"):
+        DnaCompactSeqCompressor.inspect_frame(bytearray(frame))
+    with pytest.raises(ValueError, match="non-negative integer"):
+        DnaCompactSeqCompressor.inspect_frame(frame, True)
+    with pytest.raises(ValueError, match="exceeds"):
+        DnaCompactSeqCompressor.inspect_frame(frame, 3)
+    corrupted = bytearray(frame)
+    corrupted[-1] ^= 1
+    with pytest.raises(ValueError, match="checksum"):
+        DnaCompactSeqCompressor.inspect_frame(bytes(corrupted))
+
+
 @pytest.mark.parametrize("digest_offset", [0, 16])
 def test_public_codec_rejects_tampered_reference_identity(digest_offset):
     frame = bytearray(DnaCompactSeqCompressor.compress(["acgt"], "acgt")[0])
