@@ -66,6 +66,8 @@ class FakeSeqSARepository(SeqSARepository):
     def __init__(self, session: FakeSession, mapper: Any | None = None) -> None:
         self.session = session
         self.mapper = mapper or IdentityMapper()
+        self._engine = session.bind  # type: ignore[assignment]
+        self._max_parameters_in_clause = self.DEFAULT_MAX_PARAMETERS_IN_CLAUSE
 
     def uow(self, **kwargs: Any) -> SAUnitOfWork:
         del kwargs
@@ -108,6 +110,20 @@ def create_repository(session: FakeSession) -> FakeSeqSARepository:
 
 def create_uow(session: FakeSession) -> SAUnitOfWork:
     return SAUnitOfWork(cast(Session, session))
+
+
+def record_in_clauses(
+    repository: FakeSeqSARepository, monkeypatch: Any
+) -> list[tuple[str, list[Any]]]:
+    """Record the column and values of each get_in_clause call of the repository."""
+    calls: list[tuple[str, list[Any]]] = []
+
+    def get_in_clause(session: Any, column: Any, values: Any) -> Any:
+        calls.append((column.key, list(values)))
+        return sa.true()
+
+    monkeypatch.setattr(repository, "get_in_clause", get_in_clause)
+    return calls
 
 
 def test_retrieve_seq_fasta_decodes_compressed_contig() -> None:
@@ -267,53 +283,37 @@ def test_retrieve_similar_profiles_returns_empty_without_sources() -> None:
     assert session.queries == []
 
 
-def test_retrieve_similar_profiles_uses_mssql_temp_table(monkeypatch: Any) -> None:
+def test_retrieve_similar_profiles_uses_in_clause_builder(monkeypatch: Any) -> None:
     source_id, matching_id = uuid4(), uuid4()
     distances = json.dumps({str(matching_id): 0})
     session = FakeSession(
         [[(uuid4(), enum.SeqDistanceFormat.PROFILE_DISTANCE_MAP, distances, None)]]
     )
-    session.bind.dialect.name = "mssql"
     repository = create_repository(session)
-    temp_tables: list[str] = []
-
-    def create_temp_table(*args: Any) -> sa.TableClause:
-        temp_tables.append(args[2])
-        return sa.table("requested_ids", sa.column(args[2]))
-
-    monkeypatch.setattr(
-        repository, "create_unique_values_temp_table", create_temp_table
-    )
+    in_clauses = record_in_clauses(repository, monkeypatch)
 
     result = repository.retrieve_similar_profiles(
         create_uow(session), uuid4(), [source_id], 0
     )
 
     assert result == [matching_id]
-    assert temp_tables == ["seq_profile_id"]
+    assert in_clauses == [("seq_profile_id", [source_id])]
 
 
-def test_iter_seq_distances_uses_mssql_temp_table(monkeypatch: Any) -> None:
+def test_iter_seq_distances_uses_in_clause_builder(monkeypatch: Any) -> None:
     distance = object()
     session = FakeSession([[(distance,)]])
-    session.bind.dialect.name = "mssql"
     repository = create_repository(session)
-    temp_tables: list[str] = []
+    in_clauses = record_in_clauses(repository, monkeypatch)
 
-    def create_temp_table(*args: Any) -> sa.TableClause:
-        temp_tables.append(args[2])
-        return sa.table("requested_ids", sa.column(args[2]))
-
-    monkeypatch.setattr(
-        repository, "create_unique_values_temp_table", create_temp_table
-    )
+    profile_id = uuid4()
 
     result = list(
-        repository.iter_seq_distances(create_uow(session), uuid4(), [uuid4()])
+        repository.iter_seq_distances(create_uow(session), uuid4(), [profile_id])
     )
 
     assert result == [distance]
-    assert temp_tables == ["seq_profile_id"]
+    assert in_clauses == [("seq_profile_id", [profile_id])]
 
 
 def test_iter_seq_distances_empty_filter_does_not_query() -> None:
@@ -433,29 +433,22 @@ def test_get_profiles_without_seq_distance_applies_limit() -> None:
     assert "LIMIT" in str(session.queries[0]).upper()
 
 
-def test_get_profiles_without_seq_distance_uses_mssql_temp_table(
+def test_get_profiles_without_seq_distance_uses_in_clause_builder(
     monkeypatch: Any,
 ) -> None:
     profile = object()
     session = FakeSession([[(profile,)]])
-    session.bind.dialect.name = "mssql"
     repository = create_repository(session)
-    temp_tables: list[str] = []
+    in_clauses = record_in_clauses(repository, monkeypatch)
 
-    def create_temp_table(*args: Any) -> sa.TableClause:
-        temp_tables.append(args[2])
-        return sa.table("requested_ids", sa.column(args[2]))
-
-    monkeypatch.setattr(
-        repository, "create_unique_values_temp_table", create_temp_table
-    )
+    protocol_id = uuid4()
 
     result = repository.get_profiles_without_seq_distance(
-        create_uow(session), uuid4(), [uuid4()]
+        create_uow(session), uuid4(), [protocol_id]
     )
 
     assert result == [profile]
-    assert temp_tables == ["protocol_id"]
+    assert in_clauses == [("protocol_id", [protocol_id])]
 
 
 def test_get_profiles_by_protocol_ids_returns_empty_without_ids() -> None:
@@ -466,25 +459,18 @@ def test_get_profiles_by_protocol_ids_returns_empty_without_ids() -> None:
     assert session.queries == []
 
 
-def test_get_profiles_by_protocol_ids_uses_mssql_temp_table(monkeypatch: Any) -> None:
+def test_get_profiles_by_protocol_ids_uses_in_clause_builder(monkeypatch: Any) -> None:
     profile = object()
     session = FakeSession([[(profile,)]])
-    session.bind.dialect.name = "mssql"
     repository = create_repository(session)
-    temp_tables: list[str] = []
+    in_clauses = record_in_clauses(repository, monkeypatch)
 
-    def create_temp_table(*args: Any) -> sa.TableClause:
-        temp_tables.append(args[2])
-        return sa.table("requested_ids", sa.column(args[2]))
+    protocol_id = uuid4()
 
-    monkeypatch.setattr(
-        repository, "create_unique_values_temp_table", create_temp_table
-    )
-
-    result = repository.get_profiles_by_protocol_ids(create_uow(session), [uuid4()])
+    result = repository.get_profiles_by_protocol_ids(create_uow(session), [protocol_id])
 
     assert result == [profile]
-    assert temp_tables == ["protocol_id"]
+    assert in_clauses == [("protocol_id", [protocol_id])]
 
 
 def test_get_profiles_by_protocol_ids_uses_in_filter_for_sqlite() -> None:

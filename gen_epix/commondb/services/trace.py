@@ -19,11 +19,6 @@ from gen_epix.filter import UuidSetFilter
 
 _UPSERT_OPERATIONS = frozenset({CrudOperation.UPSERT_ONE, CrudOperation.UPSERT_SOME})
 
-# The number of IDs per read. A read by ID filter is one IN over all its IDs, and
-# SQL Server refuses a statement with more than 2100 parameters. Equal to the SQL
-# repository's default for its own reads by ID.
-MAX_IDS_PER_READ = 1000
-
 
 def read_by_ids(
     service: BaseService[Any],
@@ -32,10 +27,9 @@ def read_by_ids(
     model_class: type[Model],
     obj_ids: Iterable[UUID],
 ) -> list[Model]:
-    """Read the objects with the given IDs that exist, in chunks of IDs.
+    """Read the objects with the given IDs that exist.
 
-    Every chunk is read in the given unit of work, so in one transaction. Unlike a
-    READ_SOME, an ID that does not exist is not an error: it is left out.
+    Unlike a READ_SOME, an ID that does not exist is not an error: it is left out.
 
     Args:
         service: The service of the app that holds `model_class`.
@@ -50,19 +44,16 @@ def read_by_ids(
     assert model_class.ENTITY is not None
     id_field_name = model_class.ENTITY.id_field_name
     assert id_field_name is not None
-    unique_ids = list(dict.fromkeys(obj_ids))
-    objs: list[Model] = []
-    for chunk_start in range(0, len(unique_ids), MAX_IDS_PER_READ):
-        chunk_ids = unique_ids[chunk_start : chunk_start + MAX_IDS_PER_READ]
-        objs.extend(
-            service.repository.crud(
-                uow,
-                user_id,
-                model_class,
-                CrudOperation.READ_ALL,
-                filter=UuidSetFilter(key=id_field_name, members=frozenset(chunk_ids)),
-            )
-        )
+    unique_ids = frozenset(obj_ids)
+    if not unique_ids:
+        return []
+    objs: list[Model] = service.repository.crud(
+        uow,
+        user_id,
+        model_class,
+        CrudOperation.READ_ALL,
+        filter=UuidSetFilter(key=id_field_name, members=unique_ids),
+    )
     return objs
 
 

@@ -355,6 +355,26 @@ sense).
   re-raising.
 - `repositories/sa/util.py` maps Python / Pydantic types to SQLAlchemy column
   types automatically (including dialect-specific UTC timestamp handling).
+- Every `IN` over a list of values that a caller supplies is built with
+  `SARepository.get_in_clause(session, column, values)`, never with
+  `column.in_(values)` directly. That includes the set filters and the reads,
+  existence checks and deletes by ID list. SQL Server refuses a statement with
+  more than 2100 parameters, SQLite one with more than 32766, and a plain `IN`
+  binds one parameter per value. The IN clauses of one statement may bind up to
+  `max_parameter_batch_size` values (default 2000); a filter shares that budget
+  among its set filters, smallest first, after two parameters for each other
+  leaf filter. A list that does not fit goes into a temporary table, and the
+  clause becomes `column IN (SELECT v FROM <table>)`. That clause is valid
+  anywhere in a statement (AND, OR, NOT, LIMIT, DELETE), and SQL Server plans it
+  as a join even under NOT or OR. On SQL Server the `#in_…` table is filled with
+  one `INSERT … SELECT … FROM OPENJSON(?)`, on SQLite with one executemany. The
+  table's column has the compared column's type, without a maximum length for
+  strings; values it cannot hold, such as a fractional number for an integer
+  column, are left out, as they cannot match any row. The table is dropped when
+  its connection returns to the pool. Lists that fit are a plain `IN`.
+- The INs of the case statistics query in `casedb/repositories/case_sa.py` are
+  plain `IN`s: they are over the data collections of the case type, not over a
+  caller's list, and stay far below the limit.
 
 ### Unit of Work (`unit_of_work.py`)
 

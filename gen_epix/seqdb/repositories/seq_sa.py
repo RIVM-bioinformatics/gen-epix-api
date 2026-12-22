@@ -84,7 +84,7 @@ class SeqSARepository(SARepository, BaseSeqRepository):
                     id_field_name = "internal_id"
                 id_field = getattr(sa_model_class, id_field_name)  # type: ignore[attr-defined]
                 stmt: sa.Select = sa.select(sa_model_class).where(
-                    id_field.in_(sample_id_set)
+                    self.get_in_clause(uow.session, id_field, sample_id_set)
                 )
                 mapper = self.get_mapper(model_class)
                 objs_by_sample = db[model_class]
@@ -147,7 +147,9 @@ class SeqSARepository(SARepository, BaseSeqRepository):
         self.raise_on_duplicate_ids(seq_ids)
         assert isinstance(uow, SAUnitOfWork)
         mapper = self.get_mapper(model.Seq)
-        stmt = sa.select(sa_model.Seq).where(sa_model.Seq.id.in_(seq_ids))
+        stmt = sa.select(sa_model.Seq).where(
+            self.get_in_clause(uow.session, sa_model.Seq.id, seq_ids)
+        )
         result = uow.session.execute(stmt)
         for row in result:
             seq: model.Seq = mapper.load(row[0])  # type: ignore[assignment]
@@ -181,22 +183,12 @@ class SeqSARepository(SARepository, BaseSeqRepository):
             seq_distance_model.format,
             seq_distance_model.content,
             seq_distance_model.content2,
-        ).where(seq_distance_model.protocol_id == protocol_id)
-        if uow.session.get_bind().dialect.name == "mssql":
-            col_type = sa_model.SeqDistance.__table__.c["seq_profile_id"].type
-            temp_table = self.create_unique_values_temp_table(
-                uow.session,
-                sa_model.SeqDistance.metadata,
-                "seq_profile_id",
-                col_type,
-                profile_ids,
-            )
-            stmt = stmt.join(
-                temp_table,
-                seq_distance_model.seq_profile_id == temp_table.c.seq_profile_id,
-            )
-        else:
-            stmt = stmt.where(seq_distance_model.seq_profile_id.in_(profile_ids))
+        ).where(
+            seq_distance_model.protocol_id == protocol_id,
+            self.get_in_clause(
+                uow.session, seq_distance_model.seq_profile_id, profile_ids
+            ),
+        )
         result_iterator = uow.session.execute(stmt)
         matching_profile_ids: set[UUID] = set()
         for row in result_iterator:
@@ -226,22 +218,12 @@ class SeqSARepository(SARepository, BaseSeqRepository):
         )
         if profile_ids is not None:
             if not profile_ids:
-                return  # IN() with empty list is invalid SQL Server syntax
-            if uow.session.get_bind().dialect.name == "mssql":
-                col_type = sa_model.SeqDistance.__table__.c["seq_profile_id"].type
-                temp_table = self.create_unique_values_temp_table(
-                    uow.session,
-                    sa_model.SeqDistance.metadata,
-                    "seq_profile_id",
-                    col_type,
-                    profile_ids,
+                return
+            stmt = stmt.where(
+                self.get_in_clause(
+                    uow.session, sa_model.SeqDistance.seq_profile_id, profile_ids
                 )
-                stmt = stmt.join(
-                    temp_table,
-                    sa_model.SeqDistance.seq_profile_id == temp_table.c.seq_profile_id,
-                )
-            else:
-                stmt = stmt.where(sa_model.SeqDistance.seq_profile_id.in_(profile_ids))
+            )
         mapper = self.get_mapper(model.SeqDistance)
         result_iterator = uow.session.execute(stmt)
         for row in result_iterator:
@@ -340,26 +322,12 @@ class SeqSARepository(SARepository, BaseSeqRepository):
             .where(sa_model.SeqDistance.seq_profile_id == sa_model.SeqProfile.id)
             .where(sa_model.SeqDistance.protocol_id == distance_protocol_id)
         )
-        stmt = sa.select(sa_model.SeqProfile).where(not_exists)
-        if uow.session.get_bind().dialect.name == "mssql":
-            # IN() on uniqueidentifier FK columns raises ODBC 07002 regardless
-            # of list size — use a temp-table JOIN instead.
-            col_type = sa_model.SeqProfile.__table__.c["protocol_id"].type
-            temp_table = self.create_unique_values_temp_table(
-                uow.session,
-                sa_model.SeqProfile.metadata,
-                "protocol_id",
-                col_type,
-                seq_profile_protocol_ids,
-            )
-            stmt = stmt.join(
-                temp_table,
-                sa_model.SeqProfile.protocol_id == temp_table.c.protocol_id,
-            )
-        else:
-            stmt = stmt.where(
-                sa_model.SeqProfile.protocol_id.in_(seq_profile_protocol_ids)
-            )
+        stmt = sa.select(sa_model.SeqProfile).where(
+            not_exists,
+            self.get_in_clause(
+                uow.session, sa_model.SeqProfile.protocol_id, seq_profile_protocol_ids
+            ),
+        )
         if limit is not None:
             stmt = stmt.limit(limit)
         mapper = self.get_mapper(model.SeqProfile)
@@ -377,22 +345,11 @@ class SeqSARepository(SARepository, BaseSeqRepository):
         if not protocol_ids:
             return []
         assert isinstance(uow, SAUnitOfWork)
-        stmt = sa.select(sa_model.SeqProfile)
-        if uow.session.get_bind().dialect.name == "mssql":
-            col_type = sa_model.SeqProfile.__table__.c["protocol_id"].type
-            temp_table = self.create_unique_values_temp_table(
-                uow.session,
-                sa_model.SeqProfile.metadata,
-                "protocol_id",
-                col_type,
-                protocol_ids,
+        stmt = sa.select(sa_model.SeqProfile).where(
+            self.get_in_clause(
+                uow.session, sa_model.SeqProfile.protocol_id, protocol_ids
             )
-            stmt = stmt.join(
-                temp_table,
-                sa_model.SeqProfile.protocol_id == temp_table.c.protocol_id,
-            )
-        else:
-            stmt = stmt.where(sa_model.SeqProfile.protocol_id.in_(protocol_ids))
+        )
         mapper = self.get_mapper(model.SeqProfile)
         result: list[model.SeqProfile] = []
         for row in uow.session.execute(stmt):
@@ -424,10 +381,10 @@ class SeqSARepository(SARepository, BaseSeqRepository):
             ),
             else_=sa_model.SeqProfile.qc_result_machine,
         )
+        assert isinstance(uow, SAUnitOfWork)
         stmt = sa.select(sa_model.SeqProfile.id).where(
-            (sa_model.SeqProfile.id.in_(seq_profile_ids))
+            self.get_in_clause(uow.session, sa_model.SeqProfile.id, seq_profile_ids)
             & effective_qc_result.in_(allowed_qc_results)
         )
-        assert isinstance(uow, SAUnitOfWork)
         retval: list[UUID] = uow.session.execute(stmt).scalars().all()  # type: ignore[assignment]
         return retval
