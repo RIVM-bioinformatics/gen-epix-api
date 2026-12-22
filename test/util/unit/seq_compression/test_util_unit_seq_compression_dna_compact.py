@@ -3,6 +3,7 @@ import random
 
 import pytest
 
+from gen_epix.util import str_to_uuid
 from gen_epix.util.seq_compression import DnaCompactSeqCompressor
 
 EMPTY_FRAME = bytes.fromhex(
@@ -119,6 +120,26 @@ def test_public_codec_rejects_missing_or_wrong_reference(reference):
     frames = DnaCompactSeqCompressor.compress(["ACGT"], "ACGT")
     with pytest.raises(ValueError, match="reference"):
         DnaCompactSeqCompressor.decompress(frames, reference, max_decoded_length=4)
+
+
+@pytest.mark.parametrize("reference", ["", "ACGTURYSWKMBDHVN"])
+def test_reference_digest_stores_uuid_of_normalized_reference(reference):
+    frame = DnaCompactSeqCompressor.compress(["acgt"], reference)[0]
+    reference_digest = DnaCompactSeqCompressor._HEADER.unpack_from(frame)[-1]
+
+    assert reference_digest[:16] == str_to_uuid(reference.lower()).bytes
+    assert DnaCompactSeqCompressor.decompress([frame], reference.lower()) == ["acgt"]
+
+
+@pytest.mark.parametrize("digest_offset", [0, 16])
+def test_public_codec_rejects_tampered_reference_identity(digest_offset):
+    frame = bytearray(DnaCompactSeqCompressor.compress(["acgt"], "acgt")[0])
+    reference_digest_offset = DnaCompactSeqCompressor._HEADER.size - 32
+    frame[reference_digest_offset + digest_offset] ^= 1
+    frame[-32:] = hashlib.sha256(frame[:-32]).digest()
+
+    with pytest.raises(ValueError, match="reference"):
+        DnaCompactSeqCompressor.decompress([bytes(frame)], "ACGT")
 
 
 def test_public_codec_rejects_reference_for_reference_free_frames():

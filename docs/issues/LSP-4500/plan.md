@@ -44,7 +44,8 @@ permission to port the original source or guarantee original-tool compatibility.
   contains contigs. Model-time validation and later upload-time reference lookup
   need an explicit handoff so reference-dependent data is not accepted
   unchecked. Keep authorization in existing command policy phases and storage
-  behind repository interfaces.
+  behind repository interfaces. Users prepare DNA-COMPACT-compressed data
+  themselves; model construction and upload must not compress it server-side.
 - **Open decisions:** Confirm compatibility target and lawful source use;
   choose the deterministic numerical design and dependencies; specify
   reference mismatch detection and limits for malformed input; and settle the
@@ -80,9 +81,10 @@ permission to port the original source or guarantee original-tool compatibility.
 
 3. **Sequence models and persistence.** Add compressed formats and format
    sets, the nullable `Seq.ref_seq_id` relationship and migration, conversion
-   helpers, and contig compression/decompression validation. Check decoded
+   helpers, and compressed-contig validation. Check decoded
    length and the sequence-derived contig hash. Preserve existing formats and
-   backend parity across DICT, SA_SQLITE and SA_SQL.
+   backend parity across DICT, SA_SQLITE and SA_SQL. Do not compress uncompressed
+   contigs during model construction or upload.
 
 4. **Upload integration.** Add `ref_seq_code` to `SeqForUpload` and resolve it
    using the existing code-resolution mechanism. Integrate the agreed

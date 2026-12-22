@@ -119,6 +119,12 @@ The header is followed by the payload and a 32-byte SHA-256 digest of the
 header and payload. The payload encoding and its decoder parameters are
 specified below.
 
+For a reference-based frame, the first 16 bytes of the reference digest equal
+`str_to_uuid(normalized_reference).bytes`, matching the sequence-derived
+`RefSeq` ID. The remaining 16 bytes retain the rest of the SHA-256 digest.
+Decoding verifies the entire digest, including the reference ID; the reference
+is normalized to lowercase first.
+
 The frame checksum detects accidental corruption but is not authentication.
 The decoded sequence digest is checked after decoding; reference-based
 decoding checks the reference digest before using the payload.
@@ -281,11 +287,11 @@ The framing, matching, context model, arithmetic-coding and payload methods
 have focused unit tests, including golden frames and hand-calculated coding vectors, model
 adaptation, changing probabilities, reference and corruption checks,
 first-pass reconstruction, window boundaries, reverse complements and
-malformed records. The focused run passed 161 tests with 100% measured line
+malformed records. The focused run passed 165 tests with 100% measured line
 coverage for the class module. Performance benchmarks and seqdb integration
 have not yet been implemented or tested.
 
-The isolated curated non-E2E suite reported 8,577 passed, 183 skipped and one
+The isolated curated non-E2E suite reported 8,581 passed, 183 skipped and one
 failure: the existing `gen_epix.util`
 package lacks a docstring. The repository-wide format check also reported a
 missing final newline in `scripts/__init__.py`. Targeted Ruff, Pylint and mypy
