@@ -129,6 +129,50 @@ def test_reference_free_dna_compact_upload_and_direct_crud(
         assert "".join(fasta).endswith(sequence.lower() + "\n")
 
 
+def test_reference_free_dna_compact_conversion(
+    env: SeqdbTestClient, ref_data: SeqUploadRefData
+) -> None:
+    sequence = "ACGTURYSWKMBDHVN"
+    sample = create_sample_for_upload(ref_data)
+    sample.seqs = [
+        model.SeqForUpload(
+            protocol_id=ref_data.assembly_protocol_id,
+            contigs=[model.Contig(seq=sequence)],
+        )
+    ]
+    result = _upload(env, [sample])
+    assert result.status == EtlStatus.CREATED
+    assert result.samples[0].seqs
+    seq_id = result.samples[0].seqs[0].id
+    assert seq_id is not None
+    user = env.get_root_user()
+    initial: model.Seq = env.app.handle(
+        command.SeqCrudCommand(
+            user=user, operation=CrudOperation.READ_ONE, obj_ids=seq_id
+        )
+    )
+
+    for source, target in [
+        (enum.SeqFormat.STR_DNA, enum.SeqFormat.DNA_COMPACT_B64),
+        (enum.SeqFormat.DNA_COMPACT_B64, enum.SeqFormat.STR_DNA_GZB64),
+    ]:
+        converted_ids = env.app.handle(
+            command.ConvertSeqFormatCommand(
+                user=user, seq_ids=[seq_id], from_format=source, to_format=target
+            )
+        )
+        assert converted_ids == [seq_id]
+        stored: model.Seq = env.app.handle(
+            command.SeqCrudCommand(
+                user=user, operation=CrudOperation.READ_ONE, obj_ids=seq_id
+            )
+        )
+        assert stored.seq_hash == initial.seq_hash
+        assert stored.contigs[0].id == initial.contigs[0].id
+        assert stored.contigs[0].seq_format == target
+        assert stored.contigs[0].get_nucleotide_seq() == sequence.lower()
+
+
 def test_read_set_may_reference_its_protocol_by_code(
     env: SeqdbTestClient, ref_data: SeqUploadRefData
 ) -> None:

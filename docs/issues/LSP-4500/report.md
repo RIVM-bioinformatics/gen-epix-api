@@ -5,8 +5,8 @@
 Implementation is in progress. The `DnaCompactSeqCodec` class contains
 framing, first-pass matching, contextual modelling, arithmetic coding, payload
 serialization and the public codec API. Seqdb supports reference-free
-base64-encoded `DNA_COMPACT_B64` contigs and FASTA retrieval; reference-based
-contigs and format conversion remain to be implemented. DNA-COMPACT was selected for
+base64-encoded `DNA_COMPACT_B64` contigs, FASTA retrieval and reference-free
+format conversion; reference-based contigs remain to be implemented. DNA-COMPACT was selected for
 both modes; the user requested Python-only
 implementation, with a possible later Rust port, and asked to review and
 commit each step themselves.

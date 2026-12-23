@@ -257,15 +257,15 @@ class BaseSeq(Model):
         """
         seq_hash = self.id
         orig_seq = self.seq
-        if self.seq_format in enum.SeqFormatSet.REF_FREE.value:
-            computed_length, computed_seq_hash = self._get_dna_sequence_metadata(
-                orig_seq
-            )
-        elif self.seq_format == enum.SeqFormat.DNA_COMPACT_B64:
+        if self.seq_format == enum.SeqFormat.DNA_COMPACT_B64:
             decoded_seq = self._decode_dna_compact_sequence()
             computed_length, computed_seq_hash = (
                 len(decoded_seq),
                 self.get_seq_hash(decoded_seq),
+            )
+        elif self.seq_format in enum.SeqFormatSet.REF_FREE.value:
+            computed_length, computed_seq_hash = self._get_dna_sequence_metadata(
+                orig_seq
             )
         elif self.seq_format == enum.SeqFormat.NEXTCLADE:
             computed_length, computed_seq_hash = self._get_nextclade_sequence_metadata(

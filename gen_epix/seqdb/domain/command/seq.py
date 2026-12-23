@@ -368,6 +368,13 @@ class ConvertSeqFormatCommand(Command):
     @model_validator(mode="after")
     def _validate_formats(self) -> Self:
         """Require a supported, same-family DNA representation conversion."""
+        if (
+            self.from_format not in enum.SeqFormatSet.REF_FREE.value
+            or self.to_format not in enum.SeqFormatSet.REF_FREE.value
+        ):
+            raise ValueError(
+                "Only reference-free DNA sequence formats can be converted"
+            )
         if (self.from_format in enum.SeqFormatSet.SUPPORTS_GAPS.value) != (
             self.to_format in enum.SeqFormatSet.SUPPORTS_GAPS.value
         ):

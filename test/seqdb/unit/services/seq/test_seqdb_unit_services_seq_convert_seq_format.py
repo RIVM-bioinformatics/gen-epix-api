@@ -14,6 +14,7 @@ from gen_epix.seqdb.domain.model.seq.base import encode_ascii_as_gzip_base64
 from gen_epix.seqdb.services.seq.convert_seq_format import (
     seq_service_convert_seq_format,
 )
+from gen_epix.util import compress_seqs_with_dna_compact_base64
 
 
 class TrackingUnitOfWork(BaseUnitOfWork):
@@ -56,7 +57,7 @@ class SequenceRepository:
         assert model_class is model.Seq
         if operation == CrudOperation.READ_SOME:
             assert obj_ids is not None
-            return [self.seqs[seq_id].model_copy(deep=True) for seq_id in obj_ids]
+            return [self.seqs[seq_id].model_copy() for seq_id in obj_ids]
         if operation == CrudOperation.UPDATE_SOME:
             assert objs is not None
             self.update_called = True
@@ -70,21 +71,19 @@ class SequenceRepository:
 
 def create_seq(sequence: str, seq_format: enum.SeqFormat) -> model.Seq:
     """Create a sequence aggregate containing one contig."""
+    if seq_format == enum.SeqFormat.DNA_COMPACT_B64:
+        content = compress_seqs_with_dna_compact_base64([sequence])[0]
+    elif seq_format in enum.SeqFormatSet.GZIP_BASE64.value:
+        content = encode_ascii_as_gzip_base64(sequence)
+    else:
+        content = sequence
     return model.Seq(  # type: ignore[call-arg]
         id=uuid4(),
         sample_id=uuid4(),
         code=f"seq-{uuid4()}",
         contigs=[
             model.Contig(
-                seq=(
-                    encode_ascii_as_gzip_base64(sequence)
-                    if seq_format
-                    in {
-                        enum.SeqFormat.STR_DNA_GZB64,
-                        enum.SeqFormat.STR_DNA_INCL_GAP_GZB64,
-                    }
-                    else sequence
-                ),
+                seq=content,
                 seq_format=seq_format,
             )
         ],
@@ -98,13 +97,17 @@ def create_seq(sequence: str, seq_format: enum.SeqFormat) -> model.Seq:
         (enum.SeqFormat.STR_DNA_GZB64, enum.SeqFormat.STR_DNA),
         (enum.SeqFormat.STR_DNA_INCL_GAP, enum.SeqFormat.STR_DNA_INCL_GAP_GZB64),
         (enum.SeqFormat.STR_DNA_INCL_GAP_GZB64, enum.SeqFormat.STR_DNA_INCL_GAP),
+        (enum.SeqFormat.STR_DNA, enum.SeqFormat.DNA_COMPACT_B64),
+        (enum.SeqFormat.STR_DNA_GZB64, enum.SeqFormat.DNA_COMPACT_B64),
+        (enum.SeqFormat.DNA_COMPACT_B64, enum.SeqFormat.STR_DNA),
+        (enum.SeqFormat.DNA_COMPACT_B64, enum.SeqFormat.STR_DNA_GZB64),
     ],
 )
 def test_convert_seq_format_all_supported_directions(
     from_format: enum.SeqFormat, to_format: enum.SeqFormat
 ) -> None:
     """Convert each supported direction without changing sequence identity."""
-    sequence = "ATCGATCG"
+    sequence = "ACGTURYSWKMBDHVN"
     if from_format in {
         enum.SeqFormat.STR_DNA_INCL_GAP,
         enum.SeqFormat.STR_DNA_INCL_GAP_GZB64,
@@ -197,6 +200,30 @@ def test_convert_seq_format_validates_batch_before_updating() -> None:
         repository.seqs[second.id].contigs[0].seq_format == enum.SeqFormat.STR_DNA_GZB64
     )
     assert repository.uow_instance.commits == 0
+    assert repository.uow_instance.rollbacks == 1
+
+
+def test_convert_seq_format_does_not_mutate_stored_contigs_on_decode_failure() -> None:
+    first = create_seq("ACGTU", enum.SeqFormat.DNA_COMPACT_B64)
+    second = create_seq("TGCA", enum.SeqFormat.DNA_COMPACT_B64)
+    second.contigs[0].seq = "invalid!"
+    original = first.contigs[0].seq
+    repository = SequenceRepository([first, second])
+    command_ = command.ConvertSeqFormatCommand(
+        seq_ids=[first.id, second.id],  # type: ignore[list-item]
+        from_format=enum.SeqFormat.DNA_COMPACT_B64,
+        to_format=enum.SeqFormat.STR_DNA,
+    )
+
+    with pytest.raises(ValueError):
+        seq_service_convert_seq_format(
+            SimpleNamespace(repository=repository),
+            command_,  # type: ignore[arg-type]
+        )
+
+    assert first.contigs[0].seq == original
+    assert first.contigs[0].seq_format == enum.SeqFormat.DNA_COMPACT_B64
+    assert not repository.update_called
     assert repository.uow_instance.rollbacks == 1
 
 

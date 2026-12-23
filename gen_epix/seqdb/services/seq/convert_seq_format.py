@@ -3,9 +3,10 @@
 from uuid import UUID
 
 from gen_epix.fastapp.enum import CrudOperation
-from gen_epix.seqdb.domain import command, model
+from gen_epix.seqdb.domain import command, enum, model
 from gen_epix.seqdb.domain.model.seq.base import encode_ascii_as_gzip_base64
 from gen_epix.seqdb.domain.service import BaseSeqService
+from gen_epix.util import compress_seqs_with_dna_compact_base64
 
 
 def seq_service_convert_seq_format(
@@ -28,8 +29,8 @@ def seq_service_convert_seq_format(
             CrudOperation.READ_SOME,
             obj_ids=cmd.seq_ids,
         )
+        seqs = [seq.model_copy(deep=True) for seq in seqs]
 
-        # Validate all contigs before performing any conversion
         for seq in seqs:
             for contig in seq.contigs:
                 if contig.seq_format != cmd.from_format:
@@ -40,11 +41,21 @@ def seq_service_convert_seq_format(
                     )
 
                 nucleotide_seq = contig.get_nucleotide_seq()
-                if cmd.to_format in model.enum.SeqFormatSet.GZIP_BASE64.value:
-                    nucleotide_seq = encode_ascii_as_gzip_base64(nucleotide_seq)
+                if cmd.to_format in enum.SeqFormatSet.UNCOMPRESSED.value:
+                    encoded_seq = nucleotide_seq
+                elif cmd.to_format in enum.SeqFormatSet.GZIP_BASE64.value:
+                    encoded_seq = encode_ascii_as_gzip_base64(nucleotide_seq)
+                elif cmd.to_format == enum.SeqFormat.DNA_COMPACT_B64:
+                    # TODO: add ref seq from cmd, once it is supported
+                    encoded_seq = compress_seqs_with_dna_compact_base64(
+                        [nucleotide_seq]
+                    )[0]
+                else:
+                    raise ValueError(
+                        f"Unsupported target sequence format: {cmd.to_format}"
+                    )
 
-                # modify the contig in place instead of creating a new contig object
-                contig.seq = nucleotide_seq
+                contig.seq = encoded_seq
                 contig.seq_format = cmd.to_format
 
         updated_ids: list[UUID] = self.repository.crud(

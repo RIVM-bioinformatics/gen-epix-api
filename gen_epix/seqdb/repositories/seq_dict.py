@@ -216,12 +216,15 @@ class SeqDictRepository(DictRepository, BaseSeqRepository):
         ]
         maximum_modified_timestamp: datetime | None = None
         for seq_distance in df.values():
-            if seq_distance.protocol_id == protocol_id:
-                if seq_distance.modified_at is not None and (
+            if (
+                seq_distance.protocol_id == protocol_id
+                and seq_distance.modified_at is not None
+                and (
                     maximum_modified_timestamp is None
                     or seq_distance.modified_at > maximum_modified_timestamp
-                ):
-                    maximum_modified_timestamp = seq_distance.modified_at
+                )
+            ):
+                maximum_modified_timestamp = seq_distance.modified_at
         return maximum_modified_timestamp
 
     def update_some_seq_distance_content(

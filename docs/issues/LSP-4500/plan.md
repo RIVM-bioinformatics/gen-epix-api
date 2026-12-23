@@ -1,7 +1,7 @@
 # LSP-4500 implementation plan
 
 **Status:** Implementation in progress. The user reviews and commits each
-increment; the current increment covers reference-free contigs.
+increment; reference-free contigs and conversion are implemented.
 
 ## Goal and scope
 
@@ -91,7 +91,8 @@ permission to port the original source or guarantee original-tool compatibility.
 
    The initial `DNA_COMPACT_B64` format accepts only reference-free, base64-encoded
    frames, fully decodes them during model validation, and supports FASTA
-   retrieval. The conversion command does not yet support this format.
+   retrieval.    The conversion command supports this format for gapless reference-free
+   sequences.
    Reference-based frames remain disabled until all write paths resolve and
    verify their reference. The future `ref_seq_id` integration must also handle
    legacy pickled DICT sequences without the field and existing SQLite files;
