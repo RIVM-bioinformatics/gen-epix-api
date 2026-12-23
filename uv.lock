@@ -882,7 +882,7 @@ dev = [
     { name = "pytest" },
     { name = "pytest-asyncio" },
     { name = "pytest-dependency", specifier = "==0.6.*" },
-    { name = "pytest-gremlins", specifier = "==1.17.1" },
+    { name = "pytest-gremlins", specifier = "==1.18.0" },
     { name = "pytest-mock", specifier = "==3.17.*" },
     { name = "pytest-xdist" },
     { name = "ruff", specifier = "==0.17.*" },
@@ -2052,15 +2052,15 @@ sdist = { url = "https://files.pythonhosted.org/packages/c2/ea/84509533e0f647796
 
 [[package]]
 name = "pytest-gremlins"
-version = "1.17.1"
+version = "1.18.0"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "coverage" },
     { name = "pytest" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/c0/55/94340c5fead6f9bbf1ec0c53ea4a1e2289cdda8bfef4948aa693434584fc/pytest_gremlins-1.17.1.tar.gz", hash = "sha256:38af21fad521cf231b1fa327461e75419da898164c10cd17f77737407b5b766e", size = 4941227, upload-time = "2026-12-21T03:29:11.351Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/6e/6f/05f3a28955c178c02379272718ffe1fda0a30aa777433903f7e6761786a6/pytest_gremlins-1.18.0.tar.gz", hash = "sha256:1b33096a67ac320425b7223b671464b95cb42e5fabe7c9f76ef4204687c8b5f0", size = 4987886, upload-time = "2026-12-22T17:46:51.81Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/83/56/2eb07d3540c57881b3006934e9290e2ff7839df2b13c855bda32f6fce1b6/pytest_gremlins-1.17.1-py3-none-any.whl", hash = "sha256:86847f0aa92194281865f9bf2e28ca9b11d6437b3c1a2773be9468e638b7c958", size = 278467, upload-time = "2026-12-21T03:29:09.969Z" },
+    { url = "https://files.pythonhosted.org/packages/ea/4c/2dd79a47f342ebb81ddcfa2c42b28cfb868ce3c82aa5513a681a79f17e11/pytest_gremlins-1.18.0-py3-none-any.whl", hash = "sha256:b822f7a24b690b465cbccdbdfa79a20a26d2e7063f3221271c572ab5f8e12e1e", size = 279404, upload-time = "2026-12-22T17:46:50.037Z" },
 ]
 
 [[package]]
