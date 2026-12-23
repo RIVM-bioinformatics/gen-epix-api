@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import hashlib
+import operator
 import struct
 from dataclasses import dataclass, field
 from typing import NamedTuple
@@ -310,8 +311,10 @@ class DnaCompactSeqCodec:
         """Map one masked history to its bounded, context-specific slot."""
         context = history & mask
         folded = context
-        for shift in range(12, 128, 12):
-            folded ^= context >> shift
+        folded ^= folded >> 12
+        folded ^= folded >> 24
+        folded ^= folded >> 48
+        folded ^= folded >> 96
         return context_index * cls._CONTEXT_SLOTS + (folded & (cls._CONTEXT_SLOTS - 1))
 
     @classmethod
@@ -344,13 +347,15 @@ class DnaCompactSeqCodec:
                 count_probability,
                 model.estimates[slot],
             ):
-                features.append(max(1, min(4095, probability)) - 2048)
+                if probability < 1:
+                    probability = 1
+                elif probability > 4095:
+                    probability = 4095
+                features.append(probability - 2048)
 
         # TODO: The paper omits mixer initialization and update details. Use
         # a fixed-point rational sigmoid and bounded online updates instead.
-        weighted_sum = sum(
-            model.weights[index] * feature for index, feature in enumerate(features)
-        )
+        weighted_sum = sum(map(operator.mul, model.weights, features))
         # The final weight is the bias, not a feature coefficient.
         score = model.weights[-1] + cls._divide_toward_zero(weighted_sum, 4096)
         probability_zero = 2048 + cls._divide_toward_zero(
@@ -394,10 +399,15 @@ class DnaCompactSeqCodec:
             -32768, min(32768, model.weights[-1] + cls._divide_toward_zero(error, 128))
         )
         for index, feature in enumerate(prediction.features):
-            adjustment = cls._divide_toward_zero(error * feature, 4096 * 128)
-            model.weights[index] = max(
-                -32768, min(32768, model.weights[index] + adjustment)
-            )
+            product = error * feature
+            # Divide by 4096 * 128 toward zero, including negative products.
+            adjustment = product >> 19 if product >= 0 else -((-product) >> 19)
+            weight = model.weights[index] + adjustment
+            if weight < -32768:
+                weight = -32768
+            elif weight > 32768:
+                weight = 32768
+            model.weights[index] = weight
         model.history = ((model.history << 1) | bit) & cls._CONTEXT_HISTORY_MASK
 
     @classmethod

@@ -319,6 +319,23 @@ def test_payload_encoder_rejects_invalid_records(record):
         DnaCompactSeqCodec._encode_payload([record])
 
 
+@pytest.mark.parametrize(
+    "history",
+    [0, 1, 1 << 127, (1 << 128) - 1, 0x123456789ABCDEF123456789ABCDEF],
+)
+def test_context_slot_folds_all_history_chunks(history: int) -> None:
+    """Compare context slots with independently folded history chunks."""
+    for index, mask in enumerate(DnaCompactSeqCodec._CONTEXT_MASKS):
+        context = history & mask
+        expected = 0
+        while context:
+            expected ^= context % 4096
+            context //= 4096
+        assert DnaCompactSeqCodec._get_context_slot(history, mask, index) == (
+            index * 4096 + expected
+        )
+
+
 @pytest.mark.parametrize("bit,expected", [(0, 2181), (1, 1983)])
 def test_context_model_initial_and_second_predictions(bit, expected):
     model = DnaCompactSeqCodec._create_context_model()
@@ -326,6 +343,48 @@ def test_context_model_initial_and_second_predictions(bit, expected):
     assert prediction.probability_zero == 2048
     DnaCompactSeqCodec._update_context(model, prediction, bit)
     assert DnaCompactSeqCodec._predict_context(model).probability_zero == expected
+
+
+@pytest.mark.parametrize(
+    "estimate,expected",
+    [(-1, -2047), (0, -2047), (1, -2047), (4095, 2047), (4096, 2047)],
+)
+def test_context_prediction_clamps_feature_bounds(estimate: int, expected: int) -> None:
+    """Clamp prediction features at both supported bounds."""
+    model = DnaCompactSeqCodec._create_context_model()
+    model.estimates[0] = estimate
+    prediction = DnaCompactSeqCodec._predict_context(model)
+    assert prediction.features[2] == expected
+
+
+@pytest.mark.parametrize(
+    "weight,feature,expected",
+    [(32768, 524288, 32768), (-32768, -524288, -32768), (0, 524288, 4095)],
+)
+def test_context_update_clamps_weight_bounds(
+    weight: int, feature: int, expected: int
+) -> None:
+    """Clamp updated weights at both supported bounds."""
+    model = DnaCompactSeqCodec._create_context_model()
+    model.weights[0] = weight
+    prediction = DnaCompactSeqCodec._ContextPrediction(1, [], [feature])
+    DnaCompactSeqCodec._update_context(model, prediction, 0)
+    assert model.weights[0] == expected
+
+
+@pytest.mark.parametrize(
+    "feature,expected",
+    [(255, 0), (256, 1), (257, 1), (-255, 0), (-256, -1), (-257, -1)],
+)
+def test_context_update_rounds_weight_adjustments_toward_zero(
+    feature: int, expected: int
+) -> None:
+    """Round positive and negative weight adjustments toward zero."""
+    model = DnaCompactSeqCodec._create_context_model()
+    model.weights[0] = 0
+    prediction = DnaCompactSeqCodec._ContextPrediction(2048, [], [feature])
+    DnaCompactSeqCodec._update_context(model, prediction, 0)
+    assert model.weights[0] == expected
 
 
 @pytest.mark.parametrize("bits,expected", [([0, 1], b"\x50"), ([1, 0], b"\x90")])

@@ -48,6 +48,49 @@ the sole implementation source. The user subsequently chose the
 `DnaCompactSeqCodec` name. The decisions below supersede conflicting class-name,
 source-port and compatibility gates in the issue record.
 
+## Context-model profiling
+
+The supplied Pyinstrument profile recorded 45.03 s for reference-free and
+10.44 s for reference-based round trips; context prediction accounted for
+32.63 s and updates for 20.00 s across both tests. The current benchmark uses
+the reduced configuration in the test module: a 1,000-base reference,
+5 samples and 2 contigs per sample. It is not a full-scale benchmark.
+
+Each comparison below uses the mean of two successive profile runs with
+CPython 3.14.7 on the same machine and the same reduced data. Times are the
+sum of the two test call durations, including profiling and data generation;
+HTML rendering is excluded. No other benchmark was run concurrently. Timing
+variation is substantial, so the reductions are indicative rather than a
+statistical guarantee.
+
+| Step | Change | Before | After | Time reduction |
+|---|---|---:|---:|---:|
+| 1 | Fold context slots with successive XOR shifts | 29.19 s | 27.68 s | 1.51 s (5.2%) |
+| 2 | Clamp prediction features with conditional comparisons | 27.68 s | 23.20 s | 4.48 s (16.2%) |
+| 3 | Clamp updated weights with conditional comparisons | 23.20 s | 20.39 s | 2.81 s (12.1%) |
+| 4 | Use a signed shift for weight adjustment | 20.39 s | 19.24 s | 1.15 s (5.6%) |
+| 5 | Use a C-level map for the weighted sum | 19.24 s | 15.23 s | 4.01 s (20.8%) |
+| 6 | Cache prediction model fields locally (rejected) | 15.23 s | 17.15 s | -1.92 s (-12.6%) |
+
+For step 1, reference-free means changed from 23.22 s to 21.72 s, and
+reference-based means from 5.97 s to 5.96 s. The profiled inclusive slot
+calculation changed from 3.68 s to 1.75 s. All 175 codec unit tests passed,
+and aggregate digests of the encoded frames for both benchmark modes matched
+the pre-change frames exactly. After step 2, reference-free averaged 18.00 s
+and reference-based 5.20 s; prediction time fell from 15.59 s to 11.16 s.
+The same unit tests and encoded-frame digest comparisons passed.
+After step 3, reference-free averaged 15.98 s and reference-based 4.41 s;
+context update time fell from 10.70 s to 6.87 s. All 183 codec unit tests
+passed, including clamp-boundary checks, and both frame digests still matched.
+After step 4, reference-free averaged 15.06 s and reference-based 4.19 s;
+context update time fell from 6.87 s to 4.45 s. All 189 codec unit tests
+passed, including signed rounding checks, and frame digests still matched.
+After step 5, reference-free averaged 12.03 s and reference-based 3.20 s.
+All 189 codec unit tests passed and the frame digests still matched.
+Step 6 did not meet the 1% improvement threshold and was reverted. Due to
+timing variability, this result does not establish that field caching is
+intrinsically slower.
+
 ## Algorithm comparison
 
 Reference-free methods use the target sequence alone. Reference-based methods
