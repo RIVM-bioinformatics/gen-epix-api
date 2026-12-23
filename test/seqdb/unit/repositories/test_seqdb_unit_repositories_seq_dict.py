@@ -54,9 +54,17 @@ def create_distance(
     )
 
 
-def test_retrieve_seq_fasta_decodes_compressed_contig() -> None:
-    sequence = "AT-CGATCG"
-    seq = create_seq(sequence, enum.SeqFormat.STR_DNA_INCL_GAP_GZB64)
+@pytest.mark.parametrize(
+    ("sequence", "seq_format"),
+    [
+        ("AT-CGATCG", enum.SeqFormat.STR_DNA_INCL_GAP_GZB64),
+        ("ACGTURYSWKMBDHVN", enum.SeqFormat.DNA_COMPACT_B64),
+    ],
+)
+def test_retrieve_seq_fasta_decodes_compressed_contig(
+    sequence: str, seq_format: enum.SeqFormat
+) -> None:
+    seq = create_seq(sequence, seq_format)
     repository = SeqDictRepository(
         entities=[model.Seq.ENTITY],
         db={model.Seq: {seq.id: seq}},

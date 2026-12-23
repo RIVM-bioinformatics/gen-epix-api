@@ -47,7 +47,7 @@ class TimestampFactory(Enum):
     """Encapsulates timestamp-generation strategies used by seqdb models."""
 
     DATETIME_NOW = partial(
-        datetime.datetime.now, tz=datetime.timezone.utc
+        datetime.datetime.now, tz=datetime.UTC
     )  # lambda function not used to avoid unnecessary-lambda-assignment flag
 
 
@@ -336,28 +336,44 @@ class SeqFormat(IntEnumWithJsonSchemaMixin, IntEnum):
     STR_DNA_INCL_GAP_GZB64 = (
         6  # Gzip+base64 string of IUPAC DNA characters including gaps
     )
+    DNA_COMPACT_B64 = 7  # Base64-encoded reference-free DNA-COMPACT frame
 
 
 class SeqFormatSet(Enum):
     """Encapsulates sequence formats grouped by their content and representation."""
 
-    DNA_AS_STR = frozenset(
+    UNCOMPRESSED = frozenset(
+        {
+            SeqFormat.STR_DNA,
+            SeqFormat.STR_DNA_INCL_GAP,
+        }
+    )
+
+    REF_FREE = frozenset(
         {
             SeqFormat.STR_DNA,
             SeqFormat.STR_DNA_INCL_GAP,
             SeqFormat.STR_DNA_GZB64,
             SeqFormat.STR_DNA_INCL_GAP_GZB64,
+            SeqFormat.DNA_COMPACT_B64,
         }
     )
-    GAP = frozenset(
+    REF_FREE_COMPRESSED = frozenset(
         {
-            SeqFormat.STR_DNA_INCL_GAP,
+            SeqFormat.STR_DNA_GZB64,
+            SeqFormat.STR_DNA_INCL_GAP_GZB64,
+            SeqFormat.DNA_COMPACT_B64,
+        }
+    )
+    GZIP_BASE64 = frozenset(
+        {
+            SeqFormat.STR_DNA_GZB64,
             SeqFormat.STR_DNA_INCL_GAP_GZB64,
         }
     )
-    DNA_AS_STR_GZB64 = frozenset(
+    SUPPORTS_GAPS = frozenset(
         {
-            SeqFormat.STR_DNA_GZB64,
+            SeqFormat.STR_DNA_INCL_GAP,
             SeqFormat.STR_DNA_INCL_GAP_GZB64,
         }
     )

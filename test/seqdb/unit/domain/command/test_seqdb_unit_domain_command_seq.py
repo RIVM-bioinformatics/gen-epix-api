@@ -63,6 +63,8 @@ def test_sample_ids_schema_description(command_class: type) -> None:
     [
         (SeqFormat.STR_DNA, SeqFormat.STR_DNA_INCL_GAP),
         (SeqFormat.HASH_ONLY, SeqFormat.STR_DNA),
+        (SeqFormat.DNA_COMPACT_B64, SeqFormat.STR_DNA),
+        (SeqFormat.STR_DNA, SeqFormat.DNA_COMPACT_B64),
     ],
 )
 def test_convert_seq_format_rejects_invalid_format_pairs(

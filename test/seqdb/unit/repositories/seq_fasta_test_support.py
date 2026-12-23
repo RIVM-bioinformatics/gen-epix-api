@@ -1,19 +1,19 @@
+import base64
 from uuid import UUID, uuid4
 
 from gen_epix.seqdb.domain import enum, model
 from gen_epix.seqdb.domain.model.seq.base import encode_ascii_as_gzip_base64
+from gen_epix.util.seq_codec import DnaCompactSeqCodec
 
 
 def create_seq(sequence: str, seq_format: enum.SeqFormat) -> model.Seq:
-    stored_sequence = (
-        encode_ascii_as_gzip_base64(sequence)
-        if seq_format
-        in {
-            enum.SeqFormat.STR_DNA_GZB64,
-            enum.SeqFormat.STR_DNA_INCL_GAP_GZB64,
-        }
-        else sequence
-    )
+    if seq_format == enum.SeqFormat.DNA_COMPACT_B64:
+        frame = DnaCompactSeqCodec.compress([sequence])[0]
+        stored_sequence = base64.b64encode(frame).decode("ascii")
+    elif seq_format in enum.SeqFormatSet.GZIP_BASE64.value:
+        stored_sequence = encode_ascii_as_gzip_base64(sequence)
+    else:
+        stored_sequence = sequence
     return model.Seq(  # type: ignore[call-arg]
         id=uuid4(),
         sample_id=uuid4(),

@@ -2260,13 +2260,13 @@
         "justMyCode": true
 },
 {
-        "name": "test.util.unit.seq_compression",
+        "name": "test.util.unit.seq_codec",
         "type": "debugpy",
         "request": "launch",
         "program": "run.py",
         "args": [
                 "run_test",
-                "test${pathSeparator}util${pathSeparator}unit${pathSeparator}seq_compression"
+                "test${pathSeparator}util${pathSeparator}unit${pathSeparator}seq_codec"
         ],
         "console": "integratedTerminal",
         "justMyCode": true

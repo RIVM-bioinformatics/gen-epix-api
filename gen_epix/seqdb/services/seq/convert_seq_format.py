@@ -40,7 +40,7 @@ def seq_service_convert_seq_format(
                     )
 
                 nucleotide_seq = contig.get_nucleotide_seq()
-                if cmd.to_format in model.enum.SeqFormatSet.DNA_AS_STR_GZB64.value:
+                if cmd.to_format in model.enum.SeqFormatSet.GZIP_BASE64.value:
                     nucleotide_seq = encode_ascii_as_gzip_base64(nucleotide_seq)
 
                 # modify the contig in place instead of creating a new contig object

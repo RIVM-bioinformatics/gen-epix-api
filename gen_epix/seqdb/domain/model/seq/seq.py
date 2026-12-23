@@ -256,26 +256,27 @@ class Seq(Model, HasSampleMixin, QualityMixin):
 
     @field_validator("contigs", mode="before")
     @classmethod
-    def _validate_contigs(cls, value: list[Contig] | str) -> list[Contig]:
+    def _validate_contigs(
+        cls, value: list[Contig | dict[str, Any]] | str
+    ) -> list[Contig]:
         """Normalize JSON contigs and reject duplicate contig identifiers."""
+        contigs: list[Contig]
         if isinstance(value, str):
-            value = [Contig.model_validate(x) for x in json.loads(value)]
+            # Convert json list of dict objects to Contig model instances
+            contigs = [Contig.model_validate(x) for x in json.loads(value)]
         elif isinstance(value, list):
-            # Convert dict objects to Contig model instances if needed
-            converted_value = []
-            for item in value:
-                if isinstance(item, dict):
-                    converted_value.append(Contig.model_validate(item))
-                else:
-                    converted_value.append(item)
-            value = converted_value
+            contigs = [
+                Contig.model_validate(x) if isinstance(x, dict) else x for x in value
+            ]
+        else:
+            raise ValueError("Contigs must be a list or a JSON-encoded list")
         # Check for duplicate contig sequences
         seen_hashes = set()
-        for contig in value:
+        for contig in contigs:
             if contig.id in seen_hashes:
                 raise ValueError(f"Duplicate contig with hash/id {contig.id} found")
             seen_hashes.add(contig.id)
-        return value
+        return contigs
 
     @model_validator(mode="after")
     def _validate_state(self) -> Self:
@@ -345,11 +346,7 @@ def _apply_nextclade_substitutions(seq: list[str], substitutions: str | None) ->
         mutated_nucleotide = substitution[-1].lower()
         if seq[position - 1] != reference_nucleotide:
             raise ValueError(
-                "Provided reference sequence does not match with reference positions encoded in substitutions at position {:d}: {:s} provided, found {:s}".format(
-                    position,
-                    seq[position - 1].upper(),
-                    reference_nucleotide.upper(),
-                )
+                f"Provided reference sequence does not match with reference positions encoded in substitutions at position {position:d}: {seq[position - 1].upper():s} provided, found {reference_nucleotide.upper():s}"
             )
         seq[position - 1] = mutated_nucleotide.lower()
 

@@ -1,5 +1,6 @@
 """Check sample uploads directly and over HTTP on DICT and SQLite."""
 
+import base64
 import json
 from typing import Any
 from uuid import UUID, uuid4
@@ -11,6 +12,7 @@ from gen_epix.commondb.domain.model import IdentifierForUpload, IdentifierIssuer
 from gen_epix.etl.enum import EtlStatus
 from gen_epix.fastapp.enum import CrudOperation
 from gen_epix.seqdb.domain import command, enum, model
+from gen_epix.util import DnaCompactSeqCodec
 from test.seqdb.integration.upload_samples.ref_data import (
     SeqUploadRefData,
     create_sample_for_upload,
@@ -73,6 +75,58 @@ def test_new_sample_with_read_set_and_seq(
     assert result.samples[0].seqs is not None
     assert result.samples[0].read_sets[0].id is not None
     assert result.samples[0].seqs[0].id is not None
+
+
+def test_reference_free_dna_compact_upload_and_direct_crud(
+    env: SeqdbTestClient, ref_data: SeqUploadRefData
+) -> None:
+    sequence = "ACGTURYSWKMBDHVN"
+    encoded = base64.b64encode(DnaCompactSeqCodec.compress([sequence])[0]).decode(
+        "ascii"
+    )
+    sample = create_sample_for_upload(ref_data)
+    sample.seqs = [
+        model.SeqForUpload(
+            protocol_id=ref_data.assembly_protocol_id,
+            contigs=[
+                model.Contig(seq=encoded, seq_format=enum.SeqFormat.DNA_COMPACT_B64)
+            ],
+        )
+    ]
+
+    result = _upload(env, [sample])
+    assert result.status == EtlStatus.CREATED
+    assert result.samples[0].id is not None
+    assert result.samples[0].seqs is not None
+    uploaded_id = result.samples[0].seqs[0].id
+    assert uploaded_id is not None
+    user = env.get_root_user()
+    direct_seq: model.Seq = env.app.handle(
+        command.SeqCrudCommand(
+            user=user,
+            operation=CrudOperation.CREATE_ONE,
+            objs=model.Seq(
+                sample_id=result.samples[0].id,
+                contigs=[
+                    model.Contig(seq=encoded, seq_format=enum.SeqFormat.DNA_COMPACT_B64)
+                ],
+            ),
+        )
+    )
+    assert direct_seq.id is not None
+
+    for seq_id in (uploaded_id, direct_seq.id):
+        stored: model.Seq = env.app.handle(
+            command.SeqCrudCommand(
+                user=user, operation=CrudOperation.READ_ONE, obj_ids=seq_id
+            )
+        )
+        assert stored.contigs[0].seq == encoded
+        assert stored.contigs[0].get_nucleotide_seq() == sequence.lower()
+        fasta = env.app.handle(
+            command.RetrieveSeqFastaCommand(user=user, seq_ids=[seq_id], wrap=0)
+        )
+        assert "".join(fasta).endswith(sequence.lower() + "\n")
 
 
 def test_read_set_may_reference_its_protocol_by_code(

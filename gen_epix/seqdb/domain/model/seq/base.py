@@ -6,7 +6,6 @@ import gzip
 import hashlib
 import json
 import typing
-import uuid
 import zlib
 from enum import IntEnum
 from typing import Annotated, Any, ClassVar, Self
@@ -25,11 +24,7 @@ from gen_epix.commondb.domain.model import Model, validate_int_enum_value
 from gen_epix.fastapp.domain.entity import Entity
 from gen_epix.seqdb.domain import enum
 from gen_epix.seqdb.domain.literal import NEXTCLADE_REQUIRED_SEQ_KEYS
-
-
-def str_uuid4() -> str:
-    """Return a newly generated UUID4 as text."""
-    return str(uuid.uuid4())
+from gen_epix.util import decompress_dna_compact_base64_seqs
 
 
 def encode_ascii_as_gzip_base64(value: str) -> str:
@@ -95,7 +90,7 @@ class ContentMixin[FormatType: IntEnum]:
 
     @field_validator("format", mode="before")
     @classmethod
-    def _validate_format(cls, value: str | int | float | FormatType) -> FormatType:
+    def _validate_format(cls, value: str | float | FormatType) -> FormatType:
         """Convert the supplied value to the content format enum used by the subclass."""
         if cls._FORMAT_TYPE_CLASS is None:
             for base in getattr(cls, "__orig_bases__", []):  # type: ignore[unreachable]
@@ -159,7 +154,7 @@ class QualityMixin:
     @field_validator("qc_result_machine", "qc_result_human", mode="before")
     @classmethod
     def _validate_qc_result(
-        cls, value: str | int | float | enum.QualityControlResult | None
+        cls, value: str | float | enum.QualityControlResult | None
     ) -> enum.QualityControlResult:
         """Convert a supplied quality result, defaulting missing values to pending."""
         if value is None:
@@ -219,9 +214,10 @@ class BaseSeq(Model):
     128 bits of the SHA256 hash of the lower case sequence.
 
     Model validation: Converts string format names to enum members, normalizes DNA
-    sequence casing, decodes gzip+base64 input for validation, and re-encodes
-    compressed representations for storage. It derives verifiable sequence hashes
-    and lengths and rejects inconsistent or unsupported representations.
+    sequence casing, decodes gzip+base64 and reference-free DNA-COMPACT input for
+    validation, and re-encodes gzip representations for storage. It derives
+    verifiable sequence hashes and lengths and rejects inconsistent or unsupported
+    representations.
     """
 
     ENTITY: ClassVar = Entity(
@@ -245,7 +241,7 @@ class BaseSeq(Model):
     @field_validator("seq_format", mode="before")
     @classmethod
     def _validate_seq_format(
-        cls, value: str | int | float | enum.SeqFormat
+        cls, value: str | float | enum.SeqFormat
     ) -> enum.SeqFormat:
         """Convert a supplied value to a supported sequence representation format."""
         return validate_int_enum_value(enum.SeqFormat, value)  # type: ignore[return-value]
@@ -261,9 +257,15 @@ class BaseSeq(Model):
         """
         seq_hash = self.id
         orig_seq = self.seq
-        if self.seq_format in enum.SeqFormatSet.DNA_AS_STR.value:
+        if self.seq_format in enum.SeqFormatSet.REF_FREE.value:
             computed_length, computed_seq_hash = self._get_dna_sequence_metadata(
                 orig_seq
+            )
+        elif self.seq_format == enum.SeqFormat.DNA_COMPACT_B64:
+            decoded_seq = self._decode_dna_compact_sequence()
+            computed_length, computed_seq_hash = (
+                len(decoded_seq),
+                self.get_seq_hash(decoded_seq),
             )
         elif self.seq_format == enum.SeqFormat.NEXTCLADE:
             computed_length, computed_seq_hash = self._get_nextclade_sequence_metadata(
@@ -284,10 +286,10 @@ class BaseSeq(Model):
         """Normalize, validate, and hash a plain or compressed DNA sequence."""
         alphabet = (
             enum.SeqAlphabet.DNA_INCL_AMBIGUOUS_AND_GAP
-            if self.seq_format in enum.SeqFormatSet.GAP.value
+            if self.seq_format in enum.SeqFormatSet.SUPPORTS_GAPS.value
             else enum.SeqAlphabet.DNA_INCL_AMBIGUOUS
         )
-        if self.seq_format in enum.SeqFormatSet.DNA_AS_STR_GZB64.value:
+        if self.seq_format in enum.SeqFormatSet.GZIP_BASE64.value:
             # Decode compressed sequence when possible; plain input is compressed below.
             compress_seq = False
             try:
@@ -298,7 +300,7 @@ class BaseSeq(Model):
             seq = uncompressed_seq.lower()
             if not compress_seq and seq != uncompressed_seq:
                 compress_seq = True
-        elif self.seq_format in enum.SeqFormatSet.DNA_AS_STR.value:
+        elif self.seq_format in enum.SeqFormatSet.UNCOMPRESSED.value:
             seq = orig_seq.lower()
             compress_seq = False
         else:
@@ -311,9 +313,23 @@ class BaseSeq(Model):
         if compress_seq:
             # Compress (again) only when needed for performance.
             self.seq = encode_ascii_as_gzip_base64(seq)
-        elif self.seq_format not in enum.SeqFormatSet.DNA_AS_STR_GZB64.value:
+        elif self.seq_format not in enum.SeqFormatSet.GZIP_BASE64.value:
             self.seq = seq
         return len(seq), self.get_seq_hash(seq)
+
+    def _decode_dna_compact_sequence(self) -> str:
+        """Decode a base64 reference-free frame and validate its integrity.
+
+        Raises:
+            ValueError: If the base64 data or sequence frame is invalid.
+        """
+        try:
+            decompressed_seqs = decompress_dna_compact_base64_seqs(
+                [self.seq], max_decoded_length=self.length or None
+            )
+            return decompressed_seqs[0]
+        except (UnicodeEncodeError, binascii.Error) as error:
+            raise ValueError("Invalid base64-encoded DNA-COMPACT frame") from error
 
     def _get_nextclade_sequence_metadata(
         self, orig_seq: str, seq_hash: UUID | None
@@ -397,11 +413,17 @@ class BaseSeq(Model):
             NotImplementedError: If the sequence format or required NextClade features
                 cannot yet be converted.
         """
-        if self.seq_format in enum.SeqFormatSet.DNA_AS_STR.value:
-            if self.seq_format in enum.SeqFormatSet.DNA_AS_STR_GZB64.value:
-                return decode_ascii_from_gzip_base64(self.seq)
+        if self.seq_format in enum.SeqFormatSet.UNCOMPRESSED.value:
             return self.seq
-        elif self.seq_format == enum.SeqFormat.NEXTCLADE:
+        if self.seq_format in enum.SeqFormatSet.GZIP_BASE64.value:
+            return decode_ascii_from_gzip_base64(self.seq)
+        if self.seq_format == enum.SeqFormat.DNA_COMPACT_B64:
+            decompressed_seqs = decompress_dna_compact_base64_seqs(
+                [self.seq], max_decoded_length=self.length or None
+            )
+            return decompressed_seqs[0]
+        if self.seq_format == enum.SeqFormat.NEXTCLADE:
+            # TODO: move to NextCladeSeqCodec in util
             if ref_seq_str is None:
                 raise ValueError(
                     "Reference sequence string must be provided to get the nucleotide sequence for NEXTCLADE format"

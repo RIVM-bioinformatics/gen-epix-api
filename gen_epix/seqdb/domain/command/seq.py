@@ -355,6 +355,7 @@ class ConvertSeqFormatCommand(Command):
     to_format: enum.SeqFormat = Field(
         description="The target DNA representation format for all contigs.",
     )
+    # TODO: Add optional to_ref_seq_id to support conversions relative to a reference sequence
 
     @field_validator("seq_ids", mode="after")
     @classmethod
@@ -367,13 +368,8 @@ class ConvertSeqFormatCommand(Command):
     @model_validator(mode="after")
     def _validate_formats(self) -> Self:
         """Require a supported, same-family DNA representation conversion."""
-        if (
-            self.from_format not in enum.SeqFormatSet.DNA_AS_STR.value
-            or self.to_format not in enum.SeqFormatSet.DNA_AS_STR.value
-        ):
-            raise ValueError("Only DNA sequence formats can be converted")
-        if (self.from_format in enum.SeqFormatSet.GAP.value) != (
-            self.to_format in enum.SeqFormatSet.GAP.value
+        if (self.from_format in enum.SeqFormatSet.SUPPORTS_GAPS.value) != (
+            self.to_format in enum.SeqFormatSet.SUPPORTS_GAPS.value
         ):
             raise ValueError(
                 "Conversions between gapless and gap-inclusive formats are not supported"

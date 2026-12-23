@@ -2,17 +2,20 @@
 
 ## Status
 
-Implementation is in progress. The `DnaCompactSeqCompressor` class contains
+Implementation is in progress. The `DnaCompactSeqCodec` class contains
 framing, first-pass matching, contextual modelling, arithmetic coding, payload
-serialization and the public codec API. Seqdb integration is not yet implemented.
-DNA-COMPACT was selected for both modes; the user requested Python-only
+serialization and the public codec API. Seqdb supports reference-free
+base64-encoded `DNA_COMPACT_B64` contigs and FASTA retrieval; reference-based
+contigs and format conversion remain to be implemented. DNA-COMPACT was selected for
+both modes; the user requested Python-only
 implementation, with a possible later Rust port, and asked to review and
 commit each step themselves.
 
 The [implementation plan](plan.md) and [issue record](../LSP-4500.md) contain
 the requested scope. The user-supplied [DNA-COMPACT paper](DNA-COMPACT.pdf) is
-the sole implementation source. The decisions below supersede conflicting
-source-port and compatibility gates in those documents.
+the sole implementation source. The user subsequently chose the
+`DnaCompactSeqCodec` name. The decisions below supersede conflicting class-name,
+source-port and compatibility gates in the issue record.
 
 ## Algorithm comparison
 
@@ -129,7 +132,7 @@ The frame checksum detects accidental corruption but is not authentication.
 The decoded sequence digest is checked after decoding; reference-based
 decoding checks the reference digest before using the payload.
 
-`DnaCompactSeqCompressor.inspect_frame` checks framing and checksum and exposes
+`DnaCompactSeqCodec.inspect_frame` checks framing and checksum and exposes
 the declared decoded length, sequence ID and optional reference ID without a
 reference. It does not decode or validate the payload or authenticate the
 metadata. These values are untrusted until the frame is fully decompressed

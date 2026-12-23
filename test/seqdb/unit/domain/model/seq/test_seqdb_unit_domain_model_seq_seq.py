@@ -157,6 +157,17 @@ class TestModelSeq:
         assert seq.code == "test_seq"
         assert seq.is_available
 
+    def test_seq_accepts_contig_dicts_and_rejects_duplicates(self) -> None:
+        contig = self._create_valid_contig()
+        seq = model.Seq.model_validate(
+            {"sample_id": uuid4(), "contigs": [contig.model_dump()]}
+        )
+        assert seq.contigs == [contig]
+        with pytest.raises(ValueError, match="Duplicate contig"):
+            model.Seq.model_validate(
+                {"sample_id": uuid4(), "contigs": [contig, contig.model_dump()]}
+            )
+
     def test_seq_without_contigs(self) -> None:
         """Test creating Seq without contigs (not available)."""
         seq = model.Seq(

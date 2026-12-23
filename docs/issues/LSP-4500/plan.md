@@ -1,12 +1,11 @@
 # LSP-4500 implementation plan
 
-**Status:** Draft for review. The earlier general plan was approved, but the
-DNA-COMPACT selection and additional requirements need this revised plan to be
-reviewed before implementation. This document does not authorize implementation.
+**Status:** Implementation in progress. The user reviews and commits each
+increment; the current increment covers reference-free contigs.
 
 ## Goal and scope
 
-Implement both DNA-COMPACT modes behind `DnaCompactSeqCompressor` and integrate
+Implement both DNA-COMPACT modes behind `DnaCompactSeqCodec` and integrate
 them with seqdb contigs and uploads. Preserve the normalized DNA/RNA IUPAC
 sequence, including `u`, and store compressed contigs as base64 text. The
 [issue record](../LSP-4500.md) contains the original user-supplied description,
@@ -29,7 +28,7 @@ permission to port the original source or guarantee original-tool compatibility.
   other explicitly specified arithmetic; neither Rust nor floating-point flags
   alone establish cross-platform determinism. Any native extension, dependency
   or departure from the Python-port requirement needs approval.
-- **Codec interface:** `DnaCompactSeqCompressor` exposes class methods for
+- **Codec interface:** `DnaCompactSeqCodec` exposes class methods for
   lists of sequences, with an optional single reference and explicit gap
   handling. Compression returns a corresponding list of bytes; decompression
   returns strings. Specify and validate an envelope identifying its version,
@@ -47,8 +46,9 @@ permission to port the original source or guarantee original-tool compatibility.
   behind repository interfaces. Users prepare DNA-COMPACT-compressed data
   themselves; model construction and upload must not compress it server-side.
   Reference-based contigs may be structurally validated before the reference is
-  available, but all persistence paths must resolve it and fully validate the
-  decoded sequence and contig hash before writing.
+  available, but non-admin upload flows must resolve it and fully validate the
+  decoded sequence and contig hash before writing. Direct administrative writes
+  do not need additional write-boundary validation.
 - **Open decisions:** Confirm compatibility target and lawful source use;
   choose the deterministic numerical design and dependencies; specify
   reference mismatch detection and limits for malformed input; and settle the
@@ -66,8 +66,8 @@ permission to port the original source or guarantee original-tool compatibility.
    missing paper details, compatibility target and format contract. Obtain
    approval for unresolved gates.
 
-2. **Codec core.** Add `DnaCompactSeqCompressor` under
-   `gen_epix/util/seq_compression`, implementing the agreed reference-free and
+2. **Codec core.** Add `DnaCompactSeqCodec` under
+   `gen_epix/util/seq_codec`, implementing the agreed reference-free and
    reference-based algorithms and their reversible, versioned representation
    based on the paper. Add the following citation to the class docstring, 
    mentioning that the algorithm was implemented based on the publication:
@@ -88,6 +88,14 @@ permission to port the original source or guarantee original-tool compatibility.
    length and the sequence-derived contig hash. Preserve existing formats and
    backend parity across DICT, SA_SQLITE and SA_SQL. Do not compress uncompressed
    contigs during model construction or upload.
+
+   The initial `DNA_COMPACT_B64` format accepts only reference-free, base64-encoded
+   frames, fully decodes them during model validation, and supports FASTA
+   retrieval. The conversion command does not yet support this format.
+   Reference-based frames remain disabled until all write paths resolve and
+   verify their reference. The future `ref_seq_id` integration must also handle
+   legacy pickled DICT sequences without the field and existing SQLite files;
+   SQLite `create_all` does not update an existing table.
 
 4. **Upload integration.** Add `ref_seq_code` to `SeqForUpload` and resolve it
    using the existing code-resolution mechanism. Integrate the agreed

@@ -7,6 +7,7 @@ lists into batches. The profiling decorator records synchronous or asynchronous
 call executions without changing their results or exceptions.
 """
 
+import base64
 import datetime
 import hashlib
 import inspect
@@ -16,15 +17,13 @@ from collections import defaultdict
 from collections.abc import Callable, Hashable, Iterable
 from functools import lru_cache, wraps
 from pathlib import Path
-from typing import TYPE_CHECKING, Any
+from typing import Any
 from uuid import UUID
 
 import ulid
 from pydantic import BaseModel, Field
 
-if TYPE_CHECKING:
-    # A development dependency, imported at runtime only by profile_method
-    from pyinstrument import Profiler
+from gen_epix.util.seq_codec import DnaCompactSeqCodec
 
 
 def generate_ulid() -> uuid.UUID:
@@ -423,3 +422,44 @@ def profile_method(path: str | None = None) -> Callable:
         return sync_wrapper
 
     return decorator
+
+
+def compress_seqs_with_dna_compact_base64(
+    seqs: list[str], ref_seq: str | None = None
+) -> list[str]:
+    """Compress a list of DNA sequences with DNA-Compact.
+
+    Args:
+        seqs: A list of DNA sequences to compress.
+        ref_seq: An optional reference sequence for reference-based compression.
+
+    Returns:
+        A list of compressed sequence frames.
+    """
+    compressed_seqs = [
+        base64.b64encode(x).decode("ascii")
+        for x in DnaCompactSeqCodec.compress(seqs, ref_seq=ref_seq)
+    ]
+    return compressed_seqs
+
+
+def decompress_dna_compact_base64_seqs(
+    compressed_seqs: list[str],
+    ref_seq: str | None = None,
+    max_decoded_length: int | None = None,
+) -> list[str]:
+    """Decompress a list of base64-encoded DNA sequences compressed with DNA-Compact.
+
+    Args:
+        compressed_seqs: A list of compressed sequence frames in base64 encoding.
+        ref_seq: An optional reference sequence for reference-based decompression.
+        max_decoded_length: Optional maximum decoded length for each sequence.
+
+    Returns:
+        A list of decompressed DNA sequences.
+    """
+    return DnaCompactSeqCodec.decompress(
+        [base64.b64decode(x, validate=True) for x in compressed_seqs],
+        ref_seq=ref_seq,
+        max_decoded_length=max_decoded_length,
+    )

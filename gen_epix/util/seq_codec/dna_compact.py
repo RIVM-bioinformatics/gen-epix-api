@@ -9,22 +9,23 @@ from typing import NamedTuple
 from uuid import UUID
 
 
-class DnaCompactSeqCompressor:
-    """Encapsulate the independent DNA-COMPACT-based compressor.
+class DnaCompactSeqCodec:
+    """Encapsulate the independent DNA-COMPACT-based codec.
 
     Its reference-free and reference-based list APIs use an independent,
-    versioned representation. The implementation is based on Li P, Wang S, Kim J, Xiong H,
-    Ohno-Machado L, et al. (2013),
-    DNA-COMPACT: DNA COMpression Based on a Pattern-Aware Contextual Modeling
-    Technique, PLoS ONE 8(11), e80377, doi:10.1371/journal.pone.0080377.
+    versioned representation. The implementation is based on Li P, Wang S,
+    Kim J, Xiong H, Ohno-Machado L, et al. (2013), DNA-COMPACT: DNA COMpression
+    Based on a Pattern-Aware Contextual Modeling Technique, PLoS ONE 8(11),
+    e80377, doi:10.1371/journal.pone.0080377.
 
-    Its format is not compatible with the original tool.
+    The tool was developed independently based on the publication, and the
+    compressed format is not compatible with the original tool.
     """
 
     _MAGIC = b"DNAC"
     _VERSION = 1
-    _REFERENCE_FREE = 0
-    _REFERENCE_BASED = 1
+    _REF_FREE = 0
+    _REF_BASED = 1
     _ZERO_DIGEST = bytes(32)
     _HEADER = struct.Struct(">4sBBQQ32s32s")
     _CHECKSUM_SIZE = hashlib.sha256().digest_size
@@ -64,7 +65,7 @@ class DnaCompactSeqCompressor:
         decoded_digest: bytes
         payload: bytes
         mode: int
-        reference_digest: bytes
+        ref_seq_digest: bytes
 
     class FrameInfo(NamedTuple):
         """Represent unverified sequence metadata declared by a checked frame.
@@ -72,12 +73,12 @@ class DnaCompactSeqCompressor:
         Attributes:
             decoded_length: Declared decoded length in bytes.
             sequence_id: Declared UUID derived from the sequence digest.
-            reference_id: Declared UUID of the normalized reference, or None.
+            ref_seq_id: Declared UUID of the normalized reference sequence, or None.
         """
 
         decoded_length: int
         sequence_id: UUID
-        reference_id: UUID | None
+        ref_seq_id: UUID | None
 
     class _Literal(NamedTuple):
         """Represent unmatched normalized sequence data."""
@@ -135,22 +136,22 @@ class DnaCompactSeqCompressor:
     class _PayloadReader(NamedTuple):
         """Group the decoder and validation state for a payload."""
 
-        decoder: DnaCompactSeqCompressor._Decoder
-        encoder: DnaCompactSeqCompressor._Encoder
-        model: DnaCompactSeqCompressor._ContextModel
+        decoder: DnaCompactSeqCodec._Decoder
+        encoder: DnaCompactSeqCodec._Encoder
+        model: DnaCompactSeqCodec._ContextModel
 
     @classmethod
     def compress(
         cls,
         sequences: list[str],
-        reference: str | None = None,
+        ref_seq: str | None = None,
         filter_gaps: bool = False,
     ) -> list[bytes]:
         """Compress sequences independently, optionally against one reference.
 
         Args:
             sequences: DNA/RNA IUPAC strings to encode, in their original order.
-            reference: Independent reference, or None for reference-free encoding.
+            ref_seq: Independent reference, or None for reference-free encoding.
                 References cannot contain gaps.
             filter_gaps: Remove dashes from target sequences before encoding.
 
@@ -165,30 +166,30 @@ class DnaCompactSeqCompressor:
             raise TypeError("Sequences must be a list")
         if not isinstance(filter_gaps, bool):
             raise TypeError("filter_gaps must be a boolean")
-        normalized_reference = (
-            None if reference is None else cls._normalize_sequence(reference, False)
+        normalized_ref_seq = (
+            None if ref_seq is None else cls._normalize_sequence(ref_seq, False)
         )
         frames = []
         for sequence in sequences:
             normalized = cls._normalize_sequence(sequence, filter_gaps)
-            records = cls._encode_matches(normalized, normalized_reference)
+            records = cls._encode_matches(normalized, normalized_ref_seq)
             payload = cls._encode_payload(records)
-            frames.append(cls._pack_frame(normalized, payload, normalized_reference))
+            frames.append(cls._pack_frame(normalized, payload, normalized_ref_seq))
         return frames
 
     @classmethod
     def decompress(
         cls,
         sequences: list[bytes],
-        reference: str | None = None,
+        ref_seq: str | None = None,
         max_decoded_length: int | None = None,
     ) -> list[str]:
         """Decode and validate independent sequence frames.
 
         Args:
             sequences: Frames to decode, in their original order.
-            reference: Independent reference, or None for reference-free frames.
-                References cannot contain gaps.
+            ref_seq: Independent reference sequence, or None for reference-free
+                frames. Reference sequences may not contain gaps.
             max_decoded_length: Maximum decoded bytes permitted for each frame,
                 or None for no maximum. Supply a limit for untrusted frames.
 
@@ -197,7 +198,8 @@ class DnaCompactSeqCompressor:
 
         Raises:
             TypeError: If an input has an unsupported type.
-            ValueError: If a limit, reference, frame or decoded sequence is invalid.
+            ValueError: If a limit, reference sequence, frame or decoded sequence
+            is invalid.
         """
         if not isinstance(sequences, list):
             raise TypeError("Sequences must be a list")
@@ -205,18 +207,16 @@ class DnaCompactSeqCompressor:
             max_decoded_length
         ):
             raise ValueError("Maximum decoded length must be a non-negative integer")
-        normalized_reference = (
-            None if reference is None else cls._normalize_sequence(reference, False)
+        normalized_ref_seq = (
+            None if ref_seq is None else cls._normalize_sequence(ref_seq, False)
         )
         decoded_sequences = []
         for sequence in sequences:
             if not isinstance(sequence, bytes):
                 raise TypeError("Sequence frames must be bytes")
-            frame = cls._unpack_frame(
-                sequence, max_decoded_length, normalized_reference
-            )
+            frame = cls._unpack_frame(sequence, max_decoded_length, normalized_ref_seq)
             decoded = cls._decode_payload(
-                frame.payload, frame.decoded_length, normalized_reference
+                frame.payload, frame.decoded_length, normalized_ref_seq
             )
             if not cls._IUPAC.issuperset(decoded):
                 raise ValueError("Decoded sequence contains invalid IUPAC symbols")
@@ -228,12 +228,12 @@ class DnaCompactSeqCompressor:
     @classmethod
     def inspect_frame(
         cls, frame: bytes, max_decoded_length: int | None = None
-    ) -> DnaCompactSeqCompressor.FrameInfo:
+    ) -> DnaCompactSeqCodec.FrameInfo:
         """Inspect declared frame metadata without decoding its sequence.
 
         This checks the frame structure and checksum, but not the payload,
-        decoded sequence, or reference identity. The returned metadata is
-        untrusted and must not replace full decompression before persistence.
+        decoded sequence, or reference sequence identity. The returned metadata
+        is untrusted and must not replace full decompression before persistence.
 
         Args:
             frame: Complete versioned sequence frame.
@@ -249,15 +249,15 @@ class DnaCompactSeqCompressor:
         if not isinstance(frame, bytes):
             raise TypeError("Sequence frame must be bytes")
         parsed = cls._inspect_frame(frame, max_decoded_length)
-        reference_id = (
-            UUID(bytes=parsed.reference_digest[:16])
-            if parsed.mode == cls._REFERENCE_BASED
+        ref_seq_id = (
+            UUID(bytes=parsed.ref_seq_digest[:16])
+            if parsed.mode == cls._REF_BASED
             else None
         )
         return cls.FrameInfo(
             decoded_length=parsed.decoded_length,
             sequence_id=UUID(bytes=parsed.decoded_digest[:16]),
-            reference_id=reference_id,
+            ref_seq_id=ref_seq_id,
         )
 
     @classmethod
@@ -281,7 +281,7 @@ class DnaCompactSeqCompressor:
         return normalized
 
     @classmethod
-    def _create_context_model(cls) -> DnaCompactSeqCompressor._ContextModel:
+    def _create_context_model(cls) -> DnaCompactSeqCodec._ContextModel:
         """Create a fresh context model with independent initialized state."""
         size = len(cls._CONTEXT_MASKS) * cls._CONTEXT_SLOTS
         return cls._ContextModel(
@@ -311,8 +311,8 @@ class DnaCompactSeqCompressor:
 
     @classmethod
     def _predict_context(
-        cls, model: DnaCompactSeqCompressor._ContextModel
-    ) -> DnaCompactSeqCompressor._ContextPrediction:
+        cls, model: DnaCompactSeqCodec._ContextModel
+    ) -> DnaCompactSeqCodec._ContextPrediction:
         """Predict the next bit without changing the model state."""
         slots: list[int] = []
         features: list[int] = []
@@ -358,8 +358,8 @@ class DnaCompactSeqCompressor:
     @classmethod
     def _update_context(
         cls,
-        model: DnaCompactSeqCompressor._ContextModel,
-        prediction: DnaCompactSeqCompressor._ContextPrediction,
+        model: DnaCompactSeqCodec._ContextModel,
+        prediction: DnaCompactSeqCodec._ContextPrediction,
         bit: int,
     ) -> None:
         """Update a model after coding the bit associated with its prediction.
@@ -409,7 +409,7 @@ class DnaCompactSeqCompressor:
             raise ValueError("Probability must be an integer between 1 and 4095")
 
     @staticmethod
-    def _write_coder_bit(encoder: DnaCompactSeqCompressor._Encoder, bit: int) -> None:
+    def _write_coder_bit(encoder: DnaCompactSeqCodec._Encoder, bit: int) -> None:
         """Append one bit, flushing completed bytes most significant bit first."""
         encoder.byte = (encoder.byte << 1) | bit
         encoder.bit_count += 1
@@ -419,9 +419,7 @@ class DnaCompactSeqCompressor:
             encoder.bit_count = 0
 
     @classmethod
-    def _emit_coder_bit(
-        cls, encoder: DnaCompactSeqCompressor._Encoder, bit: int
-    ) -> None:
+    def _emit_coder_bit(cls, encoder: DnaCompactSeqCodec._Encoder, bit: int) -> None:
         """Emit a resolved bit and all deferred opposite bits."""
         cls._write_coder_bit(encoder, bit)
         while encoder.pending:
@@ -430,7 +428,7 @@ class DnaCompactSeqCompressor:
 
     @classmethod
     def _encode_coder_bit(
-        cls, encoder: DnaCompactSeqCompressor._Encoder, bit: int, probability_zero: int
+        cls, encoder: DnaCompactSeqCodec._Encoder, bit: int, probability_zero: int
     ) -> None:
         """Encode one bit using the supplied fixed-point probability.
 
@@ -472,7 +470,7 @@ class DnaCompactSeqCompressor:
             encoder.high = (encoder.high << 1) | 1
 
     @classmethod
-    def _finish_coder(cls, encoder: DnaCompactSeqCompressor._Encoder) -> bytes:
+    def _finish_coder(cls, encoder: DnaCompactSeqCodec._Encoder) -> bytes:
         """Finalize one encoder with padding and decoder lookahead.
 
         Raises:
@@ -489,7 +487,7 @@ class DnaCompactSeqCompressor:
         return bytes(encoder.output)
 
     @classmethod
-    def _start_coder(cls, payload: bytes) -> DnaCompactSeqCompressor._Decoder:
+    def _start_coder(cls, payload: bytes) -> DnaCompactSeqCodec._Decoder:
         """Initialize a decoder from the first 32 bits of its payload.
 
         Raises:
@@ -500,7 +498,7 @@ class DnaCompactSeqCompressor:
         return cls._Decoder(payload=payload, value=int.from_bytes(payload[:4], "big"))
 
     @staticmethod
-    def _read_coder_bit(decoder: DnaCompactSeqCompressor._Decoder) -> int:
+    def _read_coder_bit(decoder: DnaCompactSeqCodec._Decoder) -> int:
         """Read one bit of decoder lookahead.
 
         Raises:
@@ -516,7 +514,7 @@ class DnaCompactSeqCompressor:
 
     @classmethod
     def _decode_coder_bit(
-        cls, decoder: DnaCompactSeqCompressor._Decoder, probability_zero: int
+        cls, decoder: DnaCompactSeqCodec._Decoder, probability_zero: int
     ) -> int:
         """Decode one bit using the supplied fixed-point probability.
 
@@ -555,8 +553,8 @@ class DnaCompactSeqCompressor:
     @classmethod
     def _write_payload_bytes(
         cls,
-        encoder: DnaCompactSeqCompressor._Encoder,
-        model: DnaCompactSeqCompressor._ContextModel,
+        encoder: DnaCompactSeqCodec._Encoder,
+        model: DnaCompactSeqCodec._ContextModel,
         data: bytes,
     ) -> None:
         """Encode bytes in the shared adaptive context."""
@@ -568,7 +566,7 @@ class DnaCompactSeqCompressor:
                 cls._update_context(model, prediction, bit)
 
     @classmethod
-    def _read_payload_byte(cls, reader: DnaCompactSeqCompressor._PayloadReader) -> int:
+    def _read_payload_byte(cls, reader: DnaCompactSeqCodec._PayloadReader) -> int:
         """Decode one byte and simultaneously reproduce its canonical encoding."""
         value = 0
         for _ in range(8):
@@ -580,9 +578,7 @@ class DnaCompactSeqCompressor:
         return value
 
     @classmethod
-    def _read_payload_uint64(
-        cls, reader: DnaCompactSeqCompressor._PayloadReader
-    ) -> int:
+    def _read_payload_uint64(cls, reader: DnaCompactSeqCodec._PayloadReader) -> int:
         """Decode an unsigned big-endian 64-bit record field."""
         return int.from_bytes(
             bytes(cls._read_payload_byte(reader) for _ in range(8)), "big"
@@ -591,9 +587,7 @@ class DnaCompactSeqCompressor:
     @classmethod
     def _encode_payload(
         cls,
-        records: list[
-            DnaCompactSeqCompressor._Literal | DnaCompactSeqCompressor._Match
-        ],
+        records: list[DnaCompactSeqCodec._Literal | DnaCompactSeqCodec._Match],
     ) -> bytes:
         """Serialize first-pass records into a contextual arithmetic payload.
 
@@ -634,10 +628,10 @@ class DnaCompactSeqCompressor:
     @classmethod
     def _decode_payload_record(
         cls,
-        reader: DnaCompactSeqCompressor._PayloadReader,
+        reader: DnaCompactSeqCodec._PayloadReader,
         output: bytearray,
         expected_length: int,
-        reference: bytes | None,
+        ref_seq: bytes | None,
     ) -> None:
         """Decode one bounded literal or match into the reconstructed output.
 
@@ -656,16 +650,14 @@ class DnaCompactSeqCompressor:
             length = cls._read_payload_uint64(reader)
             match = cls._Match(position, length, tag == 2)
             output.extend(
-                cls._decode_match(
-                    match, output, expected_length - len(output), reference
-                )
+                cls._decode_match(match, output, expected_length - len(output), ref_seq)
             )
         else:
             raise ValueError("Unsupported payload record tag")
 
     @classmethod
     def _decode_payload(
-        cls, payload: bytes, expected_length: int, reference: bytes | None
+        cls, payload: bytes, expected_length: int, ref_seq: bytes | None
     ) -> bytes:
         """Reconstruct and validate a payload within its framed length.
 
@@ -688,7 +680,7 @@ class DnaCompactSeqCompressor:
         )
         output = bytearray()
         for _ in range(count):
-            cls._decode_payload_record(reader, output, expected_length, reference)
+            cls._decode_payload_record(reader, output, expected_length, ref_seq)
         if len(output) != expected_length:
             raise ValueError("Decoded sequence length does not match the frame")
         if cls._finish_coder(reader.encoder) != coded:
@@ -697,21 +689,21 @@ class DnaCompactSeqCompressor:
 
     @classmethod
     def _find_match(
-        cls, sequence: bytes, position: int, reference: bytes | None
-    ) -> DnaCompactSeqCompressor._Match | None:
+        cls, sequence: bytes, position: int, ref_seq: bytes | None
+    ) -> DnaCompactSeqCodec._Match | None:
         """Find the best available forward or reverse-complement match."""
         seed = sequence[position : position + cls._MIN_MATCH_LENGTH]
         if len(seed) < cls._MIN_MATCH_LENGTH:
             return None
 
-        source = sequence if reference is None else reference
-        source_end = position if reference is None else len(source)
-        source_start = max(0, source_end - cls._WINDOW_SIZE) if reference is None else 0
-        best: DnaCompactSeqCompressor._Match | None = None
+        source = sequence if ref_seq is None else ref_seq
+        source_end = position if ref_seq is None else len(source)
+        source_start = max(0, source_end - cls._WINDOW_SIZE) if ref_seq is None else 0
+        best: DnaCompactSeqCodec._Match | None = None
         # TODO: The paper does not specify tie-breaking or how to locate an
-        # independent contig in its reference. Search the full reference and
+        # independent contig in its ref_seq. Search the full ref_seq and
         # break ties deterministically as documented in the issue report.
-        orientations = (False, True) if reference is None else (False,)
+        orientations = (False, True) if ref_seq is None else (False,)
         for reverse in orientations:
             if reverse and b"u" in seed:
                 continue
@@ -739,8 +731,8 @@ class DnaCompactSeqCompressor:
         position: int,
         source: bytes,
         source_bounds: tuple[int, int],
-        seed_match: DnaCompactSeqCompressor._Match,
-    ) -> DnaCompactSeqCompressor._Match:
+        seed_match: DnaCompactSeqCodec._Match,
+    ) -> DnaCompactSeqCodec._Match:
         """Extend an exact seed without crossing the available source bounds."""
         source_start, source_end = source_bounds
         length = seed_match.length
@@ -766,7 +758,7 @@ class DnaCompactSeqCompressor:
 
     @staticmethod
     def _match_rank(
-        match: DnaCompactSeqCompressor._Match, position: int
+        match: DnaCompactSeqCodec._Match, position: int
     ) -> tuple[int, int, int, bool]:
         """Rank matches by length, proximity, source position and orientation."""
         return (
@@ -778,16 +770,14 @@ class DnaCompactSeqCompressor:
 
     @classmethod
     def _encode_matches(
-        cls, sequence: bytes, reference: bytes | None
-    ) -> list[DnaCompactSeqCompressor._Literal | DnaCompactSeqCompressor._Match]:
+        cls, sequence: bytes, ref_seq: bytes | None
+    ) -> list[DnaCompactSeqCodec._Literal | DnaCompactSeqCodec._Match]:
         """Split a normalized sequence into literals and exact matches."""
-        records: list[
-            DnaCompactSeqCompressor._Literal | DnaCompactSeqCompressor._Match
-        ] = []
+        records: list[DnaCompactSeqCodec._Literal | DnaCompactSeqCodec._Match] = []
         position = 0
         literal_start = 0
         while position < len(sequence):
-            match = cls._find_match(sequence, position, reference)
+            match = cls._find_match(sequence, position, ref_seq)
             if match is None:
                 position += 1
                 continue
@@ -803,11 +793,9 @@ class DnaCompactSeqCompressor:
     @classmethod
     def _decode_matches(
         cls,
-        records: list[
-            DnaCompactSeqCompressor._Literal | DnaCompactSeqCompressor._Match
-        ],
+        records: list[DnaCompactSeqCodec._Literal | DnaCompactSeqCodec._Match],
         expected_length: int,
-        reference: bytes | None,
+        ref_seq: bytes | None,
     ) -> bytes:
         """Reconstruct first-pass records without exceeding the expected length.
 
@@ -830,7 +818,7 @@ class DnaCompactSeqCompressor:
                 raise ValueError("Invalid match record")
             output.extend(
                 cls._decode_match(
-                    record, output, expected_length - len(output), reference
+                    record, output, expected_length - len(output), ref_seq
                 )
             )
         if len(output) != expected_length:
@@ -845,10 +833,10 @@ class DnaCompactSeqCompressor:
     @classmethod
     def _decode_match(
         cls,
-        record: DnaCompactSeqCompressor._Match,
+        record: DnaCompactSeqCodec._Match,
         output: bytearray,
         remaining: int,
-        reference: bytes | None,
+        ref_seq: bytes | None,
     ) -> bytes:
         """Validate and reconstruct a single first-pass match.
 
@@ -864,15 +852,13 @@ class DnaCompactSeqCompressor:
             raise ValueError("Invalid match record")
         if record.length > remaining:
             raise ValueError("Decoded sequence exceeds expected length")
-        source = output if reference is None else reference
+        source = output if ref_seq is None else ref_seq
         if record.position + record.length > len(source):
             raise ValueError("Match exceeds available source")
-        if reference is None and record.position < max(
-            0, len(output) - cls._WINDOW_SIZE
-        ):
+        if ref_seq is None and record.position < max(0, len(output) - cls._WINDOW_SIZE):
             raise ValueError("Match exceeds the sliding window")
-        if reference is not None and record.reverse:
-            raise ValueError("Reverse match is unsupported with a reference")
+        if ref_seq is not None and record.reverse:
+            raise ValueError("Reverse match is unsupported with a reference sequence")
         data = bytes(source[record.position : record.position + record.length])
         if record.reverse:
             if b"u" in data:
@@ -882,23 +868,21 @@ class DnaCompactSeqCompressor:
 
     @classmethod
     def _pack_frame(
-        cls, sequence: bytes, payload: bytes, reference: bytes | None
+        cls, sequence: bytes, payload: bytes, ref_seq: bytes | None
     ) -> bytes:
         """Frame a payload with sequence and optional reference identities.
 
         Args:
             sequence: The normalized sequence represented by the payload.
             payload: Codec-specific compressed data.
-            reference: The normalized reference, or None for reference-free data.
+            ref_seq: The normalized reference, or None for reference-free data.
 
         Returns:
             A versioned frame with an integrity checksum.
         """
-        mode = cls._REFERENCE_FREE if reference is None else cls._REFERENCE_BASED
-        reference_digest = (
-            cls._ZERO_DIGEST
-            if reference is None
-            else hashlib.sha256(reference).digest()
+        mode = cls._REF_FREE if ref_seq is None else cls._REF_BASED
+        ref_seq_digest = (
+            cls._ZERO_DIGEST if ref_seq is None else hashlib.sha256(ref_seq).digest()
         )
         # TODO: The paper does not define framing; this independent format is a
         # best-guess design and is not compatible with the original tool.
@@ -909,15 +893,15 @@ class DnaCompactSeqCompressor:
             len(sequence),
             len(payload),
             hashlib.sha256(sequence).digest(),
-            reference_digest,
+            ref_seq_digest,
         )
         content = header + payload
         return content + hashlib.sha256(content).digest()
 
     @classmethod
     def _unpack_frame(
-        cls, frame: bytes, max_decoded_length: int | None, reference: bytes | None
-    ) -> DnaCompactSeqCompressor._Frame:
+        cls, frame: bytes, max_decoded_length: int | None, ref_seq: bytes | None
+    ) -> DnaCompactSeqCodec._Frame:
         """Validate a frame and return its payload and decoded-sequence metadata.
 
         The caller must validate the reconstructed sequence against the returned
@@ -926,7 +910,8 @@ class DnaCompactSeqCompressor:
         Args:
             frame: The complete framed payload.
             max_decoded_length: Maximum decoded length in bytes, or None for no limit.
-            reference: The normalized reference, or None for reference-free data.
+            ref_seq: The normalized reference sequence, or None for reference-free
+                data.
 
         Returns:
             The validated payload and the expected decoded sequence metadata.
@@ -935,12 +920,13 @@ class DnaCompactSeqCompressor:
             ValueError: If the limit, frame or supplied reference is invalid.
         """
         parsed = cls._inspect_frame(frame, max_decoded_length)
-        if parsed.mode == cls._REFERENCE_FREE:
-            if reference is not None:
-                raise ValueError("Reference supplied for reference-free sequence frame")
+        if parsed.mode == cls._REF_FREE:
+            if ref_seq is not None:
+                raise ValueError(
+                    "Reference sequence supplied for reference-free sequence frame"
+                )
         elif (
-            reference is None
-            or hashlib.sha256(reference).digest() != parsed.reference_digest
+            ref_seq is None or hashlib.sha256(ref_seq).digest() != parsed.ref_seq_digest
         ):
             raise ValueError("Missing or incorrect reference sequence")
         return parsed
@@ -948,7 +934,7 @@ class DnaCompactSeqCompressor:
     @classmethod
     def _inspect_frame(
         cls, frame: bytes, max_decoded_length: int | None
-    ) -> DnaCompactSeqCompressor._Frame:
+    ) -> DnaCompactSeqCodec._Frame:
         """Check frame structure and checksum without verifying its content.
 
         Raises:
@@ -967,7 +953,7 @@ class DnaCompactSeqCompressor:
         if (
             magic != cls._MAGIC
             or version != cls._VERSION
-            or mode not in (cls._REFERENCE_FREE, cls._REFERENCE_BASED)
+            or mode not in (cls._REF_FREE, cls._REF_BASED)
         ):
             raise ValueError("Unsupported sequence frame")
         if max_decoded_length is not None and decoded_length > max_decoded_length:
@@ -980,9 +966,9 @@ class DnaCompactSeqCompressor:
         ):
             raise ValueError("Sequence frame checksum mismatch")
 
-        if mode == cls._REFERENCE_FREE and ref_digest != cls._ZERO_DIGEST:
+        if mode == cls._REF_FREE and ref_digest != cls._ZERO_DIGEST:
             raise ValueError(
-                "Invalid reference digest in reference-free sequence frame"
+                "Invalid reference sequence digest in reference-free sequence frame"
             )
         return cls._Frame(
             decoded_length,

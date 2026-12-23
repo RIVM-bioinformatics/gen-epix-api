@@ -16,8 +16,8 @@ from gen_epix.seqdb.domain.model.seq.base import (
     QualityMixin,
     decode_ascii_from_gzip_base64,
     encode_ascii_as_gzip_base64,
-    str_uuid4,
 )
+from gen_epix.util import DnaCompactSeqCodec, compress_seqs_with_dna_compact_base64
 
 
 class _ContentMixinProbe(BaseModel, ContentMixin[model.enum.SeqFormat]):
@@ -58,10 +58,53 @@ def test_decode_rejects_invalid_deflate_data() -> None:
         decode_ascii_from_gzip_base64(payload)
 
 
-def test_uuid_default_factory_returns_uuid4_text() -> None:
-    generated_id = UUID(str_uuid4())
+def test_dna_compact_representation_validates_and_preserves_input() -> None:
+    seq = "ACGTURYSWKMBDHVN"
+    encoded_seq = compress_seqs_with_dna_compact_base64([seq])[0]
+    contig = model.Contig(
+        seq=encoded_seq, seq_format=model.enum.SeqFormat.DNA_COMPACT_B64
+    )
 
-    assert generated_id.version == 4
+    assert contig.seq == encoded_seq
+    assert contig.length == len(seq)
+    assert contig.id == UUID(bytes=hashlib.sha256(seq.lower().encode()).digest()[:16])
+    assert contig.get_nucleotide_seq() == seq.lower()
+
+
+@pytest.mark.parametrize("value", ["not base64!", "é", "YWJj"])
+def test_dna_compact_rejects_malformed_frames(value: str) -> None:
+    with pytest.raises(ValidationError):
+        model.Contig(seq=value, seq_format=model.enum.SeqFormat.DNA_COMPACT_B64)
+
+
+def test_dna_compact_rejects_wrong_length_hash_and_reference_mode() -> None:
+    encoded, encoded_ref_seq = (
+        compress_seqs_with_dna_compact_base64(["ACGT"])[0],
+        compress_seqs_with_dna_compact_base64(["ACGT"], ref_seq="ACGT")[0],
+    )
+    with pytest.raises(ValidationError):
+        model.Contig(
+            seq=encoded, seq_format=model.enum.SeqFormat.DNA_COMPACT_B64, length=3
+        )
+    with pytest.raises(ValidationError, match="does not match computed sequence hash"):
+        model.Contig(
+            seq=encoded, seq_format=model.enum.SeqFormat.DNA_COMPACT_B64, id=uuid4()
+        )
+    with pytest.raises(ValidationError, match="reference"):
+        model.Contig(
+            seq=encoded_ref_seq,
+            seq_format=model.enum.SeqFormat.DNA_COMPACT_B64,
+        )
+
+
+def test_dna_compact_rejects_corrupted_frame() -> None:
+    frame = bytearray(DnaCompactSeqCodec.compress(["ACGT"])[0])
+    frame[-1] ^= 1
+    with pytest.raises(ValidationError, match="checksum"):
+        model.Contig(
+            seq=base64.b64encode(frame).decode("ascii"),
+            seq_format=model.enum.SeqFormat.DNA_COMPACT_B64,
+        )
 
 
 def test_content_mixin_converts_and_serializes_format() -> None:

@@ -110,9 +110,14 @@ def create_uow(session: FakeSession) -> SAUnitOfWork:
     return SAUnitOfWork(cast(Session, session))
 
 
-def test_retrieve_seq_fasta_decodes_compressed_contig() -> None:
-    sequence = "ATCGATCG"
-    seq = create_seq(sequence, enum.SeqFormat.STR_DNA_GZB64)
+@pytest.mark.parametrize(
+    "seq_format", [enum.SeqFormat.STR_DNA_GZB64, enum.SeqFormat.DNA_COMPACT_B64]
+)
+def test_retrieve_seq_fasta_decodes_compressed_contig(
+    seq_format: enum.SeqFormat,
+) -> None:
+    sequence = "ACGTURYSWKMBDHVN"
+    seq = create_seq(sequence, seq_format)
     repository = FakeSeqSARepository(FakeSession([[(object(),)]]), FakeMapper(seq))
     uow = create_uow(repository.session)
 
