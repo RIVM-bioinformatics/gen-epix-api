@@ -6,7 +6,7 @@ Implementation is in progress. The `DnaCompactSeqCodec` class contains
 framing, first-pass matching, contextual modelling, arithmetic coding, payload
 serialization and the public codec API. Seqdb supports reference-free
 base64-encoded `DNA_COMPACT_B64` contigs, FASTA retrieval and reference-free
-format conversion. Reference-based integration is in progress: each
+format conversion. Reference-based integration is implemented: each
 `DNA_COMPACT_REF_BASED_B64` contig embeds its reference ID; lookup resolves chained
 references, and upload validates decoded content before persistence.
 DNA-COMPACT was selected for
@@ -16,15 +16,25 @@ commit each step themselves.
 
 The reference-based increment has focused DICT and SQLite coverage, including
 non-admin upload, chained references, missing references, forged digests, FASTA,
-and conversion via HTTP. The curated non-E2E suite passed with 8,630 tests and
+and conversion via HTTP. The curated non-E2E suite passed with 8,634 tests and
 183 skips. Authorization remains in the existing command policy phases; no
 policy permissions were added. The isolated client-only installation and import
-check passed; SQL Server parity remains unverified. Benchmarks and optimization
-remain outstanding.
+check passed; SQL Server parity remains unverified.
 
-The sequence API refactor preserves the previous codec method and helper names
-as aliases. Validation retains compressed frames, derives omitted sequence IDs,
-and rejects malformed base64 and unsupported conversion formats.
+The benchmark dataset generator creates one 5,000,000-base reference and lazily
+generates 30 derived sequences using `random.Random` seeds 4500 and 4501.
+Mutations are made at distinct retained reference positions; deletions do not
+overlap; and insertions are at distinct retained positions. Each sequence is
+split into 100 contigs using integer geometric weights with ratio 0.94. A
+full-scale test independently reconstructs each sequence from the recorded
+events and verifies the requested counts and lengths. Reproducibility is tied to
+the recorded Python runtime and generator implementation, not guaranteed across
+all future Python versions. Benchmark measurements, the baseline comparison,
+the HTML report and optimization remain outstanding.
+
+The sequence API uses the refactored codec method and helper names. Validation
+retains compressed frames, derives omitted sequence IDs, and rejects malformed
+base64 and unsupported conversion formats.
 
 The [implementation plan](plan.md) and [issue record](../LSP-4500.md) contain
 the requested scope. The user-supplied [DNA-COMPACT paper](DNA-COMPACT.pdf) is
@@ -311,11 +321,10 @@ The framing, matching, context model, arithmetic-coding and payload methods
 have focused unit tests, including golden frames and hand-calculated coding vectors, model
 adaptation, changing probabilities, reference and corruption checks,
 first-pass reconstruction, window boundaries, reverse complements and
-malformed records. The focused run passed 165 tests with 100% measured line
-coverage for the class module. Performance benchmarks and seqdb integration
-have not yet been implemented or tested.
+malformed records. An earlier focused run passed 165 tests with 100% measured
+line coverage for the class module, before seqdb integration was implemented.
 
-The isolated curated non-E2E suite reported 8,581 passed, 183 skipped and one
+An earlier isolated curated non-E2E suite reported 8,581 passed, 183 skipped and one
 failure: the existing `gen_epix.util`
 package lacks a docstring. The repository-wide format check also reported a
 missing final newline in `scripts/__init__.py`. Targeted Ruff, Pylint and mypy

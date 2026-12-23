@@ -2248,6 +2248,18 @@
         "justMyCode": true
 },
 {
+        "name": "test.util.performance",
+        "type": "debugpy",
+        "request": "launch",
+        "program": "run.py",
+        "args": [
+                "run_test",
+                "test${pathSeparator}util${pathSeparator}performance"
+        ],
+        "console": "integratedTerminal",
+        "justMyCode": true
+},
+{
         "name": "test.util.unit",
         "type": "debugpy",
         "request": "launch",

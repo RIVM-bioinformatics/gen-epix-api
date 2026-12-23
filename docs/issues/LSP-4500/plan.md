@@ -1,8 +1,8 @@
 # LSP-4500 implementation plan
 
 **Status:** Implementation in progress. The user reviews and commits each
-increment. Reference-free support is committed; per-contig reference-based
-integration is in progress and still needs the checks below.
+increment. Reference-free and per-contig reference-based integration are
+committed; benchmark dataset generation is the current increment.
 
 ## Goal and scope
 
@@ -125,6 +125,10 @@ permission to port the original source or guarantee original-tool compatibility.
    Analyse the implementation for possible optimizations. Record the results
    of each improvement step in the report. Stop if less than 1% improvement
    is reached.
+
+   The dataset generator and full-scale event/contig validation are implemented
+   in `test/util/performance/test_util_performance_seq_codec_dna_compact.py`.
+   Measurements, the baseline comparison, HTML report and optimization remain.
 
 6. **Documentation and delivery.** Update affected documentation and the
    issue report after each coherent item. Run the required validation and
