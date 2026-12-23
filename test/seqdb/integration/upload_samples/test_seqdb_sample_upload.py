@@ -3,17 +3,23 @@
 import base64
 import hashlib
 import json
+from itertools import product
 from typing import Any
 from uuid import UUID, uuid4
 
 import pytest
+from pydantic import ValidationError
 
 from gen_epix.commondb.domain.enum import UploadAction
 from gen_epix.commondb.domain.model import IdentifierForUpload, IdentifierIssuer
 from gen_epix.etl.enum import EtlStatus
 from gen_epix.fastapp.enum import CrudOperation
 from gen_epix.seqdb.domain import command, enum, model
-from gen_epix.util import DnaCompactSeqCodec
+from gen_epix.util import (
+    DnaCompactSeqCodec,
+    encode_ascii_as_gzip_base64,
+    encode_seqs_as_dna_compact_base64,
+)
 from test.seqdb.integration.upload_samples.ref_data import (
     SeqUploadRefData,
     create_sample_for_upload,
@@ -307,6 +313,213 @@ def test_reference_based_upload_conversion_and_fasta(
         )
         assert bad_sample.sample is not None
         assert bad_sample.sample.code not in {item.code for item in stored_samples}
+
+
+@pytest.fixture(name="iupac_references")
+def _iupac_references() -> tuple[model.Taxon, model.RefSeq, model.RefSeq]:
+    """Build the taxon and chained references used by the IUPAC test."""
+    suffix = uuid4().hex
+    taxon = model.Taxon(
+        id=uuid4(),
+        code=f"iupac_taxon_{suffix}",
+        name=f"iupac_taxon_{suffix}",
+        rank=enum.TaxonRank.SPECIES,
+        ancestor_taxon_ids=[],
+    )
+    assert taxon.id is not None
+    root = model.RefSeq(
+        code=f"iupac_root_{suffix}",
+        name=f"iupac_root_{suffix}",
+        taxon_id=taxon.id,
+        seq="a",
+    )
+    nested = model.RefSeq(
+        code=f"iupac_nested_{suffix}",
+        name=f"iupac_nested_{suffix}",
+        taxon_id=taxon.id,
+        seq=encode_seqs_as_dna_compact_base64(["ac"], ref_seq="a")[0],
+        seq_format=enum.SeqFormat.DNA_COMPACT_REF_BASED_B64,
+    )
+    return taxon, root, nested
+
+
+@pytest.fixture(name="iupac_seq_uploads")
+def _iupac_seq_uploads(
+    ref_data: SeqUploadRefData,
+) -> list[tuple[enum.SeqFormat, list[str], model.SeqForUpload]]:
+    """Build one single-symbol sequence and one pair sequence per input format."""
+    symbols = list("acgturyswkmbdhvn")
+    pairs = ["".join(pair) for pair in product(symbols, repeat=2)]
+    uploads = [
+        (
+            enum.SeqFormat.STR_DNA,
+            symbols,
+            model.SeqForUpload(
+                protocol_id=ref_data.assembly_protocol_id,
+                contigs=[model.Contig(seq=symbol) for symbol in symbols],
+            ),
+        )
+    ]
+    formats = sorted(
+        enum.SeqFormatSet.REF_FREE.value | enum.SeqFormatSet.REF_BASED.value
+    )
+    for seq_format in formats:
+        if seq_format in enum.SeqFormatSet.UNCOMPRESSED.value:
+            encoded = pairs
+        elif seq_format in enum.SeqFormatSet.GZIP_BASE64.value:
+            encoded = [encode_ascii_as_gzip_base64(pair) for pair in pairs]
+        elif seq_format in enum.SeqFormatSet.DNA_COMPACT_BASE64.value:
+            encoded = encode_seqs_as_dna_compact_base64(
+                pairs,
+                ref_seq=(
+                    "a" if seq_format in enum.SeqFormatSet.REF_BASED.value else None
+                ),
+            )
+        else:
+            raise AssertionError(f"Unhandled sequence format: {seq_format}")
+        uploads.append(
+            (
+                seq_format,
+                pairs,
+                model.SeqForUpload(
+                    protocol_id=ref_data.assembly_protocol_id,
+                    contigs=[
+                        model.Contig(seq=seq, seq_format=seq_format) for seq in encoded
+                    ],
+                ),
+            )
+        )
+    return uploads
+
+
+def test_iupac_upload_and_convert_all_formats(
+    env: SeqdbTestClient,
+    ref_data: SeqUploadRefData,
+    iupac_references: tuple[model.Taxon, model.RefSeq, model.RefSeq],
+    iupac_seq_uploads: list[tuple[enum.SeqFormat, list[str], model.SeqForUpload]],
+) -> None:
+    """Preserve all IUPAC symbols and ordered pairs through supported conversions."""
+    user = env.get_root_user()
+    taxon, root, nested = iupac_references
+    env.app.handle(
+        command.TaxonCrudCommand(
+            user=user, operation=CrudOperation.CREATE_ONE, objs=taxon
+        )
+    )
+    for ref_seq in (root, nested):
+        env.app.handle(
+            command.RefSeqCrudCommand(
+                user=user, operation=CrudOperation.CREATE_ONE, objs=ref_seq
+            )
+        )
+    assert root.id is not None and nested.id is not None
+
+    samples = []
+    for _, _, seq in iupac_seq_uploads:
+        sample = create_sample_for_upload(ref_data)
+        sample.seqs = [seq]
+        samples.append(sample)
+    result = _upload(env, samples)
+    assert result.status == EtlStatus.CREATED
+    assert len(result.samples) == len(iupac_seq_uploads)
+
+    def verify_stored(
+        seq_id: UUID,
+        uploaded_seq: model.SeqForUpload,
+        expected: list[str],
+        seq_format: enum.SeqFormat,
+        reference: str | None,
+    ) -> None:
+        stored: model.Seq = env.app.handle(
+            command.SeqCrudCommand(
+                user=user, operation=CrudOperation.READ_ONE, obj_ids=seq_id
+            )
+        )
+        assert stored.seq_hash == uploaded_seq.seq_hash
+        assert len(stored.contigs) == len(expected)
+        assert [contig.id for contig in stored.contigs] == [
+            contig.id for contig in uploaded_seq.contigs
+        ]
+        assert all(contig.seq_format == seq_format for contig in stored.contigs)
+        assert [
+            contig.get_nucleotide_seq(reference) for contig in stored.contigs
+        ] == expected
+        if seq_format in enum.SeqFormatSet.REF_BASED.value:
+            assert reference is not None
+            assert {contig.get_ref_seq_id() for contig in stored.contigs} == {
+                model.BaseSeq.get_seq_hash(reference)
+            }
+
+    formats = sorted(
+        enum.SeqFormatSet.REF_FREE.value | enum.SeqFormatSet.REF_BASED.value
+    )
+    for sample_result, (source, expected, uploaded_seq) in zip(
+        result.samples, iupac_seq_uploads, strict=True
+    ):
+        assert sample_result.seqs is not None and len(sample_result.seqs) == 1
+        seq_result = sample_result.seqs[0]
+        assert seq_result.status == EtlStatus.CREATED
+        assert seq_result.id is not None
+        seq_id = seq_result.id
+        current_format = source
+
+        verify_stored(
+            seq_id,
+            uploaded_seq,
+            expected,
+            source,
+            "a" if source in enum.SeqFormatSet.REF_BASED.value else None,
+        )
+        compatible = [
+            target
+            for target in formats
+            if (source in enum.SeqFormatSet.SUPPORTS_GAPS.value)
+            == (target in enum.SeqFormatSet.SUPPORTS_GAPS.value)
+        ]
+        for target in [source] + [x for x in compatible if x != source]:
+            target_ref = (
+                nested.id if target in enum.SeqFormatSet.REF_BASED.value else None
+            )
+            convert_cmd = command.ConvertSeqFormatCommand(
+                user=user,
+                seq_ids=[seq_id],
+                from_format=current_format,
+                to_format=target,
+                to_ref_seq_id=target_ref,
+            )
+            if env.use_endpoints:
+                assert env.endpoint_test_client is not None
+                response = env.endpoint_test_client.test_client.post(
+                    env.default_route_prefix + "/convert/seq_format",
+                    headers=env.endpoint_test_client.get_headers(convert_cmd),
+                    json=json.loads(convert_cmd.model_dump_json(exclude={"user"})),
+                )
+                assert response.status_code == 200, response.text
+                assert response.json() == [str(seq_id)]
+            else:
+                assert env.app.handle(convert_cmd) == [seq_id]
+            verify_stored(
+                seq_id,
+                uploaded_seq,
+                expected,
+                target,
+                "ac" if target_ref is not None else None,
+            )
+            current_format = target
+
+        for target in set(formats) - set(compatible):
+            with pytest.raises(ValidationError, match="gapless and gap-inclusive"):
+                command.ConvertSeqFormatCommand(
+                    user=user,
+                    seq_ids=[seq_id],
+                    from_format=source,
+                    to_format=target,
+                    to_ref_seq_id=(
+                        nested.id
+                        if target in enum.SeqFormatSet.REF_BASED.value
+                        else None
+                    ),
+                )
 
 
 def test_read_set_may_reference_its_protocol_by_code(
