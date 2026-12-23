@@ -418,7 +418,7 @@ def test_snp_profile_accessors_parse_and_sort_content() -> None:
         content,
     )
 
-    assert profile.get_aligned_nucleotide_seq(ref_seq_str="unused") == content
+    assert profile.get_aligned_nucleotide_seq(ref_seq="unused") == content
     assert profile.get_snps() == [
         (5, "t"),
         (8, "r"),

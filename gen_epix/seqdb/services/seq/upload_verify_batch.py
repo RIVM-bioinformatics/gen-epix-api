@@ -9,8 +9,10 @@ from gen_epix import fastapp
 from gen_epix.commondb.domain.literal import NULL_ID
 from gen_epix.commondb.services import BatchUploader
 from gen_epix.etl.enum import EtlStatus
+from gen_epix.fastapp import exc
 from gen_epix.filter.uuid_set import UuidSetFilter
 from gen_epix.seqdb.domain import command, enum, model
+from gen_epix.seqdb.domain.service import BaseSeqService
 from gen_epix.seqdb.services.seq.upload_verify_batch_protocols import _read_protocols
 from gen_epix.seqdb.services.seq.upload_verify_batch_refdata import (
     _verify_batch_refdata_allele_profiles,
@@ -192,6 +194,38 @@ def _children_with_results(
         )
 
 
+def _verify_reference_contigs(
+    self: BatchUploader,
+    cmd: command.UploadSamplesCommand,
+    batch_result: model.SampleBatchUploadResult,
+    uow: fastapp.BaseUnitOfWork,
+) -> bool:
+    """Validate all pending reference-based contigs before persistence."""
+    success = True
+    for seq_for_upload, seq_result in _children_with_results(
+        cmd, batch_result, model.SampleForUpload.CHILDREN_FIELD_NAME_MAP[model.Seq]
+    ):
+        if seq_result.status != EtlStatus.PENDING:
+            continue
+        try:
+            ref_seq_ids = seq_for_upload.get_ref_seq_ids()
+            if not ref_seq_ids:
+                continue
+            references = cast(BaseSeqService, self.service).retrieve_ref_seqs(
+                uow, sorted(ref_seq_ids)
+            )
+            for contig in seq_for_upload.contigs:
+                ref_seq_id = contig.get_ref_seq_id()
+                if ref_seq_id is not None:
+                    contig.get_nucleotide_seq(references[ref_seq_id])
+        except (ValueError, exc.InvalidIdsError) as error:
+            seq_result.add_error(
+                "76d8d68f", f"Invalid reference-based sequence: {error}"
+            )
+            success = False
+    return success
+
+
 def _verify_children_seqs(
     self: BatchUploader,
     cmd: command.UploadSamplesCommand,
@@ -231,6 +265,9 @@ def _verify_children_seqs(
 
     # Verify assembly protocols provided by ID and/or code
     success &= _verify_protocol(self, cmd, batch_result, uow, model.Seq)
+
+    # Validate reference-dependent content before any sample can be persisted.
+    success &= _verify_reference_contigs(self, cmd, batch_result, uow)
 
     # Get dict[sample_id, dict[(protocol_id, read_set_id, read_set2_id), (seq_hash, id)]]
     natural_key_map: defaultdict[

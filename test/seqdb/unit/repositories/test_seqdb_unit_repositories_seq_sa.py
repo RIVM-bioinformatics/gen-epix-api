@@ -139,12 +139,12 @@ def test_retrieve_seq_fasta_rejects_duplicate_ids() -> None:
 
 
 def test_retrieve_seq_fasta_rejects_non_dna_contig() -> None:
-    seq = SimpleNamespace(
+    seq = model.Seq.model_construct(
         id=uuid4(),
-        contigs=[SimpleNamespace(seq_format=enum.SeqFormat.HASH_ONLY)],
+        contigs=[model.Contig.model_construct(seq_format=enum.SeqFormat.HASH_ONLY)],
     )
     session = FakeSession([[(object(),)]])
-    repository = FakeSeqSARepository(session, FakeMapper(cast(model.Seq, seq)))
+    repository = FakeSeqSARepository(session, FakeMapper(seq))
 
     with pytest.raises(exc.InitializationServiceError, match="6672c6dd"):
         list(repository.retrieve_seq_fasta(create_uow(session), [seq.id]))

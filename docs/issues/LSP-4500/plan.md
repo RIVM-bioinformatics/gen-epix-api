@@ -1,7 +1,8 @@
 # LSP-4500 implementation plan
 
 **Status:** Implementation in progress. The user reviews and commits each
-increment; reference-free contigs and conversion are implemented.
+increment. Reference-free support is committed; per-contig reference-based
+integration is in progress and still needs the checks below.
 
 ## Goal and scope
 
@@ -33,11 +34,14 @@ permission to port the original source or guarantee original-tool compatibility.
   handling. Compression returns a corresponding list of bytes; decompression
   returns strings. Specify and validate an envelope identifying its version,
   mode and all decoding parameters, including reference identity where needed.
-- **Reference lifecycle:** `RefSeq` remains independently stored. Resolve
-  `ref_seq_code` through existing upload code resolution before reference-based
-  decompression, validation and storage. Specify reference preparation and
-  reuse without leaking mutable state across sequences or accepting a wrong
-  reference.
+- **Reference lifecycle:** `RefSeq` remains independently stored. A
+  reference-based frame embeds the first 128 bits of the SHA-256 digest of
+  its normalized reference; this is the reference's ID. Each contig can
+  identify a different reference. A reference can itself be reference-based;
+  resolve chains iteratively and reject missing references and cycles. Do not
+  add a `Seq.ref_seq_id` column or a single `SeqForUpload.ref_seq_code`.
+  Existing protocol reference codes have a separate purpose and remain intact.
+  Do not leak mutable preparation state or accept a wrong reference.
 - **Integration boundary:** `Contig` inherits `BaseSeq` and contains the
   sequence format, serialized sequence and sequence-derived hash; `Seq`
   contains contigs. Model-time validation and later upload-time reference lookup
@@ -83,24 +87,25 @@ permission to port the original source or guarantee original-tool compatibility.
    Add unit tests.
 
 3. **Sequence models and persistence.** Add compressed formats and format
-   sets, the nullable `Seq.ref_seq_id` relationship and migration, conversion
-   helpers, and compressed-contig validation. Check decoded
+   sets, conversion helpers, and compressed-contig validation. Check decoded
    length and the sequence-derived contig hash. Preserve existing formats and
    backend parity across DICT, SA_SQLITE and SA_SQL. Do not compress uncompressed
    contigs during model construction or upload.
 
-   The initial `DNA_COMPACT_B64` format accepts only reference-free, base64-encoded
-   frames, fully decodes them during model validation, and supports FASTA
-   retrieval.    The conversion command supports this format for gapless reference-free
-   sequences.
-   Reference-based frames remain disabled until all write paths resolve and
-   verify their reference. The future `ref_seq_id` integration must also handle
-   legacy pickled DICT sequences without the field and existing SQLite files;
-   SQLite `create_all` does not update an existing table.
+   `DNA_COMPACT_B64` accepts reference-free frames; `DNA_COMPACT_REF_BASED_B64`
+   accepts reference-based frames. Both use base64. Model construction fully
+   verifies reference-free frames and structurally inspects reference-based
+   frames; the embedded length, sequence hash and reference ID remain
+   untrusted until decoded. Add `get_ref_seq_id()` to the codec and base
+   sequence model and `get_ref_seq_ids()` to `Seq`. Conversion supplies
+   `to_ref_seq_id` exactly for a reference-based target and handles
+   reference-based sources, including re-encoding with a different reference.
+   FASTA discovers references per contig and resolves their dependencies.
+   No schema migration is required.
 
-4. **Upload integration.** Add `ref_seq_code` to `SeqForUpload` and resolve it
-   using the existing code-resolution mechanism. Integrate the agreed
-   reference-dependent validation handoff; reject missing, inconsistent or
+4. **Upload integration.** Resolve embedded reference IDs through the
+   sequence service and repository within the active unit of work. Integrate
+   the agreed reference-dependent validation handoff; reject missing, inconsistent or
    incorrect references and invalid compressed content explicitly. Extend
    upload integration tests for both modes with sequences of at most 100 bases,
    including failures and existing-format regressions.
@@ -122,8 +127,9 @@ permission to port the original source or guarantee original-tool compatibility.
    is reached.
 
 6. **Documentation and delivery.** Update affected documentation and the
-   issue report after each coherent item. Run the required validation, review
-   the final scoped changes, commit coherent items, and create one draft PR
+   issue report after each coherent item. Run the required validation and
+   review the final scoped changes. The user commits each increment after review.
+   When separately requested, create one draft PR
    targeting `dev`. No baseline suite was requested; state that none was run.
    Transition LSP-4500 to `In Test` only after a PR exists and only if Jira
    access and the offered transition permit it; otherwise provide a manual
@@ -136,8 +142,8 @@ permission to port the original source or guarantee original-tool compatibility.
   corrupted/truncated streams, unsupported versions, wrong references, decoded
   lengths and hashes. Use golden vectors across supported environments and
   versions; matching tests are evidence, not a proof for untested platforms.
-- Exercise uploads with compressed and uncompressed contigs, code and ID
-  resolution, and rejection paths. Verify existing formats continue to work and
+- Exercise uploads with compressed and uncompressed contigs, embedded reference
+  ID and chain resolution, and rejection paths. Verify existing formats continue to work and
   authorization remains in the existing command policy phases.
 - Exercise DICT and isolated SA_SQLITE repositories and perform the SA_SQL
   parity check required for persistence changes. Copy tracked SQLite files

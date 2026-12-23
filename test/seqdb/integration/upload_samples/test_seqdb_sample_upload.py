@@ -1,6 +1,7 @@
 """Check sample uploads directly and over HTTP on DICT and SQLite."""
 
 import base64
+import hashlib
 import json
 from typing import Any
 from uuid import UUID, uuid4
@@ -23,11 +24,12 @@ from test.seqdb.seqdb_test_client import SeqdbTestClient
 def _upload(
     env: SeqdbTestClient,
     samples: list[model.SampleForUpload],
+    user: model.User | None = None,
     **kwargs: Any,
 ) -> model.SampleBatchUploadResult:
     return env.handle(  # type: ignore[no-any-return]
         command.UploadSamplesCommand(
-            user=env.get_root_user(),
+            user=user or env.get_root_user(),
             sample_batch=model.SampleBatchForUpload(samples=samples, alleles=[]),
             calculate_distances=False,
             **kwargs,
@@ -81,9 +83,7 @@ def test_reference_free_dna_compact_upload_and_direct_crud(
     env: SeqdbTestClient, ref_data: SeqUploadRefData
 ) -> None:
     sequence = "ACGTURYSWKMBDHVN"
-    encoded = base64.b64encode(DnaCompactSeqCodec.compress([sequence])[0]).decode(
-        "ascii"
-    )
+    encoded = base64.b64encode(DnaCompactSeqCodec.encode([sequence])[0]).decode("ascii")
     sample = create_sample_for_upload(ref_data)
     sample.seqs = [
         model.SeqForUpload(
@@ -171,6 +171,142 @@ def test_reference_free_dna_compact_conversion(
         assert stored.contigs[0].id == initial.contigs[0].id
         assert stored.contigs[0].seq_format == target
         assert stored.contigs[0].get_nucleotide_seq() == sequence.lower()
+
+
+def test_reference_based_upload_conversion_and_fasta(
+    env: SeqdbTestClient, ref_data: SeqUploadRefData
+) -> None:
+    user = env.get_root_user()
+    suffix = uuid4().hex
+    root_seq = "".join("acgt"[int(char, 16) % 4] for char in suffix)
+    nested_seq = root_seq + "u"
+    target_seq = nested_seq + "n"
+    taxon: model.Taxon = env.app.handle(
+        command.TaxonCrudCommand(
+            user=user,
+            operation=CrudOperation.CREATE_ONE,
+            objs=model.Taxon(
+                code=f"taxon_{suffix}",
+                name=f"taxon_{suffix}",
+                rank=enum.TaxonRank.SPECIES,
+                ancestor_taxon_ids=[],
+            ),
+        )
+    )
+    root: model.RefSeq = env.app.handle(
+        command.RefSeqCrudCommand(
+            user=user,
+            operation=CrudOperation.CREATE_ONE,
+            objs=model.RefSeq(
+                code=f"root_{suffix}",
+                name=f"root_{suffix}",
+                taxon_id=taxon.id,
+                seq=root_seq,
+            ),
+        )
+    )
+    nested: model.RefSeq = env.app.handle(
+        command.RefSeqCrudCommand(
+            user=user,
+            operation=CrudOperation.CREATE_ONE,
+            objs=model.RefSeq(
+                code=f"nested_{suffix}",
+                name=f"nested_{suffix}",
+                taxon_id=taxon.id,
+                seq=base64.b64encode(
+                    DnaCompactSeqCodec.encode([nested_seq], root_seq)[0]
+                ).decode("ascii"),
+                seq_format=enum.SeqFormat.DNA_COMPACT_REF_BASED_B64,
+            ),
+        )
+    )
+    assert root.id is not None
+    assert nested.id is not None
+    env.create_organization(user, "org91")
+    org_user = env.invite_and_register_user(user, "org_user91_1")
+    frame = DnaCompactSeqCodec.encode([target_seq], nested_seq)[0]
+    sample = create_sample_for_upload(ref_data)
+    sample.seqs = [
+        model.SeqForUpload(
+            protocol_id=ref_data.assembly_protocol_id,
+            contigs=[
+                model.Contig(
+                    seq=base64.b64encode(frame).decode("ascii"),
+                    seq_format=enum.SeqFormat.DNA_COMPACT_REF_BASED_B64,
+                )
+            ],
+        )
+    ]
+
+    result = _upload(env, [sample], user=org_user)
+    assert result.status == EtlStatus.CREATED
+    assert result.samples[0].seqs
+    seq_id = result.samples[0].seqs[0].id
+    assert seq_id is not None
+    fasta = env.app.handle(
+        command.RetrieveSeqFastaCommand(user=user, seq_ids=[seq_id], wrap=0)
+    )
+    assert "".join(fasta).endswith(target_seq + "\n")
+
+    for source, target, reference_id in [
+        (
+            enum.SeqFormat.DNA_COMPACT_REF_BASED_B64,
+            enum.SeqFormat.DNA_COMPACT_REF_BASED_B64,
+            root.id,
+        ),
+        (enum.SeqFormat.DNA_COMPACT_REF_BASED_B64, enum.SeqFormat.STR_DNA, None),
+        (enum.SeqFormat.STR_DNA, enum.SeqFormat.DNA_COMPACT_REF_BASED_B64, nested.id),
+    ]:
+        convert_cmd = command.ConvertSeqFormatCommand(
+            user=user,
+            seq_ids=[seq_id],
+            from_format=source,
+            to_format=target,
+            to_ref_seq_id=reference_id,
+        )
+        if env.use_endpoints:
+            assert env.endpoint_test_client is not None
+            response = env.endpoint_test_client.test_client.post(
+                env.default_route_prefix + "/convert/seq_format",
+                headers=env.endpoint_test_client.get_headers(convert_cmd),
+                json=json.loads(convert_cmd.model_dump_json(exclude={"user"})),
+            )
+            assert response.status_code == 200, response.text
+            assert response.json() == [str(seq_id)]
+        else:
+            assert env.app.handle(convert_cmd) == [seq_id]
+        fasta = env.app.handle(
+            command.RetrieveSeqFastaCommand(user=user, seq_ids=[seq_id], wrap=0)
+        )
+        assert "".join(fasta).endswith(target_seq + "\n")
+
+    # A structurally valid frame may still lie about the decoded digest.
+    tampered = bytearray(frame)
+    tampered[DnaCompactSeqCodec._HEADER.size - 64] ^= 1
+    tampered[-32:] = hashlib.sha256(tampered[:-32]).digest()
+    missing_frame = DnaCompactSeqCodec.encode([target_seq], root_seq + "nnn")[0]
+    for bad_frame in (tampered, missing_frame):
+        bad_sample = create_sample_for_upload(ref_data)
+        bad_sample.seqs = [
+            model.SeqForUpload(
+                protocol_id=ref_data.assembly_protocol_id,
+                contigs=[
+                    model.Contig(
+                        seq=base64.b64encode(bad_frame).decode("ascii"),
+                        seq_format=enum.SeqFormat.DNA_COMPACT_REF_BASED_B64,
+                    )
+                ],
+            )
+        ]
+        bad_result = _upload(env, [bad_sample], user=org_user)
+        assert bad_result.status == EtlStatus.FAILED
+        assert bad_result.samples[0].seqs
+        assert bad_result.samples[0].seqs[0].has_log_code("76d8d68f")
+        stored_samples: list[model.Sample] = env.app.handle(
+            command.SampleCrudCommand(user=user, operation=CrudOperation.READ_ALL)
+        )
+        assert bad_sample.sample is not None
+        assert bad_sample.sample.code not in {item.code for item in stored_samples}
 
 
 def test_read_set_may_reference_its_protocol_by_code(

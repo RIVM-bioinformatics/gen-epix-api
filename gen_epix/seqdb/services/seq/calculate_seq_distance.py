@@ -1386,8 +1386,8 @@ def _calculate_profile_distance(
             return _calculate_nextclade_snp_hamming_distance(profile1, profile2)
         assert ref_seq is not None
         ref_seq_str = ref_seq.get_nucleotide_seq()
-        seq1 = profile1.get_aligned_nucleotide_seq(ref_seq_str=ref_seq_str)
-        seq2 = profile2.get_aligned_nucleotide_seq(ref_seq_str=ref_seq_str)
+        seq1 = profile1.get_aligned_nucleotide_seq(ref_seq=ref_seq_str)
+        seq2 = profile2.get_aligned_nucleotide_seq(ref_seq=ref_seq_str)
         seq_bytes1 = np.frombuffer(seq1.encode("ascii"), dtype=np.uint8)
         seq_bytes2 = np.frombuffer(seq2.encode("ascii"), dtype=np.uint8)
         # TODO: LSP-3268 Avoid magic strings by putting this in an enum. Also, N must be lowercase (already adjusted here)

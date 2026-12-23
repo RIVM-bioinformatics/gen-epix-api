@@ -107,4 +107,7 @@ def test_abstract_handlers_raise_not_implemented(method_name: str) -> None:
     handler = getattr(BaseSeqService, method_name)
 
     with pytest.raises(NotImplementedError):
-        handler(service, None)
+        if method_name == "retrieve_ref_seqs":
+            handler(service, None, [])
+        else:
+            handler(service, None)

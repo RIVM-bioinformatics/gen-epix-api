@@ -336,7 +336,8 @@ class SeqFormat(IntEnumWithJsonSchemaMixin, IntEnum):
     STR_DNA_INCL_GAP_GZB64 = (
         6  # Gzip+base64 string of IUPAC DNA characters including gaps
     )
-    DNA_COMPACT_B64 = 7  # Base64-encoded reference-free DNA-COMPACT frame
+    DNA_COMPACT_B64 = 7  # Base64-encoded reference-free DNA-COMPACT encoding
+    DNA_COMPACT_REF_BASED_B64 = 8  # Base64-encoded reference-based DNA-COMPACT encoding
 
 
 class SeqFormatSet(Enum):
@@ -365,10 +366,17 @@ class SeqFormatSet(Enum):
             SeqFormat.DNA_COMPACT_B64,
         }
     )
+    REF_BASED = frozenset({SeqFormat.DNA_COMPACT_REF_BASED_B64})
     GZIP_BASE64 = frozenset(
         {
             SeqFormat.STR_DNA_GZB64,
             SeqFormat.STR_DNA_INCL_GAP_GZB64,
+        }
+    )
+    DNA_COMPACT_BASE64 = frozenset(
+        {
+            SeqFormat.DNA_COMPACT_B64,
+            SeqFormat.DNA_COMPACT_REF_BASED_B64,
         }
     )
     SUPPORTS_GAPS = frozenset(

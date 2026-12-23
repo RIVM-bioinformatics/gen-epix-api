@@ -14,7 +14,7 @@ from gen_epix.seqdb.domain.model.seq.base import encode_ascii_as_gzip_base64
 from gen_epix.seqdb.services.seq.convert_seq_format import (
     seq_service_convert_seq_format,
 )
-from gen_epix.util import compress_seqs_with_dna_compact_base64
+from gen_epix.util import encode_seqs_as_dna_compact_base64
 
 
 class TrackingUnitOfWork(BaseUnitOfWork):
@@ -72,7 +72,7 @@ class SequenceRepository:
 def create_seq(sequence: str, seq_format: enum.SeqFormat) -> model.Seq:
     """Create a sequence aggregate containing one contig."""
     if seq_format == enum.SeqFormat.DNA_COMPACT_B64:
-        content = compress_seqs_with_dna_compact_base64([sequence])[0]
+        content = encode_seqs_as_dna_compact_base64([sequence])[0]
     elif seq_format in enum.SeqFormatSet.GZIP_BASE64.value:
         content = encode_ascii_as_gzip_base64(sequence)
     else:
@@ -173,6 +173,40 @@ def test_convert_seq_format_empty_ids_no_op() -> None:
 
     assert result == []
     assert repository.uow_instance.commits == 0
+
+
+def test_convert_seq_format_references_and_reencoding() -> None:
+    seq = create_seq("ACGTURYN", enum.SeqFormat.STR_DNA)
+    assert seq.id is not None
+    repository = SequenceRepository([seq])
+    first_ref, second_ref = "acgturys", "tttturyn"
+    first_id = model.BaseSeq.get_seq_hash(first_ref)
+    second_id = model.BaseSeq.get_seq_hash(second_ref)
+    references = {first_id: first_ref, second_id: second_ref}
+    service = SimpleNamespace(
+        repository=repository,
+        retrieve_ref_seqs=lambda _uow, ids: {key: references[key] for key in ids},
+    )
+
+    for source, target, target_ref in [
+        (enum.SeqFormat.STR_DNA, enum.SeqFormat.DNA_COMPACT_REF_BASED_B64, first_id),
+        (
+            enum.SeqFormat.DNA_COMPACT_REF_BASED_B64,
+            enum.SeqFormat.DNA_COMPACT_REF_BASED_B64,
+            second_id,
+        ),
+        (enum.SeqFormat.DNA_COMPACT_REF_BASED_B64, enum.SeqFormat.STR_DNA, None),
+    ]:
+        cmd = command.ConvertSeqFormatCommand(
+            seq_ids=[seq.id],
+            from_format=source,
+            to_format=target,
+            to_ref_seq_id=target_ref,
+        )
+        assert seq_service_convert_seq_format(service, cmd) == [seq.id]
+        contig = repository.seqs[seq.id].contigs[0]
+        assert contig.get_ref_seq_id() == target_ref
+        assert contig.get_nucleotide_seq(references.get(target_ref)) == "acgturyn"
 
 
 def test_convert_seq_format_validates_batch_before_updating() -> None:

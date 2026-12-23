@@ -2,13 +2,13 @@
 
 import abc
 import json
-from collections.abc import Iterable
+from collections.abc import Callable, Iterable
 from collections.abc import Set as AbstractSet
 from datetime import datetime
 from typing import Any
 from uuid import UUID
 
-from gen_epix.fastapp import BaseRepository
+from gen_epix.fastapp import BaseRepository, exc
 from gen_epix.fastapp.unit_of_work import BaseUnitOfWork
 from gen_epix.seqdb.domain import enum, model
 
@@ -17,16 +17,147 @@ class BaseSeqRepository(BaseRepository):
     """Encapsulates backend-independent persistence for seqdb sequence data."""
 
     @abc.abstractmethod
+    def read_ref_seqs(
+        self, uow: BaseUnitOfWork, ref_seq_ids: list[UUID]
+    ) -> list[model.RefSeq]:
+        """Read all requested references in the active unit of work.
+
+        Args:
+            uow: Active persistence unit of work.
+            ref_seq_ids: Reference IDs to read.
+
+        Returns:
+            References in the requested order.
+
+        Raises:
+            InvalidIdsError: A requested reference does not exist.
+            NotImplementedError: A concrete repository has not implemented the read.
+        """
+        raise NotImplementedError()
+
+    def resolve_ref_seqs(
+        self, uow: BaseUnitOfWork, ref_seq_ids: list[UUID]
+    ) -> dict[UUID, str]:
+        """Resolve and validate reference sequences, including reference chains.
+
+        Args:
+            uow: Active persistence unit of work.
+            ref_seq_ids: IDs of references required by the caller.
+
+        Returns:
+            Nucleotide sequences keyed by ID, including any dependencies.
+
+        Raises:
+            ValueError: If reference content is invalid or dependencies are cyclic.
+            InvalidIdsError: A requested reference or dependency does not exist.
+        """
+        pending = set(ref_seq_ids)
+        references: dict[UUID, model.RefSeq] = {}
+        while pending:
+            fetched = self.read_ref_seqs(uow, sorted(pending))
+            fetched_ids = {ref_seq.id for ref_seq in fetched}
+            if fetched_ids != pending:
+                raise ValueError(
+                    f"Reference sequences not found: {pending - fetched_ids}"
+                )
+            pending = set()
+            for ref_seq in fetched:
+                assert ref_seq.id is not None
+                references[ref_seq.id] = ref_seq
+                dependency = ref_seq.get_ref_seq_id()
+                if dependency is not None and dependency not in references:
+                    pending.add(dependency)
+            pending.difference_update(references)
+
+        resolved: dict[UUID, str] = {}
+        while len(resolved) < len(references):
+            progress = False
+            for ref_seq_id, ref_seq in references.items():
+                if ref_seq_id in resolved:
+                    continue
+                dependency = ref_seq.get_ref_seq_id()
+                if dependency is not None and dependency not in resolved:
+                    continue
+                sequence = ref_seq.get_nucleotide_seq(
+                    resolved[dependency] if dependency is not None else None
+                )
+                if (
+                    len(sequence) != ref_seq.length
+                    or model.BaseSeq.get_seq_hash(sequence) != ref_seq_id
+                ):
+                    raise ValueError(f"Reference sequence {ref_seq_id} is inconsistent")
+                resolved[ref_seq_id] = sequence
+                progress = True
+            if not progress:
+                raise ValueError("Reference sequence dependencies contain a cycle")
+        return resolved
+
+    def decode_fasta_contigs(
+        self,
+        uow: BaseUnitOfWork,
+        seq: model.Seq,
+        retrieve_ref_seqs: Callable[[BaseUnitOfWork, list[UUID]], dict[UUID, str]]
+        | None,
+        unsupported_format_code: str,
+    ) -> list[tuple[UUID, str]]:
+        """Decode contigs for FASTA using their resolved reference sequences.
+
+        Args:
+            uow: Active persistence unit of work.
+            seq: Sequence whose contigs are to be decoded.
+            retrieve_ref_seqs: Resolves all requested references and dependencies.
+            unsupported_format_code: Error code to use for unsupported contig formats.
+
+        Returns:
+            Contig IDs and their decoded nucleotide sequences, in order.
+
+        Raises:
+            InitializationServiceError: A contig format cannot be exported.
+            ValueError: A required resolver or valid reference is missing.
+            InvalidIdsError: A reference or dependency does not exist.
+        """
+        ref_ids = seq.get_ref_seq_ids()
+        references: dict[UUID, str] = {}
+        if ref_ids:
+            if retrieve_ref_seqs is None:
+                raise ValueError("Reference sequence resolver is required")
+            references = retrieve_ref_seqs(uow, sorted(ref_ids))
+
+        contigs: list[tuple[UUID, str]] = []
+        for contig in seq.contigs:
+            if contig.seq_format not in (
+                enum.SeqFormatSet.REF_FREE.value | enum.SeqFormatSet.REF_BASED.value
+            ):
+                raise exc.InitializationServiceError(
+                    unsupported_format_code,
+                    f"FASTA export not supported for {contig.seq_format.value} format",
+                )
+            assert contig.id is not None
+            ref_id = contig.get_ref_seq_id()
+            contigs.append(
+                (
+                    contig.id,
+                    contig.get_nucleotide_seq(
+                        references[ref_id] if ref_id is not None else None
+                    ),
+                )
+            )
+        return contigs
+
+    @abc.abstractmethod
     def retrieve_seq_fasta(
         self,
         uow: BaseUnitOfWork,
         seq_ids: list[UUID],
+        retrieve_ref_seqs: Callable[[BaseUnitOfWork, list[UUID]], dict[UUID, str]]
+        | None = None,
     ) -> Iterable[tuple[UUID, list[tuple[UUID, str]]]]:
         """Stream sequence and contig data for FASTA generation.
 
         Args:
             uow: Unit of work used for persistence access.
             seq_ids: Sequence identifiers to retrieve.
+            retrieve_ref_seqs: Resolves references needed by the requested sequences.
 
         Returns:
             Sequence identifiers paired with their contig hashes and nucleotide strings.

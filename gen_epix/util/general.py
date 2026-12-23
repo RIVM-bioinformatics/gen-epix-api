@@ -3,16 +3,19 @@
 Identifier helpers generate sortable UUIDs or deterministically map strings and
 integers to UUIDs. Model helpers copy Pydantic field configuration and combine
 inherited class documentation. Collection helpers group paired values and split
-lists into batches. The profiling decorator records synchronous or asynchronous
-call executions without changing their results or exceptions.
+lists into batches. Sequence helpers encode or decode compressed content. The
+profiling decorator records calls without changing their results or exceptions.
 """
 
 import base64
+import binascii
 import datetime
+import gzip
 import hashlib
 import inspect
 import tomllib
 import uuid
+import zlib
 from collections import defaultdict
 from collections.abc import Callable, Hashable, Iterable
 from functools import lru_cache, wraps
@@ -424,7 +427,32 @@ def profile_method(path: str | None = None) -> Callable:
     return decorator
 
 
-def compress_seqs_with_dna_compact_base64(
+def encode_ascii_as_gzip_base64(value: str) -> str:
+    """Encode a string as a gzip-compressed base64 string."""
+    return base64.b64encode(gzip.compress(value.encode("ascii"), mtime=0)).decode(
+        "ascii"
+    )
+
+
+def decode_ascii_from_gzip_base64(value: str) -> str:
+    """Decode a gzip-compressed base64 string."""
+    try:
+        compressed = base64.b64decode(value.encode("ascii"), validate=True)
+        if not compressed:
+            raise ValueError("Value is not a valid base64-encoded gzip archive")
+        return gzip.decompress(compressed).decode("ascii")
+    except (
+        UnicodeEncodeError,
+        binascii.Error,
+        EOFError,
+        OSError,
+        UnicodeDecodeError,
+        zlib.error,
+    ) as error:
+        raise ValueError("Value is not a valid base64-encoded gzip archive") from error
+
+
+def encode_seqs_as_dna_compact_base64(
     seqs: list[str], ref_seq: str | None = None
 ) -> list[str]:
     """Compress a list of DNA sequences with DNA-Compact.
@@ -438,17 +466,17 @@ def compress_seqs_with_dna_compact_base64(
     """
     compressed_seqs = [
         base64.b64encode(x).decode("ascii")
-        for x in DnaCompactSeqCodec.compress(seqs, ref_seq=ref_seq)
+        for x in DnaCompactSeqCodec.encode(seqs, ref_seq=ref_seq)
     ]
     return compressed_seqs
 
 
-def decompress_dna_compact_base64_seqs(
+def decode_dna_compact_base64_seqs(
     compressed_seqs: list[str],
     ref_seq: str | None = None,
     max_decoded_length: int | None = None,
 ) -> list[str]:
-    """Decompress a list of base64-encoded DNA sequences compressed with DNA-Compact.
+    """Decode a list of base64-encoded DNA sequences compressed with DNA-Compact.
 
     Args:
         compressed_seqs: A list of compressed sequence frames in base64 encoding.
@@ -458,7 +486,7 @@ def decompress_dna_compact_base64_seqs(
     Returns:
         A list of decompressed DNA sequences.
     """
-    return DnaCompactSeqCodec.decompress(
+    return DnaCompactSeqCodec.decode(
         [base64.b64decode(x, validate=True) for x in compressed_seqs],
         ref_seq=ref_seq,
         max_decoded_length=max_decoded_length,

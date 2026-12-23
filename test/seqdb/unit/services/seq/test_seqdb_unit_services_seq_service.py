@@ -31,6 +31,7 @@ class _RepositoryStub:
         self,
         _uow: object,
         _seq_ids: list[UUID],
+        _retrieve_ref_seqs: object,
     ) -> Iterable[tuple[UUID, list[tuple[UUID, str]]]]:
         return iter(self.records)
 
@@ -38,6 +39,11 @@ class _RepositoryStub:
 class _ServiceStub:
     def __init__(self, records: list[tuple[UUID, list[tuple[UUID, str]]]]) -> None:
         self.repository = _RepositoryStub(records)
+
+    def retrieve_ref_seqs(
+        self, _uow: object, _ref_seq_ids: list[UUID]
+    ) -> dict[UUID, str]:
+        raise AssertionError("Unexpected reference lookup")
 
 
 def test_retrieve_seq_fasta_separates_wrapped_records() -> None:

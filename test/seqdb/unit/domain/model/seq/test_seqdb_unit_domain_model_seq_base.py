@@ -17,7 +17,7 @@ from gen_epix.seqdb.domain.model.seq.base import (
     decode_ascii_from_gzip_base64,
     encode_ascii_as_gzip_base64,
 )
-from gen_epix.util import DnaCompactSeqCodec, compress_seqs_with_dna_compact_base64
+from gen_epix.util import DnaCompactSeqCodec, encode_seqs_as_dna_compact_base64
 
 
 class _ContentMixinProbe(BaseModel, ContentMixin[model.enum.SeqFormat]):
@@ -60,7 +60,7 @@ def test_decode_rejects_invalid_deflate_data() -> None:
 
 def test_dna_compact_representation_validates_and_preserves_input() -> None:
     seq = "ACGTURYSWKMBDHVN"
-    encoded_seq = compress_seqs_with_dna_compact_base64([seq])[0]
+    encoded_seq = encode_seqs_as_dna_compact_base64([seq])[0]
     contig = model.Contig(
         seq=encoded_seq, seq_format=model.enum.SeqFormat.DNA_COMPACT_B64
     )
@@ -79,8 +79,8 @@ def test_dna_compact_rejects_malformed_frames(value: str) -> None:
 
 def test_dna_compact_rejects_wrong_length_hash_and_reference_mode() -> None:
     encoded, encoded_ref_seq = (
-        compress_seqs_with_dna_compact_base64(["ACGT"])[0],
-        compress_seqs_with_dna_compact_base64(["ACGT"], ref_seq="ACGT")[0],
+        encode_seqs_as_dna_compact_base64(["ACGT"])[0],
+        encode_seqs_as_dna_compact_base64(["ACGT"], ref_seq="ACGT")[0],
     )
     with pytest.raises(ValidationError):
         model.Contig(
@@ -98,12 +98,60 @@ def test_dna_compact_rejects_wrong_length_hash_and_reference_mode() -> None:
 
 
 def test_dna_compact_rejects_corrupted_frame() -> None:
-    frame = bytearray(DnaCompactSeqCodec.compress(["ACGT"])[0])
+    frame = bytearray(DnaCompactSeqCodec.encode(["ACGT"])[0])
     frame[-1] ^= 1
     with pytest.raises(ValidationError, match="checksum"):
         model.Contig(
             seq=base64.b64encode(frame).decode("ascii"),
             seq_format=model.enum.SeqFormat.DNA_COMPACT_B64,
+        )
+
+
+def test_reference_based_dna_compact_defers_validation_until_decoding() -> None:
+    ref_seq = "ACGTURYS"
+    seq = "ACGTU"
+    encoded_seq = encode_seqs_as_dna_compact_base64([seq], ref_seq)[0]
+    contig = model.Contig(
+        seq=encoded_seq, seq_format=model.enum.SeqFormat.DNA_COMPACT_REF_BASED_B64
+    )
+    assert contig.get_ref_seq_id() == model.BaseSeq.get_seq_hash(ref_seq.lower())
+    assert contig.id == model.BaseSeq.get_seq_hash(seq.lower())
+    assert contig.length == len(seq)
+    assert contig.get_nucleotide_seq(ref_seq) == seq.lower()
+    assert contig.get_nucleotide_seq(ref_seq_str=ref_seq) == seq.lower()
+    with pytest.raises(ValueError, match="[Rr]eference"):
+        contig.get_nucleotide_seq()
+    with pytest.raises(ValueError, match="reference"):
+        contig.get_nucleotide_seq("ACGT")
+
+
+def test_reference_based_dna_compact_rejects_wrong_mode_and_metadata() -> None:
+    plain = encode_seqs_as_dna_compact_base64(["ACGT"])[0]
+    encoded = encode_seqs_as_dna_compact_base64(["ACGT"], "ACGT")[0]
+    with pytest.raises(ValidationError, match="reference"):
+        model.Contig(
+            seq=plain, seq_format=model.enum.SeqFormat.DNA_COMPACT_REF_BASED_B64
+        )
+    with pytest.raises(ValidationError):
+        model.Contig(
+            seq=encoded,
+            seq_format=model.enum.SeqFormat.DNA_COMPACT_REF_BASED_B64,
+            length=3,
+        )
+    with pytest.raises(ValidationError, match="does not match"):
+        model.Contig(
+            seq=encoded,
+            seq_format=model.enum.SeqFormat.DNA_COMPACT_REF_BASED_B64,
+            id=uuid4(),
+        )
+
+
+def test_reference_based_dna_compact_rejects_non_base64_characters() -> None:
+    encoded = encode_seqs_as_dna_compact_base64(["ACGT"], "ACGT")[0]
+    with pytest.raises(ValidationError, match="base64"):
+        model.Contig(
+            seq=encoded + "!",
+            seq_format=model.enum.SeqFormat.DNA_COMPACT_REF_BASED_B64,
         )
 
 
@@ -263,7 +311,7 @@ class TestModelBaseSeq:
         assert base_seq.seq_format == model.enum.SeqFormat.HASH_ONLY
         assert base_seq.seq == "opaque_data"
         with pytest.raises(
-            NotImplementedError, match="Getting the nucleotide sequence"
+            ValueError, match="Cannot retrieve nucleotide sequence for HASH_ONLY format"
         ):
             base_seq.get_nucleotide_seq()
 

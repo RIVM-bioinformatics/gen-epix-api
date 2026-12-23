@@ -162,12 +162,20 @@ class SeqService(BaseSeqService):
         """Delegate sequence-distance retrieval to the distance operation."""
         return seq_service_retrieve_seq_distances_by_seq_profiles(self, cmd)
 
+    def retrieve_ref_seqs(
+        self, uow: BaseUnitOfWork, ref_seq_ids: list[UUID]
+    ) -> dict[UUID, str]:
+        """Read and decode references and their dependencies in this transaction."""
+        return self.repository.resolve_ref_seqs(uow, ref_seq_ids)
+
     def retrieve_seq_fasta(self, cmd: command.RetrieveSeqFastaCommand) -> Iterable[str]:
         """Stream repository contigs as wrapped or unwrapped FASTA records."""
         wrap = cmd.wrap
         self.repository: BaseSeqRepository
         with self.repository.uow() as uow:
-            for seq_id, contigs in self.repository.retrieve_seq_fasta(uow, cmd.seq_ids):
+            for seq_id, contigs in self.repository.retrieve_seq_fasta(
+                uow, cmd.seq_ids, self.retrieve_ref_seqs
+            ):
                 for contig_seq_hash, raw_seq in contigs:
                     header = f">{seq_id}:{contig_seq_hash}\n"
                     if wrap == 0:

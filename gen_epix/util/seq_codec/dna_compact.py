@@ -8,6 +8,8 @@ from dataclasses import dataclass, field
 from typing import NamedTuple
 from uuid import UUID
 
+from gen_epix.util.seq_codec.seq_info import SeqInfo
+
 
 class DnaCompactSeqCodec:
     """Encapsulate the independent DNA-COMPACT-based codec.
@@ -59,26 +61,13 @@ class DnaCompactSeqCodec:
     )
 
     class _Frame(NamedTuple):
-        """Represent a validated frame and its expected decoded content."""
+        """Represents a validated frame and its expected decoded content."""
 
         decoded_length: int
         decoded_digest: bytes
         payload: bytes
         mode: int
         ref_seq_digest: bytes
-
-    class FrameInfo(NamedTuple):
-        """Represent unverified sequence metadata declared by a checked frame.
-
-        Attributes:
-            decoded_length: Declared decoded length in bytes.
-            sequence_id: Declared UUID derived from the sequence digest.
-            ref_seq_id: Declared UUID of the normalized reference sequence, or None.
-        """
-
-        decoded_length: int
-        sequence_id: UUID
-        ref_seq_id: UUID | None
 
     class _Literal(NamedTuple):
         """Represent unmatched normalized sequence data."""
@@ -141,7 +130,7 @@ class DnaCompactSeqCodec:
         model: DnaCompactSeqCodec._ContextModel
 
     @classmethod
-    def compress(
+    def encode(
         cls,
         sequences: list[str],
         ref_seq: str | None = None,
@@ -178,7 +167,7 @@ class DnaCompactSeqCodec:
         return frames
 
     @classmethod
-    def decompress(
+    def decode(
         cls,
         sequences: list[bytes],
         ref_seq: str | None = None,
@@ -226,9 +215,9 @@ class DnaCompactSeqCodec:
         return decoded_sequences
 
     @classmethod
-    def inspect_frame(
-        cls, frame: bytes, max_decoded_length: int | None = None
-    ) -> DnaCompactSeqCodec.FrameInfo:
+    def get_seq_info(
+        cls, encoded_seq: bytes, max_decoded_length: int | None = None
+    ) -> SeqInfo:
         """Inspect declared frame metadata without decoding its sequence.
 
         This checks the frame structure and checksum, but not the payload,
@@ -236,7 +225,7 @@ class DnaCompactSeqCodec:
         is untrusted and must not replace full decompression before persistence.
 
         Args:
-            frame: Complete versioned sequence frame.
+            encoded_seq: Complete versioned sequence frame.
             max_decoded_length: Maximum declared decoded length, or None.
 
         Returns:
@@ -246,19 +235,35 @@ class DnaCompactSeqCodec:
             TypeError: If the frame is not bytes.
             ValueError: If the limit or frame is invalid.
         """
-        if not isinstance(frame, bytes):
+        if not isinstance(encoded_seq, bytes):
             raise TypeError("Sequence frame must be bytes")
-        parsed = cls._inspect_frame(frame, max_decoded_length)
+        parsed = cls._inspect_frame(encoded_seq, max_decoded_length)
         ref_seq_id = (
             UUID(bytes=parsed.ref_seq_digest[:16])
             if parsed.mode == cls._REF_BASED
             else None
         )
-        return cls.FrameInfo(
-            decoded_length=parsed.decoded_length,
-            sequence_id=UUID(bytes=parsed.decoded_digest[:16]),
+        return SeqInfo(
+            length=parsed.decoded_length,
+            seq_hash=UUID(bytes=parsed.decoded_digest[:16]),
             ref_seq_id=ref_seq_id,
         )
+
+    @classmethod
+    def get_ref_seq_id(cls, encoded_seq: bytes) -> UUID | None:
+        """Return the unverified reference identifier declared by a checked encoded sequence.
+
+        Args:
+            encoded_seq: Complete versioned sequence frame.
+
+        Returns:
+            Unverified reference identifier declared by the encoded sequence, or None.
+
+        Raises:
+            TypeError: If the encoded sequence is not bytes.
+            ValueError: If the encoded sequence is malformed or unsupported.
+        """
+        return cls.get_seq_info(encoded_seq).ref_seq_id
 
     @classmethod
     def _normalize_sequence(cls, sequence: str, filter_gaps: bool) -> bytes:

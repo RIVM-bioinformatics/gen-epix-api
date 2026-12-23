@@ -6,10 +6,25 @@ Implementation is in progress. The `DnaCompactSeqCodec` class contains
 framing, first-pass matching, contextual modelling, arithmetic coding, payload
 serialization and the public codec API. Seqdb supports reference-free
 base64-encoded `DNA_COMPACT_B64` contigs, FASTA retrieval and reference-free
-format conversion; reference-based contigs remain to be implemented. DNA-COMPACT was selected for
+format conversion. Reference-based integration is in progress: each
+`DNA_COMPACT_REF_BASED_B64` contig embeds its reference ID; lookup resolves chained
+references, and upload validates decoded content before persistence.
+DNA-COMPACT was selected for
 both modes; the user requested Python-only
 implementation, with a possible later Rust port, and asked to review and
 commit each step themselves.
+
+The reference-based increment has focused DICT and SQLite coverage, including
+non-admin upload, chained references, missing references, forged digests, FASTA,
+and conversion via HTTP. The curated non-E2E suite passed with 8,630 tests and
+183 skips. Authorization remains in the existing command policy phases; no
+policy permissions were added. The isolated client-only installation and import
+check passed; SQL Server parity remains unverified. Benchmarks and optimization
+remain outstanding.
+
+The sequence API refactor preserves the previous codec method and helper names
+as aliases. Validation retains compressed frames, derives omitted sequence IDs,
+and rejects malformed base64 and unsupported conversion formats.
 
 The [implementation plan](plan.md) and [issue record](../LSP-4500.md) contain
 the requested scope. The user-supplied [DNA-COMPACT paper](DNA-COMPACT.pdf) is
@@ -132,7 +147,7 @@ The frame checksum detects accidental corruption but is not authentication.
 The decoded sequence digest is checked after decoding; reference-based
 decoding checks the reference digest before using the payload.
 
-`DnaCompactSeqCodec.inspect_frame` checks framing and checksum and exposes
+`DnaCompactSeqCodec.get_seq_info` checks framing and checksum and exposes
 the declared decoded length, sequence ID and optional reference ID without a
 reference. It does not decode or validate the payload or authenticate the
 metadata. These values are untrusted until the frame is fully decompressed

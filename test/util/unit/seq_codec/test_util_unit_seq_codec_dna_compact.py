@@ -17,10 +17,10 @@ EMPTY_FRAME = bytes.fromhex(
 @pytest.mark.parametrize("reference", [None, "", "ACGTURYSWKMBDHVN"])
 def test_public_codec_round_trip_preserves_order_and_iupac_symbols(reference):
     sequences = ["ACGTURYSWKMBDHVN", "", "uUtT", "AAAACCCCGGGTACCCGGGGTTTT"]
-    frames = DnaCompactSeqCodec.compress(sequences, reference)
+    frames = DnaCompactSeqCodec.encode(sequences, reference)
     assert len(frames) == len(sequences)
     assert all(isinstance(frame, bytes) for frame in frames)
-    assert DnaCompactSeqCodec.decompress(
+    assert DnaCompactSeqCodec.decode(
         frames,
         reference.lower() if reference is not None else None,
         max_decoded_length=24,
@@ -28,8 +28,8 @@ def test_public_codec_round_trip_preserves_order_and_iupac_symbols(reference):
 
 
 def test_public_codec_empty_list_and_empty_frame_golden_vector():
-    assert DnaCompactSeqCodec.compress([]) == []
-    assert DnaCompactSeqCodec.decompress([], max_decoded_length=0) == []
+    assert DnaCompactSeqCodec.encode([]) == []
+    assert DnaCompactSeqCodec.decode([], max_decoded_length=0) == []
     prefix = (
         b"DNAC\x01\x00"
         + bytes(8)
@@ -41,176 +41,177 @@ def test_public_codec_empty_list_and_empty_frame_golden_vector():
         + bytes(4)
     )
     expected = prefix + hashlib.sha256(prefix).digest()
-    assert DnaCompactSeqCodec.compress([""]) == [expected]
-    assert DnaCompactSeqCodec.decompress([expected], max_decoded_length=0) == [""]
+    assert DnaCompactSeqCodec.encode([""]) == [expected]
+    assert DnaCompactSeqCodec.decode([expected], max_decoded_length=0) == [""]
 
 
 def test_public_codec_filters_only_target_gaps_when_explicitly_requested():
-    frames = DnaCompactSeqCodec.compress(["A-C-", "--"], filter_gaps=True)
-    assert DnaCompactSeqCodec.decompress(frames, max_decoded_length=2) == [
+    frames = DnaCompactSeqCodec.encode(["A-C-", "--"], filter_gaps=True)
+    assert DnaCompactSeqCodec.decode(frames, max_decoded_length=2) == [
         "ac",
         "",
     ]
     with pytest.raises(ValueError, match="IUPAC"):
-        DnaCompactSeqCodec.compress(["A-C"])
+        DnaCompactSeqCodec.encode(["A-C"])
     with pytest.raises(ValueError, match="IUPAC"):
-        DnaCompactSeqCodec.compress(["A-x"], filter_gaps=True)
+        DnaCompactSeqCodec.encode(["A-x"], filter_gaps=True)
     with pytest.raises(ValueError, match="IUPAC"):
-        DnaCompactSeqCodec.compress(["ac"], "A-C", filter_gaps=True)
+        DnaCompactSeqCodec.encode(["ac"], "A-C", filter_gaps=True)
     with pytest.raises(ValueError, match="IUPAC"):
-        DnaCompactSeqCodec.decompress([], "A-C", max_decoded_length=0)
+        DnaCompactSeqCodec.decode([], "A-C", max_decoded_length=0)
 
 
 @pytest.mark.parametrize("sequence", ["x", "a c", "a\nc", "\u212a", "\u00e4", "ac-"])
 def test_public_codec_rejects_non_iupac_symbols(sequence):
     with pytest.raises(ValueError, match="IUPAC"):
-        DnaCompactSeqCodec.compress([sequence])
+        DnaCompactSeqCodec.encode([sequence])
 
 
 @pytest.mark.parametrize("value", [None, "ac", ("ac",), 1])
 def test_public_codec_rejects_non_list_inputs(value):
     with pytest.raises(TypeError, match="list"):
-        DnaCompactSeqCodec.compress(value)
+        DnaCompactSeqCodec.encode(value)
     with pytest.raises(TypeError, match="list"):
-        DnaCompactSeqCodec.decompress(value, max_decoded_length=2)
+        DnaCompactSeqCodec.decode(value, max_decoded_length=2)
 
 
 @pytest.mark.parametrize("value", [None, 1, "true"])
 def test_public_codec_rejects_non_boolean_gap_flags(value):
     with pytest.raises(TypeError, match="boolean"):
-        DnaCompactSeqCodec.compress([], filter_gaps=value)
+        DnaCompactSeqCodec.encode([], filter_gaps=value)
 
 
 def test_public_codec_rejects_invalid_sequence_and_reference_types():
     with pytest.raises(TypeError, match="strings"):
-        DnaCompactSeqCodec.compress([b"ac"])
+        DnaCompactSeqCodec.encode([b"ac"])
     with pytest.raises(TypeError, match="strings"):
-        DnaCompactSeqCodec.compress([], b"ac")
+        DnaCompactSeqCodec.encode([], b"ac")
     with pytest.raises(TypeError, match="strings"):
-        DnaCompactSeqCodec.decompress([], b"ac", max_decoded_length=0)
+        DnaCompactSeqCodec.decode([], b"ac", max_decoded_length=0)
     with pytest.raises(TypeError, match="bytes"):
-        DnaCompactSeqCodec.decompress(["frame"], max_decoded_length=0)
+        DnaCompactSeqCodec.decode(["frame"], max_decoded_length=0)
 
 
 @pytest.mark.parametrize("limit", [-1, True, 1.5, "1"])
 def test_public_codec_rejects_invalid_decoded_length_limit_for_empty_input(limit):
     with pytest.raises(ValueError, match="non-negative integer"):
-        DnaCompactSeqCodec.decompress([], max_decoded_length=limit)
+        DnaCompactSeqCodec.decode([], max_decoded_length=limit)
 
 
 def test_public_codec_enforces_limit_per_contig():
-    frames = DnaCompactSeqCodec.compress(["ac", "gta"])
+    frames = DnaCompactSeqCodec.encode(["ac", "gta"])
     with pytest.raises(ValueError, match="exceeds"):
-        DnaCompactSeqCodec.decompress(frames, max_decoded_length=2)
-    assert DnaCompactSeqCodec.decompress(frames, max_decoded_length=3) == [
+        DnaCompactSeqCodec.decode(frames, max_decoded_length=2)
+    assert DnaCompactSeqCodec.decode(frames, max_decoded_length=3) == [
         "ac",
         "gta",
     ]
 
 
 def test_public_codec_allows_omitted_or_none_length_limit():
-    frames = DnaCompactSeqCodec.compress(["A-C"], None, True)
-    assert DnaCompactSeqCodec.decompress(frames) == ["ac"]
-    assert DnaCompactSeqCodec.decompress(frames, None, None) == ["ac"]
-    assert DnaCompactSeqCodec.decompress([], max_decoded_length=None) == []
+    frames = DnaCompactSeqCodec.encode(["A-C"], None, True)
+    assert DnaCompactSeqCodec.decode(frames) == ["ac"]
+    assert DnaCompactSeqCodec.decode(frames, None, None) == ["ac"]
+    assert DnaCompactSeqCodec.decode([], max_decoded_length=None) == []
 
 
 @pytest.mark.parametrize("reference", [None, "TGCA"])
 def test_public_codec_rejects_missing_or_wrong_reference(reference):
-    frames = DnaCompactSeqCodec.compress(["ACGT"], "ACGT")
+    frames = DnaCompactSeqCodec.encode(["ACGT"], "ACGT")
     with pytest.raises(ValueError, match="reference"):
-        DnaCompactSeqCodec.decompress(frames, reference, max_decoded_length=4)
+        DnaCompactSeqCodec.decode(frames, reference, max_decoded_length=4)
 
 
 @pytest.mark.parametrize("reference", ["", "ACGTURYSWKMBDHVN"])
 def test_reference_digest_stores_uuid_of_normalized_reference(reference):
-    frame = DnaCompactSeqCodec.compress(["acgt"], reference)[0]
+    frame = DnaCompactSeqCodec.encode(["acgt"], reference)[0]
     reference_digest = DnaCompactSeqCodec._HEADER.unpack_from(frame)[-1]
 
     assert reference_digest[:16] == str_to_uuid(reference.lower()).bytes
-    assert DnaCompactSeqCodec.decompress([frame], reference.lower()) == ["acgt"]
+    assert DnaCompactSeqCodec.decode([frame], reference.lower()) == ["acgt"]
 
 
 @pytest.mark.parametrize("reference", [None, "", "ACGTURYSWKMBDHVN"])
-def test_inspect_frame_returns_declared_ids_without_reference(reference):
-    frame = DnaCompactSeqCodec.compress(["ACGTU"], reference)[0]
-    info = DnaCompactSeqCodec.inspect_frame(frame, 5)
+def test_get_seq_info_returns_declared_ids_without_reference(reference):
+    frame = DnaCompactSeqCodec.encode(["ACGTU"], reference)[0]
+    info = DnaCompactSeqCodec.get_seq_info(frame, 5)
 
-    assert info.decoded_length == 5
-    assert info.sequence_id == str_to_uuid("acgtu")
+    assert info.length == 5
+    assert info.seq_hash == str_to_uuid("acgtu")
     assert info.ref_seq_id == (
         None if reference is None else str_to_uuid(reference.lower())
     )
+    assert DnaCompactSeqCodec.get_ref_seq_id(frame) == info.ref_seq_id
 
 
-def test_inspect_frame_does_not_claim_to_validate_payload():
+def test_get_seq_info_does_not_claim_to_validate_payload():
     frame = DnaCompactSeqCodec._pack_frame(b"acgt", b"invalid", b"acgt")
 
-    info = DnaCompactSeqCodec.inspect_frame(frame)
+    info = DnaCompactSeqCodec.get_seq_info(frame)
 
-    assert info.sequence_id == str_to_uuid("acgt")
+    assert info.seq_hash == str_to_uuid("acgt")
     assert info.ref_seq_id == str_to_uuid("acgt")
     with pytest.raises(ValueError):
         DnaCompactSeqCodec._decode_payload(b"invalid", 4, b"acgt")
 
 
-def test_inspect_frame_rejects_bad_type_limit_and_checksum():
-    frame = DnaCompactSeqCodec.compress(["acgt"])[0]
+def test_get_seq_info_rejects_bad_type_limit_and_checksum():
+    frame = DnaCompactSeqCodec.encode(["acgt"])[0]
     with pytest.raises(TypeError, match="bytes"):
-        DnaCompactSeqCodec.inspect_frame(bytearray(frame))
+        DnaCompactSeqCodec.get_seq_info(bytearray(frame))
     with pytest.raises(ValueError, match="non-negative integer"):
-        DnaCompactSeqCodec.inspect_frame(frame, True)
+        DnaCompactSeqCodec.get_seq_info(frame, max_decoded_length=True)
     with pytest.raises(ValueError, match="exceeds"):
-        DnaCompactSeqCodec.inspect_frame(frame, 3)
+        DnaCompactSeqCodec.get_seq_info(frame, max_decoded_length=3)
     corrupted = bytearray(frame)
     corrupted[-1] ^= 1
     with pytest.raises(ValueError, match="checksum"):
-        DnaCompactSeqCodec.inspect_frame(bytes(corrupted))
+        DnaCompactSeqCodec.get_seq_info(bytes(corrupted))
 
 
 @pytest.mark.parametrize("digest_offset", [0, 16])
 def test_public_codec_rejects_tampered_reference_identity(digest_offset):
-    frame = bytearray(DnaCompactSeqCodec.compress(["acgt"], "acgt")[0])
+    frame = bytearray(DnaCompactSeqCodec.encode(["acgt"], "acgt")[0])
     reference_digest_offset = DnaCompactSeqCodec._HEADER.size - 32
     frame[reference_digest_offset + digest_offset] ^= 1
     frame[-32:] = hashlib.sha256(frame[:-32]).digest()
 
     with pytest.raises(ValueError, match="reference"):
-        DnaCompactSeqCodec.decompress([bytes(frame)], "ACGT")
+        DnaCompactSeqCodec.decode([bytes(frame)], "ACGT")
 
 
 def test_public_codec_rejects_reference_for_reference_free_frames():
-    frames = DnaCompactSeqCodec.compress(["ac"])
+    frames = DnaCompactSeqCodec.encode(["ac"])
     with pytest.raises(ValueError, match="reference-free"):
-        DnaCompactSeqCodec.decompress(frames, "", max_decoded_length=2)
+        DnaCompactSeqCodec.decode(frames, "", max_decoded_length=2)
 
 
 def test_public_codec_rejects_corrupted_frame():
-    frame = bytearray(DnaCompactSeqCodec.compress(["ac"])[0])
+    frame = bytearray(DnaCompactSeqCodec.encode(["ac"])[0])
     frame[-1] ^= 1
     with pytest.raises(ValueError, match="checksum"):
-        DnaCompactSeqCodec.decompress([bytes(frame)], max_decoded_length=2)
+        DnaCompactSeqCodec.decode([bytes(frame)], max_decoded_length=2)
 
 
 def test_public_codec_rejects_wrong_decoded_length():
     payload = DnaCompactSeqCodec._encode_payload([DnaCompactSeqCodec._Literal(b"a")])
     frame = DnaCompactSeqCodec._pack_frame(b"aa", payload, None)
     with pytest.raises(ValueError, match="length"):
-        DnaCompactSeqCodec.decompress([frame], max_decoded_length=2)
+        DnaCompactSeqCodec.decode([frame], max_decoded_length=2)
 
 
 def test_public_codec_rejects_wrong_decoded_digest():
     payload = DnaCompactSeqCodec._encode_payload([DnaCompactSeqCodec._Literal(b"a")])
     frame = DnaCompactSeqCodec._pack_frame(b"c", payload, None)
     with pytest.raises(ValueError, match="digest"):
-        DnaCompactSeqCodec.decompress([frame], max_decoded_length=1)
+        DnaCompactSeqCodec.decode([frame], max_decoded_length=1)
 
 
 def test_public_codec_rejects_non_iupac_decoded_sequence():
     payload = DnaCompactSeqCodec._encode_payload([DnaCompactSeqCodec._Literal(b"x")])
     frame = DnaCompactSeqCodec._pack_frame(b"x", payload, None)
     with pytest.raises(ValueError, match="IUPAC"):
-        DnaCompactSeqCodec.decompress([frame], max_decoded_length=1)
+        DnaCompactSeqCodec.decode([frame], max_decoded_length=1)
 
 
 def make_raw_payload(count, records):

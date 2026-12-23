@@ -1,6 +1,6 @@
 """Provide seqdb persistence behavior for repositories.seq_dict."""
 
-from collections.abc import Iterable
+from collections.abc import Callable, Iterable
 from collections.abc import Set as AbstractSet
 from datetime import datetime
 from typing import Any, cast
@@ -15,6 +15,12 @@ from gen_epix.seqdb.domain.repository import BaseSeqRepository
 
 class SeqDictRepository(DictRepository, BaseSeqRepository):
     """Encapsulates seqdb persistence behavior for sequence repositories using in-memory dictionaries."""
+
+    def read_ref_seqs(
+        self, uow: BaseUnitOfWork, ref_seq_ids: list[UUID]
+    ) -> list[model.RefSeq]:
+        """Read reference sequences by identifier."""
+        return cast(list[model.RefSeq], self.read_some(model.RefSeq, ref_seq_ids))
 
     def get_sample_ids_modified_in_range(
         self,
@@ -104,34 +110,32 @@ class SeqDictRepository(DictRepository, BaseSeqRepository):
         self,
         uow: BaseUnitOfWork,
         seq_ids: list[UUID],
+        retrieve_ref_seqs: Callable[[BaseUnitOfWork, list[UUID]], dict[UUID, str]]
+        | None = None,
     ) -> Iterable[tuple[UUID, list[tuple[UUID, str]]]]:
         """Yield requested sequences and their DNA contigs for FASTA generation.
 
         Args:
             uow: Unit of work used for the persistence operation.
             seq_ids: Sequence identifiers to retrieve.
+            retrieve_ref_seqs: Resolves references needed by the requested sequences.
 
         Returns:
             Sequence identifiers paired with contig identifiers and DNA strings.
 
         Raises:
             InitializationServiceError: A contig does not use a DNA format.
+            ValueError: A required reference resolver or valid reference is missing.
         """
         self.raise_on_duplicate_ids(seq_ids)
 
         seqs: list[model.Seq] = self.read_some(model.Seq, seq_ids)  # type: ignore[assignment]
         for seq in seqs:
             assert seq.id is not None
-            contig_list: list[tuple[UUID, str]] = []
-            for contig in seq.contigs:
-                if contig.seq_format not in enum.SeqFormatSet.REF_FREE.value:
-                    raise exc.InitializationServiceError(
-                        "37fd4cf1",
-                        f"FASTA export not supported for {contig.seq_format.value} format",
-                    )
-                assert contig.id is not None
-                contig_list.append((contig.id, contig.get_nucleotide_seq()))
-            yield (seq.id, contig_list)
+            yield (
+                seq.id,
+                self.decode_fasta_contigs(uow, seq, retrieve_ref_seqs, "37fd4cf1"),
+            )
 
     def retrieve_similar_profiles(
         self,

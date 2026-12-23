@@ -153,6 +153,14 @@ class Seq(Model, HasSampleMixin, QualityMixin):
         description="The contigs that make up the sequence. No duplicate contigs are allowed. If zero contigs are provided, the sequence is considered to be not available yet.",
     )
 
+    def get_ref_seq_ids(self) -> set[UUID]:
+        """Return the distinct reference identifiers declared by the contigs."""
+        return {
+            ref_seq_id
+            for contig in self.contigs
+            if (ref_seq_id := contig.get_ref_seq_id()) is not None
+        }
+
     @computed_field(  # type: ignore[prop-decorator]
         description="Whether the sequence has its contigs processed and available."
     )

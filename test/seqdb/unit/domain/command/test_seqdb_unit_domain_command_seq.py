@@ -89,6 +89,22 @@ def test_convert_seq_format_rejects_duplicate_ids() -> None:
         )
 
 
+@pytest.mark.parametrize(
+    ("to_format", "reference_present"),
+    [(SeqFormat.STR_DNA, True), (SeqFormat.DNA_COMPACT_REF_BASED_B64, False)],
+)
+def test_convert_seq_format_requires_matching_reference_option(
+    to_format: SeqFormat, reference_present: bool
+) -> None:
+    with pytest.raises(ValidationError, match="to_ref_seq_id"):
+        ConvertSeqFormatCommand(
+            seq_ids=[uuid4()],
+            from_format=SeqFormat.STR_DNA,
+            to_format=to_format,
+            to_ref_seq_id=uuid4() if reference_present else None,
+        )
+
+
 def test_retrieve_seq_fasta_wrap_defaults_to_80() -> None:
     command = RetrieveSeqFastaCommand(seq_ids=[uuid4()])
     assert command.wrap == 80

@@ -342,8 +342,9 @@ class ConvertSeqFormatCommand(Command):
       The IDs of the sequences converted to the target format.
 
     Model validation:
-        Sequence IDs must be unique. Both formats must be DNA formats, and
-        conversions between gapless and gap-inclusive formats are not supported.
+        Sequence IDs must be unique. Both formats must be supported DNA formats.
+        Conversions between gapless and gap-inclusive formats are not supported.
+        A target reference is required exactly for reference-based formats.
     """
 
     seq_ids: list[UUID] = Field(
@@ -355,7 +356,10 @@ class ConvertSeqFormatCommand(Command):
     to_format: enum.SeqFormat = Field(
         description="The target DNA representation format for all contigs.",
     )
-    # TODO: Add optional to_ref_seq_id to support conversions relative to a reference sequence
+    to_ref_seq_id: UUID | None = Field(
+        default=None,
+        description="Reference sequence ID for a reference-based target format.",
+    )
 
     @field_validator("seq_ids", mode="after")
     @classmethod
@@ -368,12 +372,19 @@ class ConvertSeqFormatCommand(Command):
     @model_validator(mode="after")
     def _validate_formats(self) -> Self:
         """Require a supported, same-family DNA representation conversion."""
+        supported_formats = (
+            enum.SeqFormatSet.REF_FREE.value | enum.SeqFormatSet.REF_BASED.value
+        )
         if (
-            self.from_format not in enum.SeqFormatSet.REF_FREE.value
-            or self.to_format not in enum.SeqFormatSet.REF_FREE.value
+            self.from_format not in supported_formats
+            or self.to_format not in supported_formats
+        ):
+            raise ValueError("Only supported DNA sequence formats can be converted")
+        if (self.to_format in enum.SeqFormatSet.REF_BASED.value) != (
+            self.to_ref_seq_id is not None
         ):
             raise ValueError(
-                "Only reference-free DNA sequence formats can be converted"
+                "to_ref_seq_id is required exactly for reference-based target formats"
             )
         if (self.from_format in enum.SeqFormatSet.SUPPORTS_GAPS.value) != (
             self.to_format in enum.SeqFormatSet.SUPPORTS_GAPS.value
