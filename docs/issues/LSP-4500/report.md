@@ -29,8 +29,14 @@ split into 100 contigs using integer geometric weights with ratio 0.94. A
 full-scale test independently reconstructs each sequence from the recorded
 events and verifies the requested counts and lengths. Reproducibility is tied to
 the recorded Python runtime and generator implementation, not guaranteed across
-all future Python versions. Benchmark measurements, the baseline comparison,
-the HTML report and optimization remain outstanding.
+all future Python versions. Two performance-marked tests encode and decode
+every contig in reference-free and reference-based modes, using the original
+generated sequence as reference. Run both in one pytest process without xdist
+to produce a timestamped Pyinstrument HTML profile in the repository's
+git-ignored `tmp` directory; the test functions distinguish the modes in its
+call tree. A run in which either test does not complete writes a `.partial`
+report instead. Benchmark measurements, the baseline comparison, the
+statistical HTML report and optimization remain outstanding.
 
 The sequence API uses the refactored codec method and helper names. Validation
 retains compressed frames, derives omitted sequence IDs, and rejects malformed

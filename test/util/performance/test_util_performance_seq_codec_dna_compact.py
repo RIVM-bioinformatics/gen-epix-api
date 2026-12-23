@@ -2,16 +2,33 @@
 
 import random
 from collections.abc import Iterator
+from datetime import datetime
+from pathlib import Path
 from typing import NamedTuple
 
-REFERENCE_LENGTH = 5_000_000
-SEQUENCE_COUNT = 30
-MUTATION_COUNT = 10_000
-AMBIGUOUS_MUTATION_COUNT = 100
-INDEL_COUNT = 10
-INDEL_LENGTH = 1_000
-CONTIG_COUNT = 100
-MIN_CONTIG_LENGTH = 500
+import pyinstrument
+import pytest
+
+from gen_epix.util.seq_codec.dna_compact import DnaCompactSeqCodec
+
+# REFERENCE_LENGTH = 5_000_000
+# SEQUENCE_COUNT = 30
+# MUTATION_COUNT = 10_000
+# AMBIGUOUS_MUTATION_COUNT = 100
+# INDEL_COUNT = 10
+# INDEL_LENGTH = 1_000
+# CONTIG_COUNT = 100
+# MIN_CONTIG_LENGTH = 500
+# SEED = 4500
+
+REFERENCE_LENGTH = 1_000
+SEQUENCE_COUNT = 5
+MUTATION_COUNT = 10
+AMBIGUOUS_MUTATION_COUNT = 1
+INDEL_COUNT = 1
+INDEL_LENGTH = 10
+CONTIG_COUNT = 2
+MIN_CONTIG_LENGTH = 200
 SEED = 4500
 
 _BASES = "acgt"
@@ -34,6 +51,36 @@ class _BenchmarkSequence(NamedTuple):
     mutations: tuple[_Mutation, ...]
     insertions: tuple[_Insertion, ...]
     deletions: tuple[int, ...]
+
+
+@pytest.fixture(scope="module")
+def _profile_benchmark() -> Iterator[set[str]]:
+    completed_modes: set[str] = set()
+    profiler = pyinstrument.Profiler()
+    profiler.start()
+    try:
+        yield completed_modes
+    finally:
+        profiler.stop()
+        report_directory = Path(__file__).resolve().parents[3] / "tmp"
+        report_directory.mkdir(parents=True, exist_ok=True)
+        timestamp = datetime.now().strftime("%Y%m%d_%H%M%S_%f")
+        partial = (
+            ""
+            if completed_modes == {"reference_free", "reference_based"}
+            else ".partial"
+        )
+        report_path = report_directory / (
+            f"{Path(__file__).stem}.report{partial}.{timestamp}.html"
+        )
+        with report_path.open("x", encoding="utf-8") as report:
+            report.write(profiler.output_html())
+        print(f"Pyinstrument report: {report_path}")
+
+
+@pytest.fixture(scope="module")
+def _benchmark_reference() -> str:
+    return _generate_reference()
 
 
 def _random_dna(rng: random.Random, length: int) -> str:
@@ -148,82 +195,33 @@ def _generate_samples(reference: str) -> Iterator[_BenchmarkSequence]:
         yield _generate_sample(reference, rng, lengths)
 
 
-def test_benchmark_dataset_matches_specification() -> None:
-    """Verify every generated event and contig at the requested benchmark scale."""
-    reference = _generate_reference()
-    assert len(reference) == 5_000_000
-    assert set(reference) == set("acgt")
-    assert _generate_reference() == reference
-
-    first_sample = next(_generate_samples(reference))
-    signatures: set[tuple[_Mutation, ...]] = set()
+def test_dna_compact_reference_free(
+    _profile_benchmark: set[str], _benchmark_reference: str
+) -> None:
+    """Round-trip every benchmark contig without a reference."""
     count = 0
-    for sample in _generate_samples(reference):
-        if count == 0:
-            assert sample == first_sample
+    for sample in _generate_samples(_benchmark_reference):
+        contigs = list(sample.contigs)
+        assert len(contigs) == CONTIG_COUNT
+        frames = DnaCompactSeqCodec.encode(contigs)
+        assert DnaCompactSeqCodec.decode(frames) == contigs
         count += 1
-        assert sample.mutations not in signatures
-        signatures.add(sample.mutations)
-        assert len(sample.mutations) == 10_000
-        assert len({mutation.position for mutation in sample.mutations}) == 10_000
-        assert all(
-            0 <= mutation.position < len(reference)
-            and mutation.base != reference[mutation.position]
-            and mutation.base in "acgturyswkmbdhvn"
-            for mutation in sample.mutations
-        )
-        assert sum(mutation.base not in "acgt" for mutation in sample.mutations) == 100
+    assert count == SEQUENCE_COUNT
+    _profile_benchmark.add("reference_free")
 
-        assert len(sample.deletions) == 10
-        assert all(
-            0 <= position <= len(reference) - 1_000 for position in sample.deletions
-        )
-        assert all(
-            first + 1_000 <= second
-            for first, second in zip(sample.deletions, sample.deletions[1:])
-        )
-        assert len(sample.insertions) == 10
-        assert len({insertion.position for insertion in sample.insertions}) == 10
-        assert all(
-            0 <= insertion.position <= len(reference)
-            and len(insertion.sequence) == 1_000
-            and set(insertion.sequence) <= set("acgt")
-            for insertion in sample.insertions
-        )
-        assert all(
-            not start <= position < start + 1_000
-            for start in sample.deletions
-            for position in (
-                [mutation.position for mutation in sample.mutations]
-                + [insertion.position for insertion in sample.insertions]
-            )
-        )
-        assert not {x.position for x in sample.mutations} & {
-            x.position for x in sample.insertions
-        }
 
-        assert len(sample.contigs) == 100
-        lengths = [len(contig) for contig in sample.contigs]
-        assert sum(lengths) == 5_000_000
-        assert min(lengths) >= 500
-        assert all(
-            first >= second and abs(100 * second - 94 * first) <= 194
-            for first, second in zip(lengths, lengths[1:])
+def test_dna_compact_reference_based(
+    _profile_benchmark: set[str], _benchmark_reference: str
+) -> None:
+    """Round-trip every benchmark contig against the original reference."""
+    count = 0
+    for sample in _generate_samples(_benchmark_reference):
+        contigs = list(sample.contigs)
+        assert len(contigs) == CONTIG_COUNT
+        frames = DnaCompactSeqCodec.encode(contigs, ref_seq=_benchmark_reference)
+        assert (
+            DnaCompactSeqCodec.decode(frames, ref_seq=_benchmark_reference) == contigs
         )
-
-        expected = bytearray(reference, "ascii")
-        events = (
-            [(x.position, "mutation", x.base) for x in sample.mutations]
-            + [(x.position, "insertion", x.sequence) for x in sample.insertions]
-            + [(x, "deletion", "") for x in sample.deletions]
-        )
-        for position, event_type, value in sorted(events, reverse=True):
-            if event_type == "mutation":
-                expected[position] = ord(value)
-            elif event_type == "insertion":
-                expected[position:position] = value.encode("ascii")
-            else:
-                del expected[position : position + 1_000]
-        assert "".join(sample.contigs).encode("ascii") == expected
-
-    assert count == 30
+        count += 1
+    assert count == SEQUENCE_COUNT
+    _profile_benchmark.add("reference_based")

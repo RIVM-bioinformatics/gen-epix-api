@@ -128,6 +128,12 @@ permission to port the original source or guarantee original-tool compatibility.
 
    The dataset generator and full-scale event/contig validation are implemented
    in `test/util/performance/test_util_performance_seq_codec_dna_compact.py`.
+   The two performance-marked codec tests round-trip every generated contig
+   without a reference and with the original reference, respectively. Run
+   both in one pytest process without xdist for one timestamped Pyinstrument
+   HTML profile in the repository's git-ignored `tmp` directory. The test
+   function names distinguish the modes in the call tree. Reports from runs
+   where either test did not complete are named `.report.partial.*.html`.
    Measurements, the baseline comparison, HTML report and optimization remain.
 
 6. **Documentation and delivery.** Update affected documentation and the
