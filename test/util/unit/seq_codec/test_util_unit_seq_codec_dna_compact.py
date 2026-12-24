@@ -325,15 +325,32 @@ def test_payload_encoder_rejects_invalid_records(record):
 )
 def test_context_slot_folds_all_history_chunks(history: int) -> None:
     """Compare context slots with independently folded history chunks."""
+    slots = DnaCompactSeqCodec._get_context_slots(history)
     for index, mask in enumerate(DnaCompactSeqCodec._CONTEXT_MASKS):
         context = history & mask
         expected = 0
         while context:
             expected ^= context % 4096
             context //= 4096
-        assert DnaCompactSeqCodec._get_context_slot(history, mask, index) == (
-            index * 4096 + expected
-        )
+        assert slots[index] == index * 4096 + expected
+
+
+@pytest.mark.parametrize("bit", [0, 1])
+def test_context_run_features_at_saturation(bit: int) -> None:
+    """Check both run directions and count rescaling against exact probabilities."""
+    model = DnaCompactSeqCodec._create_context_model()
+    for length in range(1, 1024):
+        prediction = DnaCompactSeqCodec._predict_context(model)
+        DnaCompactSeqCodec._update_context(model, prediction, bit)
+        model.history = 0
+        if length in (1, 254, 255, 256, 1022, 1023):
+            run = min(length, 255)
+            zeros = run + 1 if bit == 0 else 1
+            features = DnaCompactSeqCodec._predict_context(model).features
+            assert features[0] == 4096 * zeros // (run + 2) - 2048
+            count = length + 1 if length < 1022 else length - 510
+            zeros = count if bit == 0 else 1
+            assert features[1] == 4096 * zeros // (count + 1) - 2048
 
 
 @pytest.mark.parametrize("bit,expected", [(0, 2181), (1, 1983)])

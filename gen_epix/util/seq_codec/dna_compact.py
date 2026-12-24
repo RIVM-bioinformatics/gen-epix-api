@@ -45,6 +45,11 @@ class DnaCompactSeqCodec:
     _PAYLOAD_MATCH = struct.Struct(">BQQ")
     _CONTEXT_SLOTS = 4096
     _CONTEXT_HISTORY_MASK = (1 << 128) - 1
+    _RUN_FEATURES = (
+        (0,) * 256,
+        tuple((length + 1) * 4096 // (length + 2) - 2048 for length in range(256)),
+        tuple(4096 // (length + 2) - 2048 for length in range(256)),
+    )
     _CONTEXT_MASKS = tuple(
         (1 << (8 * order)) - 1 for order in (1, 2, 4, 6, 8, 10, 11, 12, 13, 14, 16)
     ) + (
@@ -307,51 +312,45 @@ class DnaCompactSeqCodec:
         return numerator // denominator
 
     @classmethod
-    def _get_context_slot(cls, history: int, mask: int, context_index: int) -> int:
-        """Map one masked history to its bounded, context-specific slot."""
-        context = history & mask
-        folded = context
-        folded ^= folded >> 12
-        folded ^= folded >> 24
-        folded ^= folded >> 48
-        folded ^= folded >> 96
-        return context_index * cls._CONTEXT_SLOTS + (folded & (cls._CONTEXT_SLOTS - 1))
+    def _get_context_slots(cls, history: int) -> list[int]:
+        """Fold each masked history into its own 12-bit slot range."""
+        slots = []
+        stride = cls._CONTEXT_SLOTS
+        slot_mask = stride - 1
+        offset = 0
+        for mask in cls._CONTEXT_MASKS:
+            folded = history & mask
+            if mask >= 1 << 48:
+                folded ^= folded >> 96
+                folded ^= folded >> 48
+            folded ^= folded >> 24
+            folded ^= folded >> 12
+            slots.append(offset + (folded & slot_mask))
+            offset += stride
+        return slots
 
     @classmethod
     def _predict_context(
         cls, model: DnaCompactSeqCodec._ContextModel
     ) -> DnaCompactSeqCodec._ContextPrediction:
         """Predict the next bit without changing the model state."""
-        slots: list[int] = []
+        slots = cls._get_context_slots(model.history)
         features: list[int] = []
         # TODO: The paper does not define the three map tables or collisions.
         # These run, count and recency estimators are deterministic substitutes.
-        for context_index, mask in enumerate(cls._CONTEXT_MASKS):
-            slot = cls._get_context_slot(model.history, mask, context_index)
-            slots.append(slot)
-            last_bit = model.last_bits[slot]
-            run_length = model.run_lengths[slot]
-            if last_bit == 0:
-                run_probability = 2048
-            elif last_bit == 1:
-                run_probability = (run_length + 1) * 4096 // (run_length + 2)
-            else:
-                run_probability = 4096 // (run_length + 2)
-            count_probability = (
-                model.zero_counts[slot]
-                * 4096
-                // (model.zero_counts[slot] + model.one_counts[slot])
+        for slot in slots:
+            features.append(
+                cls._RUN_FEATURES[model.last_bits[slot]][model.run_lengths[slot]]
             )
-            for probability in (
-                run_probability,
-                count_probability,
-                model.estimates[slot],
-            ):
-                if probability < 1:
-                    probability = 1
-                elif probability > 4095:
-                    probability = 4095
-                features.append(probability - 2048)
+            # Both counts stay positive and their sum stays below 1024.
+            zeros = model.zero_counts[slot]
+            features.append(zeros * 4096 // (zeros + model.one_counts[slot]) - 2048)
+            estimate = model.estimates[slot]
+            if estimate < 1:
+                estimate = 1
+            elif estimate > 4095:
+                estimate = 4095
+            features.append(estimate - 2048)
 
         # TODO: The paper omits mixer initialization and update details. Use
         # a fixed-point rational sigmoid and bounded online updates instead.

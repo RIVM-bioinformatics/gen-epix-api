@@ -48,11 +48,44 @@ the sole implementation source. The user subsequently chose the
 `DnaCompactSeqCodec` name. The decisions below supersede conflicting class-name,
 source-port and compatibility gates in the issue record.
 
-## Context-model profiling
+## Context-model profiling: 10,000-base reference
+
+The 2026-12-23 Pyinstrument report `193644_560602` recorded 136.70 s of
+wall time. Prediction and updates represented 63.42% and 27.50% of the
+resampled call tree respectively. Slot calculation (12.30%) is included
+in prediction. The resampled tree totals 141.75 s, so the table uses the
+HTML report's `session.duration`, not a sum of sampled frames.
+
+Both round-trip tests ran together under CPython 3.14.7 with five 10,000-base
+samples of ten contigs each. Times include generation and profiling, not HTML
+rendering. Each row averages two runs; savings are relative to the preceding
+retained row, calculated before rounding. Report suffixes identify local files
+in `tmp` named `test_util_performance_seq_codec_dna_compact.report.20261223_*.html`.
+
+| Change | Report suffixes | Runs (s) | Mean (s) | Saved (s) | Reduction |
+|---|---|---:|---:|---:|---:|
+| `bb20176e` baseline | `200014_805546`, `200724_129366` | 114.42, 139.61 | 127.02 | — | — |
+| Precompute bounded run features and specialize count and recency calculations | `200230_191652`, `200454_711730` | 118.19, 132.38 | 125.28 | 1.73 | 1.37% |
+| Fold all slots in one call per bit, omitting high shifts for short masks | `200949_476235`, `201149_378242` | 123.03, 116.49 | 119.76 | 5.52 | 4.41% |
+| Skip zero features in the weight loop (reverted) | `201436_015120`, `201733_364275` | 150.99, 169.70 | 160.34 | -40.58 | -33.89% |
+
+The baseline runs bracketed the first experiment. The retained changes saved
+7.26 s (5.71%) versus their mean, or 16.94 s (12.39%) versus the supplied
+single report. Run-to-run variation exceeds the measured gains; these are
+observations, not a reliable estimate for larger workloads. The third change
+missed the plan's 1% threshold, so it was reverted and experiments stopped.
+
+An independent unprofiled check alternated the baseline and final codec order
+by sample, timing encode and decode only. Reference-free time changed from
+71.98 to 57.99 s and reference-based from 15.91 to 13.34 s, saving 16.56 s
+(18.84%) overall in that run. All 100 frames matched byte for byte. Neither
+the public API nor the version 1 format changed.
+
+## Earlier context-model profiling: 1,000-base reference
 
 The supplied Pyinstrument profile recorded 45.03 s for reference-free and
 10.44 s for reference-based round trips; context prediction accounted for
-32.63 s and updates for 20.00 s across both tests. The current benchmark uses
+32.63 s and updates for 20.00 s across both tests. That benchmark used
 the reduced configuration in the test module: a 1,000-base reference,
 5 samples and 2 contigs per sample. It is not a full-scale benchmark.
 
