@@ -12,10 +12,30 @@ class CodecId(IntEnum):
     GZIP = 0x1F8B
     DNA_COMPACT = 0xAA63BF3E
     JDNA = 0xAA63BF3F
+    # Reserved: 0xAA63BF40
+    # Reserved: 0xAA63BF41
+    # Reserved: 0xAA63BF42
+    # Reserved: 0xAA63BF43
+    # Reserved: 0xAA63BF44
+    # Reserved: 0xAA63BF45
+    # Reserved: 0xAA63BF46
+    # Reserved: 0xAA63BF47
+    # Reserved: 0xAA63BF48
+    # Reserved: 0xAA63BF49
+    # Reserved: 0xAA63BF4A
+    # Reserved: 0xAA63BF4B
+    # Reserved: 0xAA63BF4C
+    # Reserved: 0xAA63BF4D
+    # Reserved: 0xAA63BF4E
+    # Reserved: 0xAA63BF4F
+    # Reserved: 0xAA63BF50
+    # Reserved: 0xAA63BF51
+    # Reserved: 0xAA63BF52
+    # Reserved: 0xAA63BF53
 
 
 @unique
-class RefMode(Enum):
+class RefSeqMode(Enum):
     """Describe whether a codec accepts a reference."""
 
     FORBIDDEN = 1
@@ -31,7 +51,7 @@ class CodecParameter(IntEnum):
 
 
 @unique
-class SeqType(IntEnum):
+class Alphabet(IntEnum):
     """Identify the permitted alphabet of a canonical sequence."""
 
     AUTO_DETECT = 0
@@ -66,30 +86,30 @@ class SeqType(IntEnum):
 
 
 _BASE_SYMBOLS = {
-    SeqType.DNA_ACGT: "acgt",
-    SeqType.DNA_ACGTN: "acgtn",
-    SeqType.DNA_IUPAC: "abcdghkmnrstvwy",
-    SeqType.RNA_ACGU: "acgu",
-    SeqType.RNA_ACGUN: "acgun",
-    SeqType.RNA_IUPAC: "abcdghkmnrsuvwy",
-    SeqType.PROTEIN: "acdefghiklmnpqrstvwy",
-    SeqType.PROTEIN_AMBIGUOUS: "abcdefghijklmnpqrstvwxyz",
-    SeqType.PROTEIN_STOP: "*acdefghiklmnpqrstvwy",
-    SeqType.PROTEIN_AMBIGUOUS_STOP: "*abcdefghijklmnpqrstvwxyz",
-    SeqType.PROTEIN_EXTENDED: "acdefghiklmnopqrstuvwy",
-    SeqType.PROTEIN_EXTENDED_AMBIGUOUS: "abcdefghijklmnopqrstuvwxyz",
-    SeqType.PROTEIN_EXTENDED_STOP: "*acdefghiklmnopqrstuvwy",
-    SeqType.PROTEIN_EXTENDED_AMBIGUOUS_STOP: "*abcdefghijklmnopqrstuvwxyz",
+    Alphabet.DNA_ACGT: "acgt",
+    Alphabet.DNA_ACGTN: "acgtn",
+    Alphabet.DNA_IUPAC: "abcdghkmnrstvwy",
+    Alphabet.RNA_ACGU: "acgu",
+    Alphabet.RNA_ACGUN: "acgun",
+    Alphabet.RNA_IUPAC: "abcdghkmnrsuvwy",
+    Alphabet.PROTEIN: "acdefghiklmnpqrstvwy",
+    Alphabet.PROTEIN_AMBIGUOUS: "abcdefghijklmnpqrstvwxyz",
+    Alphabet.PROTEIN_STOP: "*acdefghiklmnpqrstvwy",
+    Alphabet.PROTEIN_AMBIGUOUS_STOP: "*abcdefghijklmnpqrstvwxyz",
+    Alphabet.PROTEIN_EXTENDED: "acdefghiklmnopqrstuvwy",
+    Alphabet.PROTEIN_EXTENDED_AMBIGUOUS: "abcdefghijklmnopqrstuvwxyz",
+    Alphabet.PROTEIN_EXTENDED_STOP: "*acdefghiklmnopqrstuvwy",
+    Alphabet.PROTEIN_EXTENDED_AMBIGUOUS_STOP: "*abcdefghijklmnopqrstuvwxyz",
 }
 
-SEQ_TYPE_SYMBOLS_MAP: Mapping[SeqType, frozenset[str]] = MappingProxyType(
+ALPHABET_SYMBOLS_MAP: Mapping[Alphabet, frozenset[str]] = MappingProxyType(
     {
-        **{seq_type: frozenset(symbols) for seq_type, symbols in _BASE_SYMBOLS.items()},
+        **{alphabet: frozenset(symbols) for alphabet, symbols in _BASE_SYMBOLS.items()},
         **{
-            SeqType(seq_type.value + (10 if seq_type.value <= 10 else 4)): frozenset(
+            Alphabet(alphabet.value + (10 if alphabet.value <= 10 else 4)): frozenset(
                 symbols + "-"
             )
-            for seq_type, symbols in _BASE_SYMBOLS.items()
+            for alphabet, symbols in _BASE_SYMBOLS.items()
         },
     }
 )

@@ -6,19 +6,18 @@ from uuid import UUID
 
 import pytest
 
-from gen_epix.biocodec import GzipSeqCodec
+from gen_epix.biocodec import ALPHABET_SYMBOLS_MAP, Alphabet, GzipSeqCodec
 
 
 def test_round_trip_and_metadata() -> None:
     sequences = ["ACGTURYSWKMBDHVN", "", "a-c"]
-    frames = GzipSeqCodec.encode(sequences, filter_gaps=True)
-    assert GzipSeqCodec.decode(frames) == ["acgturyswkmbdhvn", "", "ac"]
-    assert frames == GzipSeqCodec.encode(sequences, filter_gaps=True)
+    frames = GzipSeqCodec.encode_many(sequences, filter_gaps=True)
+    assert frames[0][:2] == b"\x1f\x8b"
+    assert GzipSeqCodec.decode_many(frames) == ["acgturyswkmbdhvn", "", "ac"]
+    assert frames == GzipSeqCodec.encode_many(sequences, filter_gaps=True)
     info = GzipSeqCodec.get_seq_info(frames[0])
     assert info.length == 16
-    assert info.seq_hash == UUID(
-        bytes=hashlib.sha256(b"acgturyswkmbdhvn").digest()[:16]
-    )
+    assert info.seq_id == UUID(bytes=hashlib.sha256(b"acgturyswkmbdhvn").digest()[:16])
     assert info.ref_seq_id is None
     assert gzip.decompress(frames[2]) == b"ac"
 
@@ -27,10 +26,10 @@ def test_legacy_info_is_lazy_and_can_compute_canonical_content() -> None:
     frame = gzip.compress(b"A-CGT", mtime=0)
     lazy = GzipSeqCodec.get_info(frame)
     assert lazy.decoded_size is None
-    assert lazy.content_hash is None
+    assert lazy.seq_hash is None
     decoded = GzipSeqCodec.get_info(frame, decode=True)
-    assert decoded.decoded_size == 4
-    assert decoded.content_hash == hashlib.sha256(b"acgt").digest()[:16]
+    assert decoded.decoded_size == 5
+    assert decoded.seq_hash == hashlib.sha256(b"a-cgt").digest()[:16]
     assert decoded.ref_based is False
 
 
@@ -41,12 +40,14 @@ def test_legacy_info_rejects_truncated_optional_header() -> None:
         GzipSeqCodec.get_info(bytes(frame))
 
 
-def test_decode_accepts_external_gzip_and_filters_gaps() -> None:
+def test_decode_accepts_external_gzip_and_preserves_gaps() -> None:
     frame = gzip.compress(b"A-C") + gzip.compress(b"GT-U")
-    assert GzipSeqCodec.decode([frame], max_decoded_length=5) == ["acgtu"]
+    assert GzipSeqCodec.decode_many([frame], max_decoded_length=7) == ["a-cgt-u"]
     with pytest.raises(ValueError, match="exceeds"):
-        GzipSeqCodec.decode([frame], max_decoded_length=4)
-    assert GzipSeqCodec.decode([gzip.compress(b"---")], max_decoded_length=0) == [""]
+        GzipSeqCodec.decode_many([frame], max_decoded_length=6)
+    assert GzipSeqCodec.decode_many([gzip.compress(b"---")], max_decoded_length=3) == [
+        "---"
+    ]
 
 
 def test_normalize_preserves_canonical_gzip_and_rewrites_other_content() -> None:
@@ -85,38 +86,57 @@ def test_normalize_accepts_padding_between_canonical_members() -> None:
     assert GzipSeqCodec.normalize_frame(frame) == ("ac", frame)
 
 
-@pytest.mark.parametrize("sequence", ["A-C", "ACX", "é"])
-def test_encode_rejects_non_iupac_input(sequence: str) -> None:
+@pytest.mark.parametrize("sequence", ["AC?", "é", "a c"])
+def test_encode_rejects_invalid_sequence_input(sequence: str) -> None:
     with pytest.raises(ValueError):
-        GzipSeqCodec.encode([sequence])
+        GzipSeqCodec.encode_many([sequence])
 
 
 @pytest.mark.parametrize(
-    "frame", [b"", b"\0", b"invalid", b"\x1f\x8b", gzip.compress(b"ACX")]
+    "frame", [b"", b"\0", b"invalid", b"\x1f\x8b", gzip.compress(b"AC?")]
 )
 def test_decode_rejects_invalid_frames(frame: bytes) -> None:
     with pytest.raises(ValueError):
-        GzipSeqCodec.decode([frame])
+        GzipSeqCodec.decode_many([frame])
+
+
+@pytest.mark.parametrize("alphabet", list(ALPHABET_SYMBOLS_MAP))
+def test_all_supported_alphabets_round_trip(alphabet: Alphabet) -> None:
+    sequence = "".join(sorted(ALPHABET_SYMBOLS_MAP[alphabet]))
+    frame = GzipSeqCodec.encode(sequence.upper())
+    assert alphabet in GzipSeqCodec.get_capabilities().alphabets
+    assert GzipSeqCodec.decode(frame) == sequence
+    assert gzip.decompress(frame) == sequence.encode("ascii")
+    assert GzipSeqCodec.estimate_encoded_size(seq=sequence) > 0
+    assert GzipSeqCodec.decode(GzipSeqCodec.encode(sequence, filter_gaps=True)) == (
+        sequence.replace("-", "")
+    )
+
+
+def test_stream_preserves_gapped_protein_sequences() -> None:
+    sequences = ["ACD-*", "UOX"]
+    frames = GzipSeqCodec.encode_stream(iter(sequences))
+    assert list(GzipSeqCodec.decode_stream(frames)) == ["acd-*", "uox"]
 
 
 @pytest.mark.parametrize("limit", [-1, True, 1.5, "1"])
 def test_decode_rejects_invalid_limits(limit: object) -> None:
     with pytest.raises(ValueError, match="non-negative"):
-        GzipSeqCodec.decode([], max_decoded_length=limit)  # type: ignore[arg-type]
+        GzipSeqCodec.decode_many([], max_decoded_length=limit)  # type: ignore[arg-type]
 
 
 def test_rejects_invalid_types_and_references() -> None:
     with pytest.raises(TypeError):
-        GzipSeqCodec.encode("AC")  # type: ignore[arg-type]
+        GzipSeqCodec.encode_many("AC")  # type: ignore[arg-type]
     with pytest.raises(TypeError):
-        GzipSeqCodec.encode([None])  # type: ignore[list-item]
+        GzipSeqCodec.encode_many([None])  # type: ignore[list-item]
     with pytest.raises(TypeError):
-        GzipSeqCodec.encode([], filter_gaps=1)  # type: ignore[arg-type]
+        GzipSeqCodec.encode_many([], filter_gaps=1)  # type: ignore[arg-type]
     with pytest.raises(TypeError):
-        GzipSeqCodec.decode("AC")  # type: ignore[arg-type]
+        GzipSeqCodec.decode_many("AC")  # type: ignore[arg-type]
     with pytest.raises(TypeError):
-        GzipSeqCodec.decode(["AC"])  # type: ignore[list-item]
+        GzipSeqCodec.decode_many(["AC"])  # type: ignore[list-item]
     with pytest.raises(ValueError, match="reference"):
-        GzipSeqCodec.encode([], ref_seq="")
+        GzipSeqCodec.encode_many([], ref_seq="")
     with pytest.raises(ValueError, match="reference"):
-        GzipSeqCodec.decode([], ref_seq="")
+        GzipSeqCodec.decode_many([], ref_seq="")

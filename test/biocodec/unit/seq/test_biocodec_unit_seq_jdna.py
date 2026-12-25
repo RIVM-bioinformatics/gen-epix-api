@@ -42,15 +42,15 @@ def test_codec_internals_are_class_scoped():
 @pytest.mark.parametrize("reference", ["", "ACGTURYSWKMBDHVN" * 4])
 def test_round_trip_independent_frames(reference):
     sequences = ["ACGTURYSWKMBDHVN", "", "uUtT", "nnn", "aaaccc"]
-    frames = JdnaSeqCodec.encode(sequences, reference)
-    assert JdnaSeqCodec.decode(frames, reference.lower()) == [
+    frames = JdnaSeqCodec.encode_many(sequences, reference)
+    assert JdnaSeqCodec.decode_many(frames, reference.lower()) == [
         sequence.lower() for sequence in sequences
     ]
-    assert JdnaSeqCodec.encode([], reference) == []
-    assert JdnaSeqCodec.decode([], reference) == []
+    assert JdnaSeqCodec.encode_many([], reference) == []
+    assert JdnaSeqCodec.decode_many([], reference) == []
     info = JdnaSeqCodec.get_seq_info(frames[0])
     assert info.length == 16
-    assert info.seq_hash == UUID(
+    assert info.seq_id == UUID(
         bytes=hashlib.sha256(sequences[0].lower().encode()).digest()[:16]
     )
     assert info.ref_seq_id == UUID(
@@ -74,11 +74,11 @@ def test_worked_traces(monkeypatch, target, records):
     monkeypatch.setattr(JdnaSeqCodec, "_SEED", 3)
     reference = b"acgtacga"
     expected = bytes.fromhex(records)
-    assert JdnaSeqCodec.decode(
+    assert JdnaSeqCodec.decode_many(
         [make_frame(expected, target, reference)], reference.decode()
     ) == [target.decode()]
     encoded = JdnaSeqCodec._encode_records(target, reference)
-    assert JdnaSeqCodec.decode(
+    assert JdnaSeqCodec.decode_many(
         [make_frame(encoded, target, reference)], reference.decode()
     ) == [target.decode()]
 
@@ -110,7 +110,7 @@ def test_snp_competes_with_packed_literal(prefix, expected):
     assert ref_cursor == len(target)
     assert pending == len(target)
     reference = b"c" * len(prefix) + b"a" * 22
-    assert JdnaSeqCodec.decode(
+    assert JdnaSeqCodec.decode_many(
         [make_frame(records, target, reference)], reference.decode()
     ) == [target.decode()]
 
@@ -227,7 +227,7 @@ def test_sparse_relocation_is_lazy_and_reuses_reference_index():
     target = reference[2048:]
     records = JdnaSeqCodec._encode_records(target, reference, sparse_index)
     assert records == bytes.fromhex("0080208010")
-    assert JdnaSeqCodec.decode(
+    assert JdnaSeqCodec.decode_many(
         [make_frame(records, target, reference)], reference.decode()
     ) == [target.decode()]
     positions = sparse_index.positions
@@ -236,7 +236,7 @@ def test_sparse_relocation_is_lazy_and_reuses_reference_index():
     target = reference[1024:]
     records = JdnaSeqCodec._encode_records(target, reference, sparse_index)
     assert sparse_index.positions is positions
-    assert JdnaSeqCodec.decode(
+    assert JdnaSeqCodec.decode_many(
         [make_frame(records, target, reference)], reference.decode()
     ) == [target.decode()]
 
@@ -253,7 +253,7 @@ def test_initial_nearby_alignment_does_not_build_global_indexes():
 
     assert sparse_index.positions is None
     assert sparse_index.canonical_positions is None
-    assert JdnaSeqCodec.decode(
+    assert JdnaSeqCodec.decode_many(
         [make_frame(records, target, reference)], reference.decode()
     ) == [target.decode()]
 
@@ -286,7 +286,7 @@ def test_circular_origin_preserves_short_boundary_fragment_as_copy():
     expected = bytes.fromhex("00fa070300ff07fd03")
 
     assert JdnaSeqCodec._encode_records(target, reference) == expected
-    assert JdnaSeqCodec.decode(
+    assert JdnaSeqCodec.decode_many(
         [make_frame(expected, target, reference)], reference.decode()
     ) == [target.decode()]
 
@@ -303,8 +303,9 @@ def test_circular_anchor_verifies_the_entire_target():
         )
         is None
     )
-    assert JdnaSeqCodec.decode(
-        JdnaSeqCodec.encode([target.decode()], reference.decode()), reference.decode()
+    assert JdnaSeqCodec.decode_many(
+        JdnaSeqCodec.encode_many([target.decode()], reference.decode()),
+        reference.decode(),
     ) == [target.decode()]
 
 
@@ -322,9 +323,9 @@ def test_reverse_complement_relocation(internal):
     else:
         target = reference.translate(complement)[::-1]
 
-    frames = JdnaSeqCodec.encode([target], reference)
+    frames = JdnaSeqCodec.encode_many([target], reference)
 
-    assert JdnaSeqCodec.decode(frames, reference) == [target]
+    assert JdnaSeqCodec.decode_many(frames, reference) == [target]
     assert len(frames[0]) < 300
 
 
@@ -335,9 +336,9 @@ def test_reverse_complement_preserves_iupac_and_literal_u():
     reverse = reference.translate(complement)[::-1]
     target = reverse[:2048] + "u" + reverse[2049:]
 
-    frames = JdnaSeqCodec.encode([reverse, target], reference)
+    frames = JdnaSeqCodec.encode_many([reverse, target], reference)
 
-    assert JdnaSeqCodec.decode(frames, reference) == [reverse, target]
+    assert JdnaSeqCodec.decode_many(frames, reference) == [reverse, target]
     assert len(frames[0]) < 400
     assert len(frames[1]) < 400
 
@@ -352,9 +353,9 @@ def test_independent_contigs_choose_forward_reverse_and_short_literal():
         reference[45:54],
     ]
 
-    frames = JdnaSeqCodec.encode(targets, reference)
+    frames = JdnaSeqCodec.encode_many(targets, reference)
 
-    assert JdnaSeqCodec.decode(frames, reference) == targets
+    assert JdnaSeqCodec.decode_many(frames, reference) == targets
     opcodes = [
         gzip.decompress(JdnaSeqCodec._unpack_frame(frame, None)[3])[0]
         for frame in frames
@@ -372,9 +373,9 @@ def test_large_indels_resynchronize(insertion):
     else:
         target = reference[:5000] + reference[7200:]
 
-    frames = JdnaSeqCodec.encode([target], reference)
+    frames = JdnaSeqCodec.encode_many([target], reference)
 
-    assert JdnaSeqCodec.decode(frames, reference) == [target]
+    assert JdnaSeqCodec.decode_many(frames, reference) == [target]
     assert len(frames[0]) < (900 if insertion else 300)
 
 
@@ -386,19 +387,19 @@ def test_match_extension_stops_at_chunk_boundaries(prefix_length):
     expected = b"\x00\x00" + prefix_size + b"\x01\x02\x00\x00\x64"
 
     assert JdnaSeqCodec._encode_records(target, reference) == expected
-    assert JdnaSeqCodec.decode(
+    assert JdnaSeqCodec.decode_many(
         [make_frame(expected, target, reference)], reference.decode()
     ) == [target.decode()]
 
 
 def test_literal_and_reverse_copy_wire_examples():
-    assert JdnaSeqCodec.decode(
+    assert JdnaSeqCodec.decode_many(
         [make_frame(bytes.fromhex("020304f0"), b"aun", b"")], ""
     ) == ["aun"]
-    assert JdnaSeqCodec.decode(
+    assert JdnaSeqCodec.decode_many(
         [make_frame(bytes.fromhex("040004"), b"acgt", b"acgt")], "acgt"
     ) == ["acgt"]
-    assert JdnaSeqCodec.decode(
+    assert JdnaSeqCodec.decode_many(
         [make_frame(bytes.fromhex("040010"), b"nbdhvkmwsryaacgt", b"acgturyswkmbdhvn")],
         "acgturyswkmbdhvn",
     ) == ["nbdhvkmwsryaacgt"]
@@ -417,7 +418,7 @@ def test_literal_packing_across_chunk_boundary(length):
     JdnaSeqCodec._literal(records, sequence)
 
     assert records == expected
-    assert JdnaSeqCodec.decode([make_frame(expected, sequence, b"")], "") == [
+    assert JdnaSeqCodec.decode_many([make_frame(expected, sequence, b"")], "") == [
         sequence.decode()
     ]
 
@@ -427,7 +428,7 @@ def test_literal_padding_is_rejected_after_chunk_boundary():
     records = b"\x02\x81\x40" + b"\x00" * 4096 + b"\x01"
 
     with pytest.raises(ValueError, match="Invalid literal padding"):
-        JdnaSeqCodec.decode([make_frame(records, sequence, b"")], "")
+        JdnaSeqCodec.decode_many([make_frame(records, sequence, b"")], "")
 
 
 @pytest.mark.parametrize(
@@ -435,36 +436,39 @@ def test_literal_padding_is_rejected_after_chunk_boundary():
 )
 def test_invalid_sequence_symbols(sequence):
     with pytest.raises(ValueError):
-        JdnaSeqCodec.encode([sequence], "")
+        JdnaSeqCodec.encode_many([sequence], "")
 
 
 def test_gap_filter_and_reference_validation():
-    frames = JdnaSeqCodec.encode(["A-C-"], "", filter_gaps=True)
-    assert JdnaSeqCodec.decode(frames, "") == ["ac"]
+    frames = JdnaSeqCodec.encode_many(["A-C-"], "", filter_gaps=True)
+    assert JdnaSeqCodec.decode_many(frames, "") == ["ac"]
     with pytest.raises(ValueError):
-        JdnaSeqCodec.encode([], "a-c", filter_gaps=True)
-    for action in (lambda: JdnaSeqCodec.encode([]), lambda: JdnaSeqCodec.decode([])):
+        JdnaSeqCodec.encode_many([], "a-c", filter_gaps=True)
+    for action in (
+        lambda: JdnaSeqCodec.encode_many([]),
+        lambda: JdnaSeqCodec.decode_many([]),
+    ):
         with pytest.raises(ValueError, match="reference"):
             action()
     with pytest.raises(ValueError, match="[Rr]eference"):
-        JdnaSeqCodec.decode(frames, "a")
+        JdnaSeqCodec.decode_many(frames, "a")
 
 
-@pytest.mark.parametrize("value", [None, "ac", ("ac",), 1])
+@pytest.mark.parametrize("value", [None, "ac", 1])
 def test_container_types(value):
     with pytest.raises(TypeError):
-        JdnaSeqCodec.encode(value, "")
+        JdnaSeqCodec.encode_many(value, "")
     with pytest.raises(TypeError):
-        JdnaSeqCodec.decode(value, "")
+        JdnaSeqCodec.decode_many(value, "")
 
 
 def test_element_and_flag_types():
     for action in (
-        lambda: JdnaSeqCodec.encode([b"a"], ""),  # type: ignore[list-item]
-        lambda: JdnaSeqCodec.encode([], b"a"),  # type: ignore[arg-type]
-        lambda: JdnaSeqCodec.decode([], b"a"),  # type: ignore[arg-type]
-        lambda: JdnaSeqCodec.decode(["frame"], ""),  # type: ignore[list-item]
-        lambda: JdnaSeqCodec.encode([], "", 1),  # type: ignore[arg-type]
+        lambda: JdnaSeqCodec.encode_many([b"a"], ""),  # type: ignore[list-item]
+        lambda: JdnaSeqCodec.encode_many([], b"a"),  # type: ignore[arg-type]
+        lambda: JdnaSeqCodec.decode_many([], b"a"),  # type: ignore[arg-type]
+        lambda: JdnaSeqCodec.decode_many(["frame"], ""),  # type: ignore[list-item]
+        lambda: JdnaSeqCodec.encode_many([], "", 1),  # type: ignore[arg-type]
         lambda: JdnaSeqCodec.get_seq_info(bytearray()),  # type: ignore[arg-type]
     ):
         with pytest.raises(TypeError):
@@ -474,13 +478,13 @@ def test_element_and_flag_types():
 @pytest.mark.parametrize("limit", [-1, True, 1.5, "1"])
 def test_invalid_limits(limit):
     with pytest.raises(ValueError):
-        JdnaSeqCodec.decode([], "", limit)
+        JdnaSeqCodec.decode_many([], "", limit)
 
 
 def test_limits_and_frame_integrity():
-    frame = JdnaSeqCodec.encode(["ac"], "")[0]
+    frame = JdnaSeqCodec.encode_many(["ac"], "")[0]
     with pytest.raises(ValueError, match="limit"):
-        JdnaSeqCodec.decode([frame], "", 1)
+        JdnaSeqCodec.decode_many([frame], "", 1)
     for broken in (frame[:-1], frame + b"x", frame[:-1] + bytes((frame[-1] ^ 1,))):
         with pytest.raises(ValueError):
             JdnaSeqCodec.get_seq_info(broken)
@@ -489,7 +493,7 @@ def test_limits_and_frame_integrity():
     altered[-32:] = hashlib.sha256(altered[:-32]).digest()
     JdnaSeqCodec.get_seq_info(bytes(altered))
     with pytest.raises(ValueError, match="digest"):
-        JdnaSeqCodec.decode([bytes(altered)], "")
+        JdnaSeqCodec.decode_many([bytes(altered)], "")
 
 
 @pytest.mark.parametrize(
@@ -513,11 +517,11 @@ def test_limits_and_frame_integrity():
 )
 def test_rejects_malformed_records(records):
     with pytest.raises(ValueError):
-        JdnaSeqCodec.decode([make_frame(records, b"a", b"")], "")
+        JdnaSeqCodec.decode_many([make_frame(records, b"a", b"")], "")
 
 
 def test_rejects_trailing_or_truncated_gzip():
-    frame = JdnaSeqCodec.encode(["ac"], "")[0]
+    frame = JdnaSeqCodec.encode_many(["ac"], "")[0]
     header = list(JdnaSeqCodec._HEADER.unpack_from(frame))
     original_payload = frame[JdnaSeqCodec._HEADER.size : -32]
     for payload in (original_payload[:-1], original_payload + b"x", b"bad"):
@@ -525,13 +529,13 @@ def test_rejects_trailing_or_truncated_gzip():
         content = JdnaSeqCodec._HEADER.pack(*header) + payload
         malformed = content + hashlib.sha256(content).digest()
         with pytest.raises(ValueError):
-            JdnaSeqCodec.decode([malformed], "")
+            JdnaSeqCodec.decode_many([malformed], "")
 
 
 def test_streams_literal_across_inflation_chunks():
     target = b"a" * 20_000
     records = bytes.fromhex("02a09c01") + bytes(10_000)
-    assert JdnaSeqCodec.decode([make_frame(records, target, b"")], "") == [
+    assert JdnaSeqCodec.decode_many([make_frame(records, target, b"")], "") == [
         target.decode()
     ]
 
@@ -539,12 +543,12 @@ def test_streams_literal_across_inflation_chunks():
 def test_rejects_inflation_beyond_declared_record_bound():
     frame = make_frame(b"\x02" * 22, b"a", b"")
     with pytest.raises(ValueError, match="bound"):
-        JdnaSeqCodec.decode([frame], "")
+        JdnaSeqCodec.decode_many([frame], "")
 
 
 @pytest.mark.parametrize(("offset", "value"), [(0, 0), (4, 2), (5, 0)])
 def test_rejects_unknown_frame_identifiers(offset, value):
-    frame = bytearray(JdnaSeqCodec.encode(["a"], "")[0])
+    frame = bytearray(JdnaSeqCodec.encode_many(["a"], "")[0])
     frame[offset] = value
     frame[-32:] = hashlib.sha256(frame[:-32]).digest()
     with pytest.raises(ValueError, match="Unsupported"):
@@ -560,6 +564,8 @@ def test_random_round_trips():
         for _ in range(25)
     ] + [reference[:75] + "a" + reference[76:]]
     assert (
-        JdnaSeqCodec.decode(JdnaSeqCodec.encode(targets, reference), reference)
+        JdnaSeqCodec.decode_many(
+            JdnaSeqCodec.encode_many(targets, reference), reference
+        )
         == targets
     )

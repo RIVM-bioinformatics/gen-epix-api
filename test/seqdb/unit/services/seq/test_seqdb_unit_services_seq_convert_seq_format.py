@@ -108,7 +108,7 @@ def test_convert_seq_format_all_supported_directions(
     from_format: enum.SeqFormat, to_format: enum.SeqFormat
 ) -> None:
     """Convert each supported direction without changing sequence identity."""
-    sequence = "ACGTURYSWKMBDHVN"
+    sequence = "ACGTRYSWKMBDHVN"
     if from_format in {
         enum.SeqFormat.STR_DNA_INCL_GAP,
         enum.SeqFormat.STR_DNA_INCL_GAP_GZB64,
@@ -185,10 +185,10 @@ def test_convert_seq_format_empty_ids_no_op() -> None:
 def test_convert_seq_format_references_and_reencoding(
     ref_format: enum.SeqFormat,
 ) -> None:
-    seq = create_seq("ACGTURYN", enum.SeqFormat.STR_DNA)
+    seq = create_seq("ACGTRYN", enum.SeqFormat.STR_DNA)
     assert seq.id is not None
     repository = SequenceRepository([seq])
-    first_ref, second_ref = "acgturys", "tttturyn"
+    first_ref, second_ref = "acgtrys", "ttttryn"
     first_id = model.BaseSeq.get_seq_hash(first_ref)
     second_id = model.BaseSeq.get_seq_hash(second_ref)
     references = {first_id: first_ref, second_id: second_ref}
@@ -211,7 +211,7 @@ def test_convert_seq_format_references_and_reencoding(
         assert seq_service_convert_seq_format(service, cmd) == [seq.id]
         contig = repository.seqs[seq.id].contigs[0]
         assert contig.get_ref_seq_id() == target_ref
-        assert contig.get_nucleotide_seq(references.get(target_ref)) == "acgturyn"
+        assert contig.get_nucleotide_seq(references.get(target_ref)) == "acgtryn"
 
 
 def test_convert_seq_format_validates_batch_before_updating() -> None:
@@ -243,7 +243,7 @@ def test_convert_seq_format_validates_batch_before_updating() -> None:
 
 
 def test_convert_seq_format_does_not_mutate_stored_contigs_on_decode_failure() -> None:
-    first = create_seq("ACGTU", enum.SeqFormat.DNA_COMPACT_B64)
+    first = create_seq("ACGTN", enum.SeqFormat.DNA_COMPACT_B64)
     second = create_seq("TGCA", enum.SeqFormat.DNA_COMPACT_B64)
     second.contigs[0].seq = "invalid!"
     original = first.contigs[0].seq

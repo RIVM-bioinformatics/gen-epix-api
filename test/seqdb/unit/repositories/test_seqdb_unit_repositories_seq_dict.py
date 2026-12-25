@@ -59,7 +59,7 @@ def create_distance(
     ("sequence", "seq_format"),
     [
         ("AT-CGATCG", enum.SeqFormat.STR_DNA_INCL_GAP_GZB64),
-        ("ACGTURYSWKMBDHVN", enum.SeqFormat.DNA_COMPACT_B64),
+        ("ACGTRYSWKMBDHVN", enum.SeqFormat.DNA_COMPACT_B64),
     ],
 )
 def test_retrieve_seq_fasta_decodes_compressed_contig(
@@ -148,8 +148,8 @@ def make_reference(
 
 
 def test_retrieve_seq_fasta_resolves_multiple_references_and_chain() -> None:
-    root = make_reference("ACGTURYS", "root")
-    nested = make_reference("ACGTURYN", "nested", "ACGTURYS")
+    root = make_reference("ACGTRYS", "root")
+    nested = make_reference("ACGTRYN", "nested", "ACGTRYS")
     other = make_reference("TTGCACGT", "other")
     contigs = [
         model.Contig(
@@ -157,7 +157,7 @@ def test_retrieve_seq_fasta_resolves_multiple_references_and_chain() -> None:
             seq_format=enum.SeqFormat.DNA_COMPACT_REF_BASED_B64,
         )
         for sequence, reference in [
-            ("ACGTURYN", "ACGTURYN"),
+            ("ACGTRYN", "ACGTRYN"),
             ("TTGCACGA", "TTGCACGT"),
         ]
     ]
@@ -173,7 +173,7 @@ def test_retrieve_seq_fasta_resolves_multiple_references_and_chain() -> None:
         )
 
     assert result == [
-        (seq.id, [(contigs[0].id, "acgturyn"), (contigs[1].id, "ttgcacga")])
+        (seq.id, [(contigs[0].id, "acgtryn"), (contigs[1].id, "ttgcacga")])
     ]
 
 

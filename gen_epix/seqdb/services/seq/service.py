@@ -8,7 +8,7 @@ from uuid import UUID
 from gen_epix.commondb.services.trace import keep_stored_traces
 from gen_epix.fastapp import BaseUnitOfWork, CrudCommand
 from gen_epix.fastapp.domain import Link
-from gen_epix.seqdb.domain import command, model
+from gen_epix.seqdb.domain import command, enum, model
 from gen_epix.seqdb.domain.repository import BaseSeqRepository
 from gen_epix.seqdb.domain.service import BaseSeqService
 from gen_epix.seqdb.services.seq.calculate_phylogenetic_tree import (
@@ -113,15 +113,80 @@ class SeqService(BaseSeqService):
         cmd: CrudCommand,
         links: dict[int, Link] | None = None,
     ) -> Any:
-        """Keep the stored traces on a CRUD update of samples, then run the CRUD.
+        """Validate sequence references and keep stored sample traces before CRUD.
 
-        See `keep_stored_traces`.
+        Reference-based sequence content is decoded and validated in the same
+        transaction before it is stored. See `keep_stored_traces` for samples.
         """
         if isinstance(cmd, command.SampleCrudCommand):
             keep_stored_traces(
                 self, uow, cmd, ["omopdb_specimen_trace", "casedb_case_trace"]
             )
+        if cmd.is_write() and isinstance(
+            cmd, (command.SeqCrudCommand, command.RefSeqCrudCommand)
+        ):
+            self._validate_sequence_references(uow, cmd)
         return super().crud_repository(uow, cmd, links=links)
+
+    def _validate_sequence_references(
+        self, uow: BaseUnitOfWork, cmd: CrudCommand
+    ) -> None:
+        """Validate reference-based content before a direct sequence write."""
+        objects = cmd.get_objs()
+        if objects is None:
+            raise ValueError("Sequence write requires objects")
+        local_refs = {
+            obj.id: obj
+            for obj in objects
+            if isinstance(obj, model.RefSeq) and obj.id is not None
+        }
+        contigs = [
+            contig
+            for obj in objects
+            if isinstance(obj, model.Seq)
+            for contig in obj.contigs
+            if contig.get_ref_seq_id() is not None
+        ]
+        dependent_refs = {
+            ref_id: ref
+            for ref_id, ref in local_refs.items()
+            if ref.get_ref_seq_id() is not None
+        }
+        dependencies = {
+            dependency
+            for seq in [*dependent_refs.values(), *contigs]
+            if (dependency := seq.get_ref_seq_id()) is not None
+        }
+        if not dependencies:
+            return
+
+        external_ids = dependencies - local_refs.keys()
+        references = self.retrieve_ref_seqs(uow, sorted(external_ids))
+        for ref_id in dependencies & local_refs.keys():
+            ref = local_refs[ref_id]
+            if ref.seq_format in enum.SeqFormatSet.REF_FREE.value:
+                references[ref_id] = ref.get_nucleotide_seq()
+
+        while dependent_refs:
+            ready = {
+                ref_id: ref
+                for ref_id, ref in dependent_refs.items()
+                if ref.get_ref_seq_id() in references
+            }
+            if not ready:
+                raise ValueError("Reference sequence dependencies cannot be resolved")
+            for ref_id, ref in ready.items():
+                dependency = ref.get_ref_seq_id()
+                assert dependency is not None
+                references[ref_id] = ref.get_nucleotide_seq(references[dependency])
+                del dependent_refs[ref_id]
+
+        if dependencies - references.keys():
+            raise ValueError("Reference sequence dependencies cannot be resolved")
+        for contig in contigs:
+            dependency = contig.get_ref_seq_id()
+            assert dependency is not None
+            contig.get_nucleotide_seq(references[dependency])
 
     def upload_samples(
         self,

@@ -1,28 +1,31 @@
 """Verify the shared sequence codec contract."""
 
 import base64
+import gzip
 import inspect
 
 import pytest
 
 from gen_epix.biocodec import (
-    SEQ_TYPE_SYMBOLS_MAP,
+    ALPHABET_SYMBOLS_MAP,
+    Alphabet,
     CodecId,
     DnaCompactSeqCodec,
     GzipSeqCodec,
     JdnaSeqCodec,
-    ReferenceMode,
+    RefSeqMode,
     SeqCodec,
     SeqCodecCapability,
-    SeqType,
+    UnsupportedOperationError,
 )
 
 
 def test_base_codec_requires_all_public_operations() -> None:
     assert inspect.isabstract(SeqCodec)
     assert SeqCodec.__abstractmethods__ == {
-        "encode",
-        "decode",
+        "_encode_many",
+        "_decode_many",
+        "estimate_encoded_size",
         "get_info",
         "get_seq_info",
     }
@@ -34,23 +37,188 @@ def test_base_codec_requires_all_public_operations() -> None:
 def test_codecs_implement_base_contract(codec: type[SeqCodec]) -> None:
     reference = None if codec is GzipSeqCodec else "acgtacgt"
     sequence = "acgta"
-    frame = codec.encode([sequence], reference)[0]
+    frame = codec.encode_many([sequence], reference)[0]
 
-    assert codec.decode([frame], reference) == [sequence]
+    assert codec.decode_many([frame], reference) == [sequence]
     assert codec.get_seq_info(frame).length == len(sequence)
     assert codec.get_ref_seq_id(frame) == codec.get_seq_info(frame).ref_seq_id
+
+
+@pytest.mark.parametrize("codec", [DnaCompactSeqCodec, GzipSeqCodec, JdnaSeqCodec])
+def test_singular_and_iterable_batch_operations(codec: type[SeqCodec]) -> None:
+    reference = None if codec is GzipSeqCodec else "acgt"
+    frame = codec.encode("ACGT", reference)
+    assert isinstance(frame, bytes)
+    assert codec.decode(encoded_seq=frame, ref_seq=reference) == "acgt"
+    frames = codec.encode_many(iter(("ACGT", "", "tt")), reference)
+    assert codec.decode_many(iter(frames), reference) == ["acgt", "", "tt"]
+
+
+@pytest.mark.parametrize("codec", [DnaCompactSeqCodec, GzipSeqCodec, JdnaSeqCodec])
+def test_streams_are_lazy_and_propagate_later_errors(codec: type[SeqCodec]) -> None:
+    reference = None if codec is GzipSeqCodec else "acgt"
+    consumed: list[str] = []
+
+    def targets():
+        for sequence in ("ACGT", "invalid?"):
+            consumed.append(sequence)
+            yield sequence
+
+    encoded = codec.encode_stream(targets(), reference)
+    assert consumed == []
+    frame = next(encoded)
+    assert consumed == ["ACGT"]
+    with pytest.raises(ValueError):
+        next(encoded)
+    assert consumed == ["ACGT", "invalid?"]
+    decoded = codec.decode_stream(iter((frame, b"invalid")), reference)
+    assert next(decoded) == "acgt"
+    with pytest.raises(ValueError):
+        next(decoded)
+
+
+@pytest.mark.parametrize("codec", [DnaCompactSeqCodec, GzipSeqCodec, JdnaSeqCodec])
+def test_capabilities_validation_and_empty_streams(codec: type[SeqCodec]) -> None:
+    reference = None if codec is GzipSeqCodec else "acgt"
+    frame = codec.encode("acgt", reference)
+    assert codec.get_capabilities().supports_streaming
+    assert codec.get_capabilities().codec_id == codec.get_info(frame).codec_id
+    assert codec.get_dependencies(frame) == codec.get_info(frame).dependencies
+    codec.validate(frame, full=False)
+    codec.validate(frame, ref_seq=reference, max_decoded_length=4)
+    with pytest.raises(ValueError):
+        codec.validate(frame, ref_seq=reference, max_decoded_length=3)
+    with pytest.raises(ValueError):
+        codec.validate(frame[:-1], ref_seq=reference)
+    with pytest.raises(TypeError):
+        list(codec.encode_stream([], reference, filter_gaps=1))  # type: ignore[arg-type]
+    with pytest.raises(ValueError):
+        list(codec.decode_stream([], reference, max_decoded_length=-1))
+
+
+@pytest.mark.parametrize("source", [DnaCompactSeqCodec, GzipSeqCodec, JdnaSeqCodec])
+@pytest.mark.parametrize("target", [DnaCompactSeqCodec, GzipSeqCodec, JdnaSeqCodec])
+def test_transcode_across_codecs(
+    source: type[SeqCodec], target: type[SeqCodec]
+) -> None:
+    source_reference = None if source is GzipSeqCodec else "acgt"
+    target_reference = None if target is GzipSeqCodec else "tttt"
+    frames = source.encode_many(["ACGTU", "", "tgg"], source_reference)
+
+    converted = source.transcode(
+        frames[0], target, ref_seq=source_reference, target_ref_seq=target_reference
+    )
+    assert target.decode(converted, target_reference) == "acgtu"
+    batch = source.transcode_many(
+        iter(frames), target, ref_seq=source_reference, target_ref_seq=target_reference
+    )
+    assert target.decode_many(batch, target_reference) == ["acgtu", "", "tgg"]
+    stream = source.transcode_stream(
+        iter(frames), target, ref_seq=source_reference, target_ref_seq=target_reference
+    )
+    assert target.decode_many(stream, target_reference) == ["acgtu", "", "tgg"]
+    assert target.get_capabilities().supports_transcoding
+
+
+@pytest.mark.parametrize("codec", [DnaCompactSeqCodec, JdnaSeqCodec])
+def test_transcode_changes_reference(codec: type[SeqCodec]) -> None:
+    frame = codec.encode("acgtryn", "acgt")
+    converted = codec.transcode(frame, codec, ref_seq="acgt", target_ref_seq="tttt")
+    assert codec.decode(converted, "tttt") == "acgtryn"
+    assert codec.get_ref_seq_id(converted) != codec.get_ref_seq_id(frame)
+    with pytest.raises(ValueError, match="[Rr]eference"):
+        codec.decode(converted, "acgt")
+
+
+def test_transcode_stream_is_lazy_and_checks_empty_stream_options() -> None:
+    consumed: list[bytes] = []
+    frame = GzipSeqCodec.encode("acgt")
+
+    def frames():
+        for item in (frame, b"invalid"):
+            consumed.append(item)
+            yield item
+
+    stream = GzipSeqCodec.transcode_stream(
+        frames(), JdnaSeqCodec, target_ref_seq="acgt"
+    )
+    assert consumed == []
+    assert JdnaSeqCodec.decode(next(stream), "acgt") == "acgt"
+    with pytest.raises(ValueError):
+        next(stream)
+    assert consumed == [frame, b"invalid"]
+    with pytest.raises(ValueError, match="reference"):
+        list(GzipSeqCodec.transcode_stream([], JdnaSeqCodec))
+    with pytest.raises(TypeError, match="codec"):
+        GzipSeqCodec.transcode(frame, SeqCodec)
+    with pytest.raises(ValueError, match="length"):
+        GzipSeqCodec.transcode(frame, DnaCompactSeqCodec, max_decoded_length=3)
+    with pytest.raises(ValueError):
+        GzipSeqCodec.transcode_many([frame, b"invalid"], DnaCompactSeqCodec)
+
+
+@pytest.mark.parametrize("codec", [DnaCompactSeqCodec, GzipSeqCodec, JdnaSeqCodec])
+def test_decode_region_and_unsupported_index(codec: type[SeqCodec]) -> None:
+    reference = None if codec is GzipSeqCodec else "acgt"
+    frame = codec.encode("acgtryn", reference)
+    assert codec.decode_region(frame, 1, 4, reference) == "cgt"
+    assert codec.decode_region(frame, 7, 7, reference) == ""
+    for start, end in [(-1, 1), (2, 1), (0, 8), (True, 1)]:
+        with pytest.raises(ValueError):
+            codec.decode_region(frame, start, end, reference)
+    with pytest.raises(ValueError):
+        codec.decode_region(frame, 0, 1, reference, max_decoded_length=6)
+    with pytest.raises(ValueError):
+        codec.decode_region(frame[:-1], 0, 1, reference)
+    with pytest.raises(UnsupportedOperationError):
+        codec.build_index(frame, reference)
+    assert issubclass(UnsupportedOperationError, ValueError)
+    assert not codec.get_capabilities().supports_random_access
+
+
+@pytest.mark.parametrize("codec", [DnaCompactSeqCodec, GzipSeqCodec, JdnaSeqCodec])
+def test_size_estimate_validates_without_encoding(
+    codec: type[SeqCodec], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    reference = None if codec is GzipSeqCodec else "acgt"
+
+    def fail_if_encoding(*_args: object, **_kwargs: object) -> None:
+        pytest.fail("Size estimation must not encode a sequence")
+
+    if codec is GzipSeqCodec:
+        monkeypatch.setattr(gzip, "compress", fail_if_encoding)
+    elif codec is DnaCompactSeqCodec:
+        monkeypatch.setattr(codec, "_encode_matches", fail_if_encoding)
+    else:
+        monkeypatch.setattr(codec, "_encode_records", fail_if_encoding)
+    estimate = codec.estimate_encoded_size("AC-GT", reference, filter_gaps=True)
+    assert estimate > 0
+    assert estimate == codec.estimate_encoded_size(seq="ACGT", ref_seq=reference)
+    with pytest.raises(ValueError):
+        codec.estimate_encoded_size("acgt?", reference)
+    with pytest.raises(TypeError):
+        codec.estimate_encoded_size("acgt", reference, filter_gaps=1)  # type: ignore[arg-type]
+
+
+def test_size_estimate_validates_reference_mode() -> None:
+    with pytest.raises(ValueError):
+        GzipSeqCodec.estimate_encoded_size("acgt", "acgt")
+    with pytest.raises(ValueError):
+        JdnaSeqCodec.estimate_encoded_size("acgt")
+    with pytest.raises(ValueError):
+        DnaCompactSeqCodec.estimate_encoded_size("acgt", "acgt?")
 
 
 @pytest.mark.parametrize("codec", [DnaCompactSeqCodec, JdnaSeqCodec])
 def test_reference_metadata_exposes_first_128_bits(codec: type[SeqCodec]) -> None:
     import hashlib
 
-    frame = codec.encode(["acgt"], "")[0]
+    frame = codec.encode_many(["acgt"], "")[0]
     info = codec.get_info(frame)
-    assert info.content_hash == hashlib.sha256(b"acgt").digest()[:16]
+    assert info.seq_hash == hashlib.sha256(b"acgt").digest()[:16]
     assert info.ref_seq_hash == hashlib.sha256(b"").digest()[:16]
     assert info.ref_based is True
-    assert info.seq_hash is not None
+    assert info.seq_id is not None
 
 
 @pytest.mark.parametrize(
@@ -60,7 +228,7 @@ def test_reference_metadata_exposes_first_128_bits(codec: type[SeqCodec]) -> Non
             GzipSeqCodec,
             "H4sIAAAAAAAC/3N01nUPCQUAfovOiAYAAAA=",
             None,
-            "acgtu",
+            "ac-gtu",
         ),
         (
             DnaCompactSeqCodec,
@@ -99,69 +267,71 @@ def test_reference_metadata_exposes_first_128_bits(codec: type[SeqCodec]) -> Non
 def test_legacy_frames_remain_decodable(
     codec: type[SeqCodec], encoded: str, reference: str | None, expected: str
 ) -> None:
-    assert codec.decode([base64.b64decode(encoded)], reference) == [expected]
+    assert codec.decode_many([base64.b64decode(encoded)], reference) == [expected]
 
 
 _CAPABILITY = SeqCodecCapability(
     codec_id=CodecId.JDNA,
     write_version=2,
     read_versions=frozenset({1, 2}),
-    seq_types=frozenset(SEQ_TYPE_SYMBOLS_MAP),
-    reference_mode=ReferenceMode.REQUIRED,
-    reference_types=frozenset({SeqType.PROTEIN_EXTENDED_AMBIGUOUS_STOP}),
+    alphabets=frozenset(ALPHABET_SYMBOLS_MAP),
+    ref_seq_mode=RefSeqMode.REQUIRED,
+    ref_types=frozenset({Alphabet.PROTEIN_EXTENDED_AMBIGUOUS_STOP}),
 )
 
 
 def test_validate_encode_args_detects_types_per_canonical_target() -> None:
     targets, reference = SeqCodec.validate_encode_args(
-        _CAPABILITY, ["ACG-N", "acgu", "tu", "", "o*-"], "", False, SeqType.AUTO_DETECT
+        _CAPABILITY, ["ACG-N", "acgu", "tu", "", "o*-"], "", False, Alphabet.AUTO_DETECT
     )
     assert targets == [
-        (b"acg-n", SeqType.DNA_ACGTN_GAPPED),
-        (b"acgu", SeqType.RNA_ACGU),
-        (b"tu", SeqType.PROTEIN_EXTENDED),
-        (b"", SeqType.DNA_ACGT),
-        (b"o*-", SeqType.PROTEIN_EXTENDED_STOP_GAPPED),
+        (b"acg-n", Alphabet.DNA_ACGTN_GAPPED),
+        (b"acgu", Alphabet.RNA_ACGU),
+        (b"tu", Alphabet.PROTEIN_EXTENDED),
+        (b"", Alphabet.DNA_ACGT),
+        (b"o*-", Alphabet.PROTEIN_EXTENDED_STOP_GAPPED),
     ]
     assert reference == b""
 
 
 def test_validate_encode_args_preserves_explicit_type_after_filtering() -> None:
     targets, _ = SeqCodec.validate_encode_args(
-        _CAPABILITY, ["A-CG"], "ACGT", True, SeqType.PROTEIN_GAPPED
+        _CAPABILITY, ["A-CG"], "ACGT", True, Alphabet.PROTEIN_GAPPED
     )
-    assert targets == [(b"acg", SeqType.PROTEIN_GAPPED)]
+    assert targets == [(b"acg", Alphabet.PROTEIN_GAPPED)]
 
 
-@pytest.mark.parametrize("seq_type", list(SEQ_TYPE_SYMBOLS_MAP))
-def test_validate_encode_args_accepts_each_explicit_alphabet(seq_type: SeqType) -> None:
-    sequence = "".join(sorted(SEQ_TYPE_SYMBOLS_MAP[seq_type]))
+@pytest.mark.parametrize("alphabet", list(ALPHABET_SYMBOLS_MAP))
+def test_validate_encode_args_accepts_each_explicit_alphabet(
+    alphabet: Alphabet,
+) -> None:
+    sequence = "".join(sorted(ALPHABET_SYMBOLS_MAP[alphabet]))
     targets, _ = SeqCodec.validate_encode_args(
-        _CAPABILITY, [sequence], "", False, seq_type
+        _CAPABILITY, [sequence], "", False, alphabet
     )
-    assert targets == [(sequence.encode("ascii"), seq_type)]
+    assert targets == [(sequence.encode("ascii"), alphabet)]
 
 
 @pytest.mark.parametrize(
-    ("targets", "reference", "filter_gaps", "seq_type", "exception"),
+    ("targets", "reference", "filter_gaps", "alphabet", "exception"),
     [
-        (["acgt"], None, False, SeqType.DNA_ACGT, ValueError),
-        (["acgt"], "ac-gt", False, SeqType.DNA_ACGT, ValueError),
-        (["ac?t"], "", False, SeqType.AUTO_DETECT, ValueError),
-        (["acgu"], "", False, SeqType.DNA_ACGT, ValueError),
-        (["á"], "", False, SeqType.AUTO_DETECT, ValueError),
+        (["acgt"], None, False, Alphabet.DNA_ACGT, ValueError),
+        (["acgt"], "ac-gt", False, Alphabet.DNA_ACGT, ValueError),
+        (["ac?t"], "", False, Alphabet.AUTO_DETECT, ValueError),
+        (["acgu"], "", False, Alphabet.DNA_ACGT, ValueError),
+        (["á"], "", False, Alphabet.AUTO_DETECT, ValueError),
         (["acgt"], "", False, 1, TypeError),
-        (["acgt"], "", 1, SeqType.AUTO_DETECT, TypeError),
+        (["acgt"], "", 1, Alphabet.AUTO_DETECT, TypeError),
     ],
 )
 def test_validate_encode_args_rejects_invalid_requests(
     targets: list[str],
     reference: str | None,
     filter_gaps: bool,
-    seq_type: SeqType,
+    alphabet: Alphabet,
     exception: type[Exception],
 ) -> None:
     with pytest.raises(exception):
         SeqCodec.validate_encode_args(
-            _CAPABILITY, targets, reference, filter_gaps, seq_type
+            _CAPABILITY, targets, reference, filter_gaps, alphabet
         )

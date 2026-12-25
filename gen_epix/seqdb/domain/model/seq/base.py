@@ -19,6 +19,8 @@ from pydantic import (
 )
 
 from gen_epix.biocodec import (
+    ALPHABET_SYMBOLS_MAP,
+    Alphabet,
     DnaCompactSeqCodec,
     GzipSeqCodec,
     JdnaSeqCodec,
@@ -193,8 +195,9 @@ class BaseSeq(Model):
     128 bits of the SHA256 hash of the lower case sequence.
 
     Model validation: Converts string format names to enum members, normalizes DNA
-    sequence casing and removes gaps, decodes gzip+base64 and reference-free DNA-COMPACT input for
-    validation, and re-encodes gzip representations for storage. It derives
+    sequence casing, removes gaps, and permits only the full IUPAC DNA alphabet.
+    It decodes gzip+base64 and reference-free DNA-COMPACT input for validation,
+    and re-encodes gzip representations for storage. It derives
     verifiable sequence hashes and lengths and rejects inconsistent or unsupported
     representations. Reference-based encodings are inspected structurally; their
     content, length, and hash must be verified once the reference is available.
@@ -261,10 +264,10 @@ class BaseSeq(Model):
                 raise ValueError(
                     "Reference-based DNA-COMPACT frame requires a reference"
                 )
-            if seq_info.length is None or seq_info.seq_hash is None:
+            if seq_info.length is None or seq_info.seq_id is None:
                 raise ValueError("Reference-based frame is missing sequence metadata")
             computed_length = seq_info.length
-            computed_seq_hash = seq_info.seq_hash
+            computed_seq_hash = seq_info.seq_id
         elif self.seq_format == enum.SeqFormat.NEXTCLADE:
             computed_length, computed_seq_hash = self._get_nextclade_sequence_metadata(
                 orig_seq, seq_hash
@@ -297,7 +300,7 @@ class BaseSeq(Model):
                 )
             else:
                 seq = orig_seq.lower().replace("-", "")
-                normalized_frame = GzipSeqCodec.encode([seq])[0]
+                normalized_frame = GzipSeqCodec.encode(seq)
             self.seq = base64.b64encode(normalized_frame).decode("ascii")
         elif self.seq_format in enum.SeqFormatSet.REF_FREE_COMPRESSED.value:
             seq = self._decode_sequence()
@@ -306,12 +309,16 @@ class BaseSeq(Model):
             self.seq = seq
         else:
             raise ValueError(f"Unsupported sequence format: {self.seq_format.value}")
-        invalid_chars = set(seq) - enum.SeqAlphabet.DNA_INCL_AMBIGUOUS.value
+        self._validate_dna_symbols(seq)
+        return len(seq), self.get_seq_hash(seq)
+
+    def _validate_dna_symbols(self, seq: str) -> None:
+        """Reject symbols outside the ungapped IUPAC DNA alphabet."""
+        invalid_chars = set(seq) - ALPHABET_SYMBOLS_MAP[Alphabet.DNA_IUPAC]
         if invalid_chars:
             raise ValueError(
                 f"Sequence contains invalid characters for {self.seq_format.value} format: {''.join(sorted(invalid_chars))}"
             )
-        return len(seq), self.get_seq_hash(seq)
 
     def _get_reference_based_seq_info(self) -> SeqInfo:
         """Inspect the frame without claiming that decoded content is valid."""
@@ -343,7 +350,7 @@ class BaseSeq(Model):
             frame = base64.b64decode(self.seq.encode("ascii"), validate=True)
         except (UnicodeEncodeError, binascii.Error) as error:
             raise ValueError("Invalid base64-encoded sequence frame") from error
-        return codec.decode([frame], ref_seq, self.length or None)[0]
+        return codec.decode(frame, ref_seq, self.length or None)
 
     def _get_nextclade_sequence_metadata(
         self, orig_seq: str, seq_hash: UUID | None
@@ -438,7 +445,10 @@ class BaseSeq(Model):
         if ref_seq_str is None:
             raise ValueError("Reference sequence string must be provided")
         if self.seq_format in enum.SeqFormatSet.REF_BASED.value:
+            ref_seq_str = ref_seq_str.lower().replace("-", "")
+            self._validate_dna_symbols(ref_seq_str)
             sequence = self._decode_sequence(ref_seq_str)
+            self._validate_dna_symbols(sequence)
             self._set_or_verify_length(len(sequence))
             self._set_or_verify_hash(self.id, self.get_seq_hash(sequence))
             return sequence

@@ -4,6 +4,7 @@ import base64
 import gzip
 import hashlib
 import json
+from collections.abc import Callable
 from typing import Any, Self
 from uuid import UUID, uuid4
 
@@ -68,7 +69,7 @@ def test_gzip_model_preserves_canonical_frame() -> None:
 
 
 def test_dna_compact_representation_validates_and_preserves_input() -> None:
-    seq = "ACGTURYSWKMBDHVN"
+    seq = "ACGTRYSWKMBDHVN"
     encoded_seq = encode_dna_compact([seq])[0]
     contig = model.Contig(
         seq=encoded_seq, seq_format=model.enum.SeqFormat.DNA_COMPACT_B64
@@ -78,6 +79,81 @@ def test_dna_compact_representation_validates_and_preserves_input() -> None:
     assert contig.length == len(seq)
     assert contig.id == UUID(bytes=hashlib.sha256(seq.lower().encode()).digest()[:16])
     assert contig.get_nucleotide_seq() == seq.lower()
+
+
+@pytest.mark.parametrize(
+    ("seq_format", "content"),
+    [
+        (model.enum.SeqFormat.STR_DNA, "AC-GTU"),
+        (
+            model.enum.SeqFormat.STR_DNA_GZB64,
+            encode_ascii_as_gzip_base64("AC-GTU"),
+        ),
+        (
+            model.enum.SeqFormat.DNA_COMPACT_B64,
+            encode_dna_compact(["ACGTU"])[0],
+        ),
+    ],
+)
+def test_ref_free_formats_reject_rna_symbols(
+    seq_format: model.enum.SeqFormat, content: str
+) -> None:
+    with pytest.raises(ValidationError, match="invalid characters.*u"):
+        model.Contig(seq=content, seq_format=seq_format)
+
+
+def test_gzip_model_rejects_protein_symbols_accepted_by_codec() -> None:
+    frame = GzipSeqCodec.encode("ac-x*")
+    content = base64.b64encode(frame).decode("ascii")
+    with pytest.raises(ValidationError, match="invalid characters"):
+        model.Contig(seq=content, seq_format=model.enum.SeqFormat.STR_DNA_GZB64)
+
+
+@pytest.mark.parametrize(
+    ("seq_format", "content"),
+    [
+        (model.enum.SeqFormat.STR_DNA_INCL_GAP, "A-CGTRYSWKMBDHVN-"),
+        (
+            model.enum.SeqFormat.STR_DNA_INCL_GAP_GZB64,
+            encode_ascii_as_gzip_base64("A-CGTRYSWKMBDHVN-"),
+        ),
+    ],
+)
+def test_full_iupac_dna_is_canonicalized_without_gaps(
+    seq_format: model.enum.SeqFormat, content: str
+) -> None:
+    contig = model.Contig(seq=content, seq_format=seq_format)
+    assert contig.get_nucleotide_seq() == "acgtryswkmbdhvn"
+    assert contig.length == 15
+    assert contig.id == model.BaseSeq.get_seq_hash("acgtryswkmbdhvn")
+
+
+@pytest.mark.parametrize(
+    ("seq_format", "encode"),
+    [
+        (model.enum.SeqFormat.DNA_COMPACT_REF_BASED_B64, encode_dna_compact),
+        (model.enum.SeqFormat.JDNA_REF_BASED_B64, encode_jdna),
+    ],
+)
+def test_reference_based_sequences_require_dna(
+    seq_format: model.enum.SeqFormat,
+    encode: Callable[[list[str], str | None], list[str]],
+) -> None:
+    contig = model.Contig(seq=encode(["ACGTU"], "ACGT")[0], seq_format=seq_format)
+    with pytest.raises(ValueError, match="invalid characters.*u"):
+        contig.get_nucleotide_seq("ACGT")
+
+    contig = model.Contig(seq=encode(["ACGT"], "ACGTU")[0], seq_format=seq_format)
+    with pytest.raises(ValueError, match="invalid characters.*u"):
+        contig.get_nucleotide_seq("ACGTU")
+
+
+def test_reference_sequence_gaps_are_filtered_before_decoding() -> None:
+    encoded = encode_jdna(["ACGTR"], "ACGT")[0]
+    contig = model.Contig(
+        seq=encoded, seq_format=model.enum.SeqFormat.JDNA_REF_BASED_B64
+    )
+    assert contig.get_nucleotide_seq("AC-GT") == "acgtr"
 
 
 @pytest.mark.parametrize("value", ["not base64!", "é", "YWJj"])
@@ -107,7 +183,7 @@ def test_dna_compact_rejects_wrong_length_hash_and_reference_mode() -> None:
 
 
 def test_dna_compact_rejects_corrupted_frame() -> None:
-    frame = bytearray(DnaCompactSeqCodec.encode(["ACGT"])[0])
+    frame = bytearray(DnaCompactSeqCodec.encode_many(["ACGT"])[0])
     frame[-1] ^= 1
     with pytest.raises(ValidationError, match="checksum"):
         model.Contig(
@@ -117,8 +193,8 @@ def test_dna_compact_rejects_corrupted_frame() -> None:
 
 
 def test_reference_based_dna_compact_defers_validation_until_decoding() -> None:
-    ref_seq = "ACGTURYS"
-    seq = "ACGTU"
+    ref_seq = "ACGTRYS"
+    seq = "ACGTN"
     encoded_seq = encode_dna_compact([seq], ref_seq)[0]
     contig = model.Contig(
         seq=encoded_seq, seq_format=model.enum.SeqFormat.DNA_COMPACT_REF_BASED_B64
@@ -205,8 +281,8 @@ def test_reference_based_dna_compact_rejects_non_base64_characters() -> None:
 
 
 def test_reference_based_jdna_validates_metadata_and_decodes() -> None:
-    reference = "ACGTURYS"
-    sequence = "ACGTU"
+    reference = "ACGTRYS"
+    sequence = "ACGTN"
     encoded = encode_jdna([sequence], reference)[0]
     contig = model.Contig(
         seq=encoded, seq_format=model.enum.SeqFormat.JDNA_REF_BASED_B64
@@ -225,7 +301,7 @@ def test_reference_based_jdna_validates_metadata_and_decodes() -> None:
         model.Contig(
             seq=encoded, seq_format=model.enum.SeqFormat.JDNA_REF_BASED_B64, length=3
         )
-    frame = bytearray(JdnaSeqCodec.encode([sequence], reference)[0])
+    frame = bytearray(JdnaSeqCodec.encode_many([sequence], reference)[0])
     frame[22] ^= 1
     frame[-32:] = hashlib.sha256(frame[:-32]).digest()
     corrupted = model.Contig(

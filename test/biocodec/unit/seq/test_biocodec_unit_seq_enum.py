@@ -2,25 +2,25 @@
 
 import pytest
 
-from gen_epix.biocodec.seq.enum import SEQ_TYPE_SYMBOLS_MAP, CodecId, SeqType
+from gen_epix.biocodec.seq.enum import ALPHABET_SYMBOLS_MAP, Alphabet, CodecId
 
 
 def test_sequence_alphabets_include_all_gapped_and_extended_variants() -> None:
-    assert len(SEQ_TYPE_SYMBOLS_MAP) == 28
-    assert SeqType.AUTO_DETECT not in SEQ_TYPE_SYMBOLS_MAP
+    assert len(ALPHABET_SYMBOLS_MAP) == 28
+    assert Alphabet.AUTO_DETECT not in ALPHABET_SYMBOLS_MAP
     for value in range(1, 11):
-        assert SEQ_TYPE_SYMBOLS_MAP[SeqType(value + 10)] == (
-            SEQ_TYPE_SYMBOLS_MAP[SeqType(value)] | {"-"}
+        assert ALPHABET_SYMBOLS_MAP[Alphabet(value + 10)] == (
+            ALPHABET_SYMBOLS_MAP[Alphabet(value)] | {"-"}
         )
     for value in range(21, 25):
-        assert SEQ_TYPE_SYMBOLS_MAP[SeqType(value)] == (
-            SEQ_TYPE_SYMBOLS_MAP[SeqType(value - 14)] | {"u", "o"}
+        assert ALPHABET_SYMBOLS_MAP[Alphabet(value)] == (
+            ALPHABET_SYMBOLS_MAP[Alphabet(value - 14)] | {"u", "o"}
         )
-        assert SEQ_TYPE_SYMBOLS_MAP[SeqType(value + 4)] == (
-            SEQ_TYPE_SYMBOLS_MAP[SeqType(value)] | {"-"}
+        assert ALPHABET_SYMBOLS_MAP[Alphabet(value + 4)] == (
+            ALPHABET_SYMBOLS_MAP[Alphabet(value)] | {"-"}
         )
     with pytest.raises(TypeError):
-        SEQ_TYPE_SYMBOLS_MAP[SeqType.DNA_ACGT] = frozenset()  # type: ignore[index]
+        ALPHABET_SYMBOLS_MAP[Alphabet.DNA_ACGT] = frozenset()  # type: ignore[index]
 
 
 def test_codec_identifiers_match_wire_signatures() -> None:

@@ -229,8 +229,8 @@ def test_dna_compact_reference_free(
     for sample in _generate_samples(_benchmark_reference):
         contigs = list(sample.contigs)
         assert len(contigs) == CONTIG_COUNT
-        frames = DnaCompactSeqCodec.encode(contigs)
-        assert DnaCompactSeqCodec.decode(frames) == contigs
+        frames = DnaCompactSeqCodec.encode_many(contigs)
+        assert DnaCompactSeqCodec.decode_many(frames) == contigs
         count += 1
     assert count == SEQUENCE_COUNT
     _profile_benchmark[0].add("reference_free")
@@ -246,9 +246,10 @@ def test_dna_compact_reference_based(
     for sample in _generate_samples(_benchmark_reference):
         contigs = list(sample.contigs)
         assert len(contigs) == CONTIG_COUNT
-        frames = DnaCompactSeqCodec.encode(contigs, ref_seq=_benchmark_reference)
+        frames = DnaCompactSeqCodec.encode_many(contigs, ref_seq=_benchmark_reference)
         assert (
-            DnaCompactSeqCodec.decode(frames, ref_seq=_benchmark_reference) == contigs
+            DnaCompactSeqCodec.decode_many(frames, ref_seq=_benchmark_reference)
+            == contigs
         )
         count += 1
     assert count == SEQUENCE_COUNT
@@ -323,24 +324,24 @@ def test_jdna_reference_based(
     decode_times = []
     for _ in range(2):
         started = time.perf_counter()
-        frames = JdnaSeqCodec.encode(targets, reference)
+        frames = JdnaSeqCodec.encode_many(targets, reference)
         encode_times.append(time.perf_counter() - started)
         started = time.perf_counter()
-        decoded = JdnaSeqCodec.decode(frames, reference)
+        decoded = JdnaSeqCodec.decode_many(frames, reference)
         decode_times.append(time.perf_counter() - started)
         assert decoded == targets
 
     tracemalloc.start()
     try:
-        memory_frames = JdnaSeqCodec.encode(targets, reference)
-        assert JdnaSeqCodec.decode(memory_frames, reference) == targets
+        memory_frames = JdnaSeqCodec.encode_many(targets, reference)
+        assert JdnaSeqCodec.decode_many(memory_frames, reference) == targets
         _, peak = tracemalloc.get_traced_memory()
     finally:
         tracemalloc.stop()
     profiler.start()
     try:
-        profiled_frames = JdnaSeqCodec.encode(targets, reference)
-        assert JdnaSeqCodec.decode(profiled_frames, reference) == targets
+        profiled_frames = JdnaSeqCodec.encode_many(targets, reference)
+        assert JdnaSeqCodec.decode_many(profiled_frames, reference) == targets
     finally:
         profiler.stop()
 

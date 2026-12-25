@@ -70,7 +70,7 @@ def seq_service_convert_seq_format(
                         else None
                     )
                     encoded_seq = base64.b64encode(
-                        codec.encode([nucleotide_seq], reference, filter_gaps=True)[0]
+                        codec.encode(nucleotide_seq, reference, filter_gaps=True)
                     ).decode("ascii")
 
                 contig.seq = encoded_seq

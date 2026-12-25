@@ -2,7 +2,18 @@
 
 from dataclasses import dataclass
 
-from gen_epix.biocodec.seq.enum import CodecId, ReferenceMode, SeqType
+from gen_epix.biocodec.seq.enum import Alphabet, CodecId, RefSeqMode
+
+NUCLEOTIDE_ALPHABETS = frozenset(
+    {
+        Alphabet.DNA_ACGT,
+        Alphabet.DNA_ACGTN,
+        Alphabet.DNA_IUPAC,
+        Alphabet.RNA_ACGU,
+        Alphabet.RNA_ACGUN,
+        Alphabet.RNA_IUPAC,
+    }
+)
 
 
 @dataclass(frozen=True)
@@ -10,11 +21,11 @@ class SeqCodecCapability:
     """Represent the immutable capabilities of a sequence codec."""
 
     codec_id: CodecId
-    write_version: int
+    write_version: int | None
     read_versions: frozenset[int]
-    seq_types: frozenset[SeqType]
-    reference_mode: ReferenceMode
-    reference_types: frozenset[SeqType]
+    alphabets: frozenset[Alphabet]
+    ref_seq_mode: RefSeqMode
+    alphabets: frozenset[Alphabet]
     supports_filter_gaps: bool = True
     supports_batch: bool = True
     is_lossless: bool = True

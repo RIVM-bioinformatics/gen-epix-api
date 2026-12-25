@@ -86,6 +86,63 @@ def test_gapped_gzip_upload_stores_ungapped_content(
     assert stored.contigs[0].id == model.BaseSeq.get_seq_hash("acgt")
 
 
+def test_reference_encoded_rna_is_rejected_by_upload_and_direct_crud(
+    env: SeqdbTestClient, ref_data: SeqUploadRefData
+) -> None:
+    user = env.get_root_user()
+    suffix = uuid4().hex
+    reference = "".join("acgt"[int(char, 16) % 4] for char in suffix)
+    taxon = env.app.handle(
+        command.TaxonCrudCommand(
+            user=user,
+            operation=CrudOperation.CREATE_ONE,
+            objs=model.Taxon(
+                code=f"taxon_{suffix}",
+                name=f"taxon_{suffix}",
+                rank=enum.TaxonRank.SPECIES,
+                ancestor_taxon_ids=[],
+            ),
+        )
+    )
+    env.app.handle(
+        command.RefSeqCrudCommand(
+            user=user,
+            operation=CrudOperation.CREATE_ONE,
+            objs=model.RefSeq(
+                seq=reference,
+                code=f"ref_{suffix}",
+                name=f"ref_{suffix}",
+                taxon_id=taxon.id,
+            ),
+        )
+    )
+    frame = JdnaSeqCodec.encode(reference + "u", reference)
+    contig = model.Contig(
+        seq=base64.b64encode(frame).decode("ascii"),
+        seq_format=enum.SeqFormat.JDNA_REF_BASED_B64,
+    )
+    sample = create_sample_for_upload(ref_data)
+    sample.seqs = [
+        model.SeqForUpload(protocol_id=ref_data.assembly_protocol_id, contigs=[contig])
+    ]
+    before = _stored(env)
+    result = _upload(env, [sample])
+    assert result.status == EtlStatus.FAILED
+    assert _stored(env) == before
+
+    valid_sample = _upload(env, [create_sample_for_upload(ref_data)])
+    sample_id = valid_sample.samples[0].id
+    assert sample_id is not None
+    with pytest.raises(ValueError, match="invalid characters.*u"):
+        env.app.handle(
+            command.SeqCrudCommand(
+                user=user,
+                operation=CrudOperation.CREATE_ONE,
+                objs=model.Seq(sample_id=sample_id, contigs=[contig]),
+            )
+        )
+
+
 def test_new_sample_with_read_set_and_seq(
     env: SeqdbTestClient, ref_data: SeqUploadRefData
 ) -> None:
@@ -116,8 +173,10 @@ def test_new_sample_with_read_set_and_seq(
 def test_reference_free_dna_compact_upload_and_direct_crud(
     env: SeqdbTestClient, ref_data: SeqUploadRefData
 ) -> None:
-    sequence = "ACGTURYSWKMBDHVN"
-    encoded = base64.b64encode(DnaCompactSeqCodec.encode([sequence])[0]).decode("ascii")
+    sequence = "ACGTRYSWKMBDHVN"
+    encoded = base64.b64encode(DnaCompactSeqCodec.encode_many([sequence])[0]).decode(
+        "ascii"
+    )
     sample = create_sample_for_upload(ref_data)
     sample.seqs = [
         model.SeqForUpload(
@@ -166,7 +225,7 @@ def test_reference_free_dna_compact_upload_and_direct_crud(
 def test_reference_free_dna_compact_conversion(
     env: SeqdbTestClient, ref_data: SeqUploadRefData
 ) -> None:
-    sequence = "ACGTURYSWKMBDHVN"
+    sequence = "ACGTRYSWKMBDHVN"
     sample = create_sample_for_upload(ref_data)
     sample.seqs = [
         model.SeqForUpload(
@@ -213,9 +272,9 @@ def test_reference_based_upload_conversion_and_fasta(
     user = env.get_root_user()
     suffix = uuid4().hex
     root_seq = "".join("acgt"[int(char, 16) % 4] for char in suffix)
-    nested_seq = root_seq + "u"
+    nested_seq = root_seq + "n"
     target_seq = nested_seq + "n"
-    targets = [target_seq, "u" + target_seq]
+    targets = [target_seq, "n" + target_seq]
     taxon: model.Taxon = env.app.handle(
         command.TaxonCrudCommand(
             user=user,
@@ -249,7 +308,7 @@ def test_reference_based_upload_conversion_and_fasta(
                 name=f"nested_{suffix}",
                 taxon_id=taxon.id,
                 seq=base64.b64encode(
-                    JdnaSeqCodec.encode([nested_seq], root_seq)[0]
+                    JdnaSeqCodec.encode_many([nested_seq], root_seq)[0]
                 ).decode("ascii"),
                 seq_format=enum.SeqFormat.JDNA_REF_BASED_B64,
             ),
@@ -259,7 +318,7 @@ def test_reference_based_upload_conversion_and_fasta(
     assert nested.id is not None
     env.create_organization(user, "org91")
     org_user = env.invite_and_register_user(user, "org_user91_1")
-    frames = JdnaSeqCodec.encode(targets, nested_seq)
+    frames = JdnaSeqCodec.encode_many(targets, nested_seq)
     sample = create_sample_for_upload(ref_data)
     sample.seqs = [
         model.SeqForUpload(
@@ -346,7 +405,7 @@ def test_reference_based_upload_conversion_and_fasta(
     tampered[struct.calcsize(">4sBBQQ")] ^= 1
     tampered[-32:] = hashlib.sha256(tampered[:-32]).digest()
     JdnaSeqCodec.get_seq_info(bytes(tampered))
-    missing_frame = JdnaSeqCodec.encode([target_seq], root_seq + "nnn")[0]
+    missing_frame = JdnaSeqCodec.encode_many([target_seq], root_seq + "nnn")[0]
     for bad_frame in (tampered, missing_frame):
         bad_sample = create_sample_for_upload(ref_data)
         bad_sample.seqs = [
@@ -404,7 +463,7 @@ def _iupac_seq_uploads(
     ref_data: SeqUploadRefData,
 ) -> list[tuple[enum.SeqFormat, list[str], model.SeqForUpload]]:
     """Build one single-symbol sequence and one pair sequence per input format."""
-    symbols = list("acgturyswkmbdhvn")
+    symbols = list("acgtryswkmbdhvn")
     pairs = ["".join(pair) for pair in product(symbols, repeat=2)]
     uploads = [
         (

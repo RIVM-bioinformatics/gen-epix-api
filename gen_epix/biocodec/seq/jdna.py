@@ -7,10 +7,15 @@ import gzip
 import hashlib
 import struct
 import zlib
+from typing import Final
 from uuid import UUID
 
 from gen_epix.biocodec.seq.base import SeqCodec
-from gen_epix.biocodec.seq.enum import CodecId
+from gen_epix.biocodec.seq.enum import Alphabet, CodecId, RefSeqMode
+from gen_epix.biocodec.seq.seq_coded_capability import (
+    NUCLEOTIDE_ALPHABETS,
+    SeqCodecCapability,
+)
 from gen_epix.biocodec.seq.seq_info import SeqInfo
 
 
@@ -37,7 +42,19 @@ class JdnaSeqCodec(SeqCodec):
     and digests do not authenticate its origin.
     """
 
+    _CODEC_ID: Final = CodecId.JDNA
+    _LEGACY_MAGIC = b"JDNA"
     _SYMBOLS = b"acgturyswkmbdhvn"
+    CAPABILITIES = SeqCodecCapability(
+        codec_id=_CODEC_ID,
+        write_version=1,
+        read_versions=frozenset({1}),
+        alphabets=NUCLEOTIDE_ALPHABETS,
+        ref_seq_mode=RefSeqMode.REQUIRED,
+        ref_types=frozenset({Alphabet.DNA_IUPAC, Alphabet.RNA_IUPAC}),
+        supports_streaming=True,
+        supports_transcoding=True,
+    )
     _CODES = {symbol: index for index, symbol in enumerate(_SYMBOLS)}
     _LITERAL_HEX = bytes.maketrans(_SYMBOLS, b"0123456789abcdef")
     _HEX_LITERAL = bytes.maketrans(b"0123456789abcdef", _SYMBOLS)
@@ -58,18 +75,31 @@ class JdnaSeqCodec(SeqCodec):
     _MAX_UINT = (1 << 64) - 1
 
     @staticmethod
-    def _normalize(sequence: str, filter_gaps: bool = False) -> bytes:
-        if not isinstance(sequence, str):
+    def _normalize(seq: str, filter_gaps: bool = False) -> bytes:
+        """Normalize a nucleotide sequence to lowercase ASCII bytes.
+
+        Args:
+            seq: The nucleotide sequence to normalize.
+            filter_gaps: Whether to remove gap characters ('-').
+
+        Raises:
+            TypeError: If the sequence is not a string.
+            ValueError: If the sequence contains invalid IUPAC symbols.
+
+        Returns:
+            The normalized sequence as lowercase ASCII bytes.
+        """
+        if not isinstance(seq, str):
             raise TypeError("Sequences must be strings")
         try:
-            normalized = sequence.encode("ascii").lower()
+            normalized_seq = seq.encode("ascii").lower()
         except UnicodeEncodeError as error:
             raise ValueError("Sequence contains invalid IUPAC symbols") from error
         if filter_gaps:
-            normalized = normalized.replace(b"-", b"")
-        if normalized.translate(None, JdnaSeqCodec._SYMBOLS):
+            normalized_seq = normalized_seq.replace(b"-", b"")
+        if normalized_seq.translate(None, JdnaSeqCodec._SYMBOLS):
             raise ValueError("Sequence contains invalid IUPAC symbols")
-        return normalized
+        return normalized_seq
 
     @staticmethod
     def _check_limit(limit: int | None) -> None:
@@ -101,8 +131,41 @@ class JdnaSeqCodec(SeqCodec):
             else 1 + JdnaSeqCodec._integer_cost(length) + (length + 1) // 2
         )
 
+    @classmethod
+    def estimate_encoded_size(
+        cls, seq: str, ref_seq: str | None = None, filter_gaps: bool = False
+    ) -> int:
+        """Estimate frame bytes using packed literals and framing overhead.
+
+        Args:
+            seq: The nucleotide sequence to encode.
+            ref_seq: The reference sequence for delta encoding.
+            filter_gaps: Whether to remove gap characters ('-') from the sequence.
+
+        Returns:
+            The estimated size of the encoded frame in bytes.
+        """
+        cls._encode_many([], ref_seq, filter_gaps)
+        ascii_seq = cls._normalize(seq, filter_gaps)
+        return (
+            cls._HEADER.size
+            + cls._CHECKSUM_SIZE
+            + 20
+            + cls._literal_cost(len(ascii_seq))
+        )
+
     @staticmethod
     def _copy_cost(ref_cursor: int, ref_pos: int, length: int) -> int:
+        """Calculate the cost of copying a sequence segment from the reference.
+
+        Args:
+            ref_cursor: Current position in the reference sequence.
+            ref_pos: Position in the reference sequence to copy from.
+            length: Length of the segment to copy.
+
+        Returns:
+            The estimated cost in bytes of the copy operation.
+        """
         delta = ref_pos - ref_cursor
         encoded_delta = 2 * delta if delta >= 0 else -2 * delta - 1
         return (
@@ -112,13 +175,22 @@ class JdnaSeqCodec(SeqCodec):
         )
 
     @staticmethod
-    def _literal(output: bytearray, sequence: bytes) -> None:
-        if not sequence:
+    def _literal(output: bytearray, ascii_seq: bytes) -> None:
+        """Encode a literal sequence segment into the output bytearray.
+
+        Args:
+            output: The bytearray to append the encoded literal to.
+            ascii_seq: The normalized ASCII sequence segment to encode.
+
+        Returns:
+            None.
+        """
+        if not ascii_seq:
             return
         output.append(2)
-        output.extend(JdnaSeqCodec._varint(len(sequence)))
-        for index in range(0, len(sequence), JdnaSeqCodec._CHUNK_SIZE):
-            hexadecimal = sequence[index : index + JdnaSeqCodec._CHUNK_SIZE].translate(
+        output.extend(JdnaSeqCodec._varint(len(ascii_seq)))
+        for index in range(0, len(ascii_seq), JdnaSeqCodec._CHUNK_SIZE):
+            hexadecimal = ascii_seq[index : index + JdnaSeqCodec._CHUNK_SIZE].translate(
                 JdnaSeqCodec._LITERAL_HEX
             )
             if len(hexadecimal) % 2:
@@ -127,49 +199,78 @@ class JdnaSeqCodec(SeqCodec):
 
     @staticmethod
     def _extend_match(
-        target: bytes,
-        reference: bytes,
+        ascii_seq: bytes,
+        ascii_ref_seq: bytes,
         target_pos: int,
         ref_pos: int,
         end: int,
         seed: int,
     ) -> int:
+        """Extend a match between target and reference sequences.
+
+        Args:
+            ascii_seq: The target sequence.
+            ascii_ref_seq: The reference sequence.
+            target_pos: Starting position in the target sequence.
+            ref_pos: Starting position in the reference sequence.
+            end: End position in the target sequence.
+            seed: Initial match length.
+
+        Returns:
+            The length of the extended match.
+        """
         length = seed
-        max_length = min(end - target_pos, len(reference) - ref_pos)
+        max_length = min(end - target_pos, len(ascii_ref_seq) - ref_pos)
         while (
             length + JdnaSeqCodec._MATCH_CHUNK_SIZE <= max_length
-            and target[
+            and ascii_seq[
                 target_pos + length : target_pos
                 + length
                 + JdnaSeqCodec._MATCH_CHUNK_SIZE
             ]
-            == reference[
+            == ascii_ref_seq[
                 ref_pos + length : ref_pos + length + JdnaSeqCodec._MATCH_CHUNK_SIZE
             ]
         ):
             length += JdnaSeqCodec._MATCH_CHUNK_SIZE
         while (
             length < max_length
-            and target[target_pos + length] == reference[ref_pos + length]
+            and ascii_seq[target_pos + length] == ascii_ref_seq[ref_pos + length]
         ):
             length += 1
         return length
 
     @staticmethod
     def _extend_reverse_match(
-        target: bytes, reference: bytes, target_pos: int, ref_pos: int, end: int
+        ascii_seq: bytes,
+        ascii_ref_seq: bytes,
+        target_pos: int,
+        ref_pos: int,
+        end: int,
     ) -> int:
+        """Extend a match in the reverse direction between target and reference sequences.
+
+        Args:
+            ascii_seq: The target sequence.
+            ascii_ref_seq: The reference sequence.
+            target_pos: Starting position in the target sequence.
+            ref_pos: Starting position in the reference sequence.
+            end: End position in the target sequence.
+
+        Returns:
+            The length of the extended reverse match.
+        """
         length = JdnaSeqCodec._GLOBAL_SEED
         max_length = min(end - target_pos, ref_pos + JdnaSeqCodec._GLOBAL_SEED)
         while length + JdnaSeqCodec._MATCH_CHUNK_SIZE <= max_length:
             ref_end = ref_pos + JdnaSeqCodec._GLOBAL_SEED - length
             if (
-                target[
+                ascii_seq[
                     target_pos + length : target_pos
                     + length
                     + JdnaSeqCodec._MATCH_CHUNK_SIZE
                 ]
-                != reference[
+                != ascii_ref_seq[
                     ref_end - JdnaSeqCodec._MATCH_CHUNK_SIZE : ref_end
                 ].translate(JdnaSeqCodec._COMPLEMENT)[::-1]
             ):
@@ -178,8 +279,8 @@ class JdnaSeqCodec(SeqCodec):
         while length < max_length:
             ref_pos_next = ref_pos + JdnaSeqCodec._GLOBAL_SEED - length - 1
             if (
-                target[target_pos + length]
-                != JdnaSeqCodec._COMPLEMENT[reference[ref_pos_next]]
+                ascii_seq[target_pos + length]
+                != JdnaSeqCodec._COMPLEMENT[ascii_ref_seq[ref_pos_next]]
             ):
                 break
             length += 1
@@ -189,6 +290,18 @@ class JdnaSeqCodec(SeqCodec):
     def _write_copy(
         records: bytearray, ref_cursor: int, ref_pos: int, length: int, *, reverse: bool
     ) -> int:
+        """Write a copy operation to the records.
+
+        Args:
+            records: The bytearray to append the copy operation to.
+            ref_cursor: Current position in the reference sequence.
+            ref_pos: Position in the reference sequence to copy from.
+            length: Length of the sequence to copy.
+            reverse: Whether the copy is in the reverse direction.
+
+        Returns:
+            The new reference cursor position after the copy.
+        """
         delta = ref_pos - ref_cursor
         records.append(4 if reverse else 0)
         records.extend(
@@ -200,7 +313,7 @@ class JdnaSeqCodec(SeqCodec):
     @staticmethod
     def _emit_match(
         records: bytearray,
-        target: bytes,
+        ascii_seq: bytes,
         pending: int,
         target_pos: int,
         ref_cursor: int,
@@ -210,6 +323,22 @@ class JdnaSeqCodec(SeqCodec):
         reverse: bool,
         snp: bool = False,
     ) -> tuple[int, int]:
+        """Emit a match operation, optionally using a SNP optimization.
+
+        Args:
+            records: The bytearray to append operations to.
+            ascii_seq: The target sequence.
+            pending: Position of the first pending base in the target sequence.
+            target_pos: Current position in the target sequence.
+            ref_cursor: Current position in the reference sequence.
+            ref_pos: Position in the reference sequence to match against.
+            length: Length of the match.
+            reverse: Whether the match is in the reverse direction.
+            snp: Whether SNP optimization is allowed.
+
+        Returns:
+            A tuple of the new reference cursor and the new target position.
+        """
         prefix_length = target_pos - pending
         if prefix_length == 0 and ref_pos == ref_cursor:
             return (
@@ -219,7 +348,7 @@ class JdnaSeqCodec(SeqCodec):
                 target_pos + length,
             )
         if snp and prefix_length == 1 and ref_pos == ref_cursor + 1 and length >= 5:
-            records.extend((1, JdnaSeqCodec._CODES[target[pending]]))
+            records.extend((1, JdnaSeqCodec._CODES[ascii_seq[pending]]))
             return (
                 JdnaSeqCodec._write_copy(
                     records, ref_cursor + 1, ref_pos, length, reverse=False
@@ -243,11 +372,11 @@ class JdnaSeqCodec(SeqCodec):
         if literal_cost < copy_cost:
             return ref_cursor, pending
         if use_snp:
-            JdnaSeqCodec._literal(records, target[pending : target_pos - 1])
-            records.extend((1, JdnaSeqCodec._CODES[target[target_pos - 1]]))
+            JdnaSeqCodec._literal(records, ascii_seq[pending : target_pos - 1])
+            records.extend((1, JdnaSeqCodec._CODES[ascii_seq[target_pos - 1]]))
             ref_cursor += 1
         else:
-            JdnaSeqCodec._literal(records, target[pending:target_pos])
+            JdnaSeqCodec._literal(records, ascii_seq[pending:target_pos])
         ref_cursor = JdnaSeqCodec._write_copy(
             records, ref_cursor, ref_pos, length, reverse=reverse
         )
@@ -258,8 +387,8 @@ class JdnaSeqCodec(SeqCodec):
 
         # pylint: disable=protected-access
 
-        def __init__(self, reference: bytes) -> None:
-            self.reference = reference
+        def __init__(self, ascii_ref_seq: bytes) -> None:
+            self.ascii_ref_seq = ascii_ref_seq
             self.positions: dict[bytes, list[int]] | None = None
             self.canonical_positions: dict[bytes, list[tuple[int, bool]]] | None = None
 
@@ -269,10 +398,10 @@ class JdnaSeqCodec(SeqCodec):
                 self.positions = {}
                 for position in range(
                     0,
-                    len(self.reference) - JdnaSeqCodec._GLOBAL_SEED + 1,
+                    len(self.ascii_ref_seq) - JdnaSeqCodec._GLOBAL_SEED + 1,
                     JdnaSeqCodec._GLOBAL_STRIDE,
                 ):
-                    key = self.reference[
+                    key = self.ascii_ref_seq[
                         position : position + JdnaSeqCodec._GLOBAL_SEED
                     ]
                     occurrences = self.positions.setdefault(key, [])
@@ -286,10 +415,10 @@ class JdnaSeqCodec(SeqCodec):
                 self.canonical_positions = {}
                 for position in range(
                     0,
-                    len(self.reference) - JdnaSeqCodec._GLOBAL_SEED + 1,
+                    len(self.ascii_ref_seq) - JdnaSeqCodec._GLOBAL_SEED + 1,
                     JdnaSeqCodec._GLOBAL_STRIDE,
                 ):
-                    forward = self.reference[
+                    forward = self.ascii_ref_seq[
                         position : position + JdnaSeqCodec._GLOBAL_SEED
                     ]
                     if b"u" in forward:
@@ -302,21 +431,24 @@ class JdnaSeqCodec(SeqCodec):
             return self.canonical_positions
 
         def find(
-            self, target: bytes, cursor: int, ref_cursor: int, end: int
+            self, ascii_seq: bytes, cursor: int, ref_cursor: int, end: int
         ) -> tuple[tuple[int, int, int] | None, int]:
             """Find a verified relocation within a bounded consecutive target scan."""
             search_end = min(
                 cursor + JdnaSeqCodec._GLOBAL_LOOKAHEAD,
                 end - JdnaSeqCodec._GLOBAL_SEED + 1,
             )
-            if cursor >= search_end or len(self.reference) < JdnaSeqCodec._GLOBAL_SEED:
+            if (
+                cursor >= search_end
+                or len(self.ascii_ref_seq) < JdnaSeqCodec._GLOBAL_SEED
+            ):
                 return None, max(cursor + 1, search_end)
             index = self.get_positions()
             anchor_pos = cursor
             anchor_rank: tuple[int, int, int] | None = None
             anchor_positions: list[int] = []
             for target_pos in range(cursor, search_end):
-                key = target[target_pos : target_pos + JdnaSeqCodec._GLOBAL_SEED]
+                key = ascii_seq[target_pos : target_pos + JdnaSeqCodec._GLOBAL_SEED]
                 positions = index.get(key)
                 if not positions:
                     continue
@@ -339,8 +471,8 @@ class JdnaSeqCodec(SeqCodec):
             best: tuple[tuple[int, int, int], tuple[int, int, int]] | None = None
             for ref_pos in anchor_positions:
                 length = JdnaSeqCodec._extend_match(
-                    target,
-                    self.reference,
+                    ascii_seq,
+                    self.ascii_ref_seq,
                     anchor_pos,
                     ref_pos,
                     end,
@@ -357,20 +489,23 @@ class JdnaSeqCodec(SeqCodec):
             return best[1], anchor_pos + 1
 
         def find_reverse(
-            self, target: bytes, cursor: int, ref_cursor: int, end: int
+            self, ascii_seq: bytes, cursor: int, ref_cursor: int, end: int
         ) -> tuple[int, int, int] | None:
             """Find a bounded, symbol-verified reverse-complement anchor."""
             search_end = min(
                 cursor + JdnaSeqCodec._GLOBAL_LOOKAHEAD,
                 end - JdnaSeqCodec._GLOBAL_SEED + 1,
             )
-            if cursor >= search_end or len(self.reference) < JdnaSeqCodec._GLOBAL_SEED:
+            if (
+                cursor >= search_end
+                or len(self.ascii_ref_seq) < JdnaSeqCodec._GLOBAL_SEED
+            ):
                 return None
             index = self.get_canonical_positions()
             anchor_pos = cursor
             anchor_positions: list[int] | None = None
             for target_pos in range(cursor, search_end):
-                seed = target[target_pos : target_pos + JdnaSeqCodec._GLOBAL_SEED]
+                seed = ascii_seq[target_pos : target_pos + JdnaSeqCodec._GLOBAL_SEED]
                 if b"u" in seed:
                     continue
                 reverse = seed.translate(JdnaSeqCodec._COMPLEMENT)[::-1]
@@ -381,7 +516,7 @@ class JdnaSeqCodec(SeqCodec):
                 positions = [
                     position
                     for position, _ in candidates
-                    if self.reference[
+                    if self.ascii_ref_seq[
                         position : position + JdnaSeqCodec._GLOBAL_SEED
                     ].translate(JdnaSeqCodec._COMPLEMENT)[::-1]
                     == seed
@@ -397,7 +532,7 @@ class JdnaSeqCodec(SeqCodec):
             best: tuple[tuple[int, int, int], tuple[int, int, int]] | None = None
             for position in anchor_positions:
                 length = JdnaSeqCodec._extend_reverse_match(
-                    target, self.reference, anchor_pos, position, end
+                    ascii_seq, self.ascii_ref_seq, anchor_pos, position, end
                 )
                 ref_pos = position + JdnaSeqCodec._GLOBAL_SEED - length
                 rank = (-length, abs(ref_pos - ref_cursor), ref_pos)
@@ -408,13 +543,22 @@ class JdnaSeqCodec(SeqCodec):
 
     @staticmethod
     def _initial_anchor_votes(
-        target: bytes, sparse_index: JdnaSeqCodec._SparseIndex
+        ascii_seq: bytes, sparse_index: JdnaSeqCodec._SparseIndex
     ) -> dict[tuple[bool, int], int]:
-        reference = sparse_index.reference
-        reference_length = len(reference)
+        """Compute initial anchor votes for the target sequence against the sparse index.
+
+        Args:
+            ascii_seq: The normalized ASCII target sequence.
+            sparse_index: The sparse index of the reference sequence.
+
+        Returns:
+            A dictionary mapping (is_reverse, position) to vote counts.
+        """
+        ascii_ref_seq = sparse_index.ascii_ref_seq
+        ref_seq_length = len(ascii_ref_seq)
         forward_index = sparse_index.get_positions()
         canonical_index = sparse_index.get_canonical_positions()
-        last_seed = len(target) - JdnaSeqCodec._GLOBAL_SEED
+        last_seed = len(ascii_seq) - JdnaSeqCodec._GLOBAL_SEED
         target_positions: set[int] = set()
         for window_start in (
             0,
@@ -429,16 +573,19 @@ class JdnaSeqCodec(SeqCodec):
             )
         votes: dict[tuple[bool, int], int] = {}
         for target_pos in sorted(target_positions):
-            seed = target[target_pos : target_pos + JdnaSeqCodec._GLOBAL_SEED]
+            seed = ascii_seq[target_pos : target_pos + JdnaSeqCodec._GLOBAL_SEED]
             for ref_pos in forward_index.get(seed) or ():
-                start = (ref_pos - target_pos) % reference_length
+                start = (ref_pos - target_pos) % ref_seq_length
                 key = False, start
                 votes[key] = votes.get(key, 0) + 1
             if b"u" in seed:
                 continue
             reverse = seed.translate(JdnaSeqCodec._COMPLEMENT)[::-1]
             for ref_pos, _ in canonical_index.get(min(seed, reverse)) or ():
-                if reference[ref_pos : ref_pos + JdnaSeqCodec._GLOBAL_SEED] != reverse:
+                if (
+                    ascii_ref_seq[ref_pos : ref_pos + JdnaSeqCodec._GLOBAL_SEED]
+                    != reverse
+                ):
                     continue
                 ref_end = ref_pos + JdnaSeqCodec._GLOBAL_SEED + target_pos
                 key = True, ref_end
@@ -447,21 +594,30 @@ class JdnaSeqCodec(SeqCodec):
 
     @staticmethod
     def _encode_initial_anchor(
-        target: bytes, sparse_index: JdnaSeqCodec._SparseIndex
+        ascii_seq: bytes, sparse_index: JdnaSeqCodec._SparseIndex
     ) -> bytes | None:
-        reference = sparse_index.reference
-        reference_length = len(reference)
+        """Encode the initial anchor for the given target sequence using the sparse index.
+
+        Args:
+            ascii_seq: The normalized ASCII target sequence.
+            sparse_index: The sparse index containing the reference sequence.
+
+        Returns:
+            The encoded initial anchor as bytes, or None if no suitable anchor is found.
+        """
+        ascii_ref_seq = sparse_index.ascii_ref_seq
+        ref_seq_length = len(ascii_ref_seq)
         if (
-            len(target) < JdnaSeqCodec._GLOBAL_SEED
-            or len(target) > reference_length
-            or len(target) > JdnaSeqCodec._BLOCK_SIZE
-            or target[: JdnaSeqCodec._SEED] == reference[: JdnaSeqCodec._SEED]
-            or target[1 : JdnaSeqCodec._SEED + 1]
-            == reference[1 : JdnaSeqCodec._SEED + 1]
+            len(ascii_seq) < JdnaSeqCodec._GLOBAL_SEED
+            or len(ascii_seq) > ref_seq_length
+            or len(ascii_seq) > JdnaSeqCodec._BLOCK_SIZE
+            or ascii_seq[: JdnaSeqCodec._SEED] == ascii_ref_seq[: JdnaSeqCodec._SEED]
+            or ascii_seq[1 : JdnaSeqCodec._SEED + 1]
+            == ascii_ref_seq[1 : JdnaSeqCodec._SEED + 1]
         ):
             return None
 
-        votes = JdnaSeqCodec._initial_anchor_votes(target, sparse_index)
+        votes = JdnaSeqCodec._initial_anchor_votes(ascii_seq, sparse_index)
         candidates = sorted(
             votes,
             key=lambda item: (
@@ -472,33 +628,40 @@ class JdnaSeqCodec(SeqCodec):
             ),
         )[: JdnaSeqCodec._GLOBAL_CANDIDATES]
         literal_cost = (
-            1 + len(JdnaSeqCodec._varint(len(target))) + (len(target) + 1) // 2
+            1 + len(JdnaSeqCodec._varint(len(ascii_seq))) + (len(ascii_seq) + 1) // 2
         )
         for reverse, start in candidates:
             if reverse:
-                ref_pos = start - len(target)
-                if ref_pos < 0 or start > reference_length:
+                ref_pos = start - len(ascii_seq)
+                if ref_pos < 0 or start > ref_seq_length:
                     continue
                 if (
-                    reference[ref_pos:start].translate(JdnaSeqCodec._COMPLEMENT)[::-1]
-                    != target
+                    ascii_ref_seq[ref_pos:start].translate(JdnaSeqCodec._COMPLEMENT)[
+                        ::-1
+                    ]
+                    != ascii_seq
                 ):
                     continue
                 records = bytearray()
-                JdnaSeqCodec._write_copy(records, 0, ref_pos, len(target), reverse=True)
+                JdnaSeqCodec._write_copy(
+                    records, 0, ref_pos, len(ascii_seq), reverse=True
+                )
                 return bytes(records) if len(records) < literal_cost else None
-            first_length = min(len(target), reference_length - start)
-            if target[:first_length] != reference[start : start + first_length]:
+            first_length = min(len(ascii_seq), ref_seq_length - start)
+            if ascii_seq[:first_length] != ascii_ref_seq[start : start + first_length]:
                 continue
-            if target[first_length:] != reference[: len(target) - first_length]:
+            if (
+                ascii_seq[first_length:]
+                != ascii_ref_seq[: len(ascii_seq) - first_length]
+            ):
                 continue
             records = bytearray((0,))
             records.extend(JdnaSeqCodec._varint(2 * start))
             records.extend(JdnaSeqCodec._varint(first_length))
-            if first_length < len(target):
+            if first_length < len(ascii_seq):
                 records.append(0)
                 records.extend(JdnaSeqCodec._varint(2 * (start + first_length) - 1))
-                records.extend(JdnaSeqCodec._varint(len(target) - first_length))
+                records.extend(JdnaSeqCodec._varint(len(ascii_seq) - first_length))
             return bytes(records) if len(records) < literal_cost else None
         return None
 
@@ -507,9 +670,9 @@ class JdnaSeqCodec(SeqCodec):
 
         # pylint: disable=protected-access
 
-        def __init__(self, target: bytes, reference: bytes) -> None:
-            self.target = target
-            self.reference = reference
+        def __init__(self, ascii_seq: bytes, ascii_ref_seq: bytes) -> None:
+            self.ascii_seq = ascii_seq
+            self.ascii_ref_seq = ascii_ref_seq
             self._local_miss_ref_cursor: int | None = None
             self._local_miss_start = 0
             self._local_miss_end = 0
@@ -522,30 +685,30 @@ class JdnaSeqCodec(SeqCodec):
             self, cursor: int, ref_cursor: int, end: int
         ) -> tuple[int, int, bool] | None:
             """Find the first baseline match without considering truncated seeds."""
-            target = self.target
-            reference = self.reference
+            ascii_seq = self.ascii_seq
+            ascii_ref_seq = self.ascii_ref_seq
 
             if (
                 cursor + JdnaSeqCodec._SEED <= end
-                and ref_cursor + JdnaSeqCodec._SEED <= len(reference)
-                and target[cursor : cursor + JdnaSeqCodec._SEED]
-                == reference[ref_cursor : ref_cursor + JdnaSeqCodec._SEED]
+                and ref_cursor + JdnaSeqCodec._SEED <= len(ascii_ref_seq)
+                and ascii_seq[cursor : cursor + JdnaSeqCodec._SEED]
+                == ascii_ref_seq[ref_cursor : ref_cursor + JdnaSeqCodec._SEED]
             ):
                 return cursor, ref_cursor, False
             if (
                 cursor + 1 + JdnaSeqCodec._SEED <= end
-                and ref_cursor + 1 + JdnaSeqCodec._SEED <= len(reference)
-                and target[cursor + 1 : cursor + 1 + JdnaSeqCodec._SEED]
-                == reference[ref_cursor + 1 : ref_cursor + 1 + JdnaSeqCodec._SEED]
+                and ref_cursor + 1 + JdnaSeqCodec._SEED <= len(ascii_ref_seq)
+                and ascii_seq[cursor + 1 : cursor + 1 + JdnaSeqCodec._SEED]
+                == ascii_ref_seq[ref_cursor + 1 : ref_cursor + 1 + JdnaSeqCodec._SEED]
             ):
                 return cursor + 1, ref_cursor + 1, True
             if self._index_ref_cursor != ref_cursor:
                 self._index_ref_cursor = ref_cursor
                 self._ref_end = min(
-                    ref_cursor + JdnaSeqCodec._LOCAL_WINDOW, len(reference)
+                    ref_cursor + JdnaSeqCodec._LOCAL_WINDOW, len(ascii_ref_seq)
                 )
                 self._index_end = min(
-                    ref_cursor + JdnaSeqCodec._INDEX_WINDOW, len(reference)
+                    ref_cursor + JdnaSeqCodec._INDEX_WINDOW, len(ascii_ref_seq)
                 )
                 self._index.clear()
                 for ref_pos in range(
@@ -553,7 +716,7 @@ class JdnaSeqCodec(SeqCodec):
                     max(self._ref_end, self._index_end) - JdnaSeqCodec._SEED + 1,
                 ):
                     self._index.setdefault(
-                        reference[ref_pos : ref_pos + JdnaSeqCodec._SEED], ref_pos
+                        ascii_ref_seq[ref_pos : ref_pos + JdnaSeqCodec._SEED], ref_pos
                     )
             search_end = max(
                 cursor,
@@ -571,7 +734,7 @@ class JdnaSeqCodec(SeqCodec):
                 search_start = cursor
             for target_pos in range(search_start, search_end):
                 match_pos = self._index.get(
-                    target[target_pos : target_pos + JdnaSeqCodec._SEED]
+                    ascii_seq[target_pos : target_pos + JdnaSeqCodec._SEED]
                 )
                 if (
                     match_pos is not None
@@ -581,10 +744,10 @@ class JdnaSeqCodec(SeqCodec):
             self._local_miss_end = max(self._local_miss_end, search_end)
             if (
                 cursor + JdnaSeqCodec._SEED <= end
-                and ref_cursor + JdnaSeqCodec._SEED <= len(reference)
+                and ref_cursor + JdnaSeqCodec._SEED <= len(ascii_ref_seq)
             ):
                 indexed_pos = self._index.get(
-                    target[cursor : cursor + JdnaSeqCodec._SEED]
+                    ascii_seq[cursor : cursor + JdnaSeqCodec._SEED]
                 )
                 if (
                     indexed_pos is not None
@@ -595,32 +758,32 @@ class JdnaSeqCodec(SeqCodec):
 
     @staticmethod
     def _encode_records(
-        target: bytes,
-        reference: bytes,
+        ascii_seq: bytes,
+        ascii_ref_seq: bytes,
         sparse_index: JdnaSeqCodec._SparseIndex | None = None,
     ) -> bytes:
         """Encode baseline ODI records, retaining reference position across blocks."""
         records = bytearray()
         cursor = 0
         ref_cursor = 0
-        matcher = JdnaSeqCodec._Matcher(target, reference)
+        matcher = JdnaSeqCodec._Matcher(ascii_seq, ascii_ref_seq)
         sparse_index = (
             sparse_index
             if sparse_index is not None
-            else JdnaSeqCodec._SparseIndex(reference)
+            else JdnaSeqCodec._SparseIndex(ascii_ref_seq)
         )
         initial_hit = None
         if (
-            len(target) >= JdnaSeqCodec._SEED
-            and target[: JdnaSeqCodec._SEED] != reference[: JdnaSeqCodec._SEED]
-            and target[1 : JdnaSeqCodec._SEED + 1]
-            != reference[1 : JdnaSeqCodec._SEED + 1]
+            len(ascii_seq) >= JdnaSeqCodec._SEED
+            and ascii_seq[: JdnaSeqCodec._SEED] != ascii_ref_seq[: JdnaSeqCodec._SEED]
+            and ascii_seq[1 : JdnaSeqCodec._SEED + 1]
+            != ascii_ref_seq[1 : JdnaSeqCodec._SEED + 1]
         ):
             initial_hit = matcher.find_seed(
-                0, 0, min(len(target), JdnaSeqCodec._BLOCK_SIZE)
+                0, 0, min(len(ascii_seq), JdnaSeqCodec._BLOCK_SIZE)
             )
         circular = (
-            JdnaSeqCodec._encode_initial_anchor(target, sparse_index)
+            JdnaSeqCodec._encode_initial_anchor(ascii_seq, sparse_index)
             if initial_hit is None or initial_hit[0] != initial_hit[1]
             else None
         )
@@ -629,8 +792,8 @@ class JdnaSeqCodec(SeqCodec):
         failures = 0
         next_global_probe = 0
         reverse_cursor: int | None = None
-        while cursor < len(target):
-            end = min(cursor + JdnaSeqCodec._BLOCK_SIZE, len(target))
+        while cursor < len(ascii_seq):
+            end = min(cursor + JdnaSeqCodec._BLOCK_SIZE, len(ascii_seq))
             pending = cursor
             while cursor < end:
                 if (
@@ -640,18 +803,22 @@ class JdnaSeqCodec(SeqCodec):
                     reverse_seed = reverse_cursor + 1 - JdnaSeqCodec._GLOBAL_SEED
                     if (
                         cursor + JdnaSeqCodec._GLOBAL_SEED <= end
-                        and target[cursor : cursor + JdnaSeqCodec._GLOBAL_SEED]
-                        == reference[reverse_seed : reverse_cursor + 1].translate(
+                        and ascii_seq[cursor : cursor + JdnaSeqCodec._GLOBAL_SEED]
+                        == ascii_ref_seq[reverse_seed : reverse_cursor + 1].translate(
                             JdnaSeqCodec._COMPLEMENT
                         )[::-1]
                     ):
                         length = JdnaSeqCodec._extend_reverse_match(
-                            target, reference, cursor, reverse_seed, end
+                            ascii_seq,
+                            ascii_ref_seq,
+                            cursor,
+                            reverse_seed,
+                            end,
                         )
                         ref_pos = reverse_cursor + 1 - length
                         ref_cursor, pending = JdnaSeqCodec._emit_match(
                             records,
-                            target,
+                            ascii_seq,
                             pending,
                             cursor,
                             ref_cursor,
@@ -665,17 +832,17 @@ class JdnaSeqCodec(SeqCodec):
                         next_global_probe = 0
                         continue
                 if (
-                    target[cursor] == ord("n")
+                    ascii_seq[cursor] == ord("n")
                     and reverse_cursor is None
                     and not (
                         cursor + JdnaSeqCodec._SEED <= end
-                        and ref_cursor + JdnaSeqCodec._SEED <= len(reference)
-                        and target[cursor : cursor + JdnaSeqCodec._SEED]
-                        == reference[ref_cursor : ref_cursor + JdnaSeqCodec._SEED]
+                        and ref_cursor + JdnaSeqCodec._SEED <= len(ascii_ref_seq)
+                        and ascii_seq[cursor : cursor + JdnaSeqCodec._SEED]
+                        == ascii_ref_seq[ref_cursor : ref_cursor + JdnaSeqCodec._SEED]
                     )
                 ):
                     run_end = cursor + 1
-                    while run_end < end and target[run_end] == ord("n"):
+                    while run_end < end and ascii_seq[run_end] == ord("n"):
                         run_end += 1
                     run_length = run_end - cursor
                     if JdnaSeqCodec._literal_cost(run_end - pending) <= (
@@ -685,7 +852,7 @@ class JdnaSeqCodec(SeqCodec):
                     ):
                         cursor = run_end
                         continue
-                    JdnaSeqCodec._literal(records, target[pending:cursor])
+                    JdnaSeqCodec._literal(records, ascii_seq[pending:cursor])
                     records.append(3)
                     records.extend(JdnaSeqCodec._varint(run_length))
                     records.append(JdnaSeqCodec._CODES[ord("n")])
@@ -698,19 +865,19 @@ class JdnaSeqCodec(SeqCodec):
                     failures += 1
                     if (cursor == 0 or failures >= 4) and cursor >= next_global_probe:
                         relocation, next_global_probe = sparse_index.find(
-                            target, cursor, ref_cursor, end
+                            ascii_seq, cursor, ref_cursor, end
                         )
                         reverse = False
                         if relocation is None:
                             relocation = sparse_index.find_reverse(
-                                target, cursor, ref_cursor, end
+                                ascii_seq, cursor, ref_cursor, end
                             )
                             reverse = relocation is not None
                         if relocation is not None:
                             target_pos, ref_pos, length = relocation
                             ref_cursor, pending = JdnaSeqCodec._emit_match(
                                 records,
-                                target,
+                                ascii_seq,
                                 pending,
                                 target_pos,
                                 ref_cursor,
@@ -732,11 +899,16 @@ class JdnaSeqCodec(SeqCodec):
                 reverse_cursor = None
                 target_pos, ref_pos, snp = hit
                 length = JdnaSeqCodec._extend_match(
-                    target, reference, target_pos, ref_pos, end, JdnaSeqCodec._SEED
+                    ascii_seq,
+                    ascii_ref_seq,
+                    target_pos,
+                    ref_pos,
+                    end,
+                    JdnaSeqCodec._SEED,
                 )
                 ref_cursor, pending = JdnaSeqCodec._emit_match(
                     records,
-                    target,
+                    ascii_seq,
                     pending,
                     target_pos,
                     ref_cursor,
@@ -746,7 +918,7 @@ class JdnaSeqCodec(SeqCodec):
                     snp=snp,
                 )
                 cursor = target_pos + length
-            JdnaSeqCodec._literal(records, target[pending:end])
+            JdnaSeqCodec._literal(records, ascii_seq[pending:end])
         return bytes(records)
 
     class _RecordReader:
@@ -826,12 +998,17 @@ class JdnaSeqCodec(SeqCodec):
     @staticmethod
     def _decode_copy(
         reader: JdnaSeqCodec._RecordReader,
-        reference: bytes,
+        ascii_ref_seq: bytes,
         output: bytearray,
         ref_cursor: int,
         *,
         reverse: bool,
     ) -> int:
+        """Decode a copy operation from the reference sequence.
+
+        Raises:
+            ValueError: If the copy length is invalid or outside the reference.
+        """
         encoded_delta = reader.integer()
         delta = (
             encoded_delta // 2 if encoded_delta % 2 == 0 else -(encoded_delta // 2) - 1
@@ -840,9 +1017,9 @@ class JdnaSeqCodec(SeqCodec):
         position = ref_cursor + delta
         if not length or length > reader.decoded_length - len(output):
             raise ValueError("Invalid copy length")
-        if position < 0 or position + length > len(reference):
+        if position < 0 or position + length > len(ascii_ref_seq):
             raise ValueError("Copy outside reference")
-        copied = reference[position : position + length]
+        copied = ascii_ref_seq[position : position + length]
         output.extend(
             copied.translate(JdnaSeqCodec._COMPLEMENT)[::-1] if reverse else copied
         )
@@ -855,6 +1032,11 @@ class JdnaSeqCodec(SeqCodec):
         remaining: int,
         is_run: bool,
     ) -> None:
+        """Decode a text operation from the payload.
+
+        Raises:
+            ValueError: If the text length is invalid or contains invalid symbols.
+        """
         length = reader.integer()
         if not length or length > remaining:
             raise ValueError("Invalid record length")
@@ -877,7 +1059,14 @@ class JdnaSeqCodec(SeqCodec):
             output.extend(symbols)
 
     @staticmethod
-    def _decode_records(payload: bytes, reference: bytes, decoded_length: int) -> bytes:
+    def _decode_records(
+        payload: bytes, ascii_ref_seq: bytes, decoded_length: int
+    ) -> bytes:
+        """Decode a sequence of records from the payload.
+
+        Raises:
+            ValueError: If any record is invalid or the decoded length does not match.
+        """
         reader = JdnaSeqCodec._RecordReader(payload, decoded_length)
         output = bytearray()
         ref_cursor = 0
@@ -886,11 +1075,13 @@ class JdnaSeqCodec(SeqCodec):
             remaining = decoded_length - len(output)
             if opcode in (0, 4):
                 ref_cursor = JdnaSeqCodec._decode_copy(
-                    reader, reference, output, ref_cursor, reverse=opcode == 4
+                    reader, ascii_ref_seq, output, ref_cursor, reverse=opcode == 4
                 )
             elif opcode == 1:
                 symbol = reader.read(1)[0]
-                if symbol >= len(JdnaSeqCodec._SYMBOLS) or ref_cursor >= len(reference):
+                if symbol >= len(JdnaSeqCodec._SYMBOLS) or ref_cursor >= len(
+                    ascii_ref_seq
+                ):
                     raise ValueError("Invalid SNP record")
                 if not remaining:
                     raise ValueError("SNP exceeds decoded length")
@@ -908,6 +1099,12 @@ class JdnaSeqCodec(SeqCodec):
     def _unpack_frame(
         frame: bytes, limit: int | None
     ) -> tuple[int, bytes, bytes, bytes]:
+        """Unpack a JDNA frame into its components.
+
+        Raises:
+            TypeError: If the frame is not bytes.
+            ValueError: If the frame is truncated, has an invalid header, length, or checksum.
+        """
         if not isinstance(frame, bytes):
             raise TypeError("Sequence frames must be bytes")
         JdnaSeqCodec._check_limit(limit)
@@ -916,7 +1113,7 @@ class JdnaSeqCodec(SeqCodec):
         magic, version, mode, length, payload_length, digest, ref_digest = (
             JdnaSeqCodec._HEADER.unpack_from(frame)
         )
-        if magic != b"JDNA" or version != 1 or mode != 1:
+        if magic != JdnaSeqCodec._LEGACY_MAGIC or version != 1 or mode != 1:
             raise ValueError("Unsupported JDNA frame")
         if (
             len(frame)
@@ -938,16 +1135,16 @@ class JdnaSeqCodec(SeqCodec):
         )
 
     @classmethod
-    def encode(
+    def _encode_many(
         cls,
-        sequences: list[str],
+        seqs: list[str],
         ref_seq: str | None = None,
         filter_gaps: bool = False,
     ) -> list[bytes]:
         """Encode independent frames against one required reference.
 
         Args:
-            sequences: Target sequences in output order.
+            seqs: Target sequences in output order.
             ref_seq: Reference sequence, which may be empty but not absent.
             filter_gaps: Remove target gaps before encoding.
 
@@ -958,30 +1155,30 @@ class JdnaSeqCodec(SeqCodec):
             TypeError: If an input has an invalid type.
             ValueError: If the reference is absent or symbols are invalid.
         """
-        if not isinstance(sequences, list):
+        if not isinstance(seqs, list):
             raise TypeError("Sequences must be a list")
         if not isinstance(filter_gaps, bool):
             raise TypeError("filter_gaps must be a boolean")
         if ref_seq is None:
             raise ValueError("A reference is required")
-        reference = JdnaSeqCodec._normalize(ref_seq)
-        ref_digest = hashlib.sha256(reference).digest()
-        sparse_index = JdnaSeqCodec._SparseIndex(reference)
+        ascii_ref_seq = JdnaSeqCodec._normalize(ref_seq)
+        ref_digest = hashlib.sha256(ascii_ref_seq).digest()
+        sparse_index = JdnaSeqCodec._SparseIndex(ascii_ref_seq)
         frames = []
-        for sequence in sequences:
-            target = JdnaSeqCodec._normalize(sequence, filter_gaps)
+        for sequence in seqs:
+            ascii_seq = JdnaSeqCodec._normalize(sequence, filter_gaps)
             payload = gzip.compress(
-                JdnaSeqCodec._encode_records(target, reference, sparse_index),
+                JdnaSeqCodec._encode_records(ascii_seq, ascii_ref_seq, sparse_index),
                 compresslevel=6,
                 mtime=0,
             )
             header = JdnaSeqCodec._HEADER.pack(
-                b"JDNA",
+                cls._LEGACY_MAGIC,
                 1,
                 1,
-                len(target),
+                len(ascii_seq),
                 len(payload),
-                hashlib.sha256(target).digest(),
+                hashlib.sha256(ascii_seq).digest(),
                 ref_digest,
             )
             content = header + payload
@@ -989,16 +1186,16 @@ class JdnaSeqCodec(SeqCodec):
         return frames
 
     @classmethod
-    def decode(
+    def _decode_many(
         cls,
-        sequences: list[bytes],
+        seqs: list[bytes],
         ref_seq: str | None = None,
         max_decoded_length: int | None = None,
     ) -> list[str]:
         """Decode frames with the exact reference used during encoding.
 
         Args:
-            sequences: Independent frames in output order.
+            seqs: Independent frames in output order.
             ref_seq: Reference sequence, which may be empty but not absent.
             max_decoded_length: Optional maximum decoded size per frame.
 
@@ -1009,21 +1206,21 @@ class JdnaSeqCodec(SeqCodec):
             TypeError: If an input has an invalid type.
             ValueError: If a limit, reference, frame or decoded content is invalid.
         """
-        if not isinstance(sequences, list):
+        if not isinstance(seqs, list):
             raise TypeError("Sequences must be a list")
         JdnaSeqCodec._check_limit(max_decoded_length)
         if ref_seq is None:
             raise ValueError("A reference is required")
-        reference = JdnaSeqCodec._normalize(ref_seq)
-        ref_digest = hashlib.sha256(reference).digest()
+        ascii_ref_seq = JdnaSeqCodec._normalize(ref_seq)
+        ref_digest = hashlib.sha256(ascii_ref_seq).digest()
         result = []
-        for frame in sequences:
+        for frame in seqs:
             length, digest, expected_ref, payload = JdnaSeqCodec._unpack_frame(
                 frame, max_decoded_length
             )
             if ref_digest != expected_ref:
                 raise ValueError("Reference digest does not match frame")
-            decoded = JdnaSeqCodec._decode_records(payload, reference, length)
+            decoded = JdnaSeqCodec._decode_records(payload, ascii_ref_seq, length)
             if hashlib.sha256(decoded).digest() != digest:
                 raise ValueError("Decoded sequence digest does not match frame")
             result.append(decoded.decode("ascii"))
@@ -1045,13 +1242,13 @@ class JdnaSeqCodec(SeqCodec):
         """
         length, digest, ref_digest, _ = JdnaSeqCodec._unpack_frame(encoded_seq, None)
         return SeqInfo(
-            codec_id=CodecId.JDNA,
+            codec_id=cls._CODEC_ID,
             codec_version=1,
             encoded_size=len(encoded_seq),
             decoded_size=length,
             shape=(length,),
             is_lossless=True,
-            content_hash=digest[:16],
+            seq_hash=digest[:16],
             checksum=encoded_seq[-JdnaSeqCodec._CHECKSUM_SIZE :],
             dependencies=(ref_digest[:16],),
             block_count=1,

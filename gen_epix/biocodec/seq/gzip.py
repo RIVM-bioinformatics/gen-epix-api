@@ -1,43 +1,84 @@
-"""Provide gzip compression for normalized nucleotide sequences."""
+"""Provide gzip compression for normalized biological sequences."""
 
 import gzip
 import hashlib
 import io
 import zlib
+from typing import Final
 
 from gen_epix.biocodec.seq.base import SeqCodec
-from gen_epix.biocodec.seq.enum import CodecId
+from gen_epix.biocodec.seq.enum import (
+    ALPHABET_SYMBOLS_MAP,
+    Alphabet,
+    CodecId,
+    RefSeqMode,
+)
+from gen_epix.biocodec.seq.seq_coded_capability import SeqCodecCapability
 from gen_epix.biocodec.seq.seq_info import SeqInfo
 
 
 class GzipSeqCodec(SeqCodec):
-    """Encode and decode independent gzip-compressed IUPAC sequences.
+    """Encode and decode independent gzip-compressed biological sequences.
 
-    Encoding normalizes case and removes gaps only when requested. Decoding also
-    removes gaps from existing gzip streams. Gzip has no sequence metadata, so
-    inspecting a frame requires decompressing it.
+    Encoding normalizes case and removes gaps only when requested. Decoding
+    preserves gaps. Gzip has no sequence metadata, so inspecting sequence
+    properties requires decompressing the frame.
     """
 
-    _IUPAC = frozenset(b"acgturyswkmbdhvn")
+    _CODEC_ID: Final = CodecId.GZIP
+    _SYMBOLS = frozenset(
+        "".join(
+            ALPHABET_SYMBOLS_MAP[Alphabet.PROTEIN_EXTENDED_AMBIGUOUS_STOP_GAPPED]
+        ).encode("ascii")
+    )
     _CHUNK_SIZE = 65536
+    CAPABILITIES = SeqCodecCapability(
+        codec_id=_CODEC_ID,
+        write_version=None,
+        read_versions=frozenset(),
+        alphabets=frozenset(ALPHABET_SYMBOLS_MAP),
+        ref_seq_mode=RefSeqMode.FORBIDDEN,
+        ref_types=frozenset(),
+        supports_streaming=True,
+        supports_transcoding=True,
+    )
 
     @classmethod
-    def _normalize(cls, sequence: bytes, filter_gaps: bool) -> bytes:
-        normalized = sequence.lower()
+    def estimate_encoded_size(
+        cls, seq: str, ref_seq: str | None = None, filter_gaps: bool = False
+    ) -> int:
+        """Estimate gzip bytes from uncompressed length and frame overhead.
+
+        Raises:
+            TypeError: If the sequence or filter option has an invalid type.
+            ValueError: If the reference or sequence is invalid.
+        """
+        cls._encode_many([], ref_seq, filter_gaps)
+        if not isinstance(seq, str):
+            raise TypeError("Sequences must be strings")
+        try:
+            normalized = cls._normalize(seq.encode("ascii"), filter_gaps)
+        except UnicodeEncodeError as error:
+            raise ValueError("Sequence contains invalid symbols") from error
+        return len(normalized) + 20
+
+    @classmethod
+    def _normalize(cls, seq: bytes, filter_gaps: bool) -> bytes:
+        normalized = seq.lower()
         if filter_gaps:
             normalized = normalized.replace(b"-", b"")
-        if set(normalized) - cls._IUPAC:
-            raise ValueError("Sequence contains invalid IUPAC characters")
+        if set(normalized) - cls._SYMBOLS:
+            raise ValueError("Sequence contains invalid symbols")
         return normalized
 
     @classmethod
-    def encode(
-        cls, sequences: list[str], ref_seq: str | None = None, filter_gaps: bool = False
+    def _encode_many(
+        cls, seqs: list[str], ref_seq: str | None = None, filter_gaps: bool = False
     ) -> list[bytes]:
         """Compress sequences independently as gzip streams.
 
         Args:
-            sequences: DNA or RNA IUPAC sequences.
+            seqs: Biological sequences.
             ref_seq: Must be None; gzip does not use a reference.
             filter_gaps: Remove alignment gaps before encoding.
 
@@ -48,47 +89,45 @@ class GzipSeqCodec(SeqCodec):
             TypeError: If sequences or filter_gaps have invalid types.
             ValueError: If a reference or invalid sequence is supplied.
         """
-        if not isinstance(sequences, list):
+        if not isinstance(seqs, list):
             raise TypeError("Sequences must be a list")
         if not isinstance(filter_gaps, bool):
             raise TypeError("filter_gaps must be a boolean")
         if ref_seq is not None:
             raise ValueError("Gzip does not use a reference sequence")
         frames = []
-        for sequence in sequences:
-            if not isinstance(sequence, str):
+        for seq in seqs:
+            if not isinstance(seq, str):
                 raise TypeError("Sequences must be strings")
             try:
-                normalized = cls._normalize(sequence.encode("ascii"), filter_gaps)
+                normalized = cls._normalize(seq.encode("ascii"), filter_gaps)
             except UnicodeEncodeError as error:
-                raise ValueError(
-                    "Sequence contains invalid IUPAC characters"
-                ) from error
+                raise ValueError("Sequence contains invalid symbols") from error
             frames.append(gzip.compress(normalized, mtime=0))
         return frames
 
     @classmethod
-    def decode(
+    def _decode_many(
         cls,
-        sequences: list[bytes],
+        seqs: list[bytes],
         ref_seq: str | None = None,
         max_decoded_length: int | None = None,
     ) -> list[str]:
-        """Decompress sequences, normalize case, and remove alignment gaps.
+        """Decompress sequences and normalize case.
 
         Args:
-            sequences: Gzip streams in their original order.
+            seqs: Gzip streams in their original order.
             ref_seq: Must be None; gzip does not use a reference.
             max_decoded_length: Maximum normalized length per stream, or None.
 
         Returns:
-            Lowercase, ungapped sequences.
+            Lowercase sequences, retaining gaps.
 
         Raises:
             TypeError: If sequences or their elements have invalid types.
             ValueError: If a reference, length limit, gzip stream, or content is invalid.
         """
-        if not isinstance(sequences, list):
+        if not isinstance(seqs, list):
             raise TypeError("Sequences must be a list")
         if ref_seq is not None:
             raise ValueError("Gzip does not use a reference sequence")
@@ -98,11 +137,11 @@ class GzipSeqCodec(SeqCodec):
             or max_decoded_length < 0
         ):
             raise ValueError("Maximum decoded length must be a non-negative integer")
-        return [cls._decode_frame(frame, max_decoded_length)[0] for frame in sequences]
+        return [cls._decode_frame(frame, max_decoded_length)[0] for frame in seqs]
 
     @classmethod
     def _decode_frame(
-        cls, frame: bytes, max_decoded_length: int | None
+        cls, frame: bytes, max_decoded_length: int | None, filter_gaps: bool = False
     ) -> tuple[str, bool]:
         if not isinstance(frame, bytes):
             raise TypeError("Compressed sequences must be bytes")
@@ -113,7 +152,7 @@ class GzipSeqCodec(SeqCodec):
         try:
             with gzip.GzipFile(fileobj=io.BytesIO(frame), mode="rb") as stream:
                 while chunk := stream.read(cls._CHUNK_SIZE):
-                    normalized = cls._normalize(chunk, True)
+                    normalized = cls._normalize(chunk, filter_gaps)
                     changed = changed or normalized != chunk
                     content.extend(normalized)
                     if (
@@ -132,7 +171,7 @@ class GzipSeqCodec(SeqCodec):
         """Return normalized content and preserve an already canonical frame.
 
         Args:
-            frame: Gzip stream containing a nucleotide sequence.
+            frame: Gzip stream containing a biological sequence.
             max_decoded_length: Maximum normalized length, or None.
 
         Returns:
@@ -149,9 +188,9 @@ class GzipSeqCodec(SeqCodec):
             or max_decoded_length < 0
         ):
             raise ValueError("Maximum decoded length must be a non-negative integer")
-        sequence, changed = cls._decode_frame(frame, max_decoded_length)
+        seq, changed = cls._decode_frame(frame, max_decoded_length, filter_gaps=True)
         changed = changed or not cls._has_canonical_headers(frame)
-        return sequence, cls.encode([sequence])[0] if changed else frame
+        return seq, cls.encode(seq) if changed else frame
 
     @staticmethod
     def _has_canonical_headers(frame: bytes) -> bool:
@@ -176,14 +215,14 @@ class GzipSeqCodec(SeqCodec):
     @classmethod
     def get_seq_info(cls, encoded_seq: bytes) -> SeqInfo:
         """Decompress a frame and calculate its normalized length and hash."""
-        sequence = cls.decode([encoded_seq])[0].encode("ascii")
+        seq = cls.decode(encoded_seq).encode("ascii")
         return SeqInfo(
-            codec_id=CodecId.GZIP,
+            codec_id=cls._CODEC_ID,
             encoded_size=len(encoded_seq),
-            decoded_size=len(sequence),
-            shape=(len(sequence),),
+            decoded_size=len(seq),
+            shape=(len(seq),),
             is_lossless=True,
-            content_hash=hashlib.sha256(sequence).digest()[:16],
+            seq_hash=hashlib.sha256(seq).digest()[:16],
             ref_based=False,
             dependencies=(),
         )
@@ -211,7 +250,7 @@ class GzipSeqCodec(SeqCodec):
         if decode:
             return GzipSeqCodec.get_seq_info(encoded_seq)
         return SeqInfo(
-            codec_id=CodecId.GZIP,
+            codec_id=GzipSeqCodec._CODEC_ID,
             encoded_size=len(encoded_seq),
             is_lossless=True,
             dependencies=(),

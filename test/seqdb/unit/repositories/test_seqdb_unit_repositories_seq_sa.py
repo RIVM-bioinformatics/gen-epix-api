@@ -116,7 +116,7 @@ def create_uow(session: FakeSession) -> SAUnitOfWork:
 def test_retrieve_seq_fasta_decodes_compressed_contig(
     seq_format: enum.SeqFormat,
 ) -> None:
-    sequence = "ACGTURYSWKMBDHVN"
+    sequence = "ACGTRYSWKMBDHVN"
     seq = create_seq(sequence, seq_format)
     repository = FakeSeqSARepository(FakeSession([[(object(),)]]), FakeMapper(seq))
     uow = create_uow(repository.session)

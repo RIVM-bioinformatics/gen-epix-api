@@ -6,11 +6,15 @@ import hashlib
 import operator
 import struct
 from dataclasses import dataclass, field
-from typing import NamedTuple
+from typing import Final, NamedTuple
 from uuid import UUID
 
 from gen_epix.biocodec.seq.base import SeqCodec
-from gen_epix.biocodec.seq.enum import CodecId
+from gen_epix.biocodec.seq.enum import Alphabet, CodecId, RefSeqMode
+from gen_epix.biocodec.seq.seq_coded_capability import (
+    NUCLEOTIDE_ALPHABETS,
+    SeqCodecCapability,
+)
 from gen_epix.biocodec.seq.seq_info import SeqInfo
 
 
@@ -27,8 +31,19 @@ class DnaCompactSeqCodec(SeqCodec):
     compressed format is not compatible with the original tool.
     """
 
-    _MAGIC = b"DNAC"
+    _CODEC_ID: Final = CodecId.DNA_COMPACT
+    _LEGACY_MAGIC = b"DNAC"
     _VERSION = 1
+    CAPABILITIES = SeqCodecCapability(
+        codec_id=_CODEC_ID,
+        write_version=1,
+        read_versions=frozenset({1}),
+        alphabets=NUCLEOTIDE_ALPHABETS,
+        ref_seq_mode=RefSeqMode.OPTIONAL,
+        ref_types=frozenset({Alphabet.DNA_IUPAC, Alphabet.RNA_IUPAC}),
+        supports_streaming=True,
+        supports_transcoding=True,
+    )
     _REF_FREE = 0
     _REF_BASED = 1
     _ZERO_DIGEST = bytes(32)
@@ -138,16 +153,25 @@ class DnaCompactSeqCodec(SeqCodec):
         model: DnaCompactSeqCodec._ContextModel
 
     @classmethod
-    def encode(
+    def estimate_encoded_size(
+        cls, seq: str, ref_seq: str | None = None, filter_gaps: bool = False
+    ) -> int:
+        """Estimate frame bytes using uncompressed length and framing overhead."""
+        cls._encode_many([], ref_seq, filter_gaps)
+        normalized = cls._normalize_sequence(seq, filter_gaps)
+        return cls._HEADER.size + cls._CHECKSUM_SIZE + len(normalized)
+
+    @classmethod
+    def _encode_many(
         cls,
-        sequences: list[str],
+        seqs: list[str],
         ref_seq: str | None = None,
         filter_gaps: bool = False,
     ) -> list[bytes]:
         """Compress sequences independently, optionally against one reference.
 
         Args:
-            sequences: DNA/RNA IUPAC strings to encode, in their original order.
+            seqs: DNA/RNA IUPAC strings to encode, in their original order.
             ref_seq: Independent reference, or None for reference-free encoding.
                 References cannot contain gaps.
             filter_gaps: Remove dashes from target sequences before encoding.
@@ -159,32 +183,32 @@ class DnaCompactSeqCodec(SeqCodec):
             TypeError: If an input has an unsupported type.
             ValueError: If a sequence contains an unsupported symbol.
         """
-        if not isinstance(sequences, list):
-            raise TypeError("Sequences must be a list")
+        if not isinstance(seqs, list):
+            raise TypeError("seqs must be a list")
         if not isinstance(filter_gaps, bool):
             raise TypeError("filter_gaps must be a boolean")
         normalized_ref_seq = (
             None if ref_seq is None else cls._normalize_sequence(ref_seq, False)
         )
         frames = []
-        for sequence in sequences:
-            normalized = cls._normalize_sequence(sequence, filter_gaps)
+        for seq in seqs:
+            normalized = cls._normalize_sequence(seq, filter_gaps)
             records = cls._encode_matches(normalized, normalized_ref_seq)
             payload = cls._encode_payload(records)
             frames.append(cls._pack_frame(normalized, payload, normalized_ref_seq))
         return frames
 
     @classmethod
-    def decode(
+    def _decode_many(
         cls,
-        sequences: list[bytes],
+        seqs: list[bytes],
         ref_seq: str | None = None,
         max_decoded_length: int | None = None,
     ) -> list[str]:
         """Decode and validate independent sequence frames.
 
         Args:
-            sequences: Frames to decode, in their original order.
+            seqs: Frames to decode, in their original order.
             ref_seq: Independent reference sequence, or None for reference-free
                 frames. Reference sequences may not contain gaps.
             max_decoded_length: Maximum decoded bytes permitted for each frame,
@@ -198,8 +222,8 @@ class DnaCompactSeqCodec(SeqCodec):
             ValueError: If a limit, reference sequence, frame or decoded sequence
             is invalid.
         """
-        if not isinstance(sequences, list):
-            raise TypeError("Sequences must be a list")
+        if not isinstance(seqs, list):
+            raise TypeError("seqs must be a list")
         if max_decoded_length is not None and not cls._is_nonnegative_integer(
             max_decoded_length
         ):
@@ -207,20 +231,20 @@ class DnaCompactSeqCodec(SeqCodec):
         normalized_ref_seq = (
             None if ref_seq is None else cls._normalize_sequence(ref_seq, False)
         )
-        decoded_sequences = []
-        for sequence in sequences:
-            if not isinstance(sequence, bytes):
+        decoded_seqs = []
+        for seq in seqs:
+            if not isinstance(seq, bytes):
                 raise TypeError("Sequence frames must be bytes")
-            frame = cls._unpack_frame(sequence, max_decoded_length, normalized_ref_seq)
-            decoded = cls._decode_payload(
+            frame = cls._unpack_frame(seq, max_decoded_length, normalized_ref_seq)
+            decoded_seq = cls._decode_payload(
                 frame.payload, frame.decoded_length, normalized_ref_seq
             )
-            if not cls._IUPAC.issuperset(decoded):
+            if not cls._IUPAC.issuperset(decoded_seq):
                 raise ValueError("Decoded sequence contains invalid IUPAC symbols")
-            if hashlib.sha256(decoded).digest() != frame.decoded_digest:
+            if hashlib.sha256(decoded_seq).digest() != frame.decoded_digest:
                 raise ValueError("Decoded sequence digest does not match the frame")
-            decoded_sequences.append(decoded.decode("ascii"))
-        return decoded_sequences
+            decoded_seqs.append(decoded_seq.decode("ascii"))
+        return decoded_seqs
 
     @classmethod
     def get_seq_info(cls, encoded_seq: bytes) -> SeqInfo:
@@ -247,13 +271,13 @@ class DnaCompactSeqCodec(SeqCodec):
             parsed.ref_seq_digest[:16] if parsed.mode == cls._REF_BASED else None
         )
         return SeqInfo(
-            codec_id=CodecId.DNA_COMPACT,
+            codec_id=cls._CODEC_ID,
             codec_version=1,
             encoded_size=len(encoded_seq),
             decoded_size=parsed.decoded_length,
             shape=(parsed.decoded_length,),
             is_lossless=True,
-            content_hash=parsed.decoded_digest[:16],
+            seq_hash=parsed.decoded_digest[:16],
             checksum=encoded_seq[-cls._CHECKSUM_SIZE :],
             dependencies=() if ref_seq_hash is None else (ref_seq_hash,),
             block_count=1,
@@ -298,17 +322,17 @@ class DnaCompactSeqCodec(SeqCodec):
         return cls.get_seq_info(encoded_seq).ref_seq_id
 
     @classmethod
-    def _normalize_sequence(cls, sequence: str, filter_gaps: bool) -> bytes:
+    def _normalize_sequence(cls, seq: str, filter_gaps: bool) -> bytes:
         """Normalize and validate an ASCII DNA/RNA IUPAC sequence.
 
         Raises:
             TypeError: If the input is not a string.
             ValueError: If the input contains an unsupported symbol.
         """
-        if not isinstance(sequence, str):
+        if not isinstance(seq, str):
             raise TypeError("DNA/RNA sequences must be strings")
         try:
-            normalized = sequence.encode("ascii").lower()
+            normalized = seq.encode("ascii").lower()
         except UnicodeEncodeError as error:
             raise ValueError("Sequence contains invalid IUPAC symbols") from error
         if filter_gaps:
@@ -729,14 +753,14 @@ class DnaCompactSeqCodec(SeqCodec):
 
     @classmethod
     def _find_match(
-        cls, sequence: bytes, position: int, ref_seq: bytes | None
+        cls, seq: bytes, position: int, ref_seq: bytes | None
     ) -> DnaCompactSeqCodec._Match | None:
         """Find the best available forward or reverse-complement match."""
-        seed = sequence[position : position + cls._MIN_MATCH_LENGTH]
+        seed = seq[position : position + cls._MIN_MATCH_LENGTH]
         if len(seed) < cls._MIN_MATCH_LENGTH:
             return None
 
-        source = sequence if ref_seq is None else ref_seq
+        source = seq if ref_seq is None else ref_seq
         source_end = position if ref_seq is None else len(source)
         source_start = max(0, source_end - cls._WINDOW_SIZE) if ref_seq is None else 0
         best: DnaCompactSeqCodec._Match | None = None
@@ -751,7 +775,7 @@ class DnaCompactSeqCodec(SeqCodec):
             found = source.find(search_seed, source_start, source_end)
             while found != -1:
                 match = cls._extend_match(
-                    sequence,
+                    seq,
                     position,
                     source,
                     (source_start, source_end),
@@ -767,7 +791,7 @@ class DnaCompactSeqCodec(SeqCodec):
     @classmethod
     def _extend_match(
         cls,
-        sequence: bytes,
+        seq: bytes,
         position: int,
         source: bytes,
         source_bounds: tuple[int, int],
@@ -779,7 +803,7 @@ class DnaCompactSeqCodec(SeqCodec):
         anchor = (
             seed_match.position + length if seed_match.reverse else seed_match.position
         )
-        while position + length < len(sequence):
+        while position + length < len(seq):
             source_index = (
                 anchor - length - 1 if seed_match.reverse else anchor + length
             )
@@ -790,7 +814,7 @@ class DnaCompactSeqCodec(SeqCodec):
                 if symbol == ord("u"):
                     break
                 symbol = cls._COMPLEMENT[symbol]
-            if symbol != sequence[position + length]:
+            if symbol != seq[position + length]:
                 break
             length += 1
         start = anchor - length if seed_match.reverse else anchor
@@ -810,24 +834,24 @@ class DnaCompactSeqCodec(SeqCodec):
 
     @classmethod
     def _encode_matches(
-        cls, sequence: bytes, ref_seq: bytes | None
+        cls, seq: bytes, ref_seq: bytes | None
     ) -> list[DnaCompactSeqCodec._Literal | DnaCompactSeqCodec._Match]:
         """Split a normalized sequence into literals and exact matches."""
         records: list[DnaCompactSeqCodec._Literal | DnaCompactSeqCodec._Match] = []
         position = 0
         literal_start = 0
-        while position < len(sequence):
-            match = cls._find_match(sequence, position, ref_seq)
+        while position < len(seq):
+            match = cls._find_match(seq, position, ref_seq)
             if match is None:
                 position += 1
                 continue
             if literal_start < position:
-                records.append(cls._Literal(sequence[literal_start:position]))
+                records.append(cls._Literal(seq[literal_start:position]))
             records.append(match)
             position += match.length
             literal_start = position
-        if literal_start < len(sequence):
-            records.append(cls._Literal(sequence[literal_start:]))
+        if literal_start < len(seq):
+            records.append(cls._Literal(seq[literal_start:]))
         return records
 
     @classmethod
@@ -907,13 +931,11 @@ class DnaCompactSeqCodec(SeqCodec):
         return data
 
     @classmethod
-    def _pack_frame(
-        cls, sequence: bytes, payload: bytes, ref_seq: bytes | None
-    ) -> bytes:
+    def _pack_frame(cls, seq: bytes, payload: bytes, ref_seq: bytes | None) -> bytes:
         """Frame a payload with sequence and optional reference identities.
 
         Args:
-            sequence: The normalized sequence represented by the payload.
+            seq: The normalized sequence represented by the payload.
             payload: Codec-specific compressed data.
             ref_seq: The normalized reference, or None for reference-free data.
 
@@ -927,12 +949,12 @@ class DnaCompactSeqCodec(SeqCodec):
         # TODO: The paper does not define framing; this independent format is a
         # best-guess design and is not compatible with the original tool.
         header = cls._HEADER.pack(
-            cls._MAGIC,
+            cls._LEGACY_MAGIC,
             cls._VERSION,
             mode,
-            len(sequence),
+            len(seq),
             len(payload),
-            hashlib.sha256(sequence).digest(),
+            hashlib.sha256(seq).digest(),
             ref_seq_digest,
         )
         content = header + payload
@@ -991,7 +1013,7 @@ class DnaCompactSeqCodec(SeqCodec):
             cls._HEADER.unpack_from(frame)
         )
         if (
-            magic != cls._MAGIC
+            magic != cls._LEGACY_MAGIC
             or version != cls._VERSION
             or mode not in (cls._REF_FREE, cls._REF_BASED)
         ):

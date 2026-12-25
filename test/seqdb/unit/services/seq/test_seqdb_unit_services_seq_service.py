@@ -1,16 +1,17 @@
 """Unit tests for the sequence service."""
 
-from collections.abc import Iterable
+from collections.abc import Callable, Iterable
 from typing import Self, cast
 from uuid import UUID, uuid4
 
 import pytest
 
 from gen_epix.fastapp import CrudOperation
-from gen_epix.seqdb.domain import command
+from gen_epix.seqdb.domain import command, enum, model
 from gen_epix.seqdb.domain.service import BaseSeqService
 from gen_epix.seqdb.services.seq import service as seq_service_module
 from gen_epix.seqdb.services.seq.service import SeqService
+from test.seqdb.seq_codec_test_support import encode_dna_compact, encode_jdna
 from test.util.mock_compat import Mock
 
 
@@ -122,3 +123,88 @@ def test_crud_repository_keeps_the_stored_traces_of_samples(
         keep_stored_traces.assert_called_once_with(
             service, uow, cmd, expected_field_names
         )
+
+
+@pytest.mark.parametrize(
+    ("seq_format", "encode"),
+    [
+        (enum.SeqFormat.DNA_COMPACT_REF_BASED_B64, encode_dna_compact),
+        (enum.SeqFormat.JDNA_REF_BASED_B64, encode_jdna),
+    ],
+)
+def test_crud_rejects_reference_encoded_rna_before_writing(
+    monkeypatch: pytest.MonkeyPatch,
+    seq_format: enum.SeqFormat,
+    encode: Callable[[list[str], str | None], list[str]],
+) -> None:
+    reference = "acgt"
+    contig = model.Contig(seq=encode(["acgtu"], reference)[0], seq_format=seq_format)
+    seq = model.Seq(sample_id=uuid4(), contigs=[contig])
+    cmd = command.SeqCrudCommand(
+        user=None, operation=CrudOperation.CREATE_ONE, objs=seq
+    )
+    service = object.__new__(SeqService)
+    monkeypatch.setattr(
+        SeqService,
+        "retrieve_ref_seqs",
+        lambda *_: {model.BaseSeq.get_seq_hash(reference): reference},
+    )
+    base_crud = Mock()
+    monkeypatch.setattr(BaseSeqService, "crud_repository", base_crud)
+
+    with pytest.raises(ValueError, match="invalid characters.*u"):
+        service.crud_repository(Mock(), cmd)
+
+    base_crud.assert_not_called()
+
+
+def test_crud_validates_reference_chains_in_same_batch(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    root = model.RefSeq(seq="A-CGT", code="root", name="root", taxon_id=uuid4())
+    nested = model.RefSeq(
+        seq=encode_jdna(["ACGTR"], "ACGT")[0],
+        seq_format=enum.SeqFormat.JDNA_REF_BASED_B64,
+        code="nested",
+        name="nested",
+        taxon_id=root.taxon_id,
+    )
+    cmd = command.RefSeqCrudCommand(
+        user=None, operation=CrudOperation.CREATE_SOME, objs=[root, nested]
+    )
+    service = object.__new__(SeqService)
+    monkeypatch.setattr(SeqService, "retrieve_ref_seqs", lambda *_: {})
+    base_crud = Mock(return_value=[root, nested])
+    monkeypatch.setattr(BaseSeqService, "crud_repository", base_crud)
+
+    assert service.crud_repository(Mock(), cmd) == [root, nested]
+    base_crud.assert_called_once()
+
+
+def test_crud_rejects_reference_sequence_with_rna_content(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    reference = "acgt"
+    ref_seq = model.RefSeq(
+        seq=encode_jdna(["acgtu"], reference)[0],
+        seq_format=enum.SeqFormat.JDNA_REF_BASED_B64,
+        code="nested",
+        name="nested",
+        taxon_id=uuid4(),
+    )
+    cmd = command.RefSeqCrudCommand(
+        user=None, operation=CrudOperation.CREATE_ONE, objs=ref_seq
+    )
+    service = object.__new__(SeqService)
+    monkeypatch.setattr(
+        SeqService,
+        "retrieve_ref_seqs",
+        lambda *_: {model.BaseSeq.get_seq_hash(reference): reference},
+    )
+    base_crud = Mock()
+    monkeypatch.setattr(BaseSeqService, "crud_repository", base_crud)
+
+    with pytest.raises(ValueError, match="invalid characters.*u"):
+        service.crud_repository(Mock(), cmd)
+
+    base_crud.assert_not_called()
