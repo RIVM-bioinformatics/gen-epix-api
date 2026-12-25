@@ -18,12 +18,13 @@ and conversion via HTTP. Its curated non-E2E suite passed with 8,634 tests and
 183 skips. Authorization remains in the existing command policy phases. SQL
 Server parity and cross-platform decoding remain unverified.
 
-The [SeqCodec benchmark](../../../test/util/performance/test_util_performance_seq_codec.py)
+The [SeqCodec benchmark](../../../test/biocodec/performance/test_biocodec_performance_seq_codec.py)
 currently uses a 1,000,000-base reference, five generated sequences and ten
 contigs per sequence; the original 5,000,000-base, 30-sequence settings remain
 commented out. Its two DNA-COMPACT cases are explicitly skipped, and the
-module-level performance marker is commented out. As a result, marker-based
-selection and curated-suite exclusion cannot be assumed. The JDNA cases report
+module-level performance marker is commented out, so marker-based selection
+does not select the module. The curated suite selects the codec unit folder,
+not the benchmark folder. The JDNA cases report
 timings, frame and base64 sizes, compression percentage, memory and index
 costs; profiling produces a timestamped HTML report. The requested full
 benchmark comparison and final optimization remain outstanding.
@@ -41,20 +42,29 @@ source-port and compatibility gates in the issue record.
 
 ## Shared codec and JDNA changes
 
-`BaseSeqCodec` in [base.py](../../../gen_epix/util/seq_codec/base.py) defines
-the common class-method interface. Both codecs provide `encode`, `decode`,
+`SeqCodec` in [base.py](../../../gen_epix/biocodec/seq/base.py) defines
+the common class-method interface. All codecs provide `encode`, `decode`,
 `get_seq_info` and `get_ref_seq_id`; the decoded-length limit is a `decode`
-argument, not a `get_seq_info` argument. Metadata inspection checks framing
-without verifying decoded content. JDNA requires a reference, including for
+argument, not a `get_seq_info` argument. DNA-COMPACT and JDNA metadata
+inspection checks framing without verifying decoded content; gzip inspection
+decompresses the sequence. JDNA requires a reference, including for
 empty target lists; an empty reference is distinct from a missing one.
 
 `BaseSeq.SEQ_FORMAT_CODEC_MAP` in [base.py](../../../gen_epix/seqdb/domain/model/seq/base.py)
 maps each sequence format to a codec class or `None`, and dispatches
 reference-based frame inspection. `JDNA_REF_BASED_B64` is a reference-based
-format. JDNA base64 helpers, conversion, upload and FASTA paths reuse the
+format. Base64 transport, conversion, upload and FASTA paths reuse the
 existing per-contig reference lifecycle, including chained references and
-cycle detection. The utility module was reorganized into `gen_epix.util`,
-with general helpers and codecs re-exported from the package.
+cycle detection. The codecs now live in `gen_epix.biocodec`; the former sequence
+base64 utility wrappers were removed. The sequence service selects a codec for
+conversion, while sequence models decode frames for validation.
+
+`GzipSeqCodec` provides the same interface using standard gzip streams.
+SeqDB normalizes plain and compressed DNA to lowercase, removes alignment gaps
+and computes length and identity from the ungapped sequence. The legacy
+gap-inclusive format identifiers remain, but no longer preserve gaps. Existing
+gapped database records would need migration; the user confirmed the current
+databases contain none.
 
 JDNA uses a Gen-EpiX-specific versioned frame rather than the original JDNA
 file format. It preserves normalized IUPAC symbols and `u`, uses GZIP-packed

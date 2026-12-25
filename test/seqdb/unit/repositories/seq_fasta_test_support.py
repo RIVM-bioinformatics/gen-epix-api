@@ -1,9 +1,9 @@
 import base64
 from uuid import UUID, uuid4
 
+from gen_epix.biocodec import DnaCompactSeqCodec
 from gen_epix.seqdb.domain import enum, model
-from gen_epix.seqdb.domain.model.seq.base import encode_ascii_as_gzip_base64
-from gen_epix.util.seq_codec import DnaCompactSeqCodec
+from gen_epix.util import encode_ascii_as_gzip_base64
 
 
 def create_seq(sequence: str, seq_format: enum.SeqFormat) -> model.Seq:

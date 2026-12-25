@@ -30,9 +30,9 @@ The publications do not by themselves grant permission to port source code.
   probabilities. Decoder-relevant initialization, updates and rounding must
   remain stable; cross-platform decoding still needs independent verification.
   Any native extension or new dependency needs approval.
-- **Codec interface:** `BaseSeqCodec` defines class methods for lists of
-  sequences: encode, decode and inspect frame metadata. Both
-  `DnaCompactSeqCodec` and `JdnaSeqCodec` implement it; JDNA requires a
+- **Codec interface:** `SeqCodec` defines class methods for lists of
+  sequences: encode, decode and inspect frame metadata.
+  `DnaCompactSeqCodec`, `JdnaSeqCodec` and `GzipSeqCodec` implement it; JDNA requires a
   reference even though the shared parameter is optional. Encoding returns
   independent byte frames and decoding returns strings. `get_seq_info` does
   not take a length limit; `decode` accepts a per-frame maximum decoded length.
@@ -40,13 +40,17 @@ The publications do not by themselves grant permission to port source code.
 - **Format dispatch:** `BaseSeq.SEQ_FORMAT_CODEC_MAP` maps each `SeqFormat`
   to its codec class or `None`. Reference-based frame inspection uses the
   mapped class. `JDNA_REF_BASED_B64` joins the reference-based format set;
-  strict base64 helpers and format conversion support JDNA alongside both
-  DNA-COMPACT modes. The public exports include the common interface and
-  both codecs.
-- **Utility package:** The former `gen_epix.util` module was reorganized into
-  the `gen_epix.util` package, with general utilities in `general.py` and
-  codecs in `seq_codec`. The package re-exports existing helpers as well as
-  the codecs; client-only imports must continue to work without server extras.
+  base64 transport and format conversion support JDNA alongside both
+  DNA-COMPACT modes and gzip. The public exports include the common interface
+  and all three codecs.
+- **Codec package:** The codecs live under `gen_epix.biocodec.seq` and are
+  exported by `gen_epix.biocodec`. General utilities remain in `gen_epix.util`;
+  sequence-specific base64 wrappers have been removed. Client-only imports
+  must continue to work without server extras.
+- **Gaps:** SeqDB removes target gaps and uses lowercase IUPAC content for
+  length and identity, including for the legacy gap-inclusive format IDs.
+  Existing gapped stored records would require migration; the user confirmed
+  the current databases contain no such records.
 - **Reference lifecycle:** `RefSeq` remains independently stored. A
   reference-based frame identifies the reference using the first 128 bits of
   the SHA-256 digest of its normalized sequence; this is the reference's ID.
@@ -69,7 +73,8 @@ The publications do not by themselves grant permission to port source code.
   do not need additional write-boundary validation.
 - **Remaining verification:** Independently generated cross-platform vectors,
   SQL Server parity and the outstanding codec performance work still need
-  verification. Do not treat metadata inspection as decoded-content validation.
+  verification. Do not treat DNA-COMPACT or JDNA metadata inspection as
+  decoded-content validation.
 
 ## Incremental development steps
 
@@ -83,7 +88,7 @@ The publications do not by themselves grant permission to port source code.
    the independent-implementation and compatibility decisions.
 
 2. **Codec core.** Add `DnaCompactSeqCodec` under
-   `gen_epix/util/seq_codec`, implementing the agreed reference-free and
+   `gen_epix/biocodec/seq`, implementing the agreed reference-free and
    reference-based algorithms and their reversible, versioned representation
    based on the paper. Add the following citation to the class docstring, 
    mentioning that the algorithm was implemented based on the publication:
@@ -139,14 +144,14 @@ The publications do not by themselves grant permission to port source code.
    is reached.
 
    The benchmark now lives in
-   [test_util_performance_seq_codec.py](../../../test/util/performance/test_util_performance_seq_codec.py).
+   [test_biocodec_performance_seq_codec.py](../../../test/biocodec/performance/test_biocodec_performance_seq_codec.py).
    It contains the dataset generator and JDNA workloads; its two DNA-COMPACT
    performance tests are currently skipped. The module-level performance
    marker is currently commented out, and current workload settings differ
    from the original full-scale specification above. Preserve those settings
-   unless deliberately changing them; do not assume `-m performance` selects
-   this module or that the curated suite excludes it. The comparison and
-   completion of the requested report remain open.
+   unless deliberately changing them; `-m performance` does not select this
+   module. The curated suite selects `test/biocodec/unit`, excluding the benchmark
+   directory. The comparison and completion of the requested report remain open.
 
 6. **Documentation and delivery.** Update affected documentation and the
    issue report after each coherent item. Run the required validation and
@@ -399,8 +404,8 @@ formats and stored data. Use only JDNA results for JDNA performance decisions.
 
 #### 3.1. Establish the codec contract
 
-Add `JdnaSeqCodec` in `gen_epix/util/seq_codec/jdna.py` and export it from
-the same package entry points as [DnaCompactSeqCodec](../../../gen_epix/util/seq_codec/dna_compact.py).
+Add `JdnaSeqCodec` in `gen_epix/biocodec/seq/jdna.py` and export it from
+the same package entry points as [DnaCompactSeqCodec](../../../gen_epix/biocodec/seq/dna_compact.py).
 Use the same public class methods, argument names, defaults and return types:
 
 ```python
@@ -605,7 +610,7 @@ EOF, checksum, complete records and target digest before returning output.
    `SeqFormat.JDNA_REF_BASED_B64` using the next unused value (currently 9).
    Add it to `SeqFormatSet.REF_BASED`, not to reference-free, gap-supporting,
    GZIP-only or DNA-Compact-specific sets. Do not renumber existing values.
-2. Add strict base64 transport helpers following [general.py](../../../gen_epix/util/general.py).
+2. Handle strict base64 transport in the sequence model and conversion service.
    In [BaseSeq](../../../gen_epix/seqdb/domain/model/seq/base.py), dispatch
    frame inspection, reference ID extraction, validation and nucleotide
    decoding by format. Verify derived contig and reference models retain
@@ -618,7 +623,8 @@ EOF, checksum, complete records and target digest before returning output.
 4. Update [convert_seq_format.py](../../../gen_epix/seqdb/services/seq/convert_seq_format.py)
    for JDNA as source and destination, including changing the reference
    without changing the format. Require a destination reference exactly
-   when the destination is reference-based. Preserve existing gap rules.
+   when the destination is reference-based. Apply the current ungapped
+   normalization rule.
 5. Check serialized enum values, database constraints, client exports,
    OpenAPI and documented format lists. Migrate only where storage requires
    it. Verify equivalent upload, read, conversion and FASTA behavior on
@@ -647,7 +653,7 @@ the client and server agree on the new enum and the output is unchanged.
 
 #### 3.5. Establish the JDNA-only SeqCodec performance baseline
 
-The renamed [SeqCodec benchmark](../../../test/util/performance/test_util_performance_seq_codec.py)
+The renamed [SeqCodec benchmark](../../../test/biocodec/performance/test_biocodec_performance_seq_codec.py)
 replaces the former DNA-COMPACT-specific file. Keep both
 DNA-Compact performance cases explicitly skipped with a reason. Do not run
 them, use historical results as baselines or publish comparative numbers.
@@ -670,7 +676,7 @@ configuration must not be changed without considering the user's edits.
   Use repeated unprofiled timings for comparisons and profiling for diagnosis.
   Distinguish binary frames from base64 transport overhead.
 - Once the marker and workload settings are explicitly resolved, run
-  `uv run pytest -m performance -s test/util/performance/test_util_performance_seq_codec.py`.
+  `uv run pytest -m performance -s test/biocodec/performance/test_biocodec_performance_seq_codec.py`.
   Check that both DNA-Compact cases are skipped and all enabled cases pass.
   Save the baseline JDNA results before changing the search strategy.
 - For a reproducible initial matrix use seed 4500 and the existing 10,000-base

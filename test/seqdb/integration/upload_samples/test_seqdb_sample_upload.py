@@ -11,22 +11,18 @@ from uuid import UUID, uuid4
 import pytest
 from pydantic import ValidationError
 
+from gen_epix.biocodec import DnaCompactSeqCodec, JdnaSeqCodec
 from gen_epix.commondb.domain.enum import UploadAction
 from gen_epix.commondb.domain.model import IdentifierForUpload, IdentifierIssuer
 from gen_epix.etl.enum import EtlStatus
 from gen_epix.fastapp.enum import CrudOperation
 from gen_epix.seqdb.domain import command, enum, model
-from gen_epix.util import (
-    DnaCompactSeqCodec,
-    JdnaSeqCodec,
-    encode_ascii_as_gzip_base64,
-    encode_seqs_as_dna_compact_base64,
-    encode_seqs_as_jdna_base64,
-)
+from gen_epix.util import encode_ascii_as_gzip_base64
 from test.seqdb.integration.upload_samples.ref_data import (
     SeqUploadRefData,
     create_sample_for_upload,
 )
+from test.seqdb.seq_codec_test_support import encode_dna_compact, encode_jdna
 from test.seqdb.seqdb_test_client import SeqdbTestClient
 
 
@@ -59,6 +55,35 @@ def test_empty_batch(env: SeqdbTestClient) -> None:
     result = _upload(env, [])
     assert result.status == EtlStatus.SKIPPED
     assert result.samples == []
+
+
+def test_gapped_gzip_upload_stores_ungapped_content(
+    env: SeqdbTestClient, ref_data: SeqUploadRefData
+) -> None:
+    sample = create_sample_for_upload(ref_data)
+    sample.seqs = [
+        model.SeqForUpload(
+            protocol_id=ref_data.assembly_protocol_id,
+            contigs=[
+                model.Contig(
+                    seq=encode_ascii_as_gzip_base64("AC-GT"),
+                    seq_format=enum.SeqFormat.STR_DNA_INCL_GAP_GZB64,
+                )
+            ],
+        )
+    ]
+    result = _upload(env, [sample])
+    assert result.status == EtlStatus.CREATED
+    assert result.samples[0].seqs is not None
+    seq_id = result.samples[0].seqs[0].id
+    stored: model.Seq = env.app.handle(
+        command.SeqCrudCommand(
+            user=env.get_root_user(), operation=CrudOperation.READ_ONE, obj_ids=seq_id
+        )
+    )
+    assert stored.contigs[0].get_nucleotide_seq() == "acgt"
+    assert stored.contigs[0].length == 4
+    assert stored.contigs[0].id == model.BaseSeq.get_seq_hash("acgt")
 
 
 def test_new_sample_with_read_set_and_seq(
@@ -368,7 +393,7 @@ def _iupac_references() -> tuple[model.Taxon, model.RefSeq, model.RefSeq]:
         code=f"iupac_nested_{suffix}",
         name=f"iupac_nested_{suffix}",
         taxon_id=taxon.id,
-        seq=encode_seqs_as_dna_compact_base64(["ac"], ref_seq="a")[0],
+        seq=encode_dna_compact(["ac"], ref_seq="a")[0],
         seq_format=enum.SeqFormat.DNA_COMPACT_REF_BASED_B64,
     )
     return taxon, root, nested
@@ -400,14 +425,14 @@ def _iupac_seq_uploads(
         elif seq_format in enum.SeqFormatSet.GZIP_BASE64.value:
             encoded = [encode_ascii_as_gzip_base64(pair) for pair in pairs]
         elif seq_format in enum.SeqFormatSet.DNA_COMPACT_BASE64.value:
-            encoded = encode_seqs_as_dna_compact_base64(
+            encoded = encode_dna_compact(
                 pairs,
                 ref_seq=(
                     "a" if seq_format in enum.SeqFormatSet.REF_BASED.value else None
                 ),
             )
         elif seq_format == enum.SeqFormat.JDNA_REF_BASED_B64:
-            encoded = encode_seqs_as_jdna_base64(pairs, ref_seq="a")
+            encoded = encode_jdna(pairs, ref_seq="a")
         else:
             raise AssertionError(f"Unhandled sequence format: {seq_format}")
         uploads.append(
@@ -503,13 +528,7 @@ def test_iupac_upload_and_convert_all_formats(
             source,
             "a" if source in enum.SeqFormatSet.REF_BASED.value else None,
         )
-        compatible = [
-            target
-            for target in formats
-            if (source in enum.SeqFormatSet.SUPPORTS_GAPS.value)
-            == (target in enum.SeqFormatSet.SUPPORTS_GAPS.value)
-        ]
-        for target in [source] + [x for x in compatible if x != source]:
+        for target in [source] + [x for x in formats if x != source]:
             target_ref = (
                 nested.id if target in enum.SeqFormatSet.REF_BASED.value else None
             )
@@ -539,20 +558,6 @@ def test_iupac_upload_and_convert_all_formats(
                 "ac" if target_ref is not None else None,
             )
             current_format = target
-
-        for target in set(formats) - set(compatible):
-            with pytest.raises(ValidationError, match="gapless and gap-inclusive"):
-                command.ConvertSeqFormatCommand(
-                    user=user,
-                    seq_ids=[seq_id],
-                    from_format=source,
-                    to_format=target,
-                    to_ref_seq_id=(
-                        nested.id
-                        if target in enum.SeqFormatSet.REF_BASED.value
-                        else None
-                    ),
-                )
 
 
 def test_read_set_may_reference_its_protocol_by_code(

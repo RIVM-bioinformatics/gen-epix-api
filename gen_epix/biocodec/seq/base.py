@@ -3,10 +3,10 @@
 from abc import ABC, abstractmethod
 from uuid import UUID
 
-from gen_epix.util.seq_codec.seq_info import SeqInfo
+from gen_epix.biocodec.seq.seq_info import SeqInfo
 
 
-class BaseSeqCodec(ABC):
+class SeqCodec(ABC):
     """Encapsulate encoding, decoding and inspection of sequence frames."""
 
     @classmethod

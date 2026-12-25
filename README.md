@@ -16,7 +16,7 @@ This repository contains the code for the backend and is one of several that tog
 
 ## Architecture and Project Structure
 
-Gen-EpiX is a multi-service backend. Each service runs as its own FastAPI app with a dedicated database and a consistent hexagonal layout (api/domain/services/repositories/policies/config). Core entrypoints are in `run.py` (service startup, ETL, tests) and `etl.py` (data loading). Shared functionality lives under `gen_epix/fastapp`, `gen_epix/filter`, and `gen_epix/transform`.
+Gen-EpiX is a multi-service backend. Each service runs as its own FastAPI app with a dedicated database and a consistent hexagonal layout (api/domain/services/repositories/policies/config). Core entrypoints are in `run.py` (service startup, ETL, tests) and `etl.py` (data loading). Shared functionality lives under `gen_epix/biocodec`, `gen_epix/fastapp`, `gen_epix/filter`, and `gen_epix/transform`. The biocodec package provides sequence compression and inspection used by SeqDB.
 
 Services:
 
@@ -54,6 +54,7 @@ Project tree (trimmed to the main structure):
 │   │   ├── policies/
 │   │   ├── config/
 │   │   └── app.py
+│   ├── biocodec/                  # shared sequence codecs and metadata
 │   ├── fastapp/                   # shared FastAPI utilities and base wiring
 │   ├── filter/                    # shared filtering utilities
 │   └── transform/                 # shared transformation utilities

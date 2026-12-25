@@ -10,7 +10,7 @@ from gen_epix.fastapp import exc
 from gen_epix.fastapp.enum import CrudOperation
 from gen_epix.seqdb.domain import enum, model
 from gen_epix.seqdb.repositories.seq_dict import SeqDictRepository
-from gen_epix.util import encode_seqs_as_dna_compact_base64, encode_seqs_as_jdna_base64
+from test.seqdb.seq_codec_test_support import encode_dna_compact, encode_jdna
 from test.seqdb.unit.repositories.seq_fasta_test_support import (
     create_seq,
     expected_fasta,
@@ -75,7 +75,7 @@ def test_retrieve_seq_fasta_decodes_compressed_contig(
     with repository.uow() as uow:
         result = list(repository.retrieve_seq_fasta(uow, [seq.id]))  # type: ignore[list-item]
 
-    assert result == expected_fasta(seq, sequence)
+    assert result == expected_fasta(seq, sequence.replace("-", ""))
 
 
 def test_get_full_samples_by_sample_ids_raises_for_missing_ids() -> None:
@@ -135,9 +135,9 @@ def make_reference(
             sequence
             if reference is None
             else (
-                encode_seqs_as_jdna_base64([sequence], reference)[0]
+                encode_jdna([sequence], reference)[0]
                 if reference_format == enum.SeqFormat.JDNA_REF_BASED_B64
-                else encode_seqs_as_dna_compact_base64([sequence], reference)[0]
+                else encode_dna_compact([sequence], reference)[0]
             )
         ),
         seq_format=(enum.SeqFormat.STR_DNA if reference is None else reference_format),
@@ -153,7 +153,7 @@ def test_retrieve_seq_fasta_resolves_multiple_references_and_chain() -> None:
     other = make_reference("TTGCACGT", "other")
     contigs = [
         model.Contig(
-            seq=encode_seqs_as_dna_compact_base64([sequence], reference)[0],
+            seq=encode_dna_compact([sequence], reference)[0],
             seq_format=enum.SeqFormat.DNA_COMPACT_REF_BASED_B64,
         )
         for sequence, reference in [

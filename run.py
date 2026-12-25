@@ -186,6 +186,7 @@ class Run:
         pytest_args = (
             Run.DEFAULT_PYTEST_ARGS
             + [
+                "test/biocodec/unit",
                 "test/filter/unit",
                 "test/transform/unit",
                 "test/etl/unit",
@@ -286,6 +287,7 @@ class Run:
             Run.DEFAULT_PYTEST_ARGS
             + [
                 "test/general/unit/startup_benchmark",
+                "test/biocodec/unit",
                 "test/filter/unit",
                 "test/transform/unit",
                 "test/etl/unit",

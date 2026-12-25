@@ -10,11 +10,11 @@ import pytest
 from gen_epix.fastapp.enum import CrudOperation
 from gen_epix.fastapp.unit_of_work import BaseUnitOfWork
 from gen_epix.seqdb.domain import command, enum, model
-from gen_epix.seqdb.domain.model.seq.base import encode_ascii_as_gzip_base64
 from gen_epix.seqdb.services.seq.convert_seq_format import (
     seq_service_convert_seq_format,
 )
-from gen_epix.util import encode_seqs_as_dna_compact_base64
+from gen_epix.util import encode_ascii_as_gzip_base64
+from test.seqdb.seq_codec_test_support import encode_dna_compact
 
 
 class TrackingUnitOfWork(BaseUnitOfWork):
@@ -72,7 +72,7 @@ class SequenceRepository:
 def create_seq(sequence: str, seq_format: enum.SeqFormat) -> model.Seq:
     """Create a sequence aggregate containing one contig."""
     if seq_format == enum.SeqFormat.DNA_COMPACT_B64:
-        content = encode_seqs_as_dna_compact_base64([sequence])[0]
+        content = encode_dna_compact([sequence])[0]
     elif seq_format in enum.SeqFormatSet.GZIP_BASE64.value:
         content = encode_ascii_as_gzip_base64(sequence)
     else:
@@ -97,6 +97,7 @@ def create_seq(sequence: str, seq_format: enum.SeqFormat) -> model.Seq:
         (enum.SeqFormat.STR_DNA_GZB64, enum.SeqFormat.STR_DNA),
         (enum.SeqFormat.STR_DNA_INCL_GAP, enum.SeqFormat.STR_DNA_INCL_GAP_GZB64),
         (enum.SeqFormat.STR_DNA_INCL_GAP_GZB64, enum.SeqFormat.STR_DNA_INCL_GAP),
+        (enum.SeqFormat.STR_DNA_INCL_GAP, enum.SeqFormat.DNA_COMPACT_B64),
         (enum.SeqFormat.STR_DNA, enum.SeqFormat.DNA_COMPACT_B64),
         (enum.SeqFormat.STR_DNA_GZB64, enum.SeqFormat.DNA_COMPACT_B64),
         (enum.SeqFormat.DNA_COMPACT_B64, enum.SeqFormat.STR_DNA),
@@ -128,7 +129,9 @@ def test_convert_seq_format_all_supported_directions(
     assert result == [seq.id]
     converted = repository.seqs[seq.id]
     assert converted.contigs[0].seq_format == to_format
-    assert converted.contigs[0].get_nucleotide_seq() == sequence.lower()
+    assert converted.contigs[0].get_nucleotide_seq() == sequence.lower().replace(
+        "-", ""
+    )
     assert converted.contigs[0].id == seq.contigs[0].id
     assert repository.uow_instance.commits == 1
     assert repository.uow_instance.rollbacks == 0
@@ -356,7 +359,9 @@ def test_convert_seq_format_with_gaps() -> None:
     assert result == [seq.id]
     converted = repository.seqs[seq.id]
     assert converted.contigs[0].seq_format == enum.SeqFormat.STR_DNA_INCL_GAP_GZB64
-    assert converted.contigs[0].get_nucleotide_seq() == sequence.lower()
+    assert converted.contigs[0].get_nucleotide_seq() == sequence.lower().replace(
+        "-", ""
+    )
 
 
 def test_convert_seq_format_bidirectional_gzb64_to_plain() -> None:

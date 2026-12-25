@@ -1,12 +1,11 @@
 """Implement stored sequence representation conversion."""
 
+import base64
 from uuid import UUID
 
 from gen_epix.fastapp.enum import CrudOperation
 from gen_epix.seqdb.domain import command, enum, model
-from gen_epix.seqdb.domain.model.seq.base import encode_ascii_as_gzip_base64
 from gen_epix.seqdb.domain.service import BaseSeqService
-from gen_epix.util import encode_seqs_as_dna_compact_base64, encode_seqs_as_jdna_base64
 
 
 def seq_service_convert_seq_format(
@@ -54,31 +53,25 @@ def seq_service_convert_seq_format(
                 nucleotide_seq = contig.get_nucleotide_seq(
                     references[ref_seq_id] if ref_seq_id is not None else None
                 )
-                if cmd.to_format in enum.SeqFormatSet.UNCOMPRESSED.value:
-                    encoded_seq = nucleotide_seq
-                elif cmd.to_format in enum.SeqFormatSet.GZIP_BASE64.value:
-                    encoded_seq = encode_ascii_as_gzip_base64(nucleotide_seq)
-                elif cmd.to_format in {
-                    enum.SeqFormat.DNA_COMPACT_B64,
-                    enum.SeqFormat.DNA_COMPACT_REF_BASED_B64,
-                }:
-                    encoded_seq = encode_seqs_as_dna_compact_base64(
-                        [nucleotide_seq],
-                        ref_seq=(
-                            references[cmd.to_ref_seq_id]
-                            if cmd.to_ref_seq_id is not None
-                            else None
-                        ),
-                    )[0]
-                elif cmd.to_format == enum.SeqFormat.JDNA_REF_BASED_B64:
-                    assert cmd.to_ref_seq_id is not None
-                    encoded_seq = encode_seqs_as_jdna_base64(
-                        [nucleotide_seq], references[cmd.to_ref_seq_id]
-                    )[0]
-                else:
+                codec = model.BaseSeq.SEQ_FORMAT_CODEC_MAP[cmd.to_format]
+                if (
+                    codec is None
+                    and cmd.to_format not in enum.SeqFormatSet.UNCOMPRESSED.value
+                ):
                     raise ValueError(
                         f"Unsupported target sequence format: {cmd.to_format}"
                     )
+                if codec is None:
+                    encoded_seq = nucleotide_seq
+                else:
+                    reference = (
+                        references[cmd.to_ref_seq_id]
+                        if cmd.to_ref_seq_id is not None
+                        else None
+                    )
+                    encoded_seq = base64.b64encode(
+                        codec.encode([nucleotide_seq], reference, filter_gaps=True)[0]
+                    ).decode("ascii")
 
                 contig.seq = encoded_seq
                 contig.seq_format = cmd.to_format

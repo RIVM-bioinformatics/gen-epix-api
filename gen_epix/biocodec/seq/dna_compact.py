@@ -9,11 +9,11 @@ from dataclasses import dataclass, field
 from typing import NamedTuple
 from uuid import UUID
 
-from gen_epix.util.seq_codec.base import BaseSeqCodec
-from gen_epix.util.seq_codec.seq_info import SeqInfo
+from gen_epix.biocodec.seq.base import SeqCodec
+from gen_epix.biocodec.seq.seq_info import SeqInfo
 
 
-class DnaCompactSeqCodec(BaseSeqCodec):
+class DnaCompactSeqCodec(SeqCodec):
     """Encapsulate the independent DNA-COMPACT-based codec.
 
     Its reference-free and reference-based list APIs use an independent,

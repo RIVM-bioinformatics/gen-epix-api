@@ -18,20 +18,17 @@ from pydantic import (
     model_validator,
 )
 
+from gen_epix.biocodec import (
+    DnaCompactSeqCodec,
+    GzipSeqCodec,
+    JdnaSeqCodec,
+    SeqCodec,
+    SeqInfo,
+)
 from gen_epix.commondb.domain.model import Model, validate_int_enum_value
 from gen_epix.fastapp.domain.entity import Entity
 from gen_epix.seqdb.domain import enum
 from gen_epix.seqdb.domain.literal import NEXTCLADE_REQUIRED_SEQ_KEYS
-from gen_epix.util import (
-    BaseSeqCodec,
-    DnaCompactSeqCodec,
-    JdnaSeqCodec,
-    SeqInfo,
-    decode_ascii_from_gzip_base64,
-    decode_dna_compact_base64_seqs,
-    decode_jdna_base64_seqs,
-    encode_ascii_as_gzip_base64,
-)
 
 
 class ContentMixin[FormatType: IntEnum]:
@@ -196,7 +193,7 @@ class BaseSeq(Model):
     128 bits of the SHA256 hash of the lower case sequence.
 
     Model validation: Converts string format names to enum members, normalizes DNA
-    sequence casing, decodes gzip+base64 and reference-free DNA-COMPACT input for
+    sequence casing and removes gaps, decodes gzip+base64 and reference-free DNA-COMPACT input for
     validation, and re-encodes gzip representations for storage. It derives
     verifiable sequence hashes and lengths and rejects inconsistent or unsupported
     representations. Reference-based encodings are inspected structurally; their
@@ -208,13 +205,13 @@ class BaseSeq(Model):
         persistable=False,
     )
 
-    SEQ_FORMAT_CODEC_MAP: ClassVar[dict[enum.SeqFormat, type[BaseSeqCodec] | None]] = {
+    SEQ_FORMAT_CODEC_MAP: ClassVar[dict[enum.SeqFormat, type[SeqCodec] | None]] = {
         enum.SeqFormat.HASH_ONLY: None,
         enum.SeqFormat.STR_DNA: None,
         enum.SeqFormat.STR_DNA_INCL_GAP: None,
         enum.SeqFormat.NEXTCLADE: None,
-        enum.SeqFormat.STR_DNA_GZB64: None,
-        enum.SeqFormat.STR_DNA_INCL_GAP_GZB64: None,
+        enum.SeqFormat.STR_DNA_GZB64: GzipSeqCodec,
+        enum.SeqFormat.STR_DNA_INCL_GAP_GZB64: GzipSeqCodec,
         enum.SeqFormat.DNA_COMPACT_B64: DnaCompactSeqCodec,
         enum.SeqFormat.DNA_COMPACT_REF_BASED_B64: DnaCompactSeqCodec,
         enum.SeqFormat.JDNA_REF_BASED_B64: JdnaSeqCodec,
@@ -287,40 +284,31 @@ class BaseSeq(Model):
         Returns:
             tuple[int, UUID]: The length of the sequence and its computed hash.
         """
-        alphabet = (
-            enum.SeqAlphabet.DNA_INCL_AMBIGUOUS_AND_GAP
-            if self.seq_format in enum.SeqFormatSet.SUPPORTS_GAPS.value
-            else enum.SeqAlphabet.DNA_INCL_AMBIGUOUS
-        )
         if self.seq_format in enum.SeqFormatSet.GZIP_BASE64.value:
-            # Decode compressed sequence when possible; plain input is compressed below.
-            compress_seq = False
             try:
-                uncompressed_seq = decode_ascii_from_gzip_base64(orig_seq)
-            except ValueError:
-                uncompressed_seq = self.seq
-                compress_seq = True
-            seq = uncompressed_seq.lower()
-            if not compress_seq and seq != uncompressed_seq:
-                compress_seq = True
-        elif self.seq_format == enum.SeqFormat.DNA_COMPACT_B64:
-            seq = self._decode_dna_compact_sequence()
-            compress_seq = False
+                frame = base64.b64decode(orig_seq.encode("ascii"), validate=True)
+            except (UnicodeEncodeError, binascii.Error):
+                frame = b""
+            if frame.startswith(b"\x1f\x8b"):
+                seq, normalized_frame = GzipSeqCodec.normalize_frame(
+                    frame, self.length or None
+                )
+            else:
+                seq = orig_seq.lower().replace("-", "")
+                normalized_frame = GzipSeqCodec.encode([seq])[0]
+            self.seq = base64.b64encode(normalized_frame).decode("ascii")
+        elif self.seq_format in enum.SeqFormatSet.REF_FREE_COMPRESSED.value:
+            seq = self._decode_sequence()
         elif self.seq_format in enum.SeqFormatSet.UNCOMPRESSED.value:
-            seq = orig_seq.lower()
-            compress_seq = False
+            seq = orig_seq.lower().replace("-", "")
+            self.seq = seq
         else:
             raise ValueError(f"Unsupported sequence format: {self.seq_format.value}")
-        invalid_chars = set(seq) - alphabet.value
+        invalid_chars = set(seq) - enum.SeqAlphabet.DNA_INCL_AMBIGUOUS.value
         if invalid_chars:
             raise ValueError(
                 f"Sequence contains invalid characters for {self.seq_format.value} format: {''.join(sorted(invalid_chars))}"
             )
-        if compress_seq:
-            # Compress (again) only when needed for performance.
-            self.seq = encode_ascii_as_gzip_base64(seq)
-        elif self.seq_format in enum.SeqFormatSet.UNCOMPRESSED.value:
-            self.seq = seq
         return len(seq), self.get_seq_hash(seq)
 
     def _get_reference_based_seq_info(self) -> SeqInfo:
@@ -340,19 +328,20 @@ class BaseSeq(Model):
             return self._get_reference_based_seq_info().ref_seq_id
         return None
 
-    def _decode_dna_compact_sequence(self, ref_seq: str | None = None) -> str:
-        """Decode a base64 DNA-COMPACT frame and validate its integrity.
+    def _decode_sequence(self, ref_seq: str | None = None) -> str:
+        """Decode a base64 sequence frame with the codec for its format.
 
         Raises:
-            ValueError: If the base64 data or sequence frame is invalid.
+            ValueError: If the format, base64 data, or sequence frame is invalid.
         """
+        codec = self.SEQ_FORMAT_CODEC_MAP[self.seq_format]
+        if codec is None:
+            raise ValueError(f"No sequence codec for format: {self.seq_format.value}")
         try:
-            decompressed_seqs = decode_dna_compact_base64_seqs(
-                [self.seq], ref_seq=ref_seq, max_decoded_length=self.length or None
-            )
-            return decompressed_seqs[0]
+            frame = base64.b64decode(self.seq.encode("ascii"), validate=True)
         except (UnicodeEncodeError, binascii.Error) as error:
-            raise ValueError("Invalid base64-encoded DNA-COMPACT frame") from error
+            raise ValueError("Invalid base64-encoded sequence frame") from error
+        return codec.decode([frame], ref_seq, self.length or None)[0]
 
     def _get_nextclade_sequence_metadata(
         self, orig_seq: str, seq_hash: UUID | None
@@ -441,24 +430,13 @@ class BaseSeq(Model):
         # Reference-free formats first
         if self.seq_format in enum.SeqFormatSet.UNCOMPRESSED.value:
             return self.seq
-        if self.seq_format in enum.SeqFormatSet.GZIP_BASE64.value:
-            return decode_ascii_from_gzip_base64(self.seq)
-        if self.seq_format == enum.SeqFormat.DNA_COMPACT_B64:
-            return self._decode_dna_compact_sequence()
+        if self.seq_format in enum.SeqFormatSet.REF_FREE_COMPRESSED.value:
+            return self._decode_sequence()
         # Reference-based formats from here
         if ref_seq_str is None:
             raise ValueError("Reference sequence string must be provided")
-        if self.seq_format == enum.SeqFormat.DNA_COMPACT_REF_BASED_B64:
-            if ref_seq_str is None:
-                raise ValueError("Reference sequence is required for DNA-COMPACT")
-            sequence = self._decode_dna_compact_sequence(ref_seq_str)
-            self._set_or_verify_length(len(sequence))
-            self._set_or_verify_hash(self.id, self.get_seq_hash(sequence))
-            return sequence
-        if self.seq_format == enum.SeqFormat.JDNA_REF_BASED_B64:
-            sequence = decode_jdna_base64_seqs(
-                [self.seq], ref_seq_str, self.length or None
-            )[0]
+        if self.seq_format in enum.SeqFormatSet.REF_BASED.value:
+            sequence = self._decode_sequence(ref_seq_str)
             self._set_or_verify_length(len(sequence))
             self._set_or_verify_hash(self.id, self.get_seq_hash(sequence))
             return sequence
@@ -497,6 +475,6 @@ class BaseSeq(Model):
     def get_seq_hash(seq: str) -> UUID:
         """Compute a UUID hash for a nucleotide sequence.
 
-        The sequence may contain gaps.
+        Callers are responsible for normalizing the sequence first.
         """
         return UUID(hashlib.sha256(seq.encode("ascii")).digest()[:16].hex())

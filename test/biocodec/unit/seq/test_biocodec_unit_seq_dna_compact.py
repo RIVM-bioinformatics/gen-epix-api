@@ -3,8 +3,8 @@ import random
 
 import pytest
 
+from gen_epix.biocodec import DnaCompactSeqCodec
 from gen_epix.util import str_to_uuid
-from gen_epix.util.seq_codec import DnaCompactSeqCodec
 
 EMPTY_FRAME = bytes.fromhex(
     "444e4143010000000000000000000000000000000000"

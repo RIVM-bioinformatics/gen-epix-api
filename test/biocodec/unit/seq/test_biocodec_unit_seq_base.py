@@ -4,23 +4,28 @@ import inspect
 
 import pytest
 
-from gen_epix.util.seq_codec import BaseSeqCodec, DnaCompactSeqCodec, JdnaSeqCodec
+from gen_epix.biocodec import (
+    DnaCompactSeqCodec,
+    GzipSeqCodec,
+    JdnaSeqCodec,
+    SeqCodec,
+)
 
 
 def test_base_codec_requires_all_public_operations() -> None:
-    assert inspect.isabstract(BaseSeqCodec)
-    assert BaseSeqCodec.__abstractmethods__ == {
+    assert inspect.isabstract(SeqCodec)
+    assert SeqCodec.__abstractmethods__ == {
         "encode",
         "decode",
         "get_seq_info",
     }
     with pytest.raises(TypeError):
-        BaseSeqCodec()
+        SeqCodec()
 
 
-@pytest.mark.parametrize("codec", [DnaCompactSeqCodec, JdnaSeqCodec])
-def test_codecs_implement_base_contract(codec: type[BaseSeqCodec]) -> None:
-    reference = "acgtacgt"
+@pytest.mark.parametrize("codec", [DnaCompactSeqCodec, GzipSeqCodec, JdnaSeqCodec])
+def test_codecs_implement_base_contract(codec: type[SeqCodec]) -> None:
+    reference = None if codec is GzipSeqCodec else "acgtacgt"
     sequence = "acgta"
     frame = codec.encode([sequence], reference)[0]
 

@@ -1,6 +1,7 @@
 """Tests for sequence representation helpers."""
 
 import base64
+import gzip
 import hashlib
 import json
 from typing import Any, Self
@@ -9,20 +10,15 @@ from uuid import UUID, uuid4
 import pytest
 from pydantic import BaseModel, ValidationError, model_validator
 
+from gen_epix.biocodec import DnaCompactSeqCodec, GzipSeqCodec, JdnaSeqCodec
 from gen_epix.seqdb.domain import model
 from gen_epix.seqdb.domain.literal import NEXTCLADE_REQUIRED_SEQ_KEYS
 from gen_epix.seqdb.domain.model.seq.base import (
     ContentMixin,
     QualityMixin,
-    decode_ascii_from_gzip_base64,
-    encode_ascii_as_gzip_base64,
 )
-from gen_epix.util import (
-    DnaCompactSeqCodec,
-    JdnaSeqCodec,
-    encode_seqs_as_dna_compact_base64,
-    encode_seqs_as_jdna_base64,
-)
+from gen_epix.util import decode_ascii_from_gzip_base64, encode_ascii_as_gzip_base64
+from test.seqdb.seq_codec_test_support import encode_dna_compact, encode_jdna
 
 
 class _ContentMixinProbe(BaseModel, ContentMixin[model.enum.SeqFormat]):
@@ -63,9 +59,17 @@ def test_decode_rejects_invalid_deflate_data() -> None:
         decode_ascii_from_gzip_base64(payload)
 
 
+def test_gzip_model_preserves_canonical_frame() -> None:
+    frame = gzip.compress(b"acgt", compresslevel=1, mtime=123)
+    encoded = base64.b64encode(frame).decode("ascii")
+    contig = model.BaseSeq(seq=encoded, seq_format=model.enum.SeqFormat.STR_DNA_GZB64)
+    assert contig.seq == encoded
+    assert contig.get_nucleotide_seq() == "acgt"
+
+
 def test_dna_compact_representation_validates_and_preserves_input() -> None:
     seq = "ACGTURYSWKMBDHVN"
-    encoded_seq = encode_seqs_as_dna_compact_base64([seq])[0]
+    encoded_seq = encode_dna_compact([seq])[0]
     contig = model.Contig(
         seq=encoded_seq, seq_format=model.enum.SeqFormat.DNA_COMPACT_B64
     )
@@ -84,8 +88,8 @@ def test_dna_compact_rejects_malformed_frames(value: str) -> None:
 
 def test_dna_compact_rejects_wrong_length_hash_and_reference_mode() -> None:
     encoded, encoded_ref_seq = (
-        encode_seqs_as_dna_compact_base64(["ACGT"])[0],
-        encode_seqs_as_dna_compact_base64(["ACGT"], ref_seq="ACGT")[0],
+        encode_dna_compact(["ACGT"])[0],
+        encode_dna_compact(["ACGT"], ref_seq="ACGT")[0],
     )
     with pytest.raises(ValidationError):
         model.Contig(
@@ -115,7 +119,7 @@ def test_dna_compact_rejects_corrupted_frame() -> None:
 def test_reference_based_dna_compact_defers_validation_until_decoding() -> None:
     ref_seq = "ACGTURYS"
     seq = "ACGTU"
-    encoded_seq = encode_seqs_as_dna_compact_base64([seq], ref_seq)[0]
+    encoded_seq = encode_dna_compact([seq], ref_seq)[0]
     contig = model.Contig(
         seq=encoded_seq, seq_format=model.enum.SeqFormat.DNA_COMPACT_REF_BASED_B64
     )
@@ -134,6 +138,8 @@ def test_sequence_format_codec_map_is_class_metadata() -> None:
     codecs = model.BaseSeq.SEQ_FORMAT_CODEC_MAP
     assert set(codecs) == set(model.enum.SeqFormat)
     assert codecs[model.enum.SeqFormat.DNA_COMPACT_B64] is DnaCompactSeqCodec
+    assert codecs[model.enum.SeqFormat.STR_DNA_GZB64] is GzipSeqCodec
+    assert codecs[model.enum.SeqFormat.STR_DNA_INCL_GAP_GZB64] is GzipSeqCodec
     assert codecs[model.enum.SeqFormat.DNA_COMPACT_REF_BASED_B64] is DnaCompactSeqCodec
     assert codecs[model.enum.SeqFormat.JDNA_REF_BASED_B64] is JdnaSeqCodec
     assert all(
@@ -143,6 +149,8 @@ def test_sequence_format_codec_map_is_class_metadata() -> None:
         not in {
             model.enum.SeqFormat.DNA_COMPACT_B64,
             model.enum.SeqFormat.DNA_COMPACT_REF_BASED_B64,
+            model.enum.SeqFormat.STR_DNA_GZB64,
+            model.enum.SeqFormat.STR_DNA_INCL_GAP_GZB64,
             model.enum.SeqFormat.JDNA_REF_BASED_B64,
         }
     )
@@ -154,7 +162,7 @@ def test_reference_metadata_uses_sequence_codec_map(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     seq_format = model.enum.SeqFormat.DNA_COMPACT_REF_BASED_B64
-    encoded = encode_seqs_as_jdna_base64(["ACGTA"], "ACGTACGT")[0]
+    encoded = encode_jdna(["ACGTA"], "ACGTACGT")[0]
     monkeypatch.setitem(model.BaseSeq.SEQ_FORMAT_CODEC_MAP, seq_format, JdnaSeqCodec)
 
     contig = model.Contig(seq=encoded, seq_format=seq_format)
@@ -167,8 +175,8 @@ def test_reference_metadata_uses_sequence_codec_map(
 
 
 def test_reference_based_dna_compact_rejects_wrong_mode_and_metadata() -> None:
-    plain = encode_seqs_as_dna_compact_base64(["ACGT"])[0]
-    encoded = encode_seqs_as_dna_compact_base64(["ACGT"], "ACGT")[0]
+    plain = encode_dna_compact(["ACGT"])[0]
+    encoded = encode_dna_compact(["ACGT"], "ACGT")[0]
     with pytest.raises(ValidationError, match="reference"):
         model.Contig(
             seq=plain, seq_format=model.enum.SeqFormat.DNA_COMPACT_REF_BASED_B64
@@ -188,7 +196,7 @@ def test_reference_based_dna_compact_rejects_wrong_mode_and_metadata() -> None:
 
 
 def test_reference_based_dna_compact_rejects_non_base64_characters() -> None:
-    encoded = encode_seqs_as_dna_compact_base64(["ACGT"], "ACGT")[0]
+    encoded = encode_dna_compact(["ACGT"], "ACGT")[0]
     with pytest.raises(ValidationError, match="base64"):
         model.Contig(
             seq=encoded + "!",
@@ -199,7 +207,7 @@ def test_reference_based_dna_compact_rejects_non_base64_characters() -> None:
 def test_reference_based_jdna_validates_metadata_and_decodes() -> None:
     reference = "ACGTURYS"
     sequence = "ACGTU"
-    encoded = encode_seqs_as_jdna_base64([sequence], reference)[0]
+    encoded = encode_jdna([sequence], reference)[0]
     contig = model.Contig(
         seq=encoded, seq_format=model.enum.SeqFormat.JDNA_REF_BASED_B64
     )
@@ -466,14 +474,14 @@ class TestModelBaseSeq:
     @pytest.mark.parametrize(
         ("seq_format", "expected_alphabet"),
         [
-            (model.enum.SeqFormat.STR_DNA_INCL_GAP, "acgt-n"),
-            (model.enum.SeqFormat.STR_DNA_INCL_GAP_GZB64, "acgt-n"),
+            (model.enum.SeqFormat.STR_DNA_INCL_GAP, "acgtn"),
+            (model.enum.SeqFormat.STR_DNA_INCL_GAP_GZB64, "acgtn"),
         ],
     )
     def test_gap_inclusive_sequence_validation(
         self, seq_format: model.enum.SeqFormat, expected_alphabet: str
     ) -> None:
-        """Test validation and hashing of gap-inclusive DNA representations."""
+        """Filter gaps before validating and hashing DNA representations."""
         sequence = "AT-GN"
         stored_sequence = (
             encode_ascii_as_gzip_base64(sequence)
@@ -482,15 +490,15 @@ class TestModelBaseSeq:
         )
         base_seq = model.BaseSeq(seq=stored_sequence, seq_format=seq_format)
 
-        assert base_seq.get_nucleotide_seq() == sequence.lower()
-        assert base_seq.length == len(sequence)
-        assert base_seq.id == self._compute_expected_hash(sequence)
+        assert base_seq.get_nucleotide_seq() == "atgn"
+        assert base_seq.length == 4
+        assert base_seq.id == self._compute_expected_hash("atgn")
         if seq_format == model.enum.SeqFormat.STR_DNA_INCL_GAP_GZB64:
             assert base_seq.seq != sequence.lower()
         else:
             assert set(base_seq.seq) <= set(expected_alphabet)
 
-        with pytest.raises(ValidationError, match="invalid characters"):
+        with pytest.raises(ValidationError, match="invalid .*characters"):
             invalid_sequence = (
                 encode_ascii_as_gzip_base64("AT-X")
                 if seq_format == model.enum.SeqFormat.STR_DNA_INCL_GAP_GZB64
@@ -518,9 +526,10 @@ class TestModelBaseSeq:
         )
 
         assert base_seq.seq != sequence.lower()
-        assert base_seq.get_nucleotide_seq() == sequence.lower()
-        assert base_seq.length == len(sequence)
-        assert base_seq.id == self._compute_expected_hash(sequence)
+        normalized = sequence.lower().replace("-", "")
+        assert base_seq.get_nucleotide_seq() == normalized
+        assert base_seq.length == len(normalized)
+        assert base_seq.id == self._compute_expected_hash(normalized)
 
     # def test_gzip_base64_rejects_malformed_storage(self) -> None:
     #     """Reject compressed sequence data that is not valid gzip+base64."""
@@ -543,13 +552,16 @@ class TestModelBaseSeq:
         """Encode a plain nucleotide string when compressed storage is requested."""
         base_seq = model.BaseSeq(seq=sequence, seq_format=seq_format)  # type: ignore[arg-type]
 
-        assert base_seq.seq == encode_ascii_as_gzip_base64(sequence.lower())
-        assert base_seq.get_nucleotide_seq() == sequence.lower()
+        normalized = sequence.lower().replace("-", "")
+        assert base_seq.seq == encode_ascii_as_gzip_base64(normalized)
+        assert base_seq.get_nucleotide_seq() == normalized
 
-    def test_gapless_dna_rejects_alignment_gap(self) -> None:
-        """Reject alignment gaps when the selected format is gapless DNA."""
-        with pytest.raises(ValidationError, match="invalid characters"):
-            model.BaseSeq(seq="AT-CG", seq_format=model.enum.SeqFormat.STR_DNA)
+    def test_gapless_dna_filters_alignment_gap(self) -> None:
+        """Remove alignment gaps in the plain gapless format as well."""
+        seq = model.BaseSeq(seq="AT-CG", seq_format=model.enum.SeqFormat.STR_DNA)
+        assert seq.seq == "atcg"
+        assert seq.length == 4
+        assert seq.id == self._compute_expected_hash("atcg")
 
 
 class TestQualityMixinQcReport:

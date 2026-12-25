@@ -9,11 +9,11 @@ import struct
 import zlib
 from uuid import UUID
 
-from gen_epix.util.seq_codec.base import BaseSeqCodec
-from gen_epix.util.seq_codec.seq_info import SeqInfo
+from gen_epix.biocodec.seq.base import SeqCodec
+from gen_epix.biocodec.seq.seq_info import SeqInfo
 
 
-class JdnaSeqCodec(BaseSeqCodec):
+class JdnaSeqCodec(SeqCodec):
     """Encapsulate independently framed, reference-based nucleotide compression.
 
     The encoder uses the on-demand indexing method described by Alves et al.

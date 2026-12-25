@@ -1,8 +1,8 @@
 """Expose shared APIs and the Gen-EpiX domain applications.
 
-Shared exports include FastApp, filtering, utility, ETL, configuration,
+Shared exports include codecs, FastApp, filtering, utility, ETL, configuration,
 exception, literal, and common-domain APIs: ``etl``, ``etl_model``, ``fastapp``,
-``filter``, ``util``, ``AppCfg``, ``AppComposer``, ``COMMONDB_DOMAIN``,
+``filter``, ``util``, ``biocodec``, ``AppCfg``, ``AppComposer``, ``COMMONDB_DOMAIN``,
 ``CommondbClient``, ``commondb_command``, ``commondb_enum``, ``commondb_model``,
 ``exc``, ``literal``, ``NULL_ID``, ``AppType``, and ``create_client``.
 
@@ -22,6 +22,7 @@ from gen_epix._lazy import LazyExport, exports_from, lazy_exports
 
 if TYPE_CHECKING:
     # pylint: disable=useless-import-alias
+    from gen_epix import biocodec as biocodec
     from gen_epix import etl as etl
     from gen_epix import fastapp as fastapp
     from gen_epix import filter as filter
@@ -74,6 +75,7 @@ if TYPE_CHECKING:
 
 # Runtime counterpart of the imports above: nothing is imported until accessed
 _EXPORTS: dict[str, LazyExport] = {
+    "biocodec": "gen_epix.biocodec",
     "etl": "gen_epix.etl",
     "fastapp": "gen_epix.fastapp",
     "filter": "gen_epix.filter",
@@ -161,6 +163,7 @@ __all__ = [
     "casedb_policy",
     "casedb_service",
     "casedb_services",
+    "biocodec",
     "commondb_command",
     "commondb_enum",
     "commondb_model",

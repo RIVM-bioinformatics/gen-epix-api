@@ -13,8 +13,7 @@ from typing import NamedTuple
 import pyinstrument
 import pytest
 
-from gen_epix.util.seq_codec.dna_compact import DnaCompactSeqCodec
-from gen_epix.util.seq_codec.jdna import JdnaSeqCodec
+from gen_epix.biocodec import DnaCompactSeqCodec, JdnaSeqCodec
 
 # pytestmark = pytest.mark.performance
 

@@ -343,7 +343,7 @@ class ConvertSeqFormatCommand(Command):
 
     Model validation:
         Sequence IDs must be unique. Both formats must be supported DNA formats.
-        Conversions between gapless and gap-inclusive formats are not supported.
+        Sequence content is normalized without gaps in every supported format.
         A target reference is required exactly for reference-based formats.
     """
 
@@ -371,7 +371,7 @@ class ConvertSeqFormatCommand(Command):
 
     @model_validator(mode="after")
     def _validate_formats(self) -> Self:
-        """Require a supported, same-family DNA representation conversion."""
+        """Require supported DNA formats and the appropriate target reference."""
         supported_formats = (
             enum.SeqFormatSet.REF_FREE.value | enum.SeqFormatSet.REF_BASED.value
         )
@@ -385,12 +385,6 @@ class ConvertSeqFormatCommand(Command):
         ):
             raise ValueError(
                 "to_ref_seq_id is required exactly for reference-based target formats"
-            )
-        if (self.from_format in enum.SeqFormatSet.SUPPORTS_GAPS.value) != (
-            self.to_format in enum.SeqFormatSet.SUPPORTS_GAPS.value
-        ):
-            raise ValueError(
-                "Conversions between gapless and gap-inclusive formats are not supported"
             )
         return self
 

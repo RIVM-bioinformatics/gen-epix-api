@@ -12,6 +12,7 @@ from uuid import UUID, uuid4
 
 import pytest
 
+from gen_epix.biocodec import DnaCompactSeqCodec
 from gen_epix.commondb.domain.enum import RoleSet, UploadAction
 from gen_epix.commondb.domain.literal import NULL_ID
 from gen_epix.commondb.domain.model import UploadResult, User
@@ -34,7 +35,6 @@ from gen_epix.seqdb.services.seq.upload_verify_batch import (
     _verify_protocol,
     _verify_sample_refdata,
 )
-from gen_epix.util.seq_codec import DnaCompactSeqCodec
 from test.util.mock_compat import Mock
 
 

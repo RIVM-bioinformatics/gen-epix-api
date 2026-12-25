@@ -61,17 +61,15 @@ def test_sample_ids_schema_description(command_class: type) -> None:
 @pytest.mark.parametrize(
     ("from_format", "to_format"),
     [
-        (SeqFormat.STR_DNA, SeqFormat.STR_DNA_INCL_GAP),
         (SeqFormat.HASH_ONLY, SeqFormat.STR_DNA),
         (SeqFormat.HASH_ONLY, SeqFormat.HASH_ONLY),
         (SeqFormat.STR_DNA, SeqFormat.NEXTCLADE),
-        (SeqFormat.DNA_COMPACT_B64, SeqFormat.STR_DNA_INCL_GAP),
     ],
 )
 def test_convert_seq_format_rejects_invalid_format_pairs(
     from_format: SeqFormat, to_format: SeqFormat
 ) -> None:
-    """Reject cross-family and non-DNA conversions at command level."""
+    """Reject non-DNA conversions at command level."""
     with pytest.raises(ValidationError):
         ConvertSeqFormatCommand(
             seq_ids=[uuid4()], from_format=from_format, to_format=to_format

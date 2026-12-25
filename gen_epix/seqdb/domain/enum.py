@@ -330,12 +330,10 @@ class SeqFormat(IntEnumWithJsonSchemaMixin, IntEnum):
 
     HASH_ONLY = 1  # Only the hash code of the sequence is known or stored
     STR_DNA = 2  # String of IUPAC DNA characters without gaps
-    STR_DNA_INCL_GAP = 3  # String of IUPAC DNA characters including gaps
+    STR_DNA_INCL_GAP = 3  # Legacy format identifier; gaps are removed
     NEXTCLADE = 4
     STR_DNA_GZB64 = 5  # Gzip+base64 string of IUPAC DNA characters without gaps
-    STR_DNA_INCL_GAP_GZB64 = (
-        6  # Gzip+base64 string of IUPAC DNA characters including gaps
-    )
+    STR_DNA_INCL_GAP_GZB64 = 6  # Legacy gzip+base64 format identifier; gaps are removed
     DNA_COMPACT_B64 = 7  # Base64-encoded reference-free DNA-COMPACT encoding
     DNA_COMPACT_REF_BASED_B64 = 8  # Base64-encoded reference-based DNA-COMPACT encoding
     JDNA_REF_BASED_B64 = 9  # Base64-encoded reference-based JDNA encoding
@@ -382,12 +380,7 @@ class SeqFormatSet(Enum):
             SeqFormat.DNA_COMPACT_REF_BASED_B64,
         }
     )
-    SUPPORTS_GAPS = frozenset(
-        {
-            SeqFormat.STR_DNA_INCL_GAP,
-            SeqFormat.STR_DNA_INCL_GAP_GZB64,
-        }
-    )
+    SUPPORTS_GAPS = frozenset()  # type: ignore[var-annotated]
 
 
 class SeqProfileFormat(IntEnumWithJsonSchemaMixin, IntEnum):

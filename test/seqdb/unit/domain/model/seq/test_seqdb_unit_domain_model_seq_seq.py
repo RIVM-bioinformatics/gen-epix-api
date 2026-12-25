@@ -5,7 +5,7 @@ import pytest
 
 from gen_epix.seqdb.domain import model
 from gen_epix.seqdb.domain.model.seq.seq import Seq
-from gen_epix.util import encode_seqs_as_dna_compact_base64
+from test.seqdb.seq_codec_test_support import encode_dna_compact
 
 
 def convert(ref_seq: str, **nextclade_fields: str | int) -> str:
@@ -17,7 +17,7 @@ def test_seq_get_ref_seq_ids_deduplicates_embedded_references() -> None:
     seqs = ["AAAA", "CCCC", "TTTT"]
     contigs = [
         model.Contig(
-            seq=encode_seqs_as_dna_compact_base64([seq], ref)[0],
+            seq=encode_dna_compact([seq], ref)[0],
             seq_format=model.enum.SeqFormat.DNA_COMPACT_REF_BASED_B64,
         )
         for seq, ref in zip(seqs, [references[0], references[0], references[1]])

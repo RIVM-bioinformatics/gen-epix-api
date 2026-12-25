@@ -6,7 +6,8 @@ from uuid import UUID
 
 import pytest
 
-from gen_epix.util.seq_codec import JdnaSeqCodec, jdna
+from gen_epix.biocodec import JdnaSeqCodec
+from gen_epix.biocodec.seq import jdna
 
 
 def make_frame(records: bytes, target: bytes, reference: bytes) -> bytes:
