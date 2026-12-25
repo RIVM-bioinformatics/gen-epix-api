@@ -9,10 +9,11 @@ from dataclasses import dataclass, field
 from typing import NamedTuple
 from uuid import UUID
 
+from gen_epix.util.seq_codec.base import BaseSeqCodec
 from gen_epix.util.seq_codec.seq_info import SeqInfo
 
 
-class DnaCompactSeqCodec:
+class DnaCompactSeqCodec(BaseSeqCodec):
     """Encapsulate the independent DNA-COMPACT-based codec.
 
     Its reference-free and reference-based list APIs use an independent,
@@ -221,9 +222,7 @@ class DnaCompactSeqCodec:
         return decoded_sequences
 
     @classmethod
-    def get_seq_info(
-        cls, encoded_seq: bytes, max_decoded_length: int | None = None
-    ) -> SeqInfo:
+    def get_seq_info(cls, encoded_seq: bytes) -> SeqInfo:
         """Inspect declared frame metadata without decoding its sequence.
 
         This checks the frame structure and checksum, but not the payload,
@@ -232,18 +231,17 @@ class DnaCompactSeqCodec:
 
         Args:
             encoded_seq: Complete versioned sequence frame.
-            max_decoded_length: Maximum declared decoded length, or None.
 
         Returns:
             Unverified metadata declared by the frame.
 
         Raises:
             TypeError: If the frame is not bytes.
-            ValueError: If the limit or frame is invalid.
+            ValueError: If the frame is invalid.
         """
         if not isinstance(encoded_seq, bytes):
             raise TypeError("Sequence frame must be bytes")
-        parsed = cls._inspect_frame(encoded_seq, max_decoded_length)
+        parsed = cls._inspect_frame(encoded_seq, None)
         ref_seq_id = (
             UUID(bytes=parsed.ref_seq_digest[:16])
             if parsed.mode == cls._REF_BASED

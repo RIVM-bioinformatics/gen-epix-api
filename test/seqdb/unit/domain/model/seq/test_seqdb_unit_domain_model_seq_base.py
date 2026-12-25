@@ -17,7 +17,12 @@ from gen_epix.seqdb.domain.model.seq.base import (
     decode_ascii_from_gzip_base64,
     encode_ascii_as_gzip_base64,
 )
-from gen_epix.util import DnaCompactSeqCodec, encode_seqs_as_dna_compact_base64
+from gen_epix.util import (
+    DnaCompactSeqCodec,
+    JdnaSeqCodec,
+    encode_seqs_as_dna_compact_base64,
+    encode_seqs_as_jdna_base64,
+)
 
 
 class _ContentMixinProbe(BaseModel, ContentMixin[model.enum.SeqFormat]):
@@ -125,6 +130,42 @@ def test_reference_based_dna_compact_defers_validation_until_decoding() -> None:
         contig.get_nucleotide_seq("ACGT")
 
 
+def test_sequence_format_codec_map_is_class_metadata() -> None:
+    codecs = model.BaseSeq.SEQ_FORMAT_CODEC_MAP
+    assert set(codecs) == set(model.enum.SeqFormat)
+    assert codecs[model.enum.SeqFormat.DNA_COMPACT_B64] is DnaCompactSeqCodec
+    assert codecs[model.enum.SeqFormat.DNA_COMPACT_REF_BASED_B64] is DnaCompactSeqCodec
+    assert codecs[model.enum.SeqFormat.JDNA_REF_BASED_B64] is JdnaSeqCodec
+    assert all(
+        codec is None
+        for seq_format, codec in codecs.items()
+        if seq_format
+        not in {
+            model.enum.SeqFormat.DNA_COMPACT_B64,
+            model.enum.SeqFormat.DNA_COMPACT_REF_BASED_B64,
+            model.enum.SeqFormat.JDNA_REF_BASED_B64,
+        }
+    )
+    assert "SEQ_FORMAT_CODEC_MAP" not in model.BaseSeq.model_fields
+    assert "SEQ_FORMAT_CODEC_MAP" not in model.Contig(seq="acgt").model_dump()
+
+
+def test_reference_metadata_uses_sequence_codec_map(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    seq_format = model.enum.SeqFormat.DNA_COMPACT_REF_BASED_B64
+    encoded = encode_seqs_as_jdna_base64(["ACGTA"], "ACGTACGT")[0]
+    monkeypatch.setitem(model.BaseSeq.SEQ_FORMAT_CODEC_MAP, seq_format, JdnaSeqCodec)
+
+    contig = model.Contig(seq=encoded, seq_format=seq_format)
+    assert contig.length == 5
+    assert contig.get_ref_seq_id() == model.BaseSeq.get_seq_hash("acgtacgt")
+
+    monkeypatch.setitem(model.BaseSeq.SEQ_FORMAT_CODEC_MAP, seq_format, None)
+    with pytest.raises(ValidationError, match="No sequence codec"):
+        model.Contig(seq=encoded, seq_format=seq_format)
+
+
 def test_reference_based_dna_compact_rejects_wrong_mode_and_metadata() -> None:
     plain = encode_seqs_as_dna_compact_base64(["ACGT"])[0]
     encoded = encode_seqs_as_dna_compact_base64(["ACGT"], "ACGT")[0]
@@ -153,6 +194,38 @@ def test_reference_based_dna_compact_rejects_non_base64_characters() -> None:
             seq=encoded + "!",
             seq_format=model.enum.SeqFormat.DNA_COMPACT_REF_BASED_B64,
         )
+
+
+def test_reference_based_jdna_validates_metadata_and_decodes() -> None:
+    reference = "ACGTURYS"
+    sequence = "ACGTU"
+    encoded = encode_seqs_as_jdna_base64([sequence], reference)[0]
+    contig = model.Contig(
+        seq=encoded, seq_format=model.enum.SeqFormat.JDNA_REF_BASED_B64
+    )
+    assert contig.get_ref_seq_id() == model.BaseSeq.get_seq_hash(reference.lower())
+    assert contig.id == model.BaseSeq.get_seq_hash(sequence.lower())
+    assert contig.length == len(sequence)
+    assert contig.get_nucleotide_seq(reference) == sequence.lower()
+    with pytest.raises(ValueError, match="[Rr]eference"):
+        contig.get_nucleotide_seq("acgt")
+    with pytest.raises(ValidationError):
+        model.Contig(
+            seq=encoded + "!", seq_format=model.enum.SeqFormat.JDNA_REF_BASED_B64
+        )
+    with pytest.raises(ValidationError):
+        model.Contig(
+            seq=encoded, seq_format=model.enum.SeqFormat.JDNA_REF_BASED_B64, length=3
+        )
+    frame = bytearray(JdnaSeqCodec.encode([sequence], reference)[0])
+    frame[22] ^= 1
+    frame[-32:] = hashlib.sha256(frame[:-32]).digest()
+    corrupted = model.Contig(
+        seq=base64.b64encode(frame).decode("ascii"),
+        seq_format=model.enum.SeqFormat.JDNA_REF_BASED_B64,
+    )
+    with pytest.raises(ValueError, match="digest"):
+        corrupted.get_nucleotide_seq(reference)
 
 
 def test_content_mixin_converts_and_serializes_format() -> None:

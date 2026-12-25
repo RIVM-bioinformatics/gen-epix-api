@@ -3,6 +3,7 @@
 import base64
 import hashlib
 import json
+import struct
 from itertools import product
 from typing import Any
 from uuid import UUID, uuid4
@@ -17,8 +18,10 @@ from gen_epix.fastapp.enum import CrudOperation
 from gen_epix.seqdb.domain import command, enum, model
 from gen_epix.util import (
     DnaCompactSeqCodec,
+    JdnaSeqCodec,
     encode_ascii_as_gzip_base64,
     encode_seqs_as_dna_compact_base64,
+    encode_seqs_as_jdna_base64,
 )
 from test.seqdb.integration.upload_samples.ref_data import (
     SeqUploadRefData,
@@ -187,6 +190,7 @@ def test_reference_based_upload_conversion_and_fasta(
     root_seq = "".join("acgt"[int(char, 16) % 4] for char in suffix)
     nested_seq = root_seq + "u"
     target_seq = nested_seq + "n"
+    targets = [target_seq, "u" + target_seq]
     taxon: model.Taxon = env.app.handle(
         command.TaxonCrudCommand(
             user=user,
@@ -220,9 +224,9 @@ def test_reference_based_upload_conversion_and_fasta(
                 name=f"nested_{suffix}",
                 taxon_id=taxon.id,
                 seq=base64.b64encode(
-                    DnaCompactSeqCodec.encode([nested_seq], root_seq)[0]
+                    JdnaSeqCodec.encode([nested_seq], root_seq)[0]
                 ).decode("ascii"),
-                seq_format=enum.SeqFormat.DNA_COMPACT_REF_BASED_B64,
+                seq_format=enum.SeqFormat.JDNA_REF_BASED_B64,
             ),
         )
     )
@@ -230,7 +234,7 @@ def test_reference_based_upload_conversion_and_fasta(
     assert nested.id is not None
     env.create_organization(user, "org91")
     org_user = env.invite_and_register_user(user, "org_user91_1")
-    frame = DnaCompactSeqCodec.encode([target_seq], nested_seq)[0]
+    frames = JdnaSeqCodec.encode(targets, nested_seq)
     sample = create_sample_for_upload(ref_data)
     sample.seqs = [
         model.SeqForUpload(
@@ -238,8 +242,9 @@ def test_reference_based_upload_conversion_and_fasta(
             contigs=[
                 model.Contig(
                     seq=base64.b64encode(frame).decode("ascii"),
-                    seq_format=enum.SeqFormat.DNA_COMPACT_REF_BASED_B64,
+                    seq_format=enum.SeqFormat.JDNA_REF_BASED_B64,
                 )
+                for frame in frames
             ],
         )
     ]
@@ -249,19 +254,40 @@ def test_reference_based_upload_conversion_and_fasta(
     assert result.samples[0].seqs
     seq_id = result.samples[0].seqs[0].id
     assert seq_id is not None
-    fasta = env.app.handle(
-        command.RetrieveSeqFastaCommand(user=user, seq_ids=[seq_id], wrap=0)
-    )
-    assert "".join(fasta).endswith(target_seq + "\n")
+
+    def verify(reference_id: UUID | None, reference: str | None) -> None:
+        stored: model.Seq = env.app.handle(
+            command.SeqCrudCommand(
+                user=user, operation=CrudOperation.READ_ONE, obj_ids=seq_id
+            )
+        )
+        assert [
+            contig.get_nucleotide_seq(reference) for contig in stored.contigs
+        ] == targets
+        assert [contig.length for contig in stored.contigs] == list(map(len, targets))
+        assert [contig.id for contig in stored.contigs] == [
+            model.BaseSeq.get_seq_hash(sequence) for sequence in targets
+        ]
+        assert [contig.get_ref_seq_id() for contig in stored.contigs] == [
+            reference_id for _ in targets
+        ]
+        fasta = env.app.handle(
+            command.RetrieveSeqFastaCommand(user=user, seq_ids=[seq_id], wrap=0)
+        )
+        assert [
+            line for line in "".join(fasta).splitlines() if not line.startswith(">")
+        ] == targets
+
+    verify(nested.id, nested_seq)
 
     for source, target, reference_id in [
         (
-            enum.SeqFormat.DNA_COMPACT_REF_BASED_B64,
-            enum.SeqFormat.DNA_COMPACT_REF_BASED_B64,
+            enum.SeqFormat.JDNA_REF_BASED_B64,
+            enum.SeqFormat.JDNA_REF_BASED_B64,
             root.id,
         ),
-        (enum.SeqFormat.DNA_COMPACT_REF_BASED_B64, enum.SeqFormat.STR_DNA, None),
-        (enum.SeqFormat.STR_DNA, enum.SeqFormat.DNA_COMPACT_REF_BASED_B64, nested.id),
+        (enum.SeqFormat.JDNA_REF_BASED_B64, enum.SeqFormat.STR_DNA, None),
+        (enum.SeqFormat.STR_DNA, enum.SeqFormat.JDNA_REF_BASED_B64, nested.id),
     ]:
         convert_cmd = command.ConvertSeqFormatCommand(
             user=user,
@@ -281,16 +307,21 @@ def test_reference_based_upload_conversion_and_fasta(
             assert response.json() == [str(seq_id)]
         else:
             assert env.app.handle(convert_cmd) == [seq_id]
-        fasta = env.app.handle(
-            command.RetrieveSeqFastaCommand(user=user, seq_ids=[seq_id], wrap=0)
+        verify(
+            reference_id,
+            root_seq
+            if reference_id == root.id
+            else nested_seq
+            if reference_id
+            else None,
         )
-        assert "".join(fasta).endswith(target_seq + "\n")
 
     # A structurally valid frame may still lie about the decoded digest.
-    tampered = bytearray(frame)
-    tampered[DnaCompactSeqCodec._HEADER.size - 64] ^= 1
+    tampered = bytearray(frames[0])
+    tampered[struct.calcsize(">4sBBQQ")] ^= 1
     tampered[-32:] = hashlib.sha256(tampered[:-32]).digest()
-    missing_frame = DnaCompactSeqCodec.encode([target_seq], root_seq + "nnn")[0]
+    JdnaSeqCodec.get_seq_info(bytes(tampered))
+    missing_frame = JdnaSeqCodec.encode([target_seq], root_seq + "nnn")[0]
     for bad_frame in (tampered, missing_frame):
         bad_sample = create_sample_for_upload(ref_data)
         bad_sample.seqs = [
@@ -299,7 +330,7 @@ def test_reference_based_upload_conversion_and_fasta(
                 contigs=[
                     model.Contig(
                         seq=base64.b64encode(bad_frame).decode("ascii"),
-                        seq_format=enum.SeqFormat.DNA_COMPACT_REF_BASED_B64,
+                        seq_format=enum.SeqFormat.JDNA_REF_BASED_B64,
                     )
                 ],
             )
@@ -375,6 +406,8 @@ def _iupac_seq_uploads(
                     "a" if seq_format in enum.SeqFormatSet.REF_BASED.value else None
                 ),
             )
+        elif seq_format == enum.SeqFormat.JDNA_REF_BASED_B64:
+            encoded = encode_seqs_as_jdna_base64(pairs, ref_seq="a")
         else:
             raise AssertionError(f"Unhandled sequence format: {seq_format}")
         uploads.append(

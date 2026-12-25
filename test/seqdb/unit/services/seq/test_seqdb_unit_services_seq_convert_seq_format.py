@@ -175,7 +175,13 @@ def test_convert_seq_format_empty_ids_no_op() -> None:
     assert repository.uow_instance.commits == 0
 
 
-def test_convert_seq_format_references_and_reencoding() -> None:
+@pytest.mark.parametrize(
+    "ref_format",
+    [enum.SeqFormat.DNA_COMPACT_REF_BASED_B64, enum.SeqFormat.JDNA_REF_BASED_B64],
+)
+def test_convert_seq_format_references_and_reencoding(
+    ref_format: enum.SeqFormat,
+) -> None:
     seq = create_seq("ACGTURYN", enum.SeqFormat.STR_DNA)
     assert seq.id is not None
     repository = SequenceRepository([seq])
@@ -189,13 +195,9 @@ def test_convert_seq_format_references_and_reencoding() -> None:
     )
 
     for source, target, target_ref in [
-        (enum.SeqFormat.STR_DNA, enum.SeqFormat.DNA_COMPACT_REF_BASED_B64, first_id),
-        (
-            enum.SeqFormat.DNA_COMPACT_REF_BASED_B64,
-            enum.SeqFormat.DNA_COMPACT_REF_BASED_B64,
-            second_id,
-        ),
-        (enum.SeqFormat.DNA_COMPACT_REF_BASED_B64, enum.SeqFormat.STR_DNA, None),
+        (enum.SeqFormat.STR_DNA, ref_format, first_id),
+        (ref_format, ref_format, second_id),
+        (ref_format, enum.SeqFormat.STR_DNA, None),
     ]:
         cmd = command.ConvertSeqFormatCommand(
             seq_ids=[seq.id],

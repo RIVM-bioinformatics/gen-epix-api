@@ -338,6 +338,7 @@ class SeqFormat(IntEnumWithJsonSchemaMixin, IntEnum):
     )
     DNA_COMPACT_B64 = 7  # Base64-encoded reference-free DNA-COMPACT encoding
     DNA_COMPACT_REF_BASED_B64 = 8  # Base64-encoded reference-based DNA-COMPACT encoding
+    JDNA_REF_BASED_B64 = 9  # Base64-encoded reference-based JDNA encoding
 
 
 class SeqFormatSet(Enum):
@@ -366,7 +367,9 @@ class SeqFormatSet(Enum):
             SeqFormat.DNA_COMPACT_B64,
         }
     )
-    REF_BASED = frozenset({SeqFormat.DNA_COMPACT_REF_BASED_B64})
+    REF_BASED = frozenset(
+        {SeqFormat.DNA_COMPACT_REF_BASED_B64, SeqFormat.JDNA_REF_BASED_B64}
+    )
     GZIP_BASE64 = frozenset(
         {
             SeqFormat.STR_DNA_GZB64,

@@ -6,7 +6,7 @@ from gen_epix.fastapp.enum import CrudOperation
 from gen_epix.seqdb.domain import command, enum, model
 from gen_epix.seqdb.domain.model.seq.base import encode_ascii_as_gzip_base64
 from gen_epix.seqdb.domain.service import BaseSeqService
-from gen_epix.util import encode_seqs_as_dna_compact_base64
+from gen_epix.util import encode_seqs_as_dna_compact_base64, encode_seqs_as_jdna_base64
 
 
 def seq_service_convert_seq_format(
@@ -69,6 +69,11 @@ def seq_service_convert_seq_format(
                             if cmd.to_ref_seq_id is not None
                             else None
                         ),
+                    )[0]
+                elif cmd.to_format == enum.SeqFormat.JDNA_REF_BASED_B64:
+                    assert cmd.to_ref_seq_id is not None
+                    encoded_seq = encode_seqs_as_jdna_base64(
+                        [nucleotide_seq], references[cmd.to_ref_seq_id]
                     )[0]
                 else:
                     raise ValueError(

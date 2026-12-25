@@ -134,7 +134,7 @@ def test_reference_digest_stores_uuid_of_normalized_reference(reference):
 @pytest.mark.parametrize("reference", [None, "", "ACGTURYSWKMBDHVN"])
 def test_get_seq_info_returns_declared_ids_without_reference(reference):
     frame = DnaCompactSeqCodec.encode(["ACGTU"], reference)[0]
-    info = DnaCompactSeqCodec.get_seq_info(frame, 5)
+    info = DnaCompactSeqCodec.get_seq_info(frame)
 
     assert info.length == 5
     assert info.seq_hash == str_to_uuid("acgtu")
@@ -155,14 +155,10 @@ def test_get_seq_info_does_not_claim_to_validate_payload():
         DnaCompactSeqCodec._decode_payload(b"invalid", 4, b"acgt")
 
 
-def test_get_seq_info_rejects_bad_type_limit_and_checksum():
+def test_get_seq_info_rejects_bad_type_and_checksum():
     frame = DnaCompactSeqCodec.encode(["acgt"])[0]
     with pytest.raises(TypeError, match="bytes"):
         DnaCompactSeqCodec.get_seq_info(bytearray(frame))
-    with pytest.raises(ValueError, match="non-negative integer"):
-        DnaCompactSeqCodec.get_seq_info(frame, max_decoded_length=True)
-    with pytest.raises(ValueError, match="exceeds"):
-        DnaCompactSeqCodec.get_seq_info(frame, max_decoded_length=3)
     corrupted = bytearray(frame)
     corrupted[-1] ^= 1
     with pytest.raises(ValueError, match="checksum"):

@@ -26,7 +26,7 @@ from uuid import UUID
 import ulid
 from pydantic import BaseModel, Field
 
-from gen_epix.util.seq_codec import DnaCompactSeqCodec
+from gen_epix.util.seq_codec import DnaCompactSeqCodec, JdnaSeqCodec
 
 
 def generate_ulid() -> uuid.UUID:
@@ -491,3 +491,53 @@ def decode_dna_compact_base64_seqs(
         ref_seq=ref_seq,
         max_decoded_length=max_decoded_length,
     )
+
+
+def encode_seqs_as_jdna_base64(
+    seqs: list[str], ref_seq: str | None = None
+) -> list[str]:
+    """Encode sequences against a required reference as base64 JDNA frames.
+
+    Args:
+        seqs: Sequences to encode.
+        ref_seq: Reference sequence, which may be empty but not absent.
+
+    Returns:
+        Base64-encoded independent frames.
+
+    Raises:
+        TypeError: If an input has an invalid type.
+        ValueError: If the reference is absent or a sequence is invalid.
+    """
+    return [
+        base64.b64encode(frame).decode("ascii")
+        for frame in JdnaSeqCodec.encode(seqs, ref_seq=ref_seq)
+    ]
+
+
+def decode_jdna_base64_seqs(
+    compressed_seqs: list[str],
+    ref_seq: str | None = None,
+    max_decoded_length: int | None = None,
+) -> list[str]:
+    """Decode base64 JDNA frames against their required reference.
+
+    Args:
+        compressed_seqs: Base64-encoded frames.
+        ref_seq: Reference sequence, which may be empty but not absent.
+        max_decoded_length: Optional maximum decoded size per frame.
+
+    Returns:
+        Normalized sequences.
+
+    Raises:
+        TypeError: If an input has an invalid type.
+        ValueError: If the base64 data, reference, limit or frame is invalid.
+    """
+    if not isinstance(compressed_seqs, list):
+        raise TypeError("Compressed sequences must be a list")
+    try:
+        frames = [base64.b64decode(frame, validate=True) for frame in compressed_seqs]
+    except (ValueError, UnicodeEncodeError, binascii.Error) as error:
+        raise ValueError("Invalid base64-encoded JDNA frame") from error
+    return JdnaSeqCodec.decode(frames, ref_seq, max_decoded_length)

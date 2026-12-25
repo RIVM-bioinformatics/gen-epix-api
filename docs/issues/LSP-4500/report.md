@@ -2,41 +2,31 @@
 
 ## Status
 
-Implementation is in progress. The `DnaCompactSeqCodec` class contains
-framing, first-pass matching, contextual modelling, arithmetic coding, payload
-serialization and the public codec API. Seqdb supports reference-free
-base64-encoded `DNA_COMPACT_B64` contigs, FASTA retrieval and reference-free
-format conversion. Reference-based integration is implemented: each
-`DNA_COMPACT_REF_BASED_B64` contig embeds its reference ID; lookup resolves chained
-references, and upload validates decoded content before persistence.
-DNA-COMPACT was selected for
-both modes; the user requested Python-only
-implementation, with a possible later Rust port, and asked to review and
-commit each step themselves.
+As of 2026-12-25, implementation is in progress. DNA-COMPACT and its
+SeqDB integration are committed on the work branch; JDNA and the shared
+codec interface are in the working tree and not yet committed.
+`DnaCompactSeqCodec` implements reference-free and reference-based frames;
+`JdnaSeqCodec` implements a second, reference-based format. SeqDB supports
+base64-encoded contigs in all three modes, reference lookup, FASTA retrieval
+and format conversion. Reference-dependent upload validation decodes content
+before persistence. The user requested a Python-only implementation, with a
+possible later Rust port, and reviews and commits each step.
 
-The reference-based increment has focused DICT and SQLite coverage, including
+The earlier DNA-COMPACT reference-based increment had DICT and SQLite coverage, including
 non-admin upload, chained references, missing references, forged digests, FASTA,
-and conversion via HTTP. The curated non-E2E suite passed with 8,634 tests and
-183 skips. Authorization remains in the existing command policy phases; no
-policy permissions were added. The isolated client-only installation and import
-check passed; SQL Server parity remains unverified.
+and conversion via HTTP. Its curated non-E2E suite passed with 8,634 tests and
+183 skips. Authorization remains in the existing command policy phases. SQL
+Server parity and cross-platform decoding remain unverified.
 
-The benchmark dataset generator creates one 5,000,000-base reference and lazily
-generates 30 derived sequences using `random.Random` seeds 4500 and 4501.
-Mutations are made at distinct retained reference positions; deletions do not
-overlap; and insertions are at distinct retained positions. Each sequence is
-split into 100 contigs using integer geometric weights with ratio 0.94. A
-full-scale test independently reconstructs each sequence from the recorded
-events and verifies the requested counts and lengths. Reproducibility is tied to
-the recorded Python runtime and generator implementation, not guaranteed across
-all future Python versions. Two performance-marked tests encode and decode
-every contig in reference-free and reference-based modes, using the original
-generated sequence as reference. Run both in one pytest process without xdist
-to produce a timestamped Pyinstrument HTML profile in the repository's
-git-ignored `tmp` directory; the test functions distinguish the modes in its
-call tree. A run in which either test does not complete writes a `.partial`
-report instead. Benchmark measurements, the baseline comparison, the
-statistical HTML report and optimization remain outstanding.
+The [SeqCodec benchmark](../../../test/util/performance/test_util_performance_seq_codec.py)
+currently uses a 1,000,000-base reference, five generated sequences and ten
+contigs per sequence; the original 5,000,000-base, 30-sequence settings remain
+commented out. Its two DNA-COMPACT cases are explicitly skipped, and the
+module-level performance marker is commented out. As a result, marker-based
+selection and curated-suite exclusion cannot be assumed. The JDNA cases report
+timings, frame and base64 sizes, compression percentage, memory and index
+costs; profiling produces a timestamped HTML report. The requested full
+benchmark comparison and final optimization remain outstanding.
 
 The sequence API uses the refactored codec method and helper names. Validation
 retains compressed frames, derives omitted sequence IDs, and rejects malformed
@@ -44,9 +34,43 @@ base64 and unsupported conversion formats.
 
 The [implementation plan](plan.md) and [issue record](../LSP-4500.md) contain
 the requested scope. The user-supplied [DNA-COMPACT paper](DNA-COMPACT.pdf) is
-the sole implementation source. The user subsequently chose the
+the source for the independent DNA-COMPACT implementation; JDNA is based on
+the [JDNA paper](JDNA.pdf). The user subsequently chose the
 `DnaCompactSeqCodec` name. The decisions below supersede conflicting class-name,
 source-port and compatibility gates in the issue record.
+
+## Shared codec and JDNA changes
+
+`BaseSeqCodec` in [base.py](../../../gen_epix/util/seq_codec/base.py) defines
+the common class-method interface. Both codecs provide `encode`, `decode`,
+`get_seq_info` and `get_ref_seq_id`; the decoded-length limit is a `decode`
+argument, not a `get_seq_info` argument. Metadata inspection checks framing
+without verifying decoded content. JDNA requires a reference, including for
+empty target lists; an empty reference is distinct from a missing one.
+
+`BaseSeq.SEQ_FORMAT_CODEC_MAP` in [base.py](../../../gen_epix/seqdb/domain/model/seq/base.py)
+maps each sequence format to a codec class or `None`, and dispatches
+reference-based frame inspection. `JDNA_REF_BASED_B64` is a reference-based
+format. JDNA base64 helpers, conversion, upload and FASTA paths reuse the
+existing per-contig reference lifecycle, including chained references and
+cycle detection. The utility module was reorganized into `gen_epix.util`,
+with general helpers and codecs re-exported from the package.
+
+JDNA uses a Gen-EpiX-specific versioned frame rather than the original JDNA
+file format. It preserves normalized IUPAC symbols and `u`, uses GZIP-packed
+records, and checks reference and decoded-sequence digests. Its encoder adds
+lazy sparse relocation, exact circular placement, reverse-complement copies,
+large-indel resynchronization and partial cost-based record selection.
+Checksums and digests do not authenticate the frame. The detailed frame
+contract, historical measurements and outstanding adaptive stages are in the
+[JDNA plan](plan.md#jdna-reference-based-sequence-compression).
+
+On 2026-12-24, focused JDNA tests passed 80 cases with 98% statement coverage.
+In a controlled 15-case comparison, the pre- and post-class-refactor encoders
+produced identical frames and each decoded the other's output. The cost-based
+stage is not complete: record coalescing and its performance gate remain to be
+validated; divergence handling, minimizers and the post-adaptive optimization
+cycle remain open. See the plan for workload sizes and timing variability.
 
 ## Context-model profiling: 10,000-base reference
 
@@ -260,8 +284,9 @@ distance to the current target position, then by lower source position, then
 by forward orientation. The window size, threshold and tie-breaking are
 independent implementation choices rather than claims about the original
 tool. Their serialized representation is specified below.
-The reference search scans the full reference and has not been benchmarked;
-its performance and any reusable index remain to be evaluated.
+The reference search scans the full reference. Reduced-workload timings are
+recorded above; full-scale performance and any reusable index remain to be
+evaluated.
 
 ### Binary arithmetic coding
 
@@ -352,10 +377,10 @@ choices because the paper does not define a complete serialized bitstream.
 
 ### Public codec interface
 
-`compress` accepts a list of strings, an optional reference string and an
-opt-in `filter_gaps` flag. It returns one frame per input sequence in the same
-order. `decompress` accepts the frame list, the optional reference and a
-optional `max_decoded_length` limit applied separately to each contig; it
+`DnaCompactSeqCodec.encode` accepts a list of strings, an optional reference
+string and an opt-in `filter_gaps` flag. It returns one frame per input sequence
+in the same order. `decode` accepts the frame list, the optional reference and
+an optional `max_decoded_length` limit applied separately to each contig; it
 returns the corresponding lowercase strings. The default `None` applies no
 limit and may allow excessive resource use for untrusted frames; supply a
 finite limit when decoding them. This user decision supersedes the earlier
