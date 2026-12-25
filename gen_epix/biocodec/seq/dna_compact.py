@@ -10,6 +10,7 @@ from typing import NamedTuple
 from uuid import UUID
 
 from gen_epix.biocodec.seq.base import SeqCodec
+from gen_epix.biocodec.seq.enum import CodecId
 from gen_epix.biocodec.seq.seq_info import SeqInfo
 
 
@@ -242,16 +243,43 @@ class DnaCompactSeqCodec(SeqCodec):
         if not isinstance(encoded_seq, bytes):
             raise TypeError("Sequence frame must be bytes")
         parsed = cls._inspect_frame(encoded_seq, None)
-        ref_seq_id = (
-            UUID(bytes=parsed.ref_seq_digest[:16])
-            if parsed.mode == cls._REF_BASED
-            else None
+        ref_seq_hash = (
+            parsed.ref_seq_digest[:16] if parsed.mode == cls._REF_BASED else None
         )
         return SeqInfo(
-            length=parsed.decoded_length,
-            seq_hash=UUID(bytes=parsed.decoded_digest[:16]),
-            ref_seq_id=ref_seq_id,
+            codec_id=CodecId.DNA_COMPACT,
+            codec_version=1,
+            encoded_size=len(encoded_seq),
+            decoded_size=parsed.decoded_length,
+            shape=(parsed.decoded_length,),
+            is_lossless=True,
+            content_hash=parsed.decoded_digest[:16],
+            checksum=encoded_seq[-cls._CHECKSUM_SIZE :],
+            dependencies=() if ref_seq_hash is None else (ref_seq_hash,),
+            block_count=1,
+            has_index=False,
+            ref_based=parsed.mode == cls._REF_BASED,
+            ref_seq_hash=ref_seq_hash,
         )
+
+    @staticmethod
+    def get_info(encoded_seq: bytes, decode: bool = False) -> SeqInfo:
+        """Inspect declared frame metadata without decoding the sequence.
+
+        Args:
+            encoded_seq: Complete DNA-COMPACT frame.
+            decode: Accepted for interface consistency; metadata is in the frame.
+
+        Returns:
+            Unverified metadata declared by the structurally checked frame.
+
+        Raises:
+            TypeError: If the frame or decode flag has an invalid type.
+            ValueError: If the frame is malformed.
+        """
+        if not isinstance(decode, bool):
+            raise TypeError("decode must be a boolean")
+        return DnaCompactSeqCodec.get_seq_info(encoded_seq)
 
     @classmethod
     def get_ref_seq_id(cls, encoded_seq: bytes) -> UUID | None:

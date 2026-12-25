@@ -261,6 +261,8 @@ class BaseSeq(Model):
                 raise ValueError(
                     "Reference-based DNA-COMPACT frame requires a reference"
                 )
+            if seq_info.length is None or seq_info.seq_hash is None:
+                raise ValueError("Reference-based frame is missing sequence metadata")
             computed_length = seq_info.length
             computed_seq_hash = seq_info.seq_hash
         elif self.seq_format == enum.SeqFormat.NEXTCLADE:

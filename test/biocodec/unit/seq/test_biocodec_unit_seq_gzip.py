@@ -23,6 +23,24 @@ def test_round_trip_and_metadata() -> None:
     assert gzip.decompress(frames[2]) == b"ac"
 
 
+def test_legacy_info_is_lazy_and_can_compute_canonical_content() -> None:
+    frame = gzip.compress(b"A-CGT", mtime=0)
+    lazy = GzipSeqCodec.get_info(frame)
+    assert lazy.decoded_size is None
+    assert lazy.content_hash is None
+    decoded = GzipSeqCodec.get_info(frame, decode=True)
+    assert decoded.decoded_size == 4
+    assert decoded.content_hash == hashlib.sha256(b"acgt").digest()[:16]
+    assert decoded.ref_based is False
+
+
+def test_legacy_info_rejects_truncated_optional_header() -> None:
+    frame = bytearray(gzip.compress(b"acgt", mtime=0))
+    frame[3] |= 4
+    with pytest.raises(ValueError, match="extra field"):
+        GzipSeqCodec.get_info(bytes(frame))
+
+
 def test_decode_accepts_external_gzip_and_filters_gaps() -> None:
     frame = gzip.compress(b"A-C") + gzip.compress(b"GT-U")
     assert GzipSeqCodec.decode([frame], max_decoded_length=5) == ["acgtu"]
@@ -32,13 +50,39 @@ def test_decode_accepts_external_gzip_and_filters_gaps() -> None:
 
 
 def test_normalize_preserves_canonical_gzip_and_rewrites_other_content() -> None:
-    canonical = gzip.compress(b"acgt", compresslevel=1, mtime=123)
+    canonical = gzip.compress(b"acgt", compresslevel=1, mtime=0)
     assert GzipSeqCodec.normalize_frame(canonical) == ("acgt", canonical)
     sequence, frame = GzipSeqCodec.normalize_frame(gzip.compress(b"A-CGT"))
     assert sequence == "acgt"
     assert gzip.decompress(frame) == b"acgt"
     with pytest.raises(ValueError, match="non-negative"):
         GzipSeqCodec.normalize_frame(canonical, -1)
+
+
+@pytest.mark.parametrize(
+    "filename,mtime", [("", 123), ("sample.fa", 0), ("sample.fa", 123)]
+)
+def test_normalize_clears_filename_and_timestamp(filename: str, mtime: int) -> None:
+    import io
+
+    buffer = io.BytesIO()
+    with gzip.GzipFile(
+        filename=filename, mode="wb", fileobj=buffer, mtime=mtime
+    ) as stream:
+        stream.write(b"acgt")
+    frame = gzip.compress(b"a", mtime=0) + buffer.getvalue()
+    sequence, normalized = GzipSeqCodec.normalize_frame(frame)
+    assert sequence == "aacgt"
+    assert normalized[:2] == b"\x1f\x8b"
+    assert normalized[3] & 8 == 0
+    assert normalized[4:8] == bytes(4)
+    assert gzip.decompress(normalized) == b"aacgt"
+    assert GzipSeqCodec.normalize_frame(normalized) == (sequence, normalized)
+
+
+def test_normalize_accepts_padding_between_canonical_members() -> None:
+    frame = gzip.compress(b"a", mtime=0) + b"\0\0" + gzip.compress(b"c", mtime=0)
+    assert GzipSeqCodec.normalize_frame(frame) == ("ac", frame)
 
 
 @pytest.mark.parametrize("sequence", ["A-C", "ACX", "é"])

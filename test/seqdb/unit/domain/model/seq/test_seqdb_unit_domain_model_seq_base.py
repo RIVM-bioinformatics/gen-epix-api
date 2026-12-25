@@ -60,7 +60,7 @@ def test_decode_rejects_invalid_deflate_data() -> None:
 
 
 def test_gzip_model_preserves_canonical_frame() -> None:
-    frame = gzip.compress(b"acgt", compresslevel=1, mtime=123)
+    frame = gzip.compress(b"acgt", compresslevel=1, mtime=0)
     encoded = base64.b64encode(frame).decode("ascii")
     contig = model.BaseSeq(seq=encoded, seq_format=model.enum.SeqFormat.STR_DNA_GZB64)
     assert contig.seq == encoded

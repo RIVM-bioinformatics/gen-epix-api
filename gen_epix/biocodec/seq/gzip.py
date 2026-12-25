@@ -4,9 +4,9 @@ import gzip
 import hashlib
 import io
 import zlib
-from uuid import UUID
 
 from gen_epix.biocodec.seq.base import SeqCodec
+from gen_epix.biocodec.seq.enum import CodecId
 from gen_epix.biocodec.seq.seq_info import SeqInfo
 
 
@@ -129,14 +129,15 @@ class GzipSeqCodec(SeqCodec):
     def normalize_frame(
         cls, frame: bytes, max_decoded_length: int | None = None
     ) -> tuple[str, bytes]:
-        """Return normalized content and preserve the frame when already canonical.
+        """Return normalized content and preserve an already canonical frame.
 
         Args:
             frame: Gzip stream containing a nucleotide sequence.
             max_decoded_length: Maximum normalized length, or None.
 
         Returns:
-            The normalized sequence and a gzip frame containing that sequence.
+            The normalized sequence and a gzip frame containing that sequence,
+            without original filenames or timestamps in any member.
 
         Raises:
             TypeError: If the frame is not bytes.
@@ -149,12 +150,98 @@ class GzipSeqCodec(SeqCodec):
         ):
             raise ValueError("Maximum decoded length must be a non-negative integer")
         sequence, changed = cls._decode_frame(frame, max_decoded_length)
+        changed = changed or not cls._has_canonical_headers(frame)
         return sequence, cls.encode([sequence])[0] if changed else frame
+
+    @staticmethod
+    def _has_canonical_headers(frame: bytes) -> bool:
+        """Check metadata on all members of an already validated gzip stream."""
+        remaining = frame
+        while remaining:
+            remaining = remaining.lstrip(b"\0")
+            if not remaining:
+                return True
+            if remaining[3] & 8 or remaining[4:8] != bytes(4):
+                return False
+            decoder = zlib.decompressobj(wbits=31)
+            pending = remaining
+            while not decoder.eof:
+                decoder.decompress(pending, max_length=65536)
+                pending = decoder.unconsumed_tail
+                if not decoder.eof and not pending:
+                    raise ValueError("Incomplete gzip member")
+            remaining = decoder.unused_data
+        return True
 
     @classmethod
     def get_seq_info(cls, encoded_seq: bytes) -> SeqInfo:
         """Decompress a frame and calculate its normalized length and hash."""
         sequence = cls.decode([encoded_seq])[0].encode("ascii")
         return SeqInfo(
-            len(sequence), UUID(bytes=hashlib.sha256(sequence).digest()[:16]), None
+            codec_id=CodecId.GZIP,
+            encoded_size=len(encoded_seq),
+            decoded_size=len(sequence),
+            shape=(len(sequence),),
+            is_lossless=True,
+            content_hash=hashlib.sha256(sequence).digest()[:16],
+            ref_based=False,
+            dependencies=(),
         )
+
+    @staticmethod
+    def get_info(encoded_seq: bytes, decode: bool = False) -> SeqInfo:
+        """Inspect gzip metadata, optionally decoding to compute content identity.
+
+        Args:
+            encoded_seq: A gzip sequence frame.
+            decode: Whether to reconstruct legacy content to obtain its identity.
+
+        Returns:
+            Unverified metadata; content properties are unknown without decoding.
+
+        Raises:
+            TypeError: If the frame or decode flag has an invalid type.
+            ValueError: If the header or requested decoded content is invalid.
+        """
+        if not isinstance(encoded_seq, bytes):
+            raise TypeError("Sequence frame must be bytes")
+        if not isinstance(decode, bool):
+            raise TypeError("decode must be a boolean")
+        GzipSeqCodec._validate_header(encoded_seq)
+        if decode:
+            return GzipSeqCodec.get_seq_info(encoded_seq)
+        return SeqInfo(
+            codec_id=CodecId.GZIP,
+            encoded_size=len(encoded_seq),
+            is_lossless=True,
+            dependencies=(),
+            ref_based=False,
+        )
+
+    @staticmethod
+    def _validate_header(frame: bytes) -> None:
+        """Validate a gzip member header without inflating its payload."""
+        if len(frame) < 18 or frame[:3] != b"\x1f\x8b\x08" or frame[3] & 0xE0:
+            raise ValueError("Invalid gzip sequence header")
+        flags = frame[3]
+        position = 10
+        trailer_start = len(frame) - 8
+        if flags & 4:
+            if position + 2 > trailer_start:
+                raise ValueError("Truncated gzip extra field")
+            length = int.from_bytes(frame[position : position + 2], "little")
+            position += 2 + length
+            if position > trailer_start:
+                raise ValueError("Truncated gzip extra field")
+        for flag in (8, 16):
+            if flags & flag:
+                terminator = frame.find(b"\0", position, trailer_start)
+                if terminator < 0:
+                    raise ValueError("Unterminated gzip header field")
+                position = terminator + 1
+        if flags & 2:
+            if position + 2 > trailer_start:
+                raise ValueError("Truncated gzip header checksum")
+            expected = int.from_bytes(frame[position : position + 2], "little")
+            if zlib.crc32(frame[:position]) & 0xFFFF != expected:
+                raise ValueError("Invalid gzip header checksum")

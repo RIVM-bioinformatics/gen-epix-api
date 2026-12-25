@@ -10,6 +10,7 @@ import zlib
 from uuid import UUID
 
 from gen_epix.biocodec.seq.base import SeqCodec
+from gen_epix.biocodec.seq.enum import CodecId
 from gen_epix.biocodec.seq.seq_info import SeqInfo
 
 
@@ -1043,7 +1044,40 @@ class JdnaSeqCodec(SeqCodec):
             ValueError: If the frame is invalid.
         """
         length, digest, ref_digest, _ = JdnaSeqCodec._unpack_frame(encoded_seq, None)
-        return SeqInfo(length, UUID(bytes=digest[:16]), UUID(bytes=ref_digest[:16]))
+        return SeqInfo(
+            codec_id=CodecId.JDNA,
+            codec_version=1,
+            encoded_size=len(encoded_seq),
+            decoded_size=length,
+            shape=(length,),
+            is_lossless=True,
+            content_hash=digest[:16],
+            checksum=encoded_seq[-JdnaSeqCodec._CHECKSUM_SIZE :],
+            dependencies=(ref_digest[:16],),
+            block_count=1,
+            has_index=False,
+            ref_based=True,
+            ref_seq_hash=ref_digest[:16],
+        )
+
+    @staticmethod
+    def get_info(encoded_seq: bytes, decode: bool = False) -> SeqInfo:
+        """Inspect declared frame metadata without decoding the sequence.
+
+        Args:
+            encoded_seq: Complete JDNA frame.
+            decode: Accepted for interface consistency; metadata is in the frame.
+
+        Returns:
+            Unverified metadata declared by the structurally checked frame.
+
+        Raises:
+            TypeError: If the frame or decode flag has an invalid type.
+            ValueError: If the frame is malformed.
+        """
+        if not isinstance(decode, bool):
+            raise TypeError("decode must be a boolean")
+        return JdnaSeqCodec.get_seq_info(encoded_seq)
 
     @classmethod
     def get_ref_seq_id(cls, encoded_seq: bytes) -> UUID | None:
