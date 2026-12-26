@@ -6,14 +6,14 @@ from types import MappingProxyType
 
 
 @unique
-class CodecId(IntEnum):
+class SeqCodecId(IntEnum):
     """Identify a codec by its binary signature."""
 
     GZIP = 0x1F8B
     DNA_COMPACT = 0xAA63BF3E
     JDNA = 0xAA63BF3F
-    # Reserved: 0xAA63BF40
-    # Reserved: 0xAA63BF41
+    ASCII = 0xAA63BF40
+    ADAPTIVE = 0xAA63BF41
     # Reserved: 0xAA63BF42
     # Reserved: 0xAA63BF43
     # Reserved: 0xAA63BF44

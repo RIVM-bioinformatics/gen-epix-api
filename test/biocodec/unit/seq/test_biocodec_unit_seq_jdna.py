@@ -13,7 +13,7 @@ from gen_epix.biocodec.seq import jdna
 def make_frame(records: bytes, target: bytes, reference: bytes) -> bytes:
     payload = gzip.compress(records, mtime=0)
     header = JdnaSeqCodec._HEADER.pack(
-        b"JDNA",
+        JdnaSeqCodec.CODEC_ID.value.to_bytes(4, "big"),
         1,
         1,
         len(target),

@@ -1,6 +1,7 @@
 # LSP-4500: Refactoring biological sequence codecs
 
-This is a design and implementation plan, not a change to the stored formats.
+This is a design and implementation plan. The current implementation changes
+the DNA-COMPACT and JDNA wire signatures; old custom frames are not supported.
 Start from the [existing codecs](../../../gen_epix/biocodec/seq/) and the
 [implementation report](report.md). Standardize the contract, not the compression
 algorithms. The general requirements also apply to audio, video and images;
@@ -40,7 +41,7 @@ the new contract; section 3 describes exceptions for reading legacy data.
 | S03 | G03 | Losslessness | Reconstruct every canonical symbol exactly, including ambiguity codes, retained gaps and stops. Never substitute `t` for `u` or vice versa. | Mandatory |
 | S04 | G04 | Lossy encoding | Do not offer lossy sequence encoding in this refactor. Explicit input normalization is separate from compression. | Out of scope |
 | S05 | G05 | Inspection | Return available metadata without decoding or fetching a reference by default. Allow explicit decoding to obtain otherwise unavailable properties. | Mandatory |
-| S06 | G06 | Format identity | Identify each typed format by its `CodecId` magic number, format version and concrete `Alphabet`, independently of Python class names and SeqDB format numbers. | Mandatory |
+| S06 | G06 | Format identity | Identify each typed format by its `SeqCodecId` magic number, format version and concrete `Alphabet`, independently of Python class names and SeqDB format numbers. | Mandatory |
 | S07 | G07 | Integrity | Reject invalid framing, unsupported versions, truncation, invalid symbols, mismatched references and inconsistent lengths, checksums or content hashes. | Mandatory |
 | S08 | G08 | Capability checks | Validate the entire encode request against the selected codec before encoding any target. Never silently downgrade a type, drop a reference or switch codecs. | Mandatory |
 | S09 | G09 | Configuration | Accept `alphabet: Alphabet`, `filter_gaps: bool` and `ref_seq: str \| None`. Distinguish an absent reference from an empty reference. | Mandatory |
@@ -55,7 +56,7 @@ the new contract; section 3 describes exceptions for reading legacy data.
 | S18 | - | Canonical representation | Use lowercase ASCII containing only symbols allowed by the resolved `Alphabet`. No headers, whitespace or implicit substitutions. | Mandatory |
 | S19 | - | Alphabet detection | For `AUTO_DETECT`, select the smallest symbol superset using the deterministic rule below. An explicit type is authoritative even if a narrower type fits. | Mandatory |
 | S20 | - | Sequence identity | Use the first 128 bits of SHA-256 over the respective canonical lowercase ASCII sequence for both target and reference identities. Preserve existing SeqDB UUIDs. | Mandatory |
-| S21 | - | Compatibility | Continue reading existing gzip, DNA-COMPACT and JDNA data without rewriting stored objects; SeqDB accepts only ungapped IUPAC DNA after filtering gaps. | Mandatory |
+| S21 | - | Compatibility | Read standard gzip data; reject old `DNAC` and `JDNA` custom signatures. SeqDB accepts only ungapped IUPAC DNA after filtering gaps. | Mandatory |
 
 ## 3. Seq codec design
 
@@ -76,7 +77,7 @@ for batches. The common interface is:
 | `decode()` | Decode and validate one object. | Mandatory |
 | `get_info()` | Retrieve metadata without full decoding by default. | Mandatory |
 | `validate()` | Check structural or complete integrity. | Mandatory |
-| `get_capabilities()` | Describe supported features. | Mandatory |
+| `get_capability()` | Describe supported features. | Mandatory |
 | `encode_many()` | Encode an iterable of objects, returning all frames. | Mandatory for sequence codecs |
 | `decode_many()` | Decode an iterable of frames, returning all objects. | Mandatory for sequence codecs |
 | `encode_stream()` | Lazily yield one frame per input sequence. | Supported by sequence codecs |
@@ -115,7 +116,7 @@ get_info(encoded_seq: bytes, decode: bool = False) -> SeqInfo
 validate(encoded_seq: bytes, *, full: bool = True,
          ref_seq: str | None = None,
          max_decoded_length: int | None = None) -> None
-get_capabilities() -> SeqCodecCapability
+get_capability() -> SeqCodecCapability
 get_dependencies(encoded_seq: bytes) -> tuple[bytes, ...] | None
 decode_region(encoded_seq: bytes, start: int, end: int,
               ref_seq: str | None = None,
@@ -237,7 +238,7 @@ Derive redundant values only when their inputs are known.
 
 | `SeqInfo` property | Type | Meaning |
 | --- | --- | --- |
-| `codec_id` | `CodecId \| None` | Codec enum member; see section 3.6 for the wire values. |
+| `codec_id` | `SeqCodecId \| None` | Codec enum member; see section 3.6 for the wire values. |
 | `codec_version` | `int \| None` | Binary format version, not the library version. |
 | `alphabet` | `Alphabet \| None` | Concrete declared type; unknown for untyped legacy frames. |
 | `encoded_size` | `int \| None` | Total frame bytes, before Base64. |
@@ -276,16 +277,16 @@ methods during migration. For legacy `get_seq_info()` delegate with
 `decode=True` to preserve its previous result. Check tuple unpacking and construction sites before
 replacing the named tuple. Checksums and hashes do not authenticate a sender.
 
-`SeqCodecCapability` in `seq_coded_capability.py` is a second frozen dataclass, returned by
-`get_capabilities()` from a static `CAPABILITIES` constant on each concrete
+`SeqCodecCapability` in `seq_codec_capability.py` is a second frozen dataclass, returned by
+`get_capability()` from a static `CAPABILITY` constant on each concrete
 class. It describes **what can be encoded**, not what one frame contains.
 
 | Field | Contract |
 | --- | --- |
-| `codec_id`, `write_version`, `read_versions` | `CodecId`, current integer writer version and frozen set of readable versions. |
+| `codec_id`, `write_version`, `read_versions` | `SeqCodecId`, current integer writer version and frozen set of readable versions. |
 | `alphabets` | `frozenset[Alphabet]` of concrete writable types; no selector. |
 | `ref_seq_mode` | `RefSeqMode` enum: `FORBIDDEN`, `OPTIONAL` or `REQUIRED`; avoids contradictory booleans. |
-| `ref_types` | Frozen set of allowed ungapped reference alphabets; empty for reference-free codecs. |
+| Reference alphabets | References use the same `alphabets` capability, restricted to ungapped alphabets. |
 | `supports_filter_gaps`, `supports_batch`, `is_lossless` | Explicit booleans, initially true for all three codecs. |
 | `supports_streaming`, `supports_random_access`, `supports_parallel`, `supports_progressive`, `supports_transcoding` | Boolean guarantees of the public implementation; false until implemented and verified. |
 
@@ -293,9 +294,9 @@ Initial writer capabilities:
 
 | Codec | Target types | Reference mode | Reference types |
 | --- | --- | --- | --- |
-| `CodecId.GZIP` | All 28 concrete types | `RefSeqMode.FORBIDDEN` | None |
-| `CodecId.DNA_COMPACT` | Six ungapped DNA/RNA types | `RefSeqMode.OPTIONAL` | Ungapped DNA/RNA IUPAC |
-| `CodecId.JDNA` | All 28 concrete types, plus automatic selection | `RefSeqMode.REQUIRED` | All 14 ungapped types |
+| `SeqCodecId.GZIP` | All 28 concrete types | `RefSeqMode.FORBIDDEN` | None |
+| `SeqCodecId.DNA_COMPACT` | Six ungapped DNA/RNA types | `RefSeqMode.OPTIONAL` | Ungapped DNA/RNA IUPAC |
+| `SeqCodecId.JDNA` | All 28 concrete types, plus automatic selection | `RefSeqMode.REQUIRED` | All 14 ungapped types |
 
 These are the target typed-format capabilities. The current untyped gzip
 codec accepts all 28 alphabets and preserves retained gaps; DNA-COMPACT and
@@ -309,7 +310,7 @@ reference need not fit the target's narrow alphabet.
 ### 3.4 Shared argument validation
 
 Implement `SeqCodec.validate_encode_args(...)` as a generic static method.
-Pass `capabilities`, `sequences`, `ref_seq`, `filter_gaps`, `alphabet`
+Pass `capability`, `sequences`, `ref_seq`, `filter_gaps`, `alphabet`
 explicitly. Return prepared `(canonical_bytes, concrete_type)` pairs in
 order and the canonical reference bytes or `None`. Every writer consumes
 this result directly; no second normalization or algorithm-specific fallback.
@@ -328,7 +329,7 @@ this result directly; no second normalization or algorithm-specific fallback.
    requested alphabet. Check the concrete result against `alphabets`. Reject
    unsupported combinations before entering any compressor.
 5. Raise `TypeError` for wrong argument types and `ValueError` for invalid
-   values or incompatible capabilities. Identify the argument and batch
+   values or incompatible capability. Identify the argument and batch
    position without including sequence contents. Share canonicalization,
    length checks and digest helpers with decoding, not encode-only policy.
 
@@ -337,17 +338,15 @@ this result directly; no second normalization or algorithm-specific fallback.
 Keep codec-specific payloads. Version the metadata needed for new typed
 frames; do not infer the original declared type from reconstructed content.
 
-- **DNA-COMPACT and JDNA:** retain `DNAC` and `JDNA` as read signatures for
-  version 1 and for the explicit legacy writers only. Start new frames with
-  the four-byte `CodecId` from section 3.6, version byte `2` and a concrete
-  type byte. Cover these fields with the frame checksum. Reuse existing
-  lengths, reference mode and full integrity digests. Freeze version-1
-  payload codebooks, parameters and decoding.
-  Version the expanded JDNA record representation separately from legacy
-  records as described in step 5 below.
+- **DNA-COMPACT and JDNA:** current version-1 frames start with the four-byte
+  `SeqCodecId` from section 3.6. Reject the old `DNAC` and `JDNA` signatures;
+  no backward-compatible reader or writer is required. Existing record
+  codebooks and integrity checks remain unchanged. Future typed version-2
+  frames also include a concrete type byte covered by their checksum. Version
+  the expanded JDNA record representation separately as described in step 5.
 - **Gzip:** use a single standard gzip member with a versioned `FEXTRA`
   subfield for typed output. Preserve the required outer `1f 8b` signature;
-  this is `CodecId.GZIP`. Do not add a second magic number. Identify typed
+  this is `SeqCodecId.GZIP`. Do not add a second magic number. Identify typed
   metadata by its subfield identifier and start its data with version byte
   `2` and a concrete type byte. Retain the RFC 1952 little-endian
   extra-field lengths. Specify the two-byte subfield identifier, canonical
@@ -356,7 +355,7 @@ frames; do not infer the original declared type from reconstructed content.
   trailer without inflating; verify CRC and actual length on full decode.
   Reject duplicate or malformed codec metadata and trailing members for
   typed frames. Never remove retained gaps when decoding typed frames.
-- **Legacy inputs:** version-1 nucleotide frames lack a declared type;
+- **Untyped inputs:** version-1 nucleotide frames lack a declared type;
   return `alphabet=None`. Untagged gzip has no canonical digest or reliable
   canonical length. By default report known facts such as `encoded_size`
   and `ref_based=False`; leave `decoded_size`, `shape` and `seq_hash`
@@ -364,22 +363,21 @@ frames; do not infer the original declared type from reconstructed content.
   three fields. SeqDB separately filters gaps. Do not infer a declared
   type from the result. Preserve the legacy combined `acgturyswkmbdhvn`
   alphabet for old reads. Never relabel mixed `t`/`u` nucleotides as protein.
-- **Rollout:** deploy compatible readers before changing writers. Keep the
-  existing SeqDB wire writers available behind an explicit legacy adapter
-  until consumer compatibility is established. SeqDB must reject `u` and
-  other non-DNA symbols even when the shared legacy codecs can decode them.
-  Do not silently retry failed typed encodes in legacy mode. No bulk rewrite,
-  new SeqDB format number or change to stored UUIDs is implied.
+- **Rollout:** old custom frames require external migration before use; they
+  cannot be read by these codecs. SeqDB must reject `u` and other non-DNA
+  symbols even when shared codecs can decode them. Do not silently retry failed
+  typed encodes in another format. No bulk rewrite, new SeqDB format number or
+  change to stored UUIDs is implied.
 
 ### 3.6 Enum and magic number allocation
 
-Use `@unique` on `CodecId(IntEnum)`. The exact member `.name` is the
+Use `@unique` on `SeqCodecId(IntEnum)`. The exact member `.name` is the
 string identifier (for example `DNA_COMPACT`); `.value` is the unsigned
 magic number in file order. Serialize with `codec_id.value.to_bytes(width, "big")`
 using two bytes for `GZIP` and four bytes for the custom codecs,
 not as text, a native-endian integer or a SeqDB `SeqFormat`. Use enum members
-in Python signatures, comparisons and dispatch tables. Legacy readers map
-old signatures to the same enum members without changing the original bytes.
+in Python signatures, comparisons and dispatch tables. Old custom signatures
+are rejected.
 
 Use `RefSeqMode(Enum)` for capability policy, distinct from the per-frame
 `ref_based` boolean. Use `CodecParameter(IntEnum)` for decoder setting keys
@@ -390,9 +388,9 @@ text. Do not introduce enum members for arbitrary user data.
 
 Gzip retains its standard signature for both legacy and typed streams.
 Only the custom allocations are consecutive, starting with DNA-COMPACT and JDNA.
-The next 20 are successive, unassigned slots, not decodable codecs. Reserve
-them in this allocation table only; add a named enum member when assigning
-a slot. Reject unknown, reserved, wrong-codec and unsupported-version values.
+The next 20 were reserved as successive slots. ASCII and the adaptive
+selector now occupy the first two; the remaining slots are unassigned.
+Reject unknown, reserved, wrong-codec and unsupported-version values.
 Never reuse retired numbers or fall back to a legacy reader after recognizing
 a malformed typed header.
 
@@ -401,8 +399,8 @@ a malformed typed header.
 | `GZIP` | `0x1f8b` | Standard gzip bytes `1f 8b` at frame offset 0 |
 | `DNA_COMPACT` | `0xaa63bf3e` | Frame offset 0 |
 | `JDNA` | `0xaa63bf3f` | Frame offset 0 |
-| 01 | `0xaa63bf40` | Reserved |
-| 02 | `0xaa63bf41` | Reserved |
+| `ASCII` | `0xaa63bf40` | Frame offset 0 |
+| `ADAPTIVE` | `0xaa63bf41` | Selector identity; never written as a frame |
 | 03 | `0xaa63bf42` | Reserved |
 | 04 | `0xaa63bf43` | Reserved |
 | 05 | `0xaa63bf44` | Reserved |
@@ -452,10 +450,10 @@ next dependent step. Do not reimplement the compression algorithms.
 1. **Capture the current contract.** Read the [report](report.md), inspect
    [codec exports](../../../gen_epix/biocodec/__init__.py), and inventory
    all callers, including imports, tuple use, test support and performance
-   scripts. Record representative legacy frame fixtures with expected
-   canonical bytes, UUIDs and reference dependencies before changing writers.
+   scripts. Record representative frame fixtures with expected canonical
+   bytes, UUIDs and reference dependencies before changing writers.
    Include mixed `t`/`u`, empty targets, empty references and gapped gzip.
-   Gate: current readers successfully consume the fixtures.
+   Gate: current readers consume current fixtures and reject old custom signatures.
 2. **Define the sequence vocabulary.** Add the enum and immutable map under
    `gen_epix/biocodec/seq`, implement deterministic resolution and canonical
    ASCII conversion, add the enums in section 3.6 and export the public types
@@ -465,7 +463,7 @@ next dependent step. Do not reimplement the compression algorithms.
    extensions and one selector. Verify overlap, empty input, stop, ambiguity,
    mixed `t`/`u` and no-match examples.
 3. **Introduce the shared contract.** Refactor `seq_info.py` and `base.py`,
-   add `seq_coded_capability.py` and `SeqCodecCapability`, use `RefSeqMode`,
+   add `seq_codec_capability.py` and `SeqCodecCapability`, use `RefSeqMode`,
    define immutable capability constants and
    implement the static validation helper and shared 16-byte identity function.
    Verify both identity fields against the section 3.3 vectors, including
@@ -479,8 +477,8 @@ next dependent step. Do not reimplement the compression algorithms.
 4. **Specify and implement readers first.** Document exact header layouts,
    checksum coverage, legal flags and version dispatch beside the format
    specification. Implement structural inspection, bounded full verification
-   and legacy dispatch in `gzip.py`, `dna_compact.py` and `jdna.py`. Keep
-   legacy normalization isolated. Gate: legacy fixtures still decode;
+   in `gzip.py`, `dna_compact.py` and `jdna.py`. Gate: standard gzip fixtures
+   decode and old custom signatures are rejected;
    reserved IDs, swapped byte order, unsupported versions, malformed metadata
    and invalid references (including mismatched full digest suffixes) fail
    explicitly. Verify zero payload reconstructions for default inspection
@@ -488,7 +486,7 @@ next dependent step. Do not reimplement the compression algorithms.
    gzip properties in one pass and skips decoding when metadata suffices.
 5. **Adapt writers in increasing complexity.** Start with gzip for all types,
    then DNA-COMPACT in both modes, then reference-required JDNA. Route every
-   typed writer through `validate_encode_args`. Preserve legacy writer paths.
+   typed writer through `validate_encode_args`.
 
    **Canonicalize [GzipSeqCodec](../../../gen_epix/biocodec/seq/gzip.py) headers.**
    For both new and normalized gzip output, set `MTIME` to zero (bytes 4-7
@@ -523,7 +521,7 @@ next dependent step. Do not reimplement the compression algorithms.
    through JDNA and exercise `AUTO_DETECT` on a heterogeneous batch. Cover
    retained gaps, stops, `u`/`o`, ambiguous residues, literals, substitutions,
    runs, copies, wrong references and invalid record symbols. Confirm old
-   JDNA frames remain readable. Across codecs, round trips match canonical
+   `JDNA` signatures are rejected. Across codecs, round trips match canonical
    bytes, standard gzip tools can read typed gzip, declared explicit types
    survive, and content UUIDs agree across compatible codecs.
 6. **Integrate SeqDB only after the codec gates pass.** Update
@@ -542,7 +540,7 @@ next dependent step. Do not reimplement the compression algorithms.
    Do not add repository access to codecs or change authorization phases.
 7. **Verify integration and end-to-end behavior.** Extend the existing
    [sample upload scenarios](../../../test/seqdb/integration/upload_samples/)
-   with old and new frames. Exercise upload, persistence, retrieval, conversion
+   with current frames. Exercise upload, persistence, retrieval, conversion
    with different references, and export/reimport through the public API.
    Assert canonical sequence, UUID, length and dependency preservation.
    Include a missing or wrong reference, corruption, a length-limit violation
@@ -554,6 +552,6 @@ next dependent step. Do not reimplement the compression algorithms.
    review gates, advisory checks and relevant end-to-end checks. Compare
    encoded size, encoding/decoding throughput and inspection cost against the
    [existing benchmark](../../../test/biocodec/performance/test_biocodec_performance_seq_codec.py).
-   Document compatibility and reader/writer rollout in the [report](report.md).
-   Enable new SeqDB writes only after consumers can read them; retain the
-   legacy readers and record any unrun checks or unresolved rollout blockers.
+   Document the format break and reader/writer rollout in the
+   [report](biocodec_report.md). Record any unrun checks or unresolved rollout
+   blockers.

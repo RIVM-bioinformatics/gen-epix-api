@@ -9,13 +9,13 @@ import pytest
 from gen_epix.biocodec import (
     ALPHABET_SYMBOLS_MAP,
     Alphabet,
-    CodecId,
     DnaCompactSeqCodec,
     GzipSeqCodec,
     JdnaSeqCodec,
     RefSeqMode,
     SeqCodec,
     SeqCodecCapability,
+    SeqCodecId,
     UnsupportedOperationError,
 )
 
@@ -81,8 +81,8 @@ def test_streams_are_lazy_and_propagate_later_errors(codec: type[SeqCodec]) -> N
 def test_capabilities_validation_and_empty_streams(codec: type[SeqCodec]) -> None:
     reference = None if codec is GzipSeqCodec else "acgt"
     frame = codec.encode("acgt", reference)
-    assert codec.get_capabilities().supports_streaming
-    assert codec.get_capabilities().codec_id == codec.get_info(frame).codec_id
+    assert codec.get_capability().supports_streaming
+    assert codec.get_capability().codec_id == codec.get_info(frame).codec_id
     assert codec.get_dependencies(frame) == codec.get_info(frame).dependencies
     codec.validate(frame, full=False)
     codec.validate(frame, ref_seq=reference, max_decoded_length=4)
@@ -117,7 +117,7 @@ def test_transcode_across_codecs(
         iter(frames), target, ref_seq=source_reference, target_ref_seq=target_reference
     )
     assert target.decode_many(stream, target_reference) == ["acgtu", "", "tgg"]
-    assert target.get_capabilities().supports_transcoding
+    assert target.get_capability().supports_transcoding
 
 
 @pytest.mark.parametrize("codec", [DnaCompactSeqCodec, JdnaSeqCodec])
@@ -173,7 +173,7 @@ def test_decode_region_and_unsupported_index(codec: type[SeqCodec]) -> None:
     with pytest.raises(UnsupportedOperationError):
         codec.build_index(frame, reference)
     assert issubclass(UnsupportedOperationError, ValueError)
-    assert not codec.get_capabilities().supports_random_access
+    assert not codec.get_capability().supports_random_access
 
 
 @pytest.mark.parametrize("codec", [DnaCompactSeqCodec, GzipSeqCodec, JdnaSeqCodec])
@@ -264,19 +264,22 @@ def test_reference_metadata_exposes_first_128_bits(codec: type[SeqCodec]) -> Non
         ),
     ],
 )
-def test_legacy_frames_remain_decodable(
+def test_legacy_custom_frames_are_rejected(
     codec: type[SeqCodec], encoded: str, reference: str | None, expected: str
 ) -> None:
-    assert codec.decode_many([base64.b64decode(encoded)], reference) == [expected]
+    if codec is GzipSeqCodec:
+        assert codec.decode_many([base64.b64decode(encoded)], reference) == [expected]
+    else:
+        with pytest.raises(ValueError):
+            codec.decode_many([base64.b64decode(encoded)], reference)
 
 
 _CAPABILITY = SeqCodecCapability(
-    codec_id=CodecId.JDNA,
+    codec_id=SeqCodecId.JDNA,
     write_version=2,
     read_versions=frozenset({1, 2}),
     alphabets=frozenset(ALPHABET_SYMBOLS_MAP),
     ref_seq_mode=RefSeqMode.REQUIRED,
-    ref_types=frozenset({Alphabet.PROTEIN_EXTENDED_AMBIGUOUS_STOP}),
 )
 
 

@@ -1,45 +1,63 @@
-"""Define the common interface for sequence codecs."""
+"""Define SeqCodec, the shared sequence-frame interface and validation helpers."""
 
 from abc import ABC, abstractmethod
 from collections.abc import Iterable, Iterator
+from hashlib import sha256
 from inspect import isabstract
-from typing import ClassVar, Final
+from typing import ClassVar
 from uuid import UUID
 
 from gen_epix.biocodec.exception import UnsupportedOperationError
 from gen_epix.biocodec.seq.enum import (
     ALPHABET_SYMBOLS_MAP,
     Alphabet,
-    CodecId,
     RefSeqMode,
+    SeqCodecId,
 )
-from gen_epix.biocodec.seq.seq_coded_capability import SeqCodecCapability
+from gen_epix.biocodec.seq.seq_codec_capability import SeqCodecCapability
 from gen_epix.biocodec.seq.seq_info import SeqInfo
 
 
 class SeqCodec(ABC):
-    """Encapsulate encoding, decoding and inspection of sequence frames."""
+    """Encapsulates encoding, decoding and inspection of sequence frames.
 
-    NULL_CODEC_ID: Final = None
-    CAPABILITIES: ClassVar[SeqCodecCapability]
+    Subclasses declare their own identifier and immutable capabilities.
+    Batch methods return results in input order; streaming methods yield
+    incrementally and can raise after yielding earlier results. Frame metadata
+    is not necessarily authenticated or validated against decoded content.
 
-    @property
-    def _CODEC_ID(self) -> CodecId | None:  # pylint: disable=invalid-name
-        """Return the unset codec identifier on the abstract base."""
-        return self.NULL_CODEC_ID
+    Attributes:
+        CODEC_ID: Identifier of the codec.
+        CAPABILITY: Supported encoding and decoding features.
+    """
+
+    CODEC_ID: ClassVar[SeqCodecId]
+    CAPABILITY: ClassVar[SeqCodecCapability]
+
+    def __init_subclass__(cls, **kwargs):
+        """Require subclasses to declare their own codec identity and capability.
+
+        Raises:
+            TypeError: If the subclass omits either declaration.
+        """
+        super().__init_subclass__(**kwargs)
+        if "CODEC_ID" not in cls.__dict__:
+            raise TypeError(f"{cls.__name__} must define 'CODEC_ID'")
+        if "CAPABILITY" not in cls.__dict__:
+            raise TypeError(f"{cls.__name__} must define 'CAPABILITY'")
 
     @staticmethod
     def validate_encode_args(
-        capabilities: SeqCodecCapability,
+        capability: SeqCodecCapability,
         seqs: list[str],
         ref_seq: str | None,
         filter_gaps: bool,
         alphabet: Alphabet,
     ) -> tuple[list[tuple[bytes, Alphabet]], bytes | None]:
-        """Validate a batch against codec capabilities and canonicalize it.
+        """Validate a batch against codec capability and canonicalize it.
 
         Args:
-            capabilities: Supported types and reference policy.
+            capability: Supported types and reference policy.
             seqs: Sequences in their requested output order.
             ref_seq: Optional reference; an empty string is a supplied reference sequence.
             filter_gaps: Whether to remove target gaps before validation.
@@ -58,31 +76,34 @@ class SeqCodec(ABC):
             raise TypeError("filter_gaps must be a boolean")
         if not isinstance(alphabet, Alphabet):
             raise TypeError("alphabet must be a Alphabet")
-        if alphabet != Alphabet.AUTO_DETECT and alphabet not in capabilities.alphabets:
+        if alphabet != Alphabet.AUTO_DETECT and alphabet not in capability.alphabets:
             raise ValueError("Sequence type is not supported by this codec")
-        if filter_gaps and not capabilities.supports_filter_gaps:
+        if filter_gaps and not capability.supports_filter_gaps:
             raise ValueError("Filtering gaps is not supported by this codec")
-        if len(seqs) > 1 and not capabilities.supports_batch:
+        if len(seqs) > 1 and not capability.supports_batch:
             raise ValueError("Batch encoding is not supported by this codec")
-        reference = SeqCodec._prepare_reference(capabilities, ref_seq)
+        reference = SeqCodec._prepare_reference(capability, ref_seq)
         targets = [
-            SeqCodec._prepare_target(
-                capabilities, sequence, index, filter_gaps, alphabet
-            )
+            SeqCodec._prepare_target(capability, sequence, index, filter_gaps, alphabet)
             for index, sequence in enumerate(seqs)
         ]
         return targets, reference
 
     @staticmethod
     def _prepare_reference(
-        capabilities: SeqCodecCapability, ref_seq: str | None
+        capability: SeqCodecCapability, ref_seq: str | None
     ) -> bytes | None:
-        """Validate and normalize a reference against its codec policy."""
+        """Validate and normalize a reference against its codec policy.
+
+        Raises:
+            TypeError: If the reference has an invalid type.
+            ValueError: If the reference is forbidden, missing or unsupported.
+        """
         if ref_seq is not None and not isinstance(ref_seq, str):
             raise TypeError("Reference must be a string or None")
-        if ref_seq is None and capabilities.ref_seq_mode == RefSeqMode.REQUIRED:
+        if ref_seq is None and capability.ref_seq_mode == RefSeqMode.REQUIRED:
             raise ValueError("A reference sequence is required")
-        if ref_seq is not None and capabilities.ref_seq_mode == RefSeqMode.FORBIDDEN:
+        if ref_seq is not None and capability.ref_seq_mode == RefSeqMode.FORBIDDEN:
             raise ValueError("This codec does not accept a reference sequence")
 
         if ref_seq is None:
@@ -94,20 +115,49 @@ class SeqCodec(ABC):
         reference_symbols = set(reference.decode("ascii"))
         if not any(
             reference_symbols <= ALPHABET_SYMBOLS_MAP[allowed]
-            for allowed in capabilities.alphabets
+            for allowed in capability.alphabets
+            if "-" not in ALPHABET_SYMBOLS_MAP[allowed]
         ):
             raise ValueError("Reference contains unsupported symbols")
         return reference
 
     @staticmethod
+    def get_seq_hash(seq: str) -> bytes:
+        """Return the first 16 SHA-256 bytes of a lowercase ASCII sequence.
+
+        Gaps are retained. The sequence must fit a supported alphabet.
+
+        Raises:
+            TypeError: If the sequence is not a string.
+            ValueError: If the sequence contains unsupported symbols.
+        """
+        if not isinstance(seq, str):
+            raise TypeError("Sequence must be a string")
+        try:
+            canonical = seq.encode("ascii").lower()
+        except UnicodeEncodeError as error:
+            raise ValueError("Sequence must contain ASCII symbols") from error
+        if not any(
+            set(canonical.decode("ascii")) <= symbols
+            for symbols in ALPHABET_SYMBOLS_MAP.values()
+        ):
+            raise ValueError("Sequence contains unsupported symbols")
+        return sha256(canonical).digest()[:16]
+
+    @staticmethod
     def _prepare_target(
-        capabilities: SeqCodecCapability,
+        capability: SeqCodecCapability,
         sequence: str,
         index: int,
         filter_gaps: bool,
         alphabet: Alphabet,
     ) -> tuple[bytes, Alphabet]:
-        """Canonicalize one target and determine its permitted alphabet."""
+        """Canonicalize one target and determine its permitted alphabet.
+
+        Raises:
+            TypeError: If the sequence is not a string.
+            ValueError: If its symbols or resolved alphabet are unsupported.
+        """
         if not isinstance(sequence, str):
             raise TypeError(f"Sequence {index} must be a string")
         try:
@@ -134,7 +184,7 @@ class SeqCodec(ABC):
             )
         elif not symbols <= ALPHABET_SYMBOLS_MAP[alphabet]:
             raise ValueError(f"Sequence {index} contains invalid symbols")
-        if alphabet not in capabilities.alphabets:
+        if alphabet not in capability.alphabets:
             raise ValueError(f"Sequence {index} has an unsupported alphabet")
         return canonical, alphabet
 
@@ -157,6 +207,11 @@ class SeqCodec(ABC):
 
     @staticmethod
     def _validate_batch_container(seqs: object, message: str) -> None:
+        """Reject a single string or bytes where a batch is expected.
+
+        Raises:
+            TypeError: If the batch is a string or bytes.
+        """
         if isinstance(seqs, (str, bytes)):
             raise TypeError(message)
 
@@ -246,7 +301,7 @@ class SeqCodec(ABC):
         Errors are raised during iteration; frames yielded earlier remain valid.
         The shared options are checked even when the input is empty.
 
-        Arguments:
+        Args:
             seqs: Input sequences, not a single string.
             ref_seq: Optional reference shared by the batch.
             filter_gaps: Whether to remove gaps from the sequences before encoding.
@@ -274,7 +329,7 @@ class SeqCodec(ABC):
     ) -> Iterator[str]:
         """Yield decoded sequences one at a time; errors arise during iteration.
 
-        Arguments:
+        Args:
             seqs: Input frames, not a single byte string.
             ref_seq: Optional reference shared by the batch.
             max_decoded_length: Maximum decoded length for each sequence.
@@ -337,9 +392,9 @@ class SeqCodec(ABC):
                     raise ValueError("Decoded length exceeds limit")
 
     @classmethod
-    def get_capabilities(cls) -> SeqCodecCapability:
+    def get_capability(cls) -> SeqCodecCapability:
         """Return the immutable capability description of the codec."""
-        return cls.CAPABILITIES
+        return cls.CAPABILITY
 
     @classmethod
     def get_dependencies(cls, encoded_seq: bytes) -> tuple[bytes, ...] | None:
@@ -404,13 +459,19 @@ class SeqCodec(ABC):
     def estimate_encoded_size(
         cls, seq: str, ref_seq: str | None = None, filter_gaps: bool = False
     ) -> int:
-        """Estimate frame bytes cheaply without actually encoding the sequence.
+        """Estimate the size of an encoded frame.
 
-        The estimate is approximate, not a bound on the resulting frame size.
+        Unless a codec documents otherwise, the estimate is approximate and is
+        not a bound on the resulting frame size.
         """
 
     @staticmethod
     def _validate_target_codec(target_codec: type["SeqCodec"]) -> None:
+        """Require a concrete sequence codec class for transcoding.
+
+        Raises:
+            TypeError: If the target is not a concrete sequence codec class.
+        """
         if (
             not isinstance(target_codec, type)
             or not issubclass(target_codec, SeqCodec)

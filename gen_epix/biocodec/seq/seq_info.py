@@ -1,10 +1,10 @@
-"""Define metadata declared by encoded biological sequences."""
+"""Define SeqInfo metadata declared by encoded biological sequences."""
 
 from dataclasses import dataclass
 from enum import Enum
 from uuid import UUID
 
-from gen_epix.biocodec.seq.enum import Alphabet, CodecId, CodecParameter
+from gen_epix.biocodec.seq.enum import Alphabet, CodecParameter, SeqCodecId
 
 
 @dataclass(frozen=True)
@@ -29,7 +29,7 @@ class SeqInfo:
         ref_seq_hash: First 16 bytes of the canonical reference's SHA-256 digest.
     """
 
-    codec_id: CodecId | None = None
+    codec_id: SeqCodecId | None = None
     codec_version: int | None = None
     encoded_size: int | None = None
     decoded_size: int | None = None

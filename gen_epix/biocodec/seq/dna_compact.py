@@ -1,4 +1,4 @@
-"""Provide the DNA-COMPACT-based sequence compressor."""
+"""Provide DnaCompactSeqCodec, an independently framed DNA-COMPACT compressor."""
 
 from __future__ import annotations
 
@@ -6,12 +6,12 @@ import hashlib
 import operator
 import struct
 from dataclasses import dataclass, field
-from typing import Final, NamedTuple
+from typing import NamedTuple
 from uuid import UUID
 
 from gen_epix.biocodec.seq.base import SeqCodec
-from gen_epix.biocodec.seq.enum import Alphabet, CodecId, RefSeqMode
-from gen_epix.biocodec.seq.seq_coded_capability import (
+from gen_epix.biocodec.seq.enum import RefSeqMode, SeqCodecId
+from gen_epix.biocodec.seq.seq_codec_capability import (
     NUCLEOTIDE_ALPHABETS,
     SeqCodecCapability,
 )
@@ -19,7 +19,7 @@ from gen_epix.biocodec.seq.seq_info import SeqInfo
 
 
 class DnaCompactSeqCodec(SeqCodec):
-    """Encapsulate the independent DNA-COMPACT-based codec.
+    """Encapsulates the independent DNA-COMPACT-based codec.
 
     Its reference-free and reference-based list APIs use an independent,
     versioned representation. The implementation is based on Li P, Wang S,
@@ -31,19 +31,18 @@ class DnaCompactSeqCodec(SeqCodec):
     compressed format is not compatible with the original tool.
     """
 
-    _CODEC_ID: Final = CodecId.DNA_COMPACT
-    _LEGACY_MAGIC = b"DNAC"
-    _VERSION = 1
-    CAPABILITIES = SeqCodecCapability(
-        codec_id=_CODEC_ID,
+    CODEC_ID = SeqCodecId.DNA_COMPACT
+    CAPABILITY = SeqCodecCapability(
+        codec_id=CODEC_ID,
         write_version=1,
         read_versions=frozenset({1}),
         alphabets=NUCLEOTIDE_ALPHABETS,
         ref_seq_mode=RefSeqMode.OPTIONAL,
-        ref_types=frozenset({Alphabet.DNA_IUPAC, Alphabet.RNA_IUPAC}),
         supports_streaming=True,
         supports_transcoding=True,
     )
+
+    _VERSION = 1
     _REF_FREE = 0
     _REF_BASED = 1
     _ZERO_DIGEST = bytes(32)
@@ -156,7 +155,12 @@ class DnaCompactSeqCodec(SeqCodec):
     def estimate_encoded_size(
         cls, seq: str, ref_seq: str | None = None, filter_gaps: bool = False
     ) -> int:
-        """Estimate frame bytes using uncompressed length and framing overhead."""
+        """Estimate frame bytes using uncompressed length and framing overhead.
+
+        Raises:
+            TypeError: If an input has an invalid type.
+            ValueError: If a sequence contains an unsupported symbol.
+        """
         cls._encode_many([], ref_seq, filter_gaps)
         normalized = cls._normalize_sequence(seq, filter_gaps)
         return cls._HEADER.size + cls._CHECKSUM_SIZE + len(normalized)
@@ -220,7 +224,7 @@ class DnaCompactSeqCodec(SeqCodec):
         Raises:
             TypeError: If an input has an unsupported type.
             ValueError: If a limit, reference sequence, frame or decoded sequence
-            is invalid.
+                is invalid.
         """
         if not isinstance(seqs, list):
             raise TypeError("seqs must be a list")
@@ -271,7 +275,7 @@ class DnaCompactSeqCodec(SeqCodec):
             parsed.ref_seq_digest[:16] if parsed.mode == cls._REF_BASED else None
         )
         return SeqInfo(
-            codec_id=cls._CODEC_ID,
+            codec_id=cls.CODEC_ID,
             codec_version=1,
             encoded_size=len(encoded_seq),
             decoded_size=parsed.decoded_length,
@@ -364,6 +368,13 @@ class DnaCompactSeqCodec(SeqCodec):
     @classmethod
     def _get_context_slots(cls, history: int) -> list[int]:
         """Fold each masked history into its own 12-bit slot range."""
+        # An all-zero history selects the first slot of every context range.
+        if history == 0:
+            return list(
+                range(
+                    0, cls._CONTEXT_SLOTS * len(cls._CONTEXT_MASKS), cls._CONTEXT_SLOTS
+                )
+            )
         slots = []
         stride = cls._CONTEXT_SLOTS
         slot_mask = stride - 1
@@ -443,6 +454,7 @@ class DnaCompactSeqCodec(SeqCodec):
                 model.run_lengths[slot] = 1
             model.estimates[slot] = (7 * model.estimates[slot] + 4096 * (bit == 0)) // 8
 
+        # Adjust mixer weights after updating each context's observations.
         error = 4096 * (bit == 0) - prediction.probability_zero
         model.weights[-1] = max(
             -32768, min(32768, model.weights[-1] + cls._divide_toward_zero(error, 128))
@@ -738,6 +750,7 @@ class DnaCompactSeqCodec(SeqCodec):
         count = cls._PAYLOAD_COUNT.unpack_from(payload)[0]
         if count > expected_length:
             raise ValueError("Payload record count exceeds expected length")
+        # Re-encode decoded records to reject noncanonical arithmetic payloads.
         coded = payload[cls._PAYLOAD_COUNT.size :]
         reader = cls._PayloadReader(
             cls._start_coder(coded), cls._Encoder(), cls._create_context_model()
@@ -949,7 +962,7 @@ class DnaCompactSeqCodec(SeqCodec):
         # TODO: The paper does not define framing; this independent format is a
         # best-guess design and is not compatible with the original tool.
         header = cls._HEADER.pack(
-            cls._LEGACY_MAGIC,
+            cls.CODEC_ID.value.to_bytes(4, "big"),
             cls._VERSION,
             mode,
             len(seq),
@@ -1013,7 +1026,7 @@ class DnaCompactSeqCodec(SeqCodec):
             cls._HEADER.unpack_from(frame)
         )
         if (
-            magic != cls._LEGACY_MAGIC
+            magic != cls.CODEC_ID.value.to_bytes(4, "big")
             or version != cls._VERSION
             or mode not in (cls._REF_FREE, cls._REF_BASED)
         ):

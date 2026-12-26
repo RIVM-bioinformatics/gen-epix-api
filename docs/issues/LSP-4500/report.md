@@ -1,5 +1,8 @@
 # LSP-4500 implementation report
 
+The `DNAC` and `JDNA` wire signatures described below have been superseded.
+See [biocodec_report.md](biocodec_report.md) for the current format and status.
+
 ## Status
 
 As of 2026-12-25, implementation is in progress. DNA-COMPACT and its
@@ -452,3 +455,4 @@ skip, and the installed codec round-tripped a sequence outside the source
 checkout. After the change, an optional-limit round trip also passed with
 server-only imports blocked. These checks used Windows and Python 3.14;
 cross-environment golden-vector validation remains open.
+

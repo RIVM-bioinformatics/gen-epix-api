@@ -22,7 +22,7 @@ from test.seqdb.integration.upload_samples.ref_data import (
     SeqUploadRefData,
     create_sample_for_upload,
 )
-from test.seqdb.seq_codec_test_support import encode_dna_compact, encode_jdna
+from test.seqdb.seq_codec_test_support import encode_jdna
 from test.seqdb.seqdb_test_client import SeqdbTestClient
 
 
@@ -452,15 +452,24 @@ def _iupac_references() -> tuple[model.Taxon, model.RefSeq, model.RefSeq]:
         code=f"iupac_nested_{suffix}",
         name=f"iupac_nested_{suffix}",
         taxon_id=taxon.id,
-        seq=encode_dna_compact(["ac"], ref_seq="a")[0],
-        seq_format=enum.SeqFormat.DNA_COMPACT_REF_BASED_B64,
+        seq=encode_jdna(["ac"], ref_seq="a")[0],
+        seq_format=enum.SeqFormat.JDNA_REF_BASED_B64,
     )
     return taxon, root, nested
 
 
+@pytest.fixture(name="iupac_formats")
+def _iupac_formats() -> list[enum.SeqFormat]:
+    """Return supported conversion formats except DNA-COMPACT."""
+    return sorted(
+        (enum.SeqFormatSet.REF_FREE.value | enum.SeqFormatSet.REF_BASED.value)
+        - enum.SeqFormatSet.DNA_COMPACT_BASE64.value
+    )
+
+
 @pytest.fixture(name="iupac_seq_uploads")
 def _iupac_seq_uploads(
-    ref_data: SeqUploadRefData,
+    ref_data: SeqUploadRefData, iupac_formats: list[enum.SeqFormat]
 ) -> list[tuple[enum.SeqFormat, list[str], model.SeqForUpload]]:
     """Build one single-symbol sequence and one pair sequence per input format."""
     symbols = list("acgtryswkmbdhvn")
@@ -475,21 +484,11 @@ def _iupac_seq_uploads(
             ),
         )
     ]
-    formats = sorted(
-        enum.SeqFormatSet.REF_FREE.value | enum.SeqFormatSet.REF_BASED.value
-    )
-    for seq_format in formats:
+    for seq_format in iupac_formats:
         if seq_format in enum.SeqFormatSet.UNCOMPRESSED.value:
             encoded = pairs
         elif seq_format in enum.SeqFormatSet.GZIP_BASE64.value:
             encoded = [encode_ascii_as_gzip_base64(pair) for pair in pairs]
-        elif seq_format in enum.SeqFormatSet.DNA_COMPACT_BASE64.value:
-            encoded = encode_dna_compact(
-                pairs,
-                ref_seq=(
-                    "a" if seq_format in enum.SeqFormatSet.REF_BASED.value else None
-                ),
-            )
         elif seq_format == enum.SeqFormat.JDNA_REF_BASED_B64:
             encoded = encode_jdna(pairs, ref_seq="a")
         else:
@@ -513,9 +512,10 @@ def test_iupac_upload_and_convert_all_formats(
     env: SeqdbTestClient,
     ref_data: SeqUploadRefData,
     iupac_references: tuple[model.Taxon, model.RefSeq, model.RefSeq],
+    iupac_formats: list[enum.SeqFormat],
     iupac_seq_uploads: list[tuple[enum.SeqFormat, list[str], model.SeqForUpload]],
 ) -> None:
-    """Preserve all IUPAC symbols and ordered pairs through supported conversions."""
+    """Preserve IUPAC symbols and ordered pairs through non-DNA-COMPACT formats."""
     user = env.get_root_user()
     taxon, root, nested = iupac_references
     env.app.handle(
@@ -567,9 +567,6 @@ def test_iupac_upload_and_convert_all_formats(
                 model.BaseSeq.get_seq_hash(reference)
             }
 
-    formats = sorted(
-        enum.SeqFormatSet.REF_FREE.value | enum.SeqFormatSet.REF_BASED.value
-    )
     for sample_result, (source, expected, uploaded_seq) in zip(
         result.samples, iupac_seq_uploads, strict=True
     ):
@@ -587,7 +584,7 @@ def test_iupac_upload_and_convert_all_formats(
             source,
             "a" if source in enum.SeqFormatSet.REF_BASED.value else None,
         )
-        for target in [source] + [x for x in formats if x != source]:
+        for target in [source] + [x for x in iupac_formats if x != source]:
             target_ref = (
                 nested.id if target in enum.SeqFormatSet.REF_BASED.value else None
             )

@@ -93,7 +93,15 @@ def test_encode_rejects_invalid_sequence_input(sequence: str) -> None:
 
 
 @pytest.mark.parametrize(
-    "frame", [b"", b"\0", b"invalid", b"\x1f\x8b", gzip.compress(b"AC?")]
+    "frame",
+    [
+        b"",
+        b"\0",
+        b"invalid",
+        b"\x1f\x8b",
+        gzip.compress(b"AC?"),
+        gzip.compress(b"\xff"),
+    ],
 )
 def test_decode_rejects_invalid_frames(frame: bytes) -> None:
     with pytest.raises(ValueError):
@@ -104,7 +112,7 @@ def test_decode_rejects_invalid_frames(frame: bytes) -> None:
 def test_all_supported_alphabets_round_trip(alphabet: Alphabet) -> None:
     sequence = "".join(sorted(ALPHABET_SYMBOLS_MAP[alphabet]))
     frame = GzipSeqCodec.encode(sequence.upper())
-    assert alphabet in GzipSeqCodec.get_capabilities().alphabets
+    assert alphabet in GzipSeqCodec.get_capability().alphabets
     assert GzipSeqCodec.decode(frame) == sequence
     assert gzip.decompress(frame) == sequence.encode("ascii")
     assert GzipSeqCodec.estimate_encoded_size(seq=sequence) > 0

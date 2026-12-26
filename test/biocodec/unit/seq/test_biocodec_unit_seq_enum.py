@@ -2,7 +2,7 @@
 
 import pytest
 
-from gen_epix.biocodec.seq.enum import ALPHABET_SYMBOLS_MAP, Alphabet, CodecId
+from gen_epix.biocodec.seq.enum import ALPHABET_SYMBOLS_MAP, Alphabet, SeqCodecId
 
 
 def test_sequence_alphabets_include_all_gapped_and_extended_variants() -> None:
@@ -24,5 +24,5 @@ def test_sequence_alphabets_include_all_gapped_and_extended_variants() -> None:
 
 
 def test_codec_identifiers_match_wire_signatures() -> None:
-    assert CodecId.GZIP.value.to_bytes(2, "big") == b"\x1f\x8b"
-    assert CodecId.DNA_COMPACT.value + 1 == CodecId.JDNA.value
+    assert SeqCodecId.GZIP.value.to_bytes(2, "big") == b"\x1f\x8b"
+    assert SeqCodecId.DNA_COMPACT.value + 1 == SeqCodecId.JDNA.value

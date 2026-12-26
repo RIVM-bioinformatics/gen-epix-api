@@ -7,10 +7,10 @@ from gen_epix.biocodec import DnaCompactSeqCodec
 from gen_epix.util import str_to_uuid
 
 EMPTY_FRAME = bytes.fromhex(
-    "444e4143010000000000000000000000000000000000"
+    "aa63bf3e010000000000000000000000000000000000"
     "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
     "0000000000000000000000000000000000000000000000000000000000000000"
-    "2e37a919676b3c3ca7775eb8d3f135c449dbb9b376e423ca2dd014af427c317c"
+    "f93e7bcf3614b9a81cf9b69ac7e9bc5815c8905cc76bd52c1c48b7aeffa96bfa"
 )
 
 
@@ -31,7 +31,8 @@ def test_public_codec_empty_list_and_empty_frame_golden_vector():
     assert DnaCompactSeqCodec.encode_many([]) == []
     assert DnaCompactSeqCodec.decode_many([], max_decoded_length=0) == []
     prefix = (
-        b"DNAC\x01\x00"
+        DnaCompactSeqCodec.CODEC_ID.value.to_bytes(4, "big")
+        + b"\x01\x00"
         + bytes(8)
         + (13).to_bytes(8, "big")
         + hashlib.sha256(b"").digest()

@@ -1,19 +1,18 @@
-"""Provide gzip compression for normalized biological sequences."""
+"""Provide GzipSeqCodec for normalized biological sequence compression."""
 
 import gzip
 import hashlib
 import io
 import zlib
-from typing import Final
 
 from gen_epix.biocodec.seq.base import SeqCodec
 from gen_epix.biocodec.seq.enum import (
     ALPHABET_SYMBOLS_MAP,
     Alphabet,
-    CodecId,
     RefSeqMode,
+    SeqCodecId,
 )
-from gen_epix.biocodec.seq.seq_coded_capability import SeqCodecCapability
+from gen_epix.biocodec.seq.seq_codec_capability import SeqCodecCapability
 from gen_epix.biocodec.seq.seq_info import SeqInfo
 
 
@@ -25,23 +24,18 @@ class GzipSeqCodec(SeqCodec):
     properties requires decompressing the frame.
     """
 
-    _CODEC_ID: Final = CodecId.GZIP
-    _SYMBOLS = frozenset(
-        "".join(
-            ALPHABET_SYMBOLS_MAP[Alphabet.PROTEIN_EXTENDED_AMBIGUOUS_STOP_GAPPED]
-        ).encode("ascii")
-    )
-    _CHUNK_SIZE = 65536
-    CAPABILITIES = SeqCodecCapability(
-        codec_id=_CODEC_ID,
+    CODEC_ID = SeqCodecId.GZIP
+    CAPABILITY = SeqCodecCapability(
+        codec_id=CODEC_ID,
         write_version=None,
         read_versions=frozenset(),
         alphabets=frozenset(ALPHABET_SYMBOLS_MAP),
         ref_seq_mode=RefSeqMode.FORBIDDEN,
-        ref_types=frozenset(),
         supports_streaming=True,
         supports_transcoding=True,
     )
+
+    _CHUNK_SIZE = 65536
 
     @classmethod
     def estimate_encoded_size(
@@ -64,10 +58,22 @@ class GzipSeqCodec(SeqCodec):
 
     @classmethod
     def _normalize(cls, seq: bytes, filter_gaps: bool) -> bytes:
+        """Normalize and validate decoded ASCII symbols, optionally removing gaps.
+
+        Raises:
+            ValueError: If the sequence contains unsupported symbols.
+        """
         normalized = seq.lower()
         if filter_gaps:
             normalized = normalized.replace(b"-", b"")
-        if set(normalized) - cls._SYMBOLS:
+        try:
+            symbols = set(normalized.decode("ascii"))
+        except UnicodeDecodeError as error:
+            raise ValueError("Sequence contains invalid symbols") from error
+        if (
+            symbols
+            - ALPHABET_SYMBOLS_MAP[Alphabet.PROTEIN_EXTENDED_AMBIGUOUS_STOP_GAPPED]
+        ):
             raise ValueError("Sequence contains invalid symbols")
         return normalized
 
@@ -143,6 +149,12 @@ class GzipSeqCodec(SeqCodec):
     def _decode_frame(
         cls, frame: bytes, max_decoded_length: int | None, filter_gaps: bool = False
     ) -> tuple[str, bool]:
+        """Decode a gzip stream and indicate whether normalization changed it.
+
+        Raises:
+            TypeError: If the frame is not bytes.
+            ValueError: If the stream, decoded content or size is invalid.
+        """
         if not isinstance(frame, bytes):
             raise TypeError("Compressed sequences must be bytes")
         if not frame.startswith(b"\x1f\x8b"):
@@ -217,7 +229,7 @@ class GzipSeqCodec(SeqCodec):
         """Decompress a frame and calculate its normalized length and hash."""
         seq = cls.decode(encoded_seq).encode("ascii")
         return SeqInfo(
-            codec_id=cls._CODEC_ID,
+            codec_id=cls.CODEC_ID,
             encoded_size=len(encoded_seq),
             decoded_size=len(seq),
             shape=(len(seq),),
@@ -233,7 +245,7 @@ class GzipSeqCodec(SeqCodec):
 
         Args:
             encoded_seq: A gzip sequence frame.
-            decode: Whether to reconstruct legacy content to obtain its identity.
+            decode: Whether to reconstruct content to obtain its identity.
 
         Returns:
             Unverified metadata; content properties are unknown without decoding.
@@ -250,7 +262,7 @@ class GzipSeqCodec(SeqCodec):
         if decode:
             return GzipSeqCodec.get_seq_info(encoded_seq)
         return SeqInfo(
-            codec_id=GzipSeqCodec._CODEC_ID,
+            codec_id=GzipSeqCodec.CODEC_ID,
             encoded_size=len(encoded_seq),
             is_lossless=True,
             dependencies=(),
@@ -259,7 +271,11 @@ class GzipSeqCodec(SeqCodec):
 
     @staticmethod
     def _validate_header(frame: bytes) -> None:
-        """Validate a gzip member header without inflating its payload."""
+        """Validate a gzip member header without inflating its payload.
+
+        Raises:
+            ValueError: If a header field or header checksum is invalid.
+        """
         if len(frame) < 18 or frame[:3] != b"\x1f\x8b\x08" or frame[3] & 0xE0:
             raise ValueError("Invalid gzip sequence header")
         flags = frame[3]
