@@ -15,7 +15,7 @@ import pytest
 
 from gen_epix.biocodec import DnaCompactSeqCodec, JdnaSeqCodec
 
-# pytestmark = pytest.mark.performance
+pytestmark = pytest.mark.performance
 
 # REFERENCE_LENGTH = 5_000_000
 # SEQUENCE_COUNT = 30
