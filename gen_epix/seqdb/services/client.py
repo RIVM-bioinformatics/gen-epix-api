@@ -158,6 +158,7 @@ class SeqdbClient(CommondbClient):
             seq_ids=cmd.seq_ids,
             from_format=cmd.from_format,
             to_format=cmd.to_format,
+            to_ref_seq_id=cmd.to_ref_seq_id,
         )
         response_body: list[str] = self.request(  # type: ignore[assignment]
             cmd, HttpMethod.POST, model=request_body
