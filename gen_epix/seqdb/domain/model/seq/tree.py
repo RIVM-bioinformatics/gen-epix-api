@@ -7,7 +7,7 @@ from pydantic import Field, model_validator
 
 from gen_epix.commondb.domain.model import Model
 from gen_epix.fastapp import Entity
-from gen_epix.fastapp.domain import Entity, create_keys, create_links
+from gen_epix.fastapp.domain import create_keys, create_links
 from gen_epix.seqdb.domain import enum
 from gen_epix.seqdb.domain.model.seq.protocol import Protocol
 

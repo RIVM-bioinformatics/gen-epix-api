@@ -4,7 +4,7 @@
 from datetime import datetime
 from uuid import UUID
 
-import sqlalchemy.orm as orm
+from sqlalchemy import orm
 from sqlalchemy.orm import Mapped, relationship
 
 from gen_epix.commondb.repositories.sa_model import (

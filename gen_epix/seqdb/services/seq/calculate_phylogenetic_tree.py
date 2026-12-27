@@ -70,13 +70,10 @@ def _build_condensed_distance_matrix(
                 # Distance to a sequence not in the list of seq_ids
                 continue
             j = tree_profile_id_idx_map[profile_id_str]
-            if distance > max_stored_distance:
-                # Go only up to max_stored_distance in distance matrix,
-                # even if this actual stored distance is larger, e.g.
-                # because the max_stored_distance was higher in the past
-                # TODO: this should be parameterised, so that such higher
-                # distances would nonetheless be used
-                distance = max_stored_distance
+            # Go only up to max_stored_distance in distance matrix, even if this
+            # actual stored distance is larger, e.g. because max_stored_distance
+            # was higher in the past. TODO: parameterise this cutoff.
+            distance = min(distance, max_stored_distance)
             k = _get_condensed_distance_matrix_index(i, j, n_seqs_with_distances)
             condensed_distance_matrix[k] = distance
     return condensed_distance_matrix, tree_profile_ids, tree_leaf_names

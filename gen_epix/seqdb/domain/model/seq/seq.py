@@ -16,10 +16,10 @@ from pydantic import (
 
 from gen_epix.commondb.domain.literal import NULL_ID
 from gen_epix.commondb.domain.model import Model
-from gen_epix.commondb.domain.model.base import Model, validate_int_enum_value_or_none
+from gen_epix.commondb.domain.model.base import validate_int_enum_value_or_none
 from gen_epix.commondb.domain.model.organization import BaseIdentifier
 from gen_epix.fastapp import Entity
-from gen_epix.fastapp.domain import Entity, create_keys, create_links
+from gen_epix.fastapp.domain import create_keys, create_links
 from gen_epix.fastapp.domain.util import create_multi_links
 from gen_epix.seqdb.domain import enum
 from gen_epix.seqdb.domain.model.file import File
@@ -214,8 +214,7 @@ class Seq(Model, HasSampleMixin, QualityMixin):
         n = len(lengths)
         if n % 2 == 0:
             return (lengths[n // 2 - 1] + lengths[n // 2]) / 2
-        else:
-            return float(lengths[n // 2])
+        return float(lengths[n // 2])
 
     @computed_field(  # type: ignore[prop-decorator]
         description="The N50 of the sequence assembly. N50 is the length of the shortest contig such that the sum of contigs of this length or longer is at least 50% of the total assembly length. Zero if not available."

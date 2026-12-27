@@ -44,8 +44,8 @@ def create_file_endpoints(
         description=command.CreateFileCommand.__doc__,
     )
     def create__file(
-        user: registered_user_dependency,
-        request_body: CreateFileRequestBody,  # type: ignore
+        user: registered_user_dependency,  # type: ignore[valid-type]
+        request_body: CreateFileRequestBody,
     ) -> UUID:
         """Create a file from decoded request content through its command."""
         try:

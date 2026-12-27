@@ -1,6 +1,5 @@
 """Compose seqdb application dependencies from the configured environment."""
 
-# pylint: disable=unused-import-alias
 from typing import Any
 
 from gen_epix.commondb.config import AppCfg

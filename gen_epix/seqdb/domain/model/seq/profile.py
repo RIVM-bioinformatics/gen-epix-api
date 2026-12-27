@@ -11,9 +11,7 @@ from pydantic import Field, field_serializer, field_validator, model_validator
 
 from gen_epix.commondb.domain.literal import NULL_ID
 from gen_epix.commondb.domain.model import Model, validate_int_enum_value
-from gen_epix.commondb.domain.model.base import Model
 from gen_epix.commondb.domain.model.organization import BaseIdentifier
-from gen_epix.fastapp import Entity
 from gen_epix.fastapp.domain import Entity, create_links
 from gen_epix.fastapp.domain.util import create_multi_links
 from gen_epix.seqdb.domain import enum

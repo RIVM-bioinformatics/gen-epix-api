@@ -832,10 +832,7 @@ def _verify_one_seq_profile(
     if existing_hash is None:
         return success
     assert existing_id is not None
-    if (
-        seq_profile.content_hash != NULL_ID
-        and existing_hash != seq_profile.content_hash
-    ):
+    if seq_profile.content_hash not in (NULL_ID, existing_hash):
         _add_seq_profile_hash_mismatch_error(
             seq_profile, result, existing_hash, existing_id
         )

@@ -24,7 +24,7 @@ def create_routers(
     new_user_dependency: Callable | None = None,
     idp_user_dependency: Callable | None = None,
     handle_exception: Callable[[str, Any, Exception], NoReturn] | None = None,
-    router_kwargs: dict = {},
+    router_kwargs: dict | None = None,
 ) -> list[APIRouter]:
     """Create the commondb and seqdb routers for an application instance.
 
@@ -40,6 +40,7 @@ def create_routers(
         Routers configured with commondb and seqdb endpoint factories.
     """
     assert app
+    router_kwargs = {} if router_kwargs is None else router_kwargs
     router_data: list[RouterData] = [
         # Common routers
         {

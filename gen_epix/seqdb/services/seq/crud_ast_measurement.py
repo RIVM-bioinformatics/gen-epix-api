@@ -29,8 +29,6 @@ def seq_service_crud_ast_measurement(
     Raises:
         AssertionError: The command operation is unsupported.
     """
-    user_id = cmd.user.id if cmd.user else None
-    ast_measurements: list[model.AstMeasurement] = cmd.get_objs()  # type: ignore[assignment]
     if cmd.is_create():
         # TODO: Specific logic for create operation to be added
         pass

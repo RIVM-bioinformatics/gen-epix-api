@@ -6,5 +6,3 @@ from gen_epix.seqdb.domain.repository.file import BaseFileRepository
 
 class FileDictRepository(DictRepository, BaseFileRepository):
     """Encapsulates dictionary-backed persistence for seqdb uploaded files."""
-
-    pass

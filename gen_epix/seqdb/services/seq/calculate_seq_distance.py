@@ -254,12 +254,10 @@ def seq_service_calculate_seq_distances_for_new_profiles(
 
         # Retrieve relevant seq distance protocols
         seq_distance_types = list(
-            set(
-                [
-                    next(iter(model.Protocol.SEQ_PROFILE_DISTANCE_TYPE_MAP[x].value))
-                    for x in seq_profile_types
-                ]
-            )
+            {
+                next(iter(model.Protocol.SEQ_PROFILE_DISTANCE_TYPE_MAP[x].value))
+                for x in seq_profile_types
+            }
         )
         seq_distance_protocols: list[model.Protocol] = self.repository.crud(
             uow,
@@ -1391,16 +1389,16 @@ def _calculate_profile_distance(
         seq_bytes1 = np.frombuffer(seq1.encode("ascii"), dtype=np.uint8)
         seq_bytes2 = np.frombuffer(seq2.encode("ascii"), dtype=np.uint8)
         # TODO: LSP-3268 Avoid magic strings by putting this in an enum. Also, N must be lowercase (already adjusted here)
-        _N = ord("n")
-        _DASH = ord("-")
+        n_byte = ord("n")
+        dash_byte = ord("-")
         skip = (
-            (seq_bytes1 == _N)
-            | (seq_bytes1 == _DASH)
-            | (seq_bytes2 == _N)
-            | (seq_bytes2 == _DASH)
+            (seq_bytes1 == n_byte)
+            | (seq_bytes1 == dash_byte)
+            | (seq_bytes2 == n_byte)
+            | (seq_bytes2 == dash_byte)
         )
         return float(np.count_nonzero((seq_bytes1 != seq_bytes2) & ~skip))
-    elif seq_profile_model_type == enum.SeqProfileType.ALLELE:
+    if seq_profile_model_type == enum.SeqProfileType.ALLELE:
         # Parse allele profiles as raw bytes and
         # calculate Hamming distance, ignoring missing
         # loci (where one or both are None).
@@ -1413,13 +1411,12 @@ def _calculate_profile_distance(
                 if x != y and x is not None and y is not None
             )
         )
-    elif seq_profile_model_type == enum.SeqProfileType.MLVA:
+    if seq_profile_model_type == enum.SeqProfileType.MLVA:
         # Parse MLVA profiles to get repeat numbers
         repeat_numbers1 = profile1.get_repeat_numbers(locus_set=locus_set)
         repeat_numbers2 = profile2.get_repeat_numbers(locus_set=locus_set)
         # Hamming distance: count loci where repeat numbers differ
         return float(sum(1 for x, y in zip(repeat_numbers1, repeat_numbers2) if x != y))
-    else:
-        raise NotImplementedError(
-            f"Distance calculation not implemented for {seq_profile_model_type}"
-        )
+    raise NotImplementedError(
+        f"Distance calculation not implemented for {seq_profile_model_type}"
+    )

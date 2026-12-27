@@ -4,13 +4,16 @@ import logging
 import uuid
 from collections.abc import Callable, Hashable
 from functools import partial
-from typing import Any, NoReturn
+from typing import Any, NoReturn, TypeAlias
 
 from fastapi import HTTPException
 
 from gen_epix.commondb.domain import command, model
 from gen_epix.fastapp import App, LogLevel, exc
 from gen_epix.fastapp.api import exc as api_exc
+
+ExceptionHandler: TypeAlias = Callable[..., NoReturn]
+
 
 http_exception_fmap: dict[int, Callable[..., HTTPException]] = {
     400: api_exc.BadRequest400HTTPException,
@@ -268,7 +271,7 @@ def handle_command(
     user: model.User,
     exception_code: str,
     input_command: command.Command,
-    input_handle_exception: Callable[[str, Any, Exception], NoReturn] | None,
+    input_handle_exception: ExceptionHandler | None,
 ) -> Any:
     """Dispatch a command and translate any exception through an API error handler.
 
