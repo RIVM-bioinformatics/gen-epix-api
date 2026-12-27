@@ -1,4 +1,4 @@
-"""Define SeqCodecCapability and supported ungapped nucleotide alphabets."""
+"""Define SeqCodecSpec and supported ungapped nucleotide alphabets."""
 
 from dataclasses import dataclass
 
@@ -17,8 +17,8 @@ NUCLEOTIDE_ALPHABETS = frozenset(
 
 
 @dataclass(frozen=True)
-class SeqCodecCapability:  # pylint: disable=too-many-instance-attributes
-    """Represent the immutable capabilities of a sequence codec.
+class SeqCodecSpec:  # pylint: disable=too-many-instance-attributes
+    """Represent the immutable spec of a sequence codec.
 
     Attributes:
         codec_id: Codec identifier.
@@ -57,7 +57,7 @@ class SeqCodecCapability:  # pylint: disable=too-many-instance-attributes
         write_version: int | None,
         alphabets: frozenset[Alphabet],
         ref_seq_mode: RefSeqMode,
-    ) -> SeqCodecCapability:
+    ) -> SeqCodecSpec:
         """Build the shared lossless profile used by sequence-frame codecs.
 
         Args:

@@ -10,7 +10,7 @@ from gen_epix.biocodec.seq.enum import (
     RefSeqMode,
     SeqCodecId,
 )
-from gen_epix.biocodec.seq.seq_codec_capability import SeqCodecCapability
+from gen_epix.biocodec.seq.seq_codec_spec import SeqCodecSpec
 from gen_epix.biocodec.seq.seq_info import SeqInfo
 
 
@@ -22,7 +22,7 @@ class AsciiSeqCodec(SeqCodec):
     """
 
     CODEC_ID = SeqCodecId.ASCII
-    CAPABILITY = SeqCodecCapability.for_framed_codec(
+    SPEC = SeqCodecSpec.for_framed_codec(
         codec_id=CODEC_ID,
         write_version=1,
         alphabets=frozenset(ALPHABET_SYMBOLS_MAP),
@@ -91,7 +91,7 @@ class AsciiSeqCodec(SeqCodec):
         cls, seqs: list[str], ref_seq: str | None, filter_gaps: bool, alphabet: Alphabet
     ) -> list[bytes]:
         targets, _ = cls.validate_encode_args(
-            cls.CAPABILITY, seqs, ref_seq, filter_gaps, alphabet
+            cls.SPEC, seqs, ref_seq, filter_gaps, alphabet
         )
         return [
             cls._MAGIC + bytes((cls._VERSION, resolved.value)) + seq
@@ -154,7 +154,7 @@ class AsciiSeqCodec(SeqCodec):
     ) -> int:
         """Return the exact encoded size after validating the input."""
         targets, _ = cls.validate_encode_args(
-            cls.CAPABILITY, [seq], ref_seq, filter_gaps, Alphabet.AUTO_DETECT
+            cls.SPEC, [seq], ref_seq, filter_gaps, Alphabet.AUTO_DETECT
         )
         return cls._HEADER_SIZE + len(targets[0][0])
 

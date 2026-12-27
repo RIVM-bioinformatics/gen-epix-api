@@ -13,7 +13,7 @@ from gen_epix.biocodec.seq.enum import (
 )
 from gen_epix.biocodec.seq.gzip import GzipSeqCodec
 from gen_epix.biocodec.seq.jdna import JdnaSeqCodec
-from gen_epix.biocodec.seq.seq_codec_capability import SeqCodecCapability
+from gen_epix.biocodec.seq.seq_codec_spec import SeqCodecSpec
 from gen_epix.biocodec.seq.seq_info import SeqInfo
 
 
@@ -26,7 +26,7 @@ class AdaptiveSeqCodec(SeqCodec):
     """
 
     CODEC_ID = SeqCodecId.ADAPTIVE
-    CAPABILITY = SeqCodecCapability.for_framed_codec(
+    SPEC = SeqCodecSpec.for_framed_codec(
         codec_id=CODEC_ID,
         write_version=None,
         alphabets=frozenset(ALPHABET_SYMBOLS_MAP),
@@ -38,7 +38,7 @@ class AdaptiveSeqCodec(SeqCodec):
         cls, seqs: list[str], ref_seq: str | None = None, filter_gaps: bool = False
     ) -> list[bytes]:
         targets, reference = cls.validate_encode_args(
-            cls.CAPABILITY, seqs, ref_seq, filter_gaps, Alphabet.AUTO_DETECT
+            cls.SPEC, seqs, ref_seq, filter_gaps, Alphabet.AUTO_DETECT
         )
         result = []
         for target, alphabet in targets:
@@ -180,11 +180,10 @@ class AdaptiveSeqCodec(SeqCodec):
         if any(not isinstance(reference, str) for reference in references):
             raise TypeError("References must be strings")
         targets, _ = cls.validate_encode_args(
-            cls.CAPABILITY, list(seqs), None, False, alphabet
+            cls.SPEC, list(seqs), None, False, alphabet
         )
         normalized_refs = [
-            cls._prepare_reference(cls.CAPABILITY, reference)
-            for reference in references
+            cls._prepare_reference(cls.SPEC, reference) for reference in references
         ]
         # Compare complete frames, retaining the best result per target.
         result = []
@@ -194,7 +193,7 @@ class AdaptiveSeqCodec(SeqCodec):
                 for reference, normalized in zip(references, normalized_refs)
                 if (
                     alphabet == Alphabet.AUTO_DETECT
-                    or resolved in codec.CAPABILITY.alphabets
+                    or resolved in codec.SPEC.supported_alphabets
                 )
                 and normalized is not None
                 and cls._jdna_compatible(target, normalized)

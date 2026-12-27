@@ -3,8 +3,8 @@
 The codec API includes SeqCodec, AsciiSeqCodec, AdaptiveSeqCodec,
 DnaCompactSeqCodec, GzipSeqCodec and JdnaSeqCodec. Alphabet,
 ALPHABET_SYMBOLS_MAP, SeqCodecId, RefSeqMode and CodecParameter define the
-sequence vocabulary. SeqInfo and SeqCodecCapability describe frames and
-codec capability.
+sequence vocabulary. SeqInfo and SeqCodecSpec describe frames and
+codec spec.
 """
 
 from gen_epix.biocodec.seq.adaptive import AdaptiveSeqCodec as AdaptiveSeqCodec
@@ -18,7 +18,5 @@ from gen_epix.biocodec.seq.enum import RefSeqMode as RefSeqMode
 from gen_epix.biocodec.seq.enum import SeqCodecId as SeqCodecId
 from gen_epix.biocodec.seq.gzip import GzipSeqCodec as GzipSeqCodec
 from gen_epix.biocodec.seq.jdna import JdnaSeqCodec as JdnaSeqCodec
-from gen_epix.biocodec.seq.seq_codec_capability import (
-    SeqCodecCapability as SeqCodecCapability,
-)
+from gen_epix.biocodec.seq.seq_codec_spec import SeqCodecSpec as SeqCodecSpec
 from gen_epix.biocodec.seq.seq_info import SeqInfo as SeqInfo

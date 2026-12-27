@@ -121,7 +121,7 @@ def test_all_supported_alphabets_round_trip(alphabet: Alphabet) -> None:
     """Test all supported alphabets round trip."""
     sequence = "".join(sorted(ALPHABET_SYMBOLS_MAP[alphabet]))
     frame = GzipSeqCodec.encode(sequence.upper())
-    assert alphabet in GzipSeqCodec.get_capability().alphabets
+    assert alphabet in GzipSeqCodec.get_spec().supported_alphabets
     assert GzipSeqCodec.decode(frame) == sequence
     assert gzip.decompress(frame) == sequence.encode("ascii")
     assert GzipSeqCodec.estimate_encoded_size(seq=sequence) > 0

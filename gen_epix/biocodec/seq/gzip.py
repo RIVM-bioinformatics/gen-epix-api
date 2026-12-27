@@ -12,7 +12,7 @@ from gen_epix.biocodec.seq.enum import (
     RefSeqMode,
     SeqCodecId,
 )
-from gen_epix.biocodec.seq.seq_codec_capability import SeqCodecCapability
+from gen_epix.biocodec.seq.seq_codec_spec import SeqCodecSpec
 from gen_epix.biocodec.seq.seq_info import SeqInfo
 
 
@@ -25,7 +25,7 @@ class GzipSeqCodec(SeqCodec):
     """
 
     CODEC_ID = SeqCodecId.GZIP
-    CAPABILITY = SeqCodecCapability.for_framed_codec(
+    SPEC = SeqCodecSpec.for_framed_codec(
         codec_id=CODEC_ID,
         write_version=None,
         alphabets=frozenset(ALPHABET_SYMBOLS_MAP),

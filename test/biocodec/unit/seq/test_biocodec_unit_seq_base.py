@@ -20,8 +20,8 @@ from gen_epix.biocodec import (
     JdnaSeqCodec,
     RefSeqMode,
     SeqCodec,
-    SeqCodecCapability,
     SeqCodecId,
+    SeqCodecSpec,
     UnsupportedOperationError,
 )
 
@@ -269,11 +269,11 @@ def test_streams_are_lazy_and_propagate_later_errors(codec: type[SeqCodec]) -> N
 
 @pytest.mark.parametrize("codec", [DnaCompactSeqCodec, GzipSeqCodec, JdnaSeqCodec])
 def test_capabilities_validation_and_empty_streams(codec: type[SeqCodec]) -> None:
-    """Test capabilities validation and empty streams."""
+    """Test spec validation and empty streams."""
     reference = None if codec is GzipSeqCodec else "acgt"
     frame = codec.encode("acgt", reference)
-    assert codec.get_capability().supports_streaming
-    assert codec.get_capability().codec_id == codec.get_info(frame).codec_id
+    assert codec.get_spec().supports_streaming
+    assert codec.get_spec().codec_id == codec.get_info(frame).codec_id
     assert codec.get_dependencies(frame) == codec.get_info(frame).dependencies
     codec.validate(frame, full=False)
     codec.validate(frame, ref_seq=reference, max_decoded_length=4)
@@ -309,7 +309,7 @@ def test_transcode_across_codecs(
         iter(frames), target, ref_seq=source_reference, target_ref_seq=target_reference
     )
     assert target.decode_many(stream, target_reference) == ["acgtu", "", "tgg"]
-    assert target.get_capability().supports_transcoding
+    assert target.get_spec().supports_transcoding
 
 
 @pytest.mark.parametrize("codec", [DnaCompactSeqCodec, JdnaSeqCodec])
@@ -368,7 +368,7 @@ def test_decode_region_and_unsupported_index(codec: type[SeqCodec]) -> None:
     with pytest.raises(UnsupportedOperationError):
         codec.build_index(frame, reference)
     assert issubclass(UnsupportedOperationError, ValueError)
-    assert not codec.get_capability().supports_random_access
+    assert not codec.get_spec().supports_random_access
 
 
 @pytest.mark.parametrize("codec", [DnaCompactSeqCodec, GzipSeqCodec, JdnaSeqCodec])
@@ -471,7 +471,7 @@ def test_legacy_custom_frames_are_rejected(
             codec.decode_many([base64.b64decode(encoded)], reference)
 
 
-_CAPABILITY = SeqCodecCapability(
+_SPEC = SeqCodecSpec(
     codec_id=SeqCodecId.JDNA,
     write_version=2,
     read_versions=frozenset({1, 2}),
@@ -483,7 +483,7 @@ _CAPABILITY = SeqCodecCapability(
 def test_validate_encode_args_detects_types_per_canonical_target() -> None:
     """Test validate encode args detects types per canonical target."""
     targets, reference = SeqCodec.validate_encode_args(
-        _CAPABILITY, ["ACG-N", "acgu", "tu", "", "o*-"], "", False, Alphabet.AUTO_DETECT
+        _SPEC, ["ACG-N", "acgu", "tu", "", "o*-"], "", False, Alphabet.AUTO_DETECT
     )
     assert targets == [
         (b"acg-n", Alphabet.DNA_ACGTN_GAPPED),
@@ -498,7 +498,7 @@ def test_validate_encode_args_detects_types_per_canonical_target() -> None:
 def test_validate_encode_args_preserves_explicit_type_after_filtering() -> None:
     """Test validate encode args preserves explicit type after filtering."""
     targets, _ = SeqCodec.validate_encode_args(
-        _CAPABILITY, ["A-CG"], "ACGT", True, Alphabet.PROTEIN_GAPPED
+        _SPEC, ["A-CG"], "ACGT", True, Alphabet.PROTEIN_GAPPED
     )
     assert targets == [(b"acg", Alphabet.PROTEIN_GAPPED)]
 
@@ -509,9 +509,7 @@ def test_validate_encode_args_accepts_each_explicit_alphabet(
 ) -> None:
     """Test validate encode args accepts each explicit alphabet."""
     sequence = "".join(sorted(ALPHABET_SYMBOLS_MAP[alphabet]))
-    targets, _ = SeqCodec.validate_encode_args(
-        _CAPABILITY, [sequence], "", False, alphabet
-    )
+    targets, _ = SeqCodec.validate_encode_args(_SPEC, [sequence], "", False, alphabet)
     assert targets == [(sequence.encode("ascii"), alphabet)]
 
 
@@ -536,6 +534,4 @@ def test_validate_encode_args_rejects_invalid_requests(
 ) -> None:
     """Test validate encode args rejects invalid requests."""
     with pytest.raises(exception):
-        SeqCodec.validate_encode_args(
-            _CAPABILITY, targets, reference, filter_gaps, alphabet
-        )
+        SeqCodec.validate_encode_args(_SPEC, targets, reference, filter_gaps, alphabet)

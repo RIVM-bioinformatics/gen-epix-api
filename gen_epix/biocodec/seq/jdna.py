@@ -14,10 +14,7 @@ from uuid import UUID
 
 from gen_epix.biocodec.seq.base import SeqCodec
 from gen_epix.biocodec.seq.enum import RefSeqMode, SeqCodecId
-from gen_epix.biocodec.seq.seq_codec_capability import (
-    NUCLEOTIDE_ALPHABETS,
-    SeqCodecCapability,
-)
+from gen_epix.biocodec.seq.seq_codec_spec import NUCLEOTIDE_ALPHABETS, SeqCodecSpec
 from gen_epix.biocodec.seq.seq_info import SeqInfo
 
 
@@ -45,7 +42,7 @@ class JdnaSeqCodec(SeqCodec):
     """
 
     CODEC_ID = SeqCodecId.JDNA
-    CAPABILITY = SeqCodecCapability.for_framed_codec(
+    SPEC = SeqCodecSpec.for_framed_codec(
         codec_id=CODEC_ID,
         write_version=1,
         alphabets=NUCLEOTIDE_ALPHABETS,

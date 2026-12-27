@@ -18,30 +18,30 @@ from gen_epix.biocodec.seq.enum import (
     RefSeqMode,
     SeqCodecId,
 )
-from gen_epix.biocodec.seq.seq_codec_capability import SeqCodecCapability
+from gen_epix.biocodec.seq.seq_codec_spec import SeqCodecSpec
 from gen_epix.biocodec.seq.seq_info import SeqInfo
 
 
 class SeqCodec(ABC):  # pylint: disable=too-many-public-methods
     """Encapsulates encoding, decoding and inspection of sequence frames.
 
-    Subclasses declare their own identifier and immutable capabilities.
+    Subclasses declare their own identifier and immutable spec.
     Batch methods return results in input order; streaming methods yield
     incrementally and can raise after yielding earlier results. Frame metadata
     is not necessarily authenticated or validated against decoded content.
 
     Attributes:
         CODEC_ID: Identifier of the codec.
-        CAPABILITY: Supported encoding and decoding features.
+        SPEC: Supported encoding and decoding features.
     """
 
     CODEC_ID: ClassVar[SeqCodecId]
-    CAPABILITY: ClassVar[SeqCodecCapability]
+    SPEC: ClassVar[SeqCodecSpec]
 
     @classmethod
     def read_fasta(
         cls, file: str | Path | TextIO | BinaryIO, encoding: str = "ascii"
-    ) -> Generator[str, None, None]:
+    ) -> Generator[str]:
         """Yield sequences from a FASTA file or stream.
 
         For paths, compression is detected from the file contents. Streams must
@@ -130,7 +130,7 @@ class SeqCodec(ABC):  # pylint: disable=too-many-public-methods
             raise ValueError("Reference FASTA must contain exactly one contig")
 
     def __init_subclass__(cls, **kwargs):
-        """Require subclasses to declare their own codec identity and capability.
+        """Require subclasses to declare their own codec identity and spec.
 
         Raises:
             TypeError: If the subclass omits either declaration.
@@ -138,8 +138,8 @@ class SeqCodec(ABC):  # pylint: disable=too-many-public-methods
         super().__init_subclass__(**kwargs)
         if "CODEC_ID" not in cls.__dict__:
             raise TypeError(f"{cls.__name__} must define 'CODEC_ID'")
-        if "CAPABILITY" not in cls.__dict__:
-            raise TypeError(f"{cls.__name__} must define 'CAPABILITY'")
+        if "SPEC" not in cls.__dict__:
+            raise TypeError(f"{cls.__name__} must define 'SPEC'")
 
     @staticmethod
     def _validate_max_decoded_length(max_decoded_length: int | None) -> None:
@@ -153,16 +153,16 @@ class SeqCodec(ABC):  # pylint: disable=too-many-public-methods
 
     @staticmethod
     def validate_encode_args(
-        capability: SeqCodecCapability,
+        spec: SeqCodecSpec,
         seqs: list[str],
         ref_seq: str | None,
         filter_gaps: bool,
         alphabet: Alphabet,
     ) -> tuple[list[tuple[bytes, Alphabet]], bytes | None]:
-        """Validate a batch against codec capability and canonicalize it.
+        """Validate a batch against codec spec and canonicalize it.
 
         Args:
-            capability: Supported types and reference policy.
+            spec: Supported types and reference policy.
             seqs: Sequences in their requested output order.
             ref_seq: Optional reference; an empty string is a supplied reference sequence.
             filter_gaps: Whether to remove target gaps before validation.
@@ -181,23 +181,24 @@ class SeqCodec(ABC):  # pylint: disable=too-many-public-methods
             raise TypeError("filter_gaps must be a boolean")
         if not isinstance(alphabet, Alphabet):
             raise TypeError("alphabet must be a Alphabet")
-        if alphabet != Alphabet.AUTO_DETECT and alphabet not in capability.alphabets:
+        if (
+            alphabet != Alphabet.AUTO_DETECT
+            and alphabet not in spec.supported_alphabets
+        ):
             raise ValueError("Sequence type is not supported by this codec")
-        if filter_gaps and not capability.supports_filter_gaps:
+        if filter_gaps and not spec.supports_filter_gaps:
             raise ValueError("Filtering gaps is not supported by this codec")
-        if len(seqs) > 1 and not capability.supports_batch:
+        if len(seqs) > 1 and not spec.supports_batch:
             raise ValueError("Batch encoding is not supported by this codec")
-        reference = SeqCodec._prepare_reference(capability, ref_seq)
+        reference = SeqCodec._prepare_reference(spec, ref_seq)
         targets = [
-            SeqCodec._prepare_target(capability, sequence, index, filter_gaps, alphabet)
+            SeqCodec._prepare_target(spec, sequence, index, filter_gaps, alphabet)
             for index, sequence in enumerate(seqs)
         ]
         return targets, reference
 
     @staticmethod
-    def _prepare_reference(
-        capability: SeqCodecCapability, ref_seq: str | None
-    ) -> bytes | None:
+    def _prepare_reference(spec: SeqCodecSpec, ref_seq: str | None) -> bytes | None:
         """Validate and normalize a reference against its codec policy.
 
         Raises:
@@ -206,9 +207,9 @@ class SeqCodec(ABC):  # pylint: disable=too-many-public-methods
         """
         if ref_seq is not None and not isinstance(ref_seq, str):
             raise TypeError("Reference must be a string or None")
-        if ref_seq is None and capability.ref_seq_mode == RefSeqMode.REQUIRED:
+        if ref_seq is None and spec.ref_seq_mode == RefSeqMode.REQUIRED:
             raise ValueError("A reference sequence is required")
-        if ref_seq is not None and capability.ref_seq_mode == RefSeqMode.FORBIDDEN:
+        if ref_seq is not None and spec.ref_seq_mode == RefSeqMode.FORBIDDEN:
             raise ValueError("This codec does not accept a reference sequence")
 
         if ref_seq is None:
@@ -220,7 +221,7 @@ class SeqCodec(ABC):  # pylint: disable=too-many-public-methods
         reference_symbols = set(reference.decode("ascii"))
         if not any(
             reference_symbols <= ALPHABET_SYMBOLS_MAP[allowed]
-            for allowed in capability.alphabets
+            for allowed in spec.supported_alphabets
             if "-" not in ALPHABET_SYMBOLS_MAP[allowed]
         ):
             raise ValueError("Reference contains unsupported symbols")
@@ -251,7 +252,7 @@ class SeqCodec(ABC):  # pylint: disable=too-many-public-methods
 
     @staticmethod
     def _prepare_target(
-        capability: SeqCodecCapability,
+        spec: SeqCodecSpec,
         sequence: str,
         index: int,
         filter_gaps: bool,
@@ -289,7 +290,7 @@ class SeqCodec(ABC):  # pylint: disable=too-many-public-methods
             )
         elif not symbols <= ALPHABET_SYMBOLS_MAP[alphabet]:
             raise ValueError(f"Sequence {index} contains invalid symbols")
-        if alphabet not in capability.alphabets:
+        if alphabet not in spec.supported_alphabets:
             raise ValueError(f"Sequence {index} has an unsupported alphabet")
         return canonical, alphabet
 
@@ -497,9 +498,9 @@ class SeqCodec(ABC):  # pylint: disable=too-many-public-methods
                     raise ValueError("Decoded length exceeds limit")
 
     @classmethod
-    def get_capability(cls) -> SeqCodecCapability:
-        """Return the immutable capability description of the codec."""
-        return cls.CAPABILITY
+    def get_spec(cls) -> SeqCodecSpec:
+        """Return the immutable spec description of the codec."""
+        return cls.SPEC
 
     @classmethod
     def get_dependencies(cls, encoded_seq: bytes) -> tuple[bytes, ...] | None:
