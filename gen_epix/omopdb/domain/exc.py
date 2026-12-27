@@ -102,6 +102,47 @@ _LAZY_EXPORTS: dict[str, LazyExport] = exports_from(
     "ServiceUnavailableError503HTTPException",
 )
 
+__all__ = [
+    "AlreadyExistingIdsError",
+    "AuthException",
+    "BadRequest400HTTPException",
+    "ConcurrentModificationError",
+    "CredentialsAuthError",
+    "DataException",
+    "DomainException",
+    "DuplicateIdsError",
+    "FeatureDisabledServiceError",
+    "Forbidden403HTTPException",
+    "ForeignKeyConstraint409HTTPException",
+    "IdsError",
+    "InitializationServiceError",
+    "InternalServerError500HTTPException",
+    "InvalidArgumentsError",
+    "InvalidIdsError",
+    "InvalidLinkIdsError",
+    "InvalidModelIdsError",
+    "LinkConstraintViolationError",
+    "MethodNotAllowed405HTTPException",
+    "NoResultsError",
+    "NotImplemented501HTTPException",
+    "NotNullConstraintViolationError",
+    "RemoteServiceError",
+    "RepositoryInitializationServiceError",
+    "RepositoryServiceError",
+    "RequestLimitExceededAuthError",
+    "ResourceConflict409HTTPException",
+    "ResourceNotFound404HTTPException",
+    "ServiceException",
+    "ServiceUnavailableError",
+    "ServiceUnavailableError503HTTPException",
+    "UnauthorizedAuthError",
+    "UnauthorizedUser401HTTPException",
+    "UniqueConstraintViolationError",
+    "UnprocessableEntity422HTTPException",
+    "UserAlreadyExistsAuthError",
+    "UserNotFoundAuthError",
+]
+
 if not TYPE_CHECKING:
     # Not visible to type checkers, which would otherwise accept any attribute
     __getattr__, __dir__ = lazy_exports(__name__, _LAZY_EXPORTS)

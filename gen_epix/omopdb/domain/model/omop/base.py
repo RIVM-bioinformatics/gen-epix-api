@@ -141,8 +141,7 @@ def validate_int_for_uuid_field(value: Any | None) -> UUID | None:
     if isinstance(value, str):
         if len(value) in {32, 36}:
             return UUID(value)
-        else:
-            return int_to_uuid(int(value))
+        return int_to_uuid(int(value))
     raise ValueError(
         f"Value must be a UUID, integer or a string: {value} (class {type(value)})"
     )

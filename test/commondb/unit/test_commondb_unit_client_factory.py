@@ -60,6 +60,8 @@ def _set_env(monkeypatch: pytest.MonkeyPatch, app: str, **values: str) -> None:
 
 
 class TestSettings:
+    """Group tests for settings."""
+
     @pytest.mark.parametrize(
         "app,settings_class",
         [
@@ -75,6 +77,7 @@ class TestSettings:
         app: str,
         settings_class: type[client_factory.ClientSettings],
     ) -> None:
+        """Verify expected behavior for env prefix per app."""
         _set_env(monkeypatch, app)
         settings = settings_class.load()
         assert settings.host == "svc.example.org"
@@ -84,21 +87,26 @@ class TestSettings:
         assert "csecret" not in repr(settings)
 
     def test_missing_variable_message(self) -> None:
+        """Verify expected behavior for missing variable message."""
         with pytest.raises(ValueError, match="SEQDB_PORT"):
             client_factory.SeqdbClientSettings.load()
 
     def test_invalid_variable_message(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        """Verify expected behavior for invalid variable message."""
         monkeypatch.setenv("SEQDB_PORT", "not-an-integer")
         with pytest.raises(ValueError, match="validation error"):
             client_factory.SeqdbClientSettings.load()
 
     def test_env_file_loading(self, tmp_path: Path) -> None:
+        """Verify expected behavior for env file loading."""
         (tmp_path / ".env").write_text("SEQDB_PORT=1234\nSEQDB_HOST=from.dotenv\n")
         settings = client_factory.SeqdbClientSettings.load()
         assert (settings.host, settings.port) == ("from.dotenv", 1234)
 
 
 class TestCreateClient:
+    """Group tests for create client."""
+
     @pytest.mark.parametrize(
         "app,client_class",
         [
@@ -111,6 +119,7 @@ class TestCreateClient:
     def test_client_class(
         self, monkeypatch: pytest.MonkeyPatch, app: Any, client_class: type
     ) -> None:
+        """Verify expected behavior for client class."""
         _set_env(monkeypatch, AppType(str(getattr(app, "value", app)).upper()).value)
         client = create_client(app)
         assert type(client) is client_class
@@ -119,12 +128,14 @@ class TestCreateClient:
 
     @pytest.mark.parametrize("app", ["nope", "all", AppType.ALL])
     def test_unsupported_app(self, app: Any) -> None:
+        """Verify expected behavior for unsupported app."""
         with pytest.raises(ValueError, match="Unsupported app"):
             create_client(app)
 
     def test_retry_policy_and_timeout_passed(
         self, monkeypatch: pytest.MonkeyPatch
     ) -> None:
+        """Verify expected behavior for retry policy and timeout passed."""
         _set_env(monkeypatch, "SEQDB", DEFAULT_REQUEST_TIMEOUT="12.5")
         policy = fastapp.RetryPolicy(frozenset({503}), (1,))
         client = create_client("seqdb", retry_policy=policy)
@@ -132,12 +143,14 @@ class TestCreateClient:
         assert client._default_request_timeout == 12.5
 
     def test_default_has_no_retry_policy(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        """Verify expected behavior for default has no retry policy."""
         _set_env(monkeypatch, "SEQDB")
         assert create_client("seqdb").retry_policy is None
 
     def test_token_bypasses_client_credentials(
         self, monkeypatch: pytest.MonkeyPatch
     ) -> None:
+        """Verify expected behavior for token bypasses client credentials."""
         _set_env(monkeypatch, "SEQDB")
         client = create_client("seqdb", token="static-token")
         assert client.get_headers(None)["Authorization"] == "Bearer static-token"  # type: ignore[arg-type]
@@ -146,11 +159,13 @@ class TestCreateClient:
     def test_token_and_token_provider_exclusive(
         self, monkeypatch: pytest.MonkeyPatch
     ) -> None:
+        """Verify expected behavior for token and token provider exclusive."""
         _set_env(monkeypatch, "SEQDB")
         with pytest.raises(ValueError, match="not both"):
             create_client("seqdb", token="t", token_provider=lambda: "t")
 
     def test_explicit_settings(self) -> None:
+        """Verify expected behavior for explicit settings."""
         settings = client_factory.SeqdbClientSettings(
             port=9,
             auth_protocol="NONE",  # type: ignore[arg-type]
@@ -191,6 +206,7 @@ class TestClientCredentialsEndToEnd:
     def test_obtains_token_with_basic_auth(
         self, monkeypatch: pytest.MonkeyPatch
     ) -> None:
+        """Verify expected behavior for obtains token with basic auth."""
         _set_env(monkeypatch, "CASEDB")
         token = jwt.encode(
             {"exp": int(datetime.now(timezone.utc).timestamp()) + 3600},
@@ -210,6 +226,8 @@ class TestClientCredentialsEndToEnd:
     def test_disable_ssl_verification_reaches_token_request(
         self, monkeypatch: pytest.MonkeyPatch
     ) -> None:
+        """Verify expected behavior for disable ssl verification reaches token
+        request."""
         _set_env(monkeypatch, "CASEDB", DISABLE_SSL_VERIFICATION="true")
         records = self._patch_httpx(monkeypatch, "opaque")
         client = create_client("casedb")
@@ -222,6 +240,7 @@ class TestClientCredentialsEndToEnd:
     def test_ssl_cert_file_reaches_token_request(
         self, monkeypatch: pytest.MonkeyPatch
     ) -> None:
+        """Verify expected behavior for ssl cert file reaches token request."""
         _set_env(monkeypatch, "CASEDB", SSL_CERT_FILE="/some/ca.pem")
         sentinel = object()
         monkeypatch.setattr(
@@ -237,24 +256,30 @@ class TestClientCredentialsEndToEnd:
 
 
 class TestTokenFiles:
+    """Group tests for token files."""
+
     def test_default_token_file(self) -> None:
+        """Verify expected behavior for default token file."""
         assert client_factory.default_token_file("seqdb") == Path(".token.seqdb")
         assert client_factory.default_token_file(AppType.CASEDB) == Path(
             ".token.casedb"
         )
 
     def test_resolve_order(self, tmp_path: Path) -> None:
+        """Verify expected behavior for resolve order."""
         explicit = tmp_path / "explicit"
-        explicit.write_text(" from-file \n")
-        Path(".token.seqdb").write_text("from-default")
+        explicit.write_text(" from-file \n", encoding="utf-8")
+        Path(".token.seqdb").write_text("from-default", encoding="utf-8")
         assert client_factory.resolve_token("t", explicit, "seqdb") == "t"
         assert client_factory.resolve_token(None, explicit, "seqdb") == "from-file"
         assert client_factory.resolve_token(None, None, "seqdb") == "from-default"
 
     def test_resolve_none_when_nothing_available(self) -> None:
+        """Verify expected behavior for resolve none when nothing available."""
         assert client_factory.resolve_token(None, None, "seqdb") is None
 
     def test_empty_token_file_rejected(self, tmp_path: Path) -> None:
+        """Verify expected behavior for empty token file rejected."""
         empty = tmp_path / "empty"
         empty.write_text("\n")
         with pytest.raises(ValueError, match="empty"):

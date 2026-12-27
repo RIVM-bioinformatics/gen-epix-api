@@ -1,11 +1,33 @@
 """Transformer for looking up tuples of source fields in a configured mapping."""
 
 from collections.abc import Hashable
+from dataclasses import dataclass
 from typing import Any
 
 from gen_epix.fastapp.enum import OnException
 from gen_epix.transform.adapter import ObjectAdapter
 from gen_epix.transform.transformer import Transformer
+
+
+@dataclass
+class _FieldMapping:
+    """Store source, target, and combined field names for a mapping."""
+
+    source: list[Hashable]
+    target: list[Hashable]
+    fields: list[Hashable]
+
+
+@dataclass
+class _TupleMapConfig:
+    """Store the row, mapping, and fallback configuration for tuple lookup."""
+
+    row: _FieldMapping
+    mapping: _FieldMapping
+    is_active_map_field: Hashable | None
+    on_no_match: OnException
+    default_values: tuple[Hashable, ...] | None
+    case_sensitive: bool
 
 
 class TupleMapTransformer(Transformer):
@@ -75,31 +97,35 @@ class TupleMapTransformer(Transformer):
         super().__init__(name)
 
         # Verify input
-        self._n_src_fields = len(row_src_fields)
-        self._n_tgt_fields = len(row_tgt_fields)
+        n_tgt_fields = len(row_tgt_fields)
         if map_src_fields is None:
             map_src_fields = row_src_fields
         if map_tgt_fields is None:
             map_tgt_fields = row_tgt_fields
+        if default_values is None:
+            default_values = tuple([None] * n_tgt_fields)
+        self._config = _TupleMapConfig(
+            row=_FieldMapping(
+                source=row_src_fields,
+                target=row_tgt_fields,
+                fields=row_src_fields + row_tgt_fields,
+            ),
+            mapping=_FieldMapping(
+                source=map_src_fields,
+                target=map_tgt_fields,
+                fields=map_src_fields + map_tgt_fields,
+            ),
+            is_active_map_field=is_active_map_field,
+            on_no_match=on_no_match,
+            default_values=(
+                tuple(default_values) if default_values is not None else None
+            ),
+            case_sensitive=case_sensitive,
+        )
         self._verify_map_fields(map_src_fields, map_tgt_fields, is_active_map_field)
         self._verify_row_fields(row_src_fields, row_tgt_fields)
-        if default_values is None:
-            default_values = tuple([None] * self._n_tgt_fields)
         self._verify_default_values(on_no_match, default_values)
 
-        # Initialise some
-        self._row_src_fields = row_src_fields
-        self._row_tgt_fields = row_tgt_fields
-        self._row_fields = row_src_fields + row_tgt_fields
-        self._map_src_fields = map_src_fields
-        self._map_tgt_fields = map_tgt_fields
-        self._map_fields = map_src_fields + map_tgt_fields
-        self._is_active_map_field = is_active_map_field
-        self._on_no_match = on_no_match
-        self._default_values = (
-            tuple(default_values) if default_values is not None else None
-        )
-        self._case_sensitive = case_sensitive
         self.set_map(map_rows)
 
     def set_map(self, map_df: list[dict[Hashable, Any]]) -> None:
@@ -121,22 +147,24 @@ class TupleMapTransformer(Transformer):
         tuple_map: dict[tuple, tuple] = {}
         # Extract source and target tuples
         for row in map_df:
-            for field in self._map_fields:
+            for field in self._config.mapping.fields:
                 if field not in row:
                     raise KeyError(
                         f"Transformer {self.name}: Missing field {field} in map row: {row}"
                     )
-            if self._is_active_map_field is not None:
-                is_active = row.get(self._is_active_map_field, True)
+            if self._config.is_active_map_field is not None:
+                is_active = row.get(self._config.is_active_map_field, True)
                 if not isinstance(is_active, bool):
                     raise ValueError(
                         f"Transformer {self.name}: Active field "
-                        f"{self._is_active_map_field} must be boolean"
+                        f"{self._config.is_active_map_field} must be boolean"
                     )
                 if not is_active:
                     continue
-            key = self._normalize_key(tuple(row[x] for x in self._map_src_fields))
-            value = tuple(row[x] for x in self._map_tgt_fields)
+            key = self._normalize_key(
+                tuple(row[x] for x in self._config.mapping.source)
+            )
+            value = tuple(row[x] for x in self._config.mapping.target)
             if key in tuple_map:
                 if tuple_map[key] != value:
                     raise KeyError(
@@ -157,9 +185,11 @@ class TupleMapTransformer(Transformer):
         long as the new field names are still present in the mapping.
         """
         self._verify_row_fields(row_src_fields, row_tgt_fields)
-        self._row_src_fields = row_src_fields
-        self._row_tgt_fields = row_tgt_fields
-        self._row_fields = row_src_fields + row_tgt_fields
+        self._config.row = _FieldMapping(
+            source=row_src_fields,
+            target=row_tgt_fields,
+            fields=row_src_fields + row_tgt_fields,
+        )
 
     def transform(self, obj: ObjectAdapter) -> ObjectAdapter:
         """Transform an adapted object using the configured tuple mapping.
@@ -177,21 +207,23 @@ class TupleMapTransformer(Transformer):
             ValueError: If no tuple mapping exists and ``on_no_match`` is ``RAISE``,
                 or if the configured no-match behavior is unsupported.
         """
-        key = self._normalize_key(tuple(obj.get(x) for x in self._row_src_fields))
+        key = self._normalize_key(tuple(obj.get(x) for x in self._config.row.source))
         if key not in self._tuple_map:
-            if self._on_no_match == OnException.RAISE:
+            if self._config.on_no_match == OnException.RAISE:
                 raise ValueError(
                     f"Transformer {self.name}: Could not find mapping for object: {obj.unwrap()}"
                 )
-            elif self._on_no_match == OnException.SET_DEFAULT:
-                values = self._default_values
+            if self._config.on_no_match == OnException.SET_DEFAULT:
+                values = self._config.default_values
             else:
                 raise ValueError(
-                    f"Transformer {self.name}: Invalid on_no_match value: {self._on_no_match}"
+                    "Transformer "
+                    f"{self.name}: Invalid on_no_match value: "
+                    f"{self._config.on_no_match}"
                 )
         else:
             values = self._tuple_map[key]
-        for field, value in zip(self._row_tgt_fields, values):  # type: ignore[arg-type]
+        for field, value in zip(self._config.row.target, values):  # type: ignore[arg-type]
             obj.set(field, value)
         return obj
 
@@ -212,18 +244,18 @@ class TupleMapTransformer(Transformer):
         The returned mapping can be used for mapping-key inspection without requiring
         callers to know the configured source field names.
         """
-        return {x: row[x] for x in self._row_src_fields}
+        return {x: row[x] for x in self._config.row.source}
 
     def _normalize_key(self, key: tuple) -> tuple:
         """Normalize string key elements when case-insensitive matching is enabled."""
-        if self._case_sensitive:
+        if self._config.case_sensitive:
             return key
         return tuple(x.lower() if isinstance(x, str) else x for x in key)
 
     def _verify_default_values(
         self,
         on_no_match: OnException,
-        default_values: list | None,
+        default_values: tuple[Hashable, ...] | None,
     ) -> None:
         """
         Validate the fallback values used when no tuple mapping is found.
@@ -241,10 +273,10 @@ class TupleMapTransformer(Transformer):
                 raise ValueError(
                     "default_values must be provided when on_no_match is SET_DEFAULT"
                 )
-            if len(default_values) != self._n_tgt_fields:
+            if len(default_values) != len(self._config.row.target):
                 raise ValueError(
                     f"default_values length ({len(default_values)}) must match the "
-                    f"number of target fields ({self._n_tgt_fields})"
+                    f"number of target fields ({len(self._config.row.target)})"
                 )
 
     def _verify_row_fields(
@@ -262,7 +294,7 @@ class TupleMapTransformer(Transformer):
                 source and target field names are not unique.
         """
         n_src_fields = len(row_src_fields)
-        if n_src_fields != self._n_src_fields:
+        if n_src_fields != len(self._config.row.source):
             raise ValueError(
                 "New row source fields must have the same length as the original row "
                 "source fields"
@@ -272,7 +304,7 @@ class TupleMapTransformer(Transformer):
                 f"Row source column names are not unique: {row_src_fields}"
             )
         n_tgt_fields = len(row_tgt_fields)
-        if n_tgt_fields != self._n_tgt_fields:
+        if n_tgt_fields != len(self._config.row.target):
             raise ValueError(
                 "New row target fields must have the same length as the original row "
                 "target fields"
@@ -308,18 +340,20 @@ class TupleMapTransformer(Transformer):
         """
         if len(set(map_src_fields)) < len(map_src_fields):
             raise ValueError("Map source column names must be unique")
-        if len(map_src_fields) != self._n_src_fields:
+        if len(map_src_fields) != len(self._config.row.source):
             raise ValueError(
                 "Map source columns has different length than row source columns"
             )
         if len(set(map_tgt_fields)) < len(map_tgt_fields):
             raise ValueError("Map target column names must be unique")
-        if len(map_tgt_fields) != self._n_tgt_fields:
+        if len(map_tgt_fields) != len(self._config.row.target):
             raise ValueError(
                 "Map target columns has different length than row target columns"
             )
         map_fields = map_src_fields + map_tgt_fields
-        if len(set(map_fields)) < self._n_src_fields + self._n_tgt_fields:
+        if len(set(map_fields)) < (
+            len(self._config.row.source) + len(self._config.row.target)
+        ):
             raise ValueError(
                 "Map source and target column names together must be unique"
             )

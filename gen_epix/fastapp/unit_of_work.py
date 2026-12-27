@@ -45,7 +45,7 @@ class BaseUnitOfWork(abc.ABC):
 
     def flush(self) -> None:
         """Flush the requested value."""
-        pass
+        return None
 
     def __enter__(self) -> Self:
         """Enter the managed context."""

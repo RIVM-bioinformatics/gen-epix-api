@@ -1,3 +1,5 @@
+"""Tests that OMOPDB models match the published CDM specification."""
+
 import re
 from pathlib import Path
 from typing import Any
@@ -165,6 +167,8 @@ Base: type = orm.declarative_base(name=enum.ServiceType.OMOP.value)
 
 @pytest.mark.scenario_ids("TC-SEC-31-02")
 class TestOmopSpecification:
+    """Validate OMOPDB model metadata against the CDM specification."""
+
     CHARACTER_REPLACEMENTS = {
         "\\n": "\n",
         "\\r": "\r",
@@ -172,6 +176,8 @@ class TestOmopSpecification:
     }
 
     def test_model_specification(self) -> None:
+        """Verify table, field, and SQLAlchemy model metadata."""
+
         def _is_yes(x: Any) -> bool:
             return x.upper() == "YES" if isinstance(x, str) else False
 
@@ -183,11 +189,7 @@ class TestOmopSpecification:
             )
 
         def _get_repr(x: Any) -> str:
-            return (
-                x.__repr__()[1:-1].replace(r'"', r"\"")
-                if isinstance(x, str)
-                else x.__repr__()
-            )
+            return repr(x)[1:-1].replace(r'"', r"\"") if isinstance(x, str) else repr(x)
 
         # Parse specification and sort tables topologically
         table_df = pd.read_csv(TABLE_METADATA_FILE)
@@ -239,7 +241,7 @@ class TestOmopSpecification:
                 raise ValueError(
                     f"Table {table_name} has multiple primary keys defined."
                 )
-            elif not primary_key_mask.any():
+            if not primary_key_mask.any():
                 raise ValueError(f"Table {table_name} has no primary key defined.")
             # Check table metadata
             if table_name.lower() not in MODEL_BY_TABLE:
@@ -280,6 +282,7 @@ class TestOmopSpecification:
             primary_key_field_names = field_df.loc[
                 primary_key_mask, "cdmFieldName"
             ].tolist()
+            id_field_name_str = ""
             if primary_key_field_names:
                 # keys_str = (
                 #     ", keys=create_keys({"
@@ -289,9 +292,6 @@ class TestOmopSpecification:
                 #     + "})"
                 # )
                 id_field_name_str = f', id_field_name="{primary_key_field_names[0]}"'
-            else:
-                # keys_str = ""
-                id_field_name_str
             foreign_key_from_field_names = field_df.loc[
                 foreign_key_mask, "cdmFieldName"
             ].tolist()
@@ -329,7 +329,7 @@ class TestOmopSpecification:
                     f"class {model_class.__name__}(Base, RowMetadataMixin):"
                 )
             sa_code_lines.append(
-                f'    """\n    SQLAlchemy model for the corresponding persistable domain model.\n    """'
+                '    """\n    SQLAlchemy model for the corresponding persistable domain model.\n    """'
             )
             sa_code_lines.append(
                 f"    __tablename__, __table_args__ = create_table_args(model.{model_class.__name__})"
@@ -337,7 +337,7 @@ class TestOmopSpecification:
             sa_code_lines.append("")
 
             # Check field metadata
-            extra_fields = {x: y for x, y in model_class.model_fields.items()}
+            extra_fields = dict(model_class.model_fields.items())
             for _, field_row in field_df[field_mask].iterrows():
                 field_name: str = field_row["cdmFieldName"]
                 extra_fields.pop(field_name, None)
@@ -413,7 +413,7 @@ class TestOmopSpecification:
 
             for field_name in DataLineageMixin.__dict__:
                 extra_fields.pop(field_name, None)
-            for field_name in Model.model_fields:
+            for field_name in Model.model_fields.keys():
                 extra_fields.pop(field_name, None)
             for field_name, field_info in extra_fields.items():
                 code_lines.append(
@@ -430,7 +430,7 @@ class TestOmopSpecification:
                     / "output"
                     / f"{table_name}.py"
                 )
-                with open(output_file, "w") as f:
+                with open(output_file, "w", encoding="utf-8") as f:
                     f.write("\n".join([OMOP_MODULE_HEADER, *code_lines]))
                 sa_output_file = (
                     Path(__file__).parent.parent.parent.parent.parent
@@ -438,7 +438,7 @@ class TestOmopSpecification:
                     / "output"
                     / f"{table_name}.sa.py"
                 )
-                with open(sa_output_file, "w") as f:
+                with open(sa_output_file, "w", encoding="utf-8") as f:
                     f.write("\n".join([SA_OMOP_MODULE_HEADER, *sa_code_lines]))
 
         # Write all models to single file
@@ -449,7 +449,7 @@ class TestOmopSpecification:
                 / "output"
                 / "expected_omop_models.py"
             )
-            with open(output_file, "w") as f:
+            with open(output_file, "w", encoding="utf-8") as f:
                 f.write("\n".join([OMOP_MODULE_HEADER, *all_code_lines]))
             sa_output_file = (
                 Path(__file__).parent.parent.parent.parent.parent
@@ -457,7 +457,7 @@ class TestOmopSpecification:
                 / "output"
                 / "expected_sa_omop_models.py"
             )
-            with open(sa_output_file, "w") as f:
+            with open(sa_output_file, "w", encoding="utf-8") as f:
                 f.write("\n".join([SA_OMOP_MODULE_HEADER, *all_sa_code_lines]))
 
         if error_messages:

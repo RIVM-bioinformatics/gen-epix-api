@@ -1,3 +1,5 @@
+"""Utilities for CommonDB tests."""
+
 import logging
 from collections.abc import Hashable
 from typing import Any

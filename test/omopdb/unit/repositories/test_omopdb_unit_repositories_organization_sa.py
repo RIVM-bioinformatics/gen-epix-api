@@ -1,3 +1,5 @@
+"""Tests for the OMOPDB SQLAlchemy organization repository."""
+
 from sqlalchemy import create_engine
 
 from gen_epix.omopdb.domain import model

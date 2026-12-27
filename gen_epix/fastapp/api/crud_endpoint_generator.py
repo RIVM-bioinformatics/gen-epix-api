@@ -24,6 +24,7 @@ from gen_epix.fastapp.domain.entity import Entity
 from gen_epix.fastapp.enum import (
     CrudEndpointType,
     CrudOperation,
+    CrudOperationSet,
     HttpMethod,
     PermissionType,
     PermissionTypeSet,
@@ -178,7 +179,7 @@ class CrudEndpointGenerator:
                     exception,
                     request_ids=obj_ids,
                 )
-                raise NotImplementedError(_EXCEPTION_HANDLER_MUST_RAISE)
+                raise NotImplementedError(_EXCEPTION_HANDLER_MUST_RAISE) from exception
 
         CrudEndpointGenerator._add_route(
             fast_api,
@@ -248,7 +249,7 @@ class CrudEndpointGenerator:
                     exception,
                     request_ids=obj_ids,
                 )
-                raise NotImplementedError(_EXCEPTION_HANDLER_MUST_RAISE)
+                raise NotImplementedError(_EXCEPTION_HANDLER_MUST_RAISE) from exception
 
         CrudEndpointGenerator._add_route(
             fast_api,
@@ -312,7 +313,7 @@ class CrudEndpointGenerator:
                     exception,
                     request_ids=obj_ids,
                 )
-                raise NotImplementedError(_EXCEPTION_HANDLER_MUST_RAISE)
+                raise NotImplementedError(_EXCEPTION_HANDLER_MUST_RAISE) from exception
 
         CrudEndpointGenerator._add_route(
             fast_api,
@@ -400,7 +401,7 @@ class CrudEndpointGenerator:
                 handle_exception_fn(
                     "ca2591fa" + route.endpoint_basename, user, exception
                 )
-                raise NotImplementedError(_EXCEPTION_HANDLER_MUST_RAISE)
+                raise NotImplementedError(_EXCEPTION_HANDLER_MUST_RAISE) from exception
 
         CrudEndpointGenerator._add_route(
             fast_api,
@@ -453,7 +454,7 @@ class CrudEndpointGenerator:
                     exception,
                     request_ids=[object_id],
                 )
-                raise NotImplementedError(_EXCEPTION_HANDLER_MUST_RAISE)
+                raise NotImplementedError(_EXCEPTION_HANDLER_MUST_RAISE) from exception
 
         CrudEndpointGenerator._add_route(
             fast_api,
@@ -504,7 +505,7 @@ class CrudEndpointGenerator:
                     exception,
                     request_ids=[object_id],
                 )
-                raise NotImplementedError(_EXCEPTION_HANDLER_MUST_RAISE)
+                raise NotImplementedError(_EXCEPTION_HANDLER_MUST_RAISE) from exception
 
         CrudEndpointGenerator._add_route(
             fast_api,
@@ -570,7 +571,7 @@ class CrudEndpointGenerator:
                     exception,
                     request_ids=request_ids,
                 )
-                raise NotImplementedError(_EXCEPTION_HANDLER_MUST_RAISE)
+                raise NotImplementedError(_EXCEPTION_HANDLER_MUST_RAISE) from exception
 
         CrudEndpointGenerator._add_route(
             fast_api,
@@ -643,7 +644,7 @@ class CrudEndpointGenerator:
                     exception,
                     request_ids=request_ids,
                 )
-                raise NotImplementedError(_EXCEPTION_HANDLER_MUST_RAISE)
+                raise NotImplementedError(_EXCEPTION_HANDLER_MUST_RAISE) from exception
 
         CrudEndpointGenerator._add_route(
             fast_api,
@@ -724,7 +725,7 @@ class CrudEndpointGenerator:
                     exception,
                     request_ids=[object_id],
                 )
-                raise NotImplementedError(_EXCEPTION_HANDLER_MUST_RAISE)
+                raise NotImplementedError(_EXCEPTION_HANDLER_MUST_RAISE) from exception
 
         CrudEndpointGenerator._add_route(
             fast_api,
@@ -787,7 +788,7 @@ class CrudEndpointGenerator:
                     user,
                     exception,
                 )
-                raise NotImplementedError(_EXCEPTION_HANDLER_MUST_RAISE)
+                raise NotImplementedError(_EXCEPTION_HANDLER_MUST_RAISE) from exception
 
         CrudEndpointGenerator._add_route(
             fast_api,
@@ -833,7 +834,7 @@ class CrudEndpointGenerator:
                     exception,
                     request_ids=[object_id],
                 )
-                raise NotImplementedError(_EXCEPTION_HANDLER_MUST_RAISE)
+                raise NotImplementedError(_EXCEPTION_HANDLER_MUST_RAISE) from exception
 
         CrudEndpointGenerator._add_route(
             fast_api,
@@ -877,7 +878,7 @@ class CrudEndpointGenerator:
                     exception,
                     request_ids=obj_ids,
                 )
-                raise NotImplementedError(_EXCEPTION_HANDLER_MUST_RAISE)
+                raise NotImplementedError(_EXCEPTION_HANDLER_MUST_RAISE) from exception
 
         CrudEndpointGenerator._add_route(
             fast_api,
@@ -945,7 +946,7 @@ class CrudEndpointGenerator:
                     exception,
                     request_ids=obj_ids,
                 )
-                raise NotImplementedError(_EXCEPTION_HANDLER_MUST_RAISE)
+                raise NotImplementedError(_EXCEPTION_HANDLER_MUST_RAISE) from exception
 
         CrudEndpointGenerator._add_route(
             fast_api,
@@ -1305,15 +1306,7 @@ class CrudEndpointGenerator:
                     {CrudOperation.CREATE_ONE, CrudOperation.CREATE_SOME}
                 )
             elif permission_type == PermissionType.READ:
-                crud_operations.update(
-                    {
-                        CrudOperation.READ_ALL,
-                        CrudOperation.READ_SOME,
-                        CrudOperation.READ_ONE,
-                        CrudOperation.EXISTS_ONE,
-                        CrudOperation.EXISTS_SOME,
-                    }
-                )
+                crud_operations.update(CrudOperationSet.READ_OR_EXISTS.value)
             elif permission_type == PermissionType.UPDATE:
                 crud_operations.update(
                     {CrudOperation.UPDATE_ONE, CrudOperation.UPDATE_SOME}

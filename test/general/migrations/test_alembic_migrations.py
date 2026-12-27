@@ -38,6 +38,21 @@ MIGRATION_TARGETS = {
 }
 
 
+def _column_name_from_call(node: ast.expr) -> str | None:
+    """Return the first string argument from a sa.Column call."""
+    if (
+        not isinstance(node, ast.Call)
+        or not isinstance(node.func, ast.Attribute)
+        or node.func.attr != "Column"
+        or not node.args
+    ):
+        return None
+    name_node = node.args[0]
+    if not isinstance(name_node, ast.Constant) or not isinstance(name_node.value, str):
+        return None
+    return name_node.value
+
+
 def _migration_tables(
     revision_files: Iterable[Path],
 ) -> dict[tuple[str | None, str], set[str]]:
@@ -101,21 +116,14 @@ def _migration_tables(
                     ),
                     None,
                 )
-                # Extract column name from sa.Column() call (second argument)
-                column_node = node.args[1]
-                if (
-                    isinstance(column_node, ast.Call)
-                    and isinstance(column_node.func, ast.Attribute)
-                    and column_node.func.attr == "Column"
-                    and column_node.args
-                    and isinstance(column_node.args[0], ast.Constant)
-                    and isinstance(column_node.args[0].value, str)
-                ):
-                    column_name = column_node.args[0].value
-                    table_key = (schema, table_name)
-                    if table_key not in tables:
-                        tables[table_key] = set()
-                    tables[table_key].add(column_name)
+                column_name = _column_name_from_call(node.args[1])
+                if column_name is None:
+                    continue
+
+                table_key = (schema, table_name)
+                if table_key not in tables:
+                    tables[table_key] = set()
+                tables[table_key].add(column_name)
 
     return tables
 
@@ -161,39 +169,50 @@ def test_drop_legacy_seq_code_constraints() -> None:
     )
 
     class Result:
+        """Result double exposing the queried scalar value."""
+
         def __init__(self, value: bool) -> None:
             self.value = value
 
         def scalar(self) -> bool:
+            """Return the configured scalar."""
             return self.value
 
     class Connection:
+        """Connection double that returns a sequence of query results."""
+
         dialect = SimpleNamespace(name="mssql")
 
         def __init__(self) -> None:
             self.results = iter([True, False, True, False, False])
 
-        def execute(self, statement: Any, params: dict[str, str]) -> Result:
+        def execute(self, _statement: Any, _params: dict[str, str]) -> Result:
+            """Return the next configured query result."""
             return Result(next(self.results))
 
-    class Operations:
+    class TestOperations:
+        """Operations double that records dropped constraints and indexes."""
+
         def __init__(self) -> None:
             self.connection = Connection()
             self.dropped_constraints: list[tuple[str, str, str, str]] = []
             self.dropped_indexes: list[tuple[str, str, str]] = []
 
         def get_bind(self) -> Connection:
+            """Return the connection double."""
             return self.connection
 
         def drop_constraint(
             self, name: str, table_name: str, schema: str, type_: str
         ) -> None:
+            """Record a dropped constraint."""
             self.dropped_constraints.append((name, table_name, schema, type_))
 
         def drop_index(self, name: str, table_name: str, schema: str) -> None:
+            """Record a dropped index."""
             self.dropped_indexes.append((name, table_name, schema))
 
-    operations = Operations()
+    operations = TestOperations()
     monkeypatch = pytest.MonkeyPatch()
     monkeypatch.setattr(migration, "op", operations)
     try:

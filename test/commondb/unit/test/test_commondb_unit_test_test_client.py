@@ -13,8 +13,8 @@ from gen_epix.commondb.test.test_client import TestClient as CommondbTestClient
 from gen_epix.fastapp.enum import CrudOperation
 
 
-@pytest.fixture
-def client() -> CommondbTestClient:
+@pytest.fixture(name="client")
+def _client_fixture() -> CommondbTestClient:
     """Create a test client without constructing an application."""
     instance = object.__new__(CommondbTestClient)
     instance.db = {}
@@ -67,6 +67,8 @@ def _construct_client(**kwargs: Any) -> CommondbTestClient:
 def test_constructor_validates_endpoint_dependencies_and_preserves_props(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
+    """Verify expected behavior for constructor validates endpoint dependencies and
+    preserves props."""
     monkeypatch.setattr(test_client_module, "set_log_level", lambda *args: None)
     with pytest.raises(ValueError, match="Endpoint test client not provided"):
         _construct_client(use_endpoints=True)
@@ -91,6 +93,7 @@ def test_constructor_validates_endpoint_dependencies_and_preserves_props(
 def test_get_obj_list_propagates_copy_and_missing_options(
     client: CommondbTestClient,
 ) -> None:
+    """Verify expected behavior for get obj list propagates copy and missing options."""
     stored = _organization()
     client.set_obj(stored)
     result: list[model.Model | None] = client.get_obj(
@@ -107,6 +110,8 @@ def test_get_obj_list_propagates_copy_and_missing_options(
 def test_object_store_supports_duplicates_updates_and_deletes(
     client: CommondbTestClient,
 ) -> None:
+    """Verify expected behavior for object store supports duplicates updates and
+    deletes."""
     original, replacement = _organization(), _organization()
     client.set_obj(original)
     with pytest.raises(ValueError, match="already exists"):
@@ -121,6 +126,7 @@ def test_object_store_supports_duplicates_updates_and_deletes(
 def test_get_obj_handles_missing_and_invalid_references(
     client: CommondbTestClient,
 ) -> None:
+    """Verify expected behavior for get obj handles missing and invalid references."""
     with pytest.raises(ValueError, match="not found"):
         client.get_obj(model.Organization, "missing")
     with pytest.raises(NotImplementedError):
@@ -133,6 +139,8 @@ def test_get_obj_handles_missing_and_invalid_references(
 def test_get_obj_key_supports_keys_ids_models_and_composite_keys(
     client: CommondbTestClient,
 ) -> None:
+    """Verify expected behavior for get obj key supports keys ids models and
+    composite keys."""
     organization = _organization()
     first_id, second_id = uuid4(), uuid4()
     link = model.OrganizationIdentifierIssuerLink(
@@ -153,6 +161,7 @@ def test_get_obj_key_supports_keys_ids_models_and_composite_keys(
 
 
 def test_handle_dispatches_directly_and_through_endpoint() -> None:
+    """Verify expected behavior for handle dispatches directly and through endpoint."""
     cmd = object()
     client = object.__new__(CommondbTestClient)
     client.app = SimpleNamespace(handle=lambda value: ("direct", value))
@@ -162,7 +171,10 @@ def test_handle_dispatches_directly_and_through_endpoint() -> None:
     response = object()
 
     class Endpoint:
+        """Support tests involving endpoint."""
+
         def handle(self, value, **kwargs):
+            """Support handle in the test suite."""
             assert value is cmd
             return "endpoint", response
 
@@ -175,11 +187,15 @@ def test_handle_dispatches_directly_and_through_endpoint() -> None:
 
 
 def test_handle_reraises_endpoint_exception() -> None:
+    """Verify expected behavior for handle reraises endpoint exception."""
     exception = RuntimeError("endpoint failed")
     state = {"id": 1, "exception": None}
 
     class Endpoint:
+        """Support tests involving endpoint."""
+
         def handle(self, cmd, **kwargs):
+            """Support handle in the test suite."""
             state.update(id=2, exception=exception)
             return None, None
 
@@ -193,6 +209,7 @@ def test_handle_reraises_endpoint_exception() -> None:
 
 
 def test_command_helpers_create_and_store_objects(client: CommondbTestClient) -> None:
+    """Verify expected behavior for command helpers create and store objects."""
     user = _user(name="root")
     organization = _organization()
     client.set_obj(user)
@@ -222,6 +239,7 @@ def test_command_helpers_create_and_store_objects(client: CommondbTestClient) ->
 
 
 def test_user_lookup_and_read_wrappers(client: CommondbTestClient) -> None:
+    """Verify expected behavior for user lookup and read wrappers."""
     user = _user(name="Reader")
     client.set_obj(user)
     client.app = SimpleNamespace(
@@ -243,6 +261,7 @@ def test_user_lookup_and_read_wrappers(client: CommondbTestClient) -> None:
 def test_read_all_users_role_filter_and_role_check(
     client: CommondbTestClient,
 ) -> None:
+    """Verify expected behavior for read all users role filter and role check."""
     root = _user(name="Root", roles={"root"})
     guest = _user(name="Guest", roles={"guest"})
     client.set_obj(guest)
@@ -256,6 +275,7 @@ def test_read_all_users_role_filter_and_role_check(
 
 
 def test_root_user_uses_configured_key(client: CommondbTestClient) -> None:
+    """Verify expected behavior for root user uses configured key."""
     user = _user(name="Root")
     client.cfg = {
         "service": {"auth": {"props": {"root": {"user": {"key": "root-key"}}}}}
@@ -269,6 +289,8 @@ def test_root_user_uses_configured_key(client: CommondbTestClient) -> None:
 def test_admin_user_filters_cover_missing_inactive_and_peer_cases(
     client: CommondbTestClient,
 ) -> None:
+    """Verify expected behavior for admin user filters cover missing inactive and
+    peer cases."""
     org_id = uuid4()
     admin = _user(org_id, name="Admin")
     inactive = _user(org_id, name="Inactive", is_active=False)
@@ -305,6 +327,7 @@ def test_admin_user_filters_cover_missing_inactive_and_peer_cases(
 
 
 def test_role_hierarchy_and_property_lookup(client: CommondbTestClient, monkeypatch):
+    """Verify expected behavior for role hierarchy and property lookup."""
     assert client.is_sub_role("guest", "root")
     assert not client.is_sub_role("root", "root")
     assert client.is_sub_role("root", "root", allow_equal=True)
@@ -322,6 +345,8 @@ def test_role_hierarchy_and_property_lookup(client: CommondbTestClient, monkeypa
 def test_cascade_reads_preserve_fk_and_attach_relationship(
     client: CommondbTestClient, monkeypatch: pytest.MonkeyPatch
 ) -> None:
+    """Verify expected behavior for cascade reads preserve fk and attach
+    relationship."""
     organization = _organization()
     user = _user(organization.id)
     unlinked_user = _user()
@@ -338,10 +363,11 @@ def test_cascade_reads_preserve_fk_and_attach_relationship(
     user.organization_id = None
     client._add_linked_objs(user, model.User, [])
     client._add_linked_objs(user, model.User, [user])
-    assert calls == []
+    assert not calls
 
 
 def test_read_operations_and_property_filters(client: CommondbTestClient) -> None:
+    """Verify expected behavior for read operations and property filters."""
     user = _user()
     organization = _organization()
     client.set_obj(user)
@@ -367,6 +393,8 @@ def test_read_operations_and_property_filters(client: CommondbTestClient) -> Non
 def test_update_object_properties_resolve_links_and_dummy_defaults(
     client: CommondbTestClient,
 ) -> None:
+    """Verify expected behavior for update object properties resolve links and dummy
+    defaults."""
     organization = _organization()
     client.set_obj(organization)
     user = _user()
@@ -391,17 +419,14 @@ def test_update_object_properties_resolve_links_and_dummy_defaults(
 
 
 def test_update_and_delete_object_paths(client: CommondbTestClient) -> None:
+    """Verify expected behavior for update and delete object paths."""
     user = _user(roles={"root"})
     organization = _organization()
     client.set_obj(user)
     client.set_obj(organization)
     client.role_set_map = {enum.RoleSet.ROOT: {"root"}}
     client.app = SimpleNamespace(
-        domain=SimpleNamespace(
-            get_crud_command_for_model=lambda cls: (
-                lambda **kwargs: SimpleNamespace(**kwargs)
-            )
-        ),
+        domain=SimpleNamespace(get_crud_command_for_model=lambda _cls: SimpleNamespace),
         handle=lambda cmd: cmd.objs if hasattr(cmd, "objs") else cmd.obj_ids,
     )
     updated = client.update_object(
@@ -417,16 +442,13 @@ def test_update_and_delete_object_paths(client: CommondbTestClient) -> None:
 
 
 def test_delete_object_reports_failed_verification(client: CommondbTestClient) -> None:
+    """Verify expected behavior for delete object reports failed verification."""
     user = _user()
     organization = _organization()
     client.set_obj(user)
     client.set_obj(organization)
     client.app = SimpleNamespace(
-        domain=SimpleNamespace(
-            get_crud_command_for_model=lambda cls: (
-                lambda **kwargs: SimpleNamespace(**kwargs)
-            )
-        ),
+        domain=SimpleNamespace(get_crud_command_for_model=lambda _cls: SimpleNamespace),
         handle=lambda cmd: True,
     )
     with pytest.raises(ValueError, match="not deleted"):
@@ -436,6 +458,8 @@ def test_delete_object_reports_failed_verification(client: CommondbTestClient) -
 def test_update_user_rejects_conflicting_options_and_updates_fields(
     client: CommondbTestClient,
 ) -> None:
+    """Verify expected behavior for update user rejects conflicting options and
+    updates fields."""
     user = _user(name="Admin", roles={"root"})
     target = _user(name="Target")
     organization = _organization("Other")
@@ -467,6 +491,7 @@ def test_update_user_rejects_conflicting_options_and_updates_fields(
 
 
 def test_anonymize_user_rekeys_local_entry(client: CommondbTestClient) -> None:
+    """Verify expected behavior for anonymize user rekeys local entry."""
     user = _user(name="Admin", roles={"root"})
     target = _user(name="Target", key="target@example.org")
     anonymized = target.model_copy(update={"email": None, "name": None})
@@ -481,6 +506,8 @@ def test_anonymize_user_rekeys_local_entry(client: CommondbTestClient) -> None:
 def test_verify_read_all_accepts_ids_or_models_and_reports_difference(
     client: CommondbTestClient,
 ) -> None:
+    """Verify expected behavior for verify read all accepts ids or models and reports
+    difference."""
     user = _user(name="Reader")
     organization = _organization()
     client.set_obj(user)
@@ -500,6 +527,8 @@ def test_verify_read_all_accepts_ids_or_models_and_reports_difference(
 def test_invitation_helper_rejects_invalid_name_and_missing_organization(
     client: CommondbTestClient,
 ) -> None:
+    """Verify expected behavior for invitation helper rejects invalid name and
+    missing organization."""
     user = _user(name="Admin", roles={"root"})
     client.set_obj(user)
     client.get_root_user = lambda *args, **kwargs: user
@@ -514,6 +543,7 @@ def test_print_methods_handle_empty_and_populated_results(
     client: CommondbTestClient,
     capsys: pytest.CaptureFixture[str],
 ) -> None:
+    """Verify expected behavior for print methods handle empty and populated results."""
     organization = _organization()
     user = _user(organization.id, name="Alice")
     collection = model.DataCollection(id=uuid4(), name="Data")
@@ -550,6 +580,7 @@ def test_print_methods_handle_empty_and_populated_results(
 
 
 def test_set_log_level_uses_lowercase_app_name(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Verify expected behavior for set log level uses lowercase app name."""
     calls = []
     monkeypatch.setattr(
         test_client_module, "set_log_level", lambda *args: calls.append(args)
@@ -559,6 +590,8 @@ def test_set_log_level_uses_lowercase_app_name(monkeypatch: pytest.MonkeyPatch) 
 
 
 def test_verify_updated_obj_ignores_metadata_and_reports_mismatch() -> None:
+    """Verify expected behavior for verify updated obj ignores metadata and reports
+    mismatch."""
     original = _organization()
     updated = original.model_copy()
     CommondbTestClient._verify_updated_obj(original, updated, uuid4())

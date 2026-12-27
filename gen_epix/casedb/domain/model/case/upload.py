@@ -17,7 +17,6 @@ from pydantic import (
 from gen_epix.casedb.domain.model.case.ops_data import Case, CaseIdentifier
 from gen_epix.commondb.domain.literal import NULL_ID
 from gen_epix.commondb.domain.model import Model
-from gen_epix.commondb.domain.model.base import Model
 from gen_epix.commondb.domain.model.organization import IdentifierForUpload
 from gen_epix.commondb.domain.model.upload import (
     BaseBatchForUpload,
@@ -30,7 +29,6 @@ from gen_epix.commondb.domain.model.upload import (
 )
 from gen_epix.etl.model import LogItem
 from gen_epix.fastapp.domain import Entity
-from gen_epix.fastapp.domain.entity import Entity
 from gen_epix.seqdb.domain import model as seqdb_model
 from gen_epix.util import copy_model_field
 

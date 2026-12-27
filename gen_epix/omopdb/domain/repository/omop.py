@@ -12,6 +12,28 @@ from gen_epix.omopdb.domain import model
 class BaseOmopRepository(BaseRepository):
     """Encapsulates persistence operations for OmopDB person and specimen queries."""
 
+    @staticmethod
+    def _build_full_person(
+        person_id: UUID,
+        person: model.Person,
+        db: dict[type[model.Model], dict[UUID, list[model.Model]]],
+    ) -> model.FullPerson:
+        """Assemble one full-person result from its person and related records."""
+        class_field_map = (
+            model.FullPerson.DATA_CLASS_FIELD_MAP
+            | model.FullPerson.IDENTIFIER_FIELD_MAP
+            | {model.PersonIdentifier: "person_identifiers"}
+        )
+        full_person_kwargs = {
+            field_name: db[model_class][person_id]
+            for model_class, field_name in class_field_map.items()
+        }
+        return model.FullPerson(
+            id=person_id,
+            person=person,
+            **full_person_kwargs,  # type: ignore[arg-type]
+        )
+
     @abc.abstractmethod
     def get_person_ids_modified_in_range(
         self,

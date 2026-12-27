@@ -43,8 +43,8 @@ class DummyCrudCommand(CrudCommand):
     return_id: bool = False
 
 
-@pytest.fixture
-def test_app() -> App:
+@pytest.fixture(name="test_app")
+def create_test_app() -> App:
     """Create a test App instance."""
     domain = Domain(name="test")
     app: App = App(name="test_app", domain=domain)
@@ -98,6 +98,8 @@ class TestCrudEndpointSetCreation:
         """Verify can override read_api_model_class."""
 
         class ReadModel(BaseModel):
+            """Read model override for the endpoint-set test."""
+
             id: UUID | None = None
             name: str = ""
 
@@ -116,6 +118,8 @@ class TestCrudEndpointSetCreation:
         """Verify can override create_api_model_class."""
 
         class CreateModel(BaseModel):
+            """Create model override for the endpoint-set test."""
+
             name: str
 
         endpoint_set = CrudEndpointSet(
@@ -213,8 +217,10 @@ class TestCrudEndpointSetUserDependency:
             id_class=UUID,
             user_dependency=get_user,
         )
-        assert endpoint_set.user_dependency == get_user
-        assert endpoint_set.user_dependency() == "test_user"
+        assert endpoint_set.user_dependency is get_user
+        user_dependency = endpoint_set.user_dependency
+        assert user_dependency is not None
+        assert user_dependency() == "test_user"
 
 
 class TestCrudEndpointSetValidation:
@@ -270,6 +276,8 @@ class TestCrudEndpointSetValidation:
         """Verify explicitly set read_api_model_class is preserved."""
 
         class CustomReadModel(BaseModel):
+            """Shared read and create model override."""
+
             id: UUID | None = None
 
         endpoint_set = CrudEndpointSet(

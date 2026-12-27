@@ -42,9 +42,6 @@ class DummyCommand(Command):
 
     NAME = "DummyCommand"
 
-    def __init__(self) -> None:
-        super().__init__()
-
 
 class DerivedClient(CommondbClient):
     """Minimal subclass of CommondbClient for testing timeout configuration."""
@@ -222,6 +219,7 @@ class TestInitialization(BaseCommondbClientTestCase):
         assert app._oauth_token_refresh_margin == 120
 
     def test_init_zero_oauth_token_refresh_margin(self) -> None:
+        """Verify expected behavior for init zero oauth token refresh margin."""
         app = CommondbClient(
             domain=self.domain,
             host="example.org",
@@ -317,6 +315,8 @@ class TestGetHeaders(BaseCommondbClientTestCase):
         assert headers == {"X-Custom": "value"}
 
     def test_get_headers_rejects_unsupported_auth_protocol(self) -> None:
+        """Verify expected behavior for get headers rejects unsupported auth
+        protocol."""
         app = CommondbClient(
             domain=self.domain,
             host="example.org",
@@ -492,6 +492,8 @@ class TestCreateLocalOrClient(BaseCommondbClientTestCase):
             mock_local.assert_called_once()
 
     def test_remote_setup_delegates_to_remote_client_factory(self) -> None:
+        """Verify expected behavior for remote setup delegates to remote client
+        factory."""
         app = Mock()
         remote_props = {"module": "example", "class_name": "RemoteClient"}
         with patch.object(
@@ -508,6 +510,7 @@ class TestCreateLocalOrClient(BaseCommondbClientTestCase):
         mock_remote.assert_called_once_with(remote_props)
 
     def test_local_setup_builds_config_when_not_supplied(self) -> None:
+        """Verify expected behavior for local setup builds config when not supplied."""
         app = Mock()
         user = Mock()
         app_type = Mock()
@@ -544,6 +547,8 @@ class TestCreateLocalOrClient(BaseCommondbClientTestCase):
         user_class.assert_called_once_with(key="test-user")
 
     def test_local_setup_uses_supplied_config_and_log_setup(self) -> None:
+        """Verify expected behavior for local setup uses supplied config and log
+        setup."""
         app = Mock()
         user = Mock()
         app_cfg = Mock()
@@ -568,6 +573,7 @@ class TestCreateLocalOrClient(BaseCommondbClientTestCase):
         user_class.assert_called_once_with(key="u")
 
     def test_local_setup_rejects_missing_user_key(self) -> None:
+        """Verify expected behavior for local setup rejects missing user key."""
         with pytest.raises(exc.InitializationServiceError, match="'user' key"):
             CommondbClient.create_local_or_remote(
                 app_type=Mock(),
@@ -580,6 +586,7 @@ class TestCreateLocalOrClient(BaseCommondbClientTestCase):
             )
 
     def test_local_setup_requires_configuration(self) -> None:
+        """Verify expected behavior for local setup requires configuration."""
         with pytest.raises(exc.InitializationServiceError, match="local_client_props"):
             CommondbClient.create_local_or_remote(
                 app_type=Mock(),
@@ -617,6 +624,8 @@ class TestCreateLocalOrClient(BaseCommondbClientTestCase):
         assert "no_client_props" in str(exc_info.value)
 
     def test_no_client_setup_builds_config_when_not_supplied(self) -> None:
+        """Verify expected behavior for no client setup builds config when not
+        supplied."""
         app = Mock()
         app_type = Mock()
         service_type_enum = Mock()
@@ -649,6 +658,7 @@ class TestCreateLocalOrClient(BaseCommondbClientTestCase):
         composer_class.assert_called_once_with(app_cfg, log_setup=False)
 
     def test_no_client_setup_uses_supplied_config(self) -> None:
+        """Verify expected behavior for no client setup uses supplied config."""
         app = Mock()
         app_cfg = Mock()
         composer_class = Mock(return_value=Mock(app=app))
@@ -704,7 +714,7 @@ class TestHttpTimeoutConfiguration(BaseCommondbClientTestCase):
             mock_import.return_value = mock_module
 
             # Use DerivedClient to have DEFAULT_HTTP_TIMEOUTS set
-            app, user = DerivedClient._create_client(
+            _, user = DerivedClient._create_client(
                 client_props={
                     "module": "test.mock_module",
                     "class_name": "MockClient",
@@ -717,7 +727,7 @@ class TestHttpTimeoutConfiguration(BaseCommondbClientTestCase):
 
     def test_base_client_has_empty_timeouts(self) -> None:
         """Base CommondbClient has empty DEFAULT_HTTP_TIMEOUTS."""
-        assert CommondbClient.DEFAULT_HTTP_TIMEOUTS == {}
+        assert not CommondbClient.DEFAULT_HTTP_TIMEOUTS
 
     def test_timeout_configuration_does_not_affect_none_auth(self) -> None:
         """Timeout configuration works independently of auth protocol."""
@@ -848,10 +858,12 @@ class TestNonCrudHandlers:
 
     @pytest.fixture
     def app(self) -> CommondbClient:
+        """Provide the app fixture."""
         return CommondbClient(DOMAIN, host="example.org", port=8000)
 
     @pytest.fixture
     def mock_client(self) -> Any:
+        """Provide the mock client fixture."""
         with patch("gen_epix.fastapp.client.httpx.Client") as mock_client_class:
             client = MagicMock()
             client.__enter__.return_value = client
@@ -862,6 +874,7 @@ class TestNonCrudHandlers:
     def test_get_identity_providers(
         self, app: CommondbClient, mock_client: Any
     ) -> None:
+        """Verify expected behavior for get identity providers."""
         data = [
             {
                 "name": "n",
@@ -880,6 +893,7 @@ class TestNonCrudHandlers:
         assert result == [model.IdentityProvider(**data[0])]
 
     def test_invite_user(self, app: CommondbClient, mock_client: Any) -> None:
+        """Verify expected behavior for invite user."""
         organization_id = uuid4()
         cmd = command.InviteUserCommand(
             user=None,
@@ -912,6 +926,7 @@ class TestNonCrudHandlers:
     def test_retrieve_invite_user_constraints(
         self, app: CommondbClient, mock_client: Any
     ) -> None:
+        """Verify expected behavior for retrieve invite user constraints."""
         data = {"roles": ["ADMIN"], "organization_ids": [str(uuid4())]}
         mock_client.request.return_value = _mock_response(data)
         result = app.retrieve_invite_user_constraints(
@@ -923,6 +938,7 @@ class TestNonCrudHandlers:
         assert result == model.UserInvitationConstraints(**data)
 
     def test_register_invited_user(self, app: CommondbClient, mock_client: Any) -> None:
+        """Verify expected behavior for register invited user."""
         organization_id = uuid4()
         data = {"roles": ["ADMIN"], "organization_id": str(organization_id)}
         mock_client.request.return_value = _mock_response(data)
@@ -937,6 +953,8 @@ class TestNonCrudHandlers:
     def test_organization_set_organization_update_association(
         self, app: CommondbClient, mock_client: Any
     ) -> None:
+        """Verify expected behavior for organization set organization update
+        association."""
         organization_set_id = uuid4()
         member = model.OrganizationSetMember(
             organization_set_id=organization_set_id, organization_id=uuid4()
@@ -965,6 +983,8 @@ class TestNonCrudHandlers:
     def test_data_collection_set_data_collection_update_association(
         self, app: CommondbClient, mock_client: Any
     ) -> None:
+        """Verify expected behavior for data collection set data collection update
+        association."""
         data_collection_set_id = uuid4()
         member = model.DataCollectionSetMember(
             data_collection_set_id=data_collection_set_id, data_collection_id=uuid4()
@@ -991,6 +1011,7 @@ class TestNonCrudHandlers:
     def test_retrieve_own_permissions(
         self, app: CommondbClient, mock_client: Any
     ) -> None:
+        """Verify expected behavior for retrieve own permissions."""
         data = [{"command_name": "SomeCommand", "permission_type": "CREATE"}]
         mock_client.request.return_value = _mock_response(data)
         result = app.retrieve_own_permissions(
@@ -1002,6 +1023,7 @@ class TestNonCrudHandlers:
         assert result == {Permission(**data[0])}
 
     def test_retrieve_own_user(self, app: CommondbClient, mock_client: Any) -> None:
+        """Verify expected behavior for retrieve own user."""
         data = {
             "id": str(uuid4()),
             "key": "functional-user-sub",
@@ -1017,6 +1039,7 @@ class TestNonCrudHandlers:
         assert result == model.User(**data)
 
     def test_anonymize_user(self, app: CommondbClient, mock_client: Any) -> None:
+        """Verify expected behavior for anonymize user."""
         tgt_user_id = uuid4()
         mock_client.request.return_value = _mock_response(None)
         result = app.anonymize_user(
@@ -1029,6 +1052,7 @@ class TestNonCrudHandlers:
         assert result is None
 
     def test_update_user(self, app: CommondbClient, mock_client: Any) -> None:
+        """Verify expected behavior for update user."""
         tgt_user_id = uuid4()
         organization_id = uuid4()
         cmd = command.UpdateUserCommand(
@@ -1055,6 +1079,7 @@ class TestNonCrudHandlers:
     def test_update_user_own_organization(
         self, app: CommondbClient, mock_client: Any
     ) -> None:
+        """Verify expected behavior for update user own organization."""
         organization_id = uuid4()
         data = {"roles": ["ADMIN"], "organization_id": str(organization_id)}
         mock_client.request.return_value = _mock_response(data)
@@ -1073,6 +1098,8 @@ class TestNonCrudHandlers:
     def test_organization_identifier_issuer_link_update_association(
         self, app: CommondbClient, mock_client: Any
     ) -> None:
+        """Verify expected behavior for organization identifier issuer link update
+        association."""
         organization_id = uuid4()
         link = model.OrganizationIdentifierIssuerLink(
             organization_id=organization_id, identifier_issuer_id=uuid4()
@@ -1099,6 +1126,7 @@ class TestNonCrudHandlers:
     def test_retrieve_organization_contacts(
         self, app: CommondbClient, mock_client: Any
     ) -> None:
+        """Verify expected behavior for retrieve organization contacts."""
         organization_id = uuid4()
         organization = model.Organization.model_construct(name="Org", code="ORG1")
         data = {
@@ -1122,6 +1150,7 @@ class TestNonCrudHandlers:
     def test_retrieve_organization_admin_name_emails(
         self, app: CommondbClient, mock_client: Any
     ) -> None:
+        """Verify expected behavior for retrieve organization admin name emails."""
         data = [{"email": "a@example.org"}]
         mock_client.request.return_value = _mock_response(data)
         result = app.retrieve_organization_admin_name_emails(
@@ -1135,6 +1164,7 @@ class TestNonCrudHandlers:
     def test_retrieve_feature_flags(
         self, app: CommondbClient, mock_client: Any
     ) -> None:
+        """Verify expected behavior for retrieve feature flags."""
         data = {"feature_flags": {"my_flag": True}}
         mock_client.request.return_value = _mock_response(data)
         result = app.retrieve_feature_flags(
@@ -1174,6 +1204,7 @@ class TestNonCrudHandlers:
         assert result == model.DeleteAllRefDataResult(**data)
 
     def test_retrieve_licenses(self, app: CommondbClient, mock_client: Any) -> None:
+        """Verify expected behavior for retrieve licenses."""
         data = [{"name": "pkg", "version": "1.0"}]
         mock_client.request.return_value = _mock_response(data)
         result = app.retrieve_licenses(command.RetrieveLicensesCommand(user=None))
@@ -1183,6 +1214,7 @@ class TestNonCrudHandlers:
         assert result == [model.PackageMetadata(**data[0])]
 
     def test_retrieve_outages(self, app: CommondbClient, mock_client: Any) -> None:
+        """Verify expected behavior for retrieve outages."""
         data = [{}]
         mock_client.request.return_value = _mock_response(data)
         result = app.retrieve_outages(command.RetrieveOutagesCommand(user=None))
@@ -1196,6 +1228,8 @@ _TOKEN_PROVIDER_SECRET = "token-provider-test-secret-key-32bytes"
 
 
 class ProviderCommand(Command):
+    """Support tests involving provider command."""
+
     NAME = "ProviderCommand"
 
 
@@ -1207,6 +1241,8 @@ def _provider_token(exp_offset: float | None, sub: str = "u") -> str:
 
 
 class TokenProvider:
+    """Support tests involving token provider."""
+
     def __init__(self, *tokens: str | Exception) -> None:
         self.tokens = list(tokens)
         self.calls = 0
@@ -1241,7 +1277,10 @@ def _make_token_provider_client(
 
 
 class TestTokenProviderHeaders:
+    """Group tests for token provider headers."""
+
     def test_provider_called_once_while_token_valid(self) -> None:
+        """Verify expected behavior for provider called once while token valid."""
         token = _provider_token(3600)
         provider = TokenProvider(token)
         client = _make_token_provider_client(provider)
@@ -1251,6 +1290,7 @@ class TestTokenProviderHeaders:
         assert provider.calls == 1
 
     def test_default_headers_are_kept(self) -> None:
+        """Verify expected behavior for default headers are kept."""
         token = _provider_token(3600)
         client = _make_token_provider_client(TokenProvider(token))
         headers = client.get_headers(ProviderCommand())
@@ -1258,6 +1298,7 @@ class TestTokenProviderHeaders:
         assert headers["Content-Type"] == "application/json"
 
     def test_provider_recalled_within_refresh_margin(self) -> None:
+        """Verify expected behavior for provider recalled within refresh margin."""
         first, second = _provider_token(30, "a"), _provider_token(3600, "b")
         provider = TokenProvider(first, second)
         client = _make_token_provider_client(provider, oauth_token_refresh_margin=60)
@@ -1266,6 +1307,7 @@ class TestTokenProviderHeaders:
         assert provider.calls == 2
 
     def test_token_without_exp_cached_indefinitely(self) -> None:
+        """Verify expected behavior for token without exp cached indefinitely."""
         provider = TokenProvider(_provider_token(None))
         client = _make_token_provider_client(provider)
         client.get_headers(ProviderCommand())
@@ -1273,6 +1315,7 @@ class TestTokenProviderHeaders:
         assert provider.calls == 1
 
     def test_opaque_token_cached_indefinitely(self) -> None:
+        """Verify expected behavior for opaque token cached indefinitely."""
         provider = TokenProvider("not-a-jwt")
         client = _make_token_provider_client(provider)
         assert client.get_headers(ProviderCommand())["Authorization"] == (
@@ -1282,6 +1325,7 @@ class TestTokenProviderHeaders:
         assert provider.calls == 1
 
     def test_get_access_token(self) -> None:
+        """Verify expected behavior for get access token."""
         token = _provider_token(3600)
         assert (
             _make_token_provider_client(TokenProvider(token)).get_access_token()
@@ -1289,13 +1333,17 @@ class TestTokenProviderHeaders:
         )
 
     def test_get_access_token_without_token_source(self) -> None:
+        """Verify expected behavior for get access token without token source."""
         client = CommondbClient(DOMAIN, "example.org", 8000, protocol=HttpProtocol.HTTP)
         with pytest.raises(exc.InitializationServiceError):
             client.get_access_token()
 
 
 class TestTokenProviderValidation:
+    """Group tests for token provider validation."""
+
     def test_conflicts_with_oauth2(self) -> None:
+        """Verify expected behavior for conflicts with oauth2."""
         with pytest.raises(exc.InitializationServiceError, match="OAUTH2"):
             CommondbClient(
                 DOMAIN,
@@ -1309,6 +1357,7 @@ class TestTokenProviderValidation:
             )
 
     def test_conflicts_with_authorization_default_header(self) -> None:
+        """Verify expected behavior for conflicts with authorization default header."""
         with pytest.raises(exc.InitializationServiceError, match="Authorization"):
             _make_token_provider_client(
                 TokenProvider("x"), default_headers={"authorization": "Bearer abc"}
@@ -1316,12 +1365,15 @@ class TestTokenProviderValidation:
 
 
 class TestTokenProviderHandle:
+    """Group tests for token provider handle."""
+
     @staticmethod
     def _register(client: CommondbClient, handler: Any) -> None:
         client.register_route(ProviderCommand, "/provider")
         client.register_handler(ProviderCommand, handler)
 
     def test_handle_without_provider_uses_base_client(self) -> None:
+        """Verify expected behavior for handle without provider uses base client."""
         client = CommondbClient(
             DOMAIN,
             "example.org",
@@ -1334,6 +1386,7 @@ class TestTokenProviderHandle:
         assert client.handle(ProviderCommand()) == "ok"
 
     def test_401_refreshes_token_and_retries_once(self) -> None:
+        """Verify expected behavior for 401 refreshes token and retries once."""
         first, second = _provider_token(3600, "a"), _provider_token(3600, "b")
         provider = TokenProvider(first, second)
         client = _make_token_provider_client(provider)
@@ -1351,6 +1404,7 @@ class TestTokenProviderHandle:
         assert seen == [f"Bearer {first}", f"Bearer {second}"]
 
     def test_second_401_propagates(self) -> None:
+        """Verify expected behavior for second 401 propagates."""
         provider = TokenProvider(_provider_token(3600, "a"), _provider_token(3600, "b"))
         client = _make_token_provider_client(provider)
         calls = 0
@@ -1367,6 +1421,7 @@ class TestTokenProviderHandle:
         assert calls == 2
 
     def test_other_errors_do_not_refresh(self) -> None:
+        """Verify expected behavior for other errors do not refresh."""
         provider = TokenProvider(_provider_token(3600))
         client = _make_token_provider_client(provider)
 
@@ -1380,6 +1435,7 @@ class TestTokenProviderHandle:
         assert provider.calls == 1
 
     def test_local_401_does_not_refresh(self) -> None:
+        """Verify expected behavior for local 401 does not refresh."""
         provider = TokenProvider(_provider_token(3600))
         client = _make_token_provider_client(provider)
 
@@ -1397,6 +1453,8 @@ class TestTokenProviderHandle:
     def test_provider_failure_is_auth_error_and_not_transient_retried(
         self, monkeypatch: pytest.MonkeyPatch
     ) -> None:
+        """Verify expected behavior for provider failure is auth error and not
+        transient retried."""
         sleeps: list[float] = []
         monkeypatch.setattr("tenacity.nap.time.sleep", sleeps.append)
         provider = TokenProvider(RuntimeError("login failed"))
@@ -1413,11 +1471,13 @@ class TestTokenProviderHandle:
             client.handle(ProviderCommand())
         assert isinstance(info.value.__cause__, exc.AuthException)
         assert provider.calls == 1
-        assert sleeps == []
+        assert not sleeps
 
     def test_401_refresh_does_not_consume_transient_attempt(
         self, monkeypatch: pytest.MonkeyPatch
     ) -> None:
+        """Verify expected behavior for 401 refresh does not consume transient
+        attempt."""
         monkeypatch.setattr("tenacity.nap.time.sleep", lambda _: None)
         provider = TokenProvider(_provider_token(3600, "a"), _provider_token(3600, "b"))
         client = _make_token_provider_client(

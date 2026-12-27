@@ -1,6 +1,5 @@
 """Token introspection and validation support."""
 
-import base64
 import datetime
 import logging
 import ssl
@@ -13,6 +12,7 @@ import httpx
 from gen_epix.fastapp import exc
 from gen_epix.fastapp.log import BaseLogItem, LogItem
 from gen_epix.fastapp.services.auth.model import OidcServerCfg
+from gen_epix.fastapp.services.auth.util import set_client_secret_basic_auth_header
 
 
 class TokenIntrospectionManager:
@@ -238,7 +238,7 @@ class TokenIntrospectionManager:
             return None
         headers = dict(self._introspect_token_request_headers)
         data: str = "&".join(
-            (f"token={urllib.parse.quote(jwt_token)}", f"token_type_hint=access_token")
+            (f"token={urllib.parse.quote(jwt_token)}", "token_type_hint=access_token")
         )
         if self._introspection_auth_method not in {
             "client_secret_basic",
@@ -254,11 +254,10 @@ class TokenIntrospectionManager:
                 )
             self._introspection_auth_method = "client_secret_basic"
         if self._introspection_auth_method == "client_secret_basic":
-            headers["Authorization"] = (
-                "Basic "
-                + base64.b64encode(
-                    f"{self.server_cfg.client_id}:{self.server_cfg.client_secret}".encode()
-                ).decode()
+            set_client_secret_basic_auth_header(
+                headers,
+                self.server_cfg.client_id,
+                self.server_cfg.client_secret,
             )
         try:
             with httpx.Client(

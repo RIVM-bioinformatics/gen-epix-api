@@ -78,6 +78,7 @@ def _create_policy(monkeypatch, outages: list[Outage]) -> HasSystemOutagePolicy:
 def test_is_allowed_respects_outage_window_and_override(
     monkeypatch, outage: Outage, expected_allowed: bool
 ) -> None:
+    """Verify expected behavior for is allowed respects outage window and override."""
     policy = _create_policy(monkeypatch, [outage])
 
     assert policy._is_allowed() is expected_allowed

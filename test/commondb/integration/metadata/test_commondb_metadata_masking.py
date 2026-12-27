@@ -64,6 +64,7 @@ APP_ADMIN_OR_ABOVE_USERS = [
     ids=[p.id for p in _PARAMS],
 )
 def get_test_client(request: pytest.FixtureRequest) -> Env:
+    """Provide the get test client fixture."""
     params: BuildDbParams = request.param
     app_cfg = copy.copy(
         APP_CFGS[f"{COMMONDB_TEST_TYPE.value}__{params.dev_repository_config.value}"]
@@ -104,6 +105,7 @@ class TestCommondbMetadataMasking:
 
     @pytest.fixture(autouse=True)
     def setup(self, env: Env) -> None:
+        """Provide the setup fixture."""
         self.env = env
 
     def _read_all_data_collections(
@@ -122,7 +124,7 @@ class TestCommondbMetadataMasking:
 
     def test_read_all_data_collections(self) -> None:
         """Only APP_ADMIN or ROOT users can see created_at, modified_at, and modified_by, otherwise they are masked as None"""
-        self.env.create_data_collection("root1_1", f"data_collection1")
+        self.env.create_data_collection("root1_1", "data_collection1")
         for user_str in ALL_USERS_NO_GUEST:
             user: model.User = self.env.get_obj(model.User, user_str)  # type: ignore[assignment]
             read_data_collections = self._read_all_data_collections(user)

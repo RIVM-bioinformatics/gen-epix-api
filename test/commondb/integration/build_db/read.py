@@ -1,3 +1,5 @@
+"""CommonDB test support for integration build_db read."""
+
 from uuid import UUID
 
 import pytest
@@ -16,8 +18,11 @@ from test.commondb.integration.build_db.base import (
     "TC-RBAC-01-17", "TC-RBAC-02-10", "TC-RBAC-02-12", "TC-RBAC-03-05", "TC-RBAC-03-07"
 )
 class TestRead:
+    """Group tests for read."""
+
     def test_read_user(self, env: Env) -> None:
         # Read all users as root, app_admin
+        """Verify expected behavior for read user."""
         all_users = list(env.db[model.User].values())
         all_user_ids = {x.id for x in all_users}
         env.verify_read_all("root1_1", model.User, all_user_ids)
@@ -54,12 +59,14 @@ class TestRead:
 
     @pytest.mark.skipif(SKIP_RAISE, reason="Skipped to facilitate debugging")
     def test_read_user_raise(self, env: Env) -> None:
+        """Verify expected behavior for read user raise."""
         for exec_user in GUEST_USERS:
             with pytest.raises(exc.UnauthorizedAuthError):
                 env.read_all(exec_user, model.User)
 
     def test_read_organization_admin_emails(self, env: Env) -> None:
         # Read all organization admin emails
+        """Verify expected behavior for read organization admin emails."""
         all_users: dict[UUID, model.User] = {
             x.id: x
             for x in env.read_all("root1_1", model.User)  # type: ignore[misc]
@@ -92,6 +99,7 @@ class TestRead:
 
     @pytest.mark.skipif(SKIP_RAISE, reason="Skipped to facilitate debugging")
     def test_read_organization_admin_emails_raise(self, env: Env) -> None:
+        """Verify expected behavior for read organization admin emails raise."""
         for exec_user in NO_DATA_USERS:
             with pytest.raises(exc.UnauthorizedAuthError):
                 env.read_organization_admin_name_emails(exec_user)

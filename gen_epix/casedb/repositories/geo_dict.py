@@ -10,5 +10,3 @@ from gen_epix.fastapp.repositories import DictRepository
 
 class GeoDictRepository(DictRepository, BaseGeoRepository):
     """Provide dictionary-backed persistence for casedb geographic data."""
-
-    pass

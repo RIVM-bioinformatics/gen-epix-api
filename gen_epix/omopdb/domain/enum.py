@@ -45,8 +45,6 @@ class Role(Enum):
 class FeatureFlag(Enum):
     """Encapsulates feature-flag keys specific to omopdb."""
 
-    pass
-
 
 class AnonStrictness(Enum):
     """Encapsulates the enforcement level for anonymization requirements."""

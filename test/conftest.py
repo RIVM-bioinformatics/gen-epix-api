@@ -1,3 +1,5 @@
+"""Shared pytest configuration and test-report hooks."""
+
 import os
 import re
 from datetime import datetime, timezone
@@ -68,7 +70,7 @@ def pytest_runtest_makereport(item: pytest.Item, call: pytest.CallInfo[Any]) -> 
 
 
 def generate_excel_report(
-    tests: list[dict[str, Any]], file_path: str, verbose: bool = True
+    test_results: list[dict[str, Any]], file_path: str, verbose: bool = True
 ) -> None:
     """
     Generate Excel file with two sheets:
@@ -76,12 +78,12 @@ def generate_excel_report(
     1. Individual test results
     2. Aggregated by scenario ID
     """
-    for test in tests:
+    for test in test_results:
         _remove_timezone_from_datetime(test)
 
     try:
-        test_df = pl.DataFrame(tests, infer_schema_length=len(tests))
-    except Exception as exc:  # pragma: no cover - defensive fallback
+        test_df = pl.DataFrame(test_results, infer_schema_length=len(test_results))
+    except pl.exceptions.PolarsError as exc:  # pragma: no cover - defensive fallback
         print(f"Skipping Excel report: failed creating test DataFrame: {exc}")
         return
     scenario_df = pl.DataFrame([{"id": x} for x in sorted(scenario_ids)])
@@ -162,7 +164,7 @@ def pytest_collection_modifyitems(
                     item.add_marker(skip)
 
 
-def pytest_sessionfinish(session: pytest.Session, exitstatus: int) -> None:
+def pytest_sessionfinish(session: pytest.Session) -> None:
     """custom pytest hook to perform actions at the end of the test session."""
     # Mutation runs execute pytest repeatedly; skip XLSX generation to avoid heavy I/O.
     if session.config.getoption("gremlins", default=False):

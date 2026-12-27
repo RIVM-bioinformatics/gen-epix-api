@@ -17,8 +17,8 @@ from gen_epix.filter.equals_string import EqualsStringFilter
 from test.util.mock_compat import Mock
 
 
-@pytest.fixture
-def endpoint_client() -> EndpointTestClient:
+@pytest.fixture(name="endpoint_client")
+def _endpoint_client_fixture() -> EndpointTestClient:
     """Build the endpoint client around a mocked HTTP transport."""
     client = object.__new__(EndpointTestClient)
     client.route_prefix = "/v1"
@@ -38,8 +38,8 @@ def endpoint_client() -> EndpointTestClient:
     return client
 
 
-@pytest.fixture
-def organization() -> model.Organization:
+@pytest.fixture(name="organization")
+def _organization_fixture() -> model.Organization:
     """Return a valid organization with a stable identifier for one test."""
     return model.Organization(id=uuid4(), code="org", name="Organization")
 

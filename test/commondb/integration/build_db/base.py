@@ -1,3 +1,5 @@
+"""CommonDB test support for integration build_db base."""
+
 import datetime
 
 from test.test_client.enum import EnumTestType

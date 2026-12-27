@@ -15,6 +15,7 @@ from test.util.mock_compat import MagicMock
 
 @pytest.fixture(name="repository")
 def organization_repository() -> Iterator[OrganizationSARepository]:
+    """Provide the organization repository fixture."""
     engine = create_engine("sqlite://")
     try:
         yield OrganizationSARepository(engine)
@@ -24,6 +25,7 @@ def organization_repository() -> Iterator[OrganizationSARepository]:
 
 @pytest.fixture(name="uow")
 def unit_of_work() -> SAUnitOfWork:
+    """Provide the unit of work fixture."""
     return SAUnitOfWork(session=MagicMock())
 
 

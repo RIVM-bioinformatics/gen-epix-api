@@ -12,9 +12,7 @@ from uuid import UUID
 
 from cachetools import TTLCache
 
-import gen_epix.casedb.domain.command as command
-import gen_epix.casedb.domain.enum as enum
-import gen_epix.casedb.domain.model as model
+from gen_epix.casedb.domain import command, enum, model
 from gen_epix.casedb.domain.policy.pdp import BasePolicyDecisionPoint
 from gen_epix.casedb.domain.service import BaseCaseService as DomainBaseCaseService
 from gen_epix.commondb.app_impl_details import AppImplDetails
@@ -37,7 +35,7 @@ class BaseCaseService(DomainBaseCaseService):
         maxsize=1024, ttl=300
     )
 
-    _VALUE_TO_STR = {
+    _VALUE_TO_STR: ClassVar[dict] = {
         enum.ColType.TIME_DAY: lambda x: None if not x else f"{x}",
         enum.ColType.TIME_WEEK: lambda x: None if not x else f"{x}",
         enum.ColType.TIME_MONTH: lambda x: None if not x else f"{x}",

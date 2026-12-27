@@ -1,9 +1,7 @@
-"""OmopDB specialization of the shared attribute-based access repository."""
+"""Expose the shared attribute-based access repository for OmopDB."""
 
 from gen_epix.commondb.domain.repository import (
-    BaseAbacRepository as CommonBaseAbacRepository,
+    BaseAbacRepository as BaseAbacRepository,
 )
 
-
-class BaseAbacRepository(CommonBaseAbacRepository):
-    """Encapsulates the commondb ABAC repository contract for OmopDB composition."""
+__all__ = ["BaseAbacRepository"]

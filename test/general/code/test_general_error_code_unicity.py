@@ -1,3 +1,5 @@
+"""Tests for uniqueness of hexadecimal error codes."""
+
 import ast
 import os
 import re
@@ -128,7 +130,7 @@ def _extract_hex_strings_from_file(file_path: Path) -> list[tuple[str, int]]:
                     if _is_long_hex_string(node.value):
                         results.append((node.value, node.lineno))
 
-    except Exception as e:
+    except (OSError, UnicodeError) as e:
         print(f"Could not process {file_path}: {e}")
 
     return results
@@ -206,7 +208,6 @@ def test_error_code_unicity() -> None:
         _hanlde_duplicate_hex_codes(duplicates)
 
     print(
-        "Unicity check passed. Checked {} files, found {} unique codes.".format(
-            len(files), len(seen_codes)
-        )
+        f"Unicity check passed. Checked {len(files)} files, "
+        f"found {len(seen_codes)} unique codes."
     )

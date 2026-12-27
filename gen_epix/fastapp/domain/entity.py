@@ -240,9 +240,7 @@ class Entity(BaseModel):
                 raise ValueError(
                     f"Entity already has a model set: {existing_model_class.__name__}"
                 )
-            elif on_existing == "replace":
-                pass
-            else:
+            if on_existing != "replace":
                 raise ValueError(f"Unknown on_existing value: {on_existing}")
         field_names = Entity._get_model_field_names(model_class)
 
@@ -849,7 +847,7 @@ class Entity(BaseModel):
                     "c4e91a7b",
                     f"Cycle detected in entity links, topological sort not possible. Involved entities: {extra_entities_str}",
                 )
-            elif on_cycle == OnException.IGNORE:
+            if on_cycle == OnException.IGNORE:
                 return sorted_entities
 
         return sorted_entities

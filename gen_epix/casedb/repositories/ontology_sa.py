@@ -11,5 +11,3 @@ from gen_epix.fastapp.repositories import SARepository
 
 class OntologySARepository(SARepository, BaseOntologyRepository):
     """Provide SQLAlchemy-backed persistence for casedb ontology data."""
-
-    pass

@@ -1,3 +1,5 @@
+"""Endpoint test client for OMOPDB API commands."""
+
 import json
 from typing import Any
 
@@ -9,6 +11,8 @@ from gen_epix.omopdb.domain import command, model
 
 
 class OmopdbEndpointTestClient(EndpointTestClient):
+    """Send OMOPDB commands through their FastAPI endpoints."""
+
     def __init__(
         self,
         app: App,
@@ -41,6 +45,7 @@ class OmopdbEndpointTestClient(EndpointTestClient):
         route_prefix: str,
         headers: dict[str, str] | None,
     ) -> tuple[Any, Response]:
+        """Update the user's organization through the API endpoint."""
         # Import the request body model here so that the APP_COMPOSER is not created
         # before the cfg is updated, since the APP_COMPOSER is imported in the routers
         from gen_epix.casedb.api import UpdateUserOwnOrganizationRequestBody
@@ -49,7 +54,7 @@ class OmopdbEndpointTestClient(EndpointTestClient):
             organization_id=cmd.organization_id,
         )
         response = self.test_client.put(
-            route_prefix + f"/update_user_own_organization",
+            route_prefix + "/update_user_own_organization",
             headers=headers,
             json=json.loads(request_body.model_dump_json()),
         )
@@ -62,6 +67,7 @@ class OmopdbEndpointTestClient(EndpointTestClient):
         route_prefix: str,
         headers: dict[str, str] | None,
     ) -> tuple[Any, Response]:
+        """Upload a person batch through the API endpoint."""
         response = self.test_client.post(
             route_prefix + "/upload/persons",
             headers=headers,
@@ -76,6 +82,7 @@ class OmopdbEndpointTestClient(EndpointTestClient):
         route_prefix: str,
         headers: dict[str, str] | None,
     ) -> tuple[Any, Response]:
+        """Retrieve people by identifier through the API endpoint."""
         response = self.test_client.post(
             route_prefix + "/retrieve/persons_by_id",
             headers=headers,
@@ -90,6 +97,7 @@ class OmopdbEndpointTestClient(EndpointTestClient):
         route_prefix: str,
         headers: dict[str, str] | None,
     ) -> tuple[Any, Response]:
+        """Retrieve person identifiers by query through the API endpoint."""
         response = self.test_client.post(
             route_prefix + "/retrieve/person_ids_by_query",
             headers=headers,

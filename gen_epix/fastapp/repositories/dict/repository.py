@@ -1089,7 +1089,7 @@ class DictRepository(BaseRepository):
             raise exc.UniqueConstraintViolationError(
                 "9aaac78c",
                 f"Model {model_class.__name__}: object keys are not unique",
-                duplicate_key_ids=list(set([get_id(obj) for obj in duplicate_objs])),
+                duplicate_key_ids=list({get_id(obj) for obj in duplicate_objs}),
             )
         # Check for duplicate keys between objs and df_objs, excluding those df_objs
         #  that have the same id as an obj

@@ -5,10 +5,11 @@ the case application and updates batch validation results and case values in pla
 """
 
 import re
-from collections.abc import Callable
+from collections.abc import Callable, Mapping
 from decimal import Decimal, InvalidOperation
+from functools import partial
 from itertools import combinations
-from typing import ClassVar, NoReturn, cast
+from typing import Any, ClassVar, NoReturn, cast
 from uuid import UUID
 
 from gen_epix.casedb.domain import command, enum, model
@@ -67,6 +68,21 @@ class CaseValidator:
         region_value_maps: Normalized region lookup values by region set.
         organization_value_map: Normalized organization lookup values.
     """
+
+    @staticmethod
+    def _transform_regex_value(value: str | None, pattern: re.Pattern[str]) -> Any:
+        """Return a matching value or the invalid-value sentinel."""
+        return value if value is None or pattern.match(value) else NoReturn
+
+    @staticmethod
+    def _transform_mapped_value(value: str | None, value_map: Mapping[str, Any]) -> Any:
+        """Look up a value case-insensitively or return its invalid-value sentinel."""
+        return value_map.get(value.lower(), NoReturn) if value else None
+
+    @staticmethod
+    def _transform_identity_value(value: str | None) -> str | None:
+        """Return a value unchanged when its column type has no transformer."""
+        return value
 
     N_DECIMALS: ClassVar[dict[ColType, int]] = {
         ColType.DECIMAL_0: 0,
@@ -353,26 +369,27 @@ class CaseValidator:
         msg_template = (
             "{orig_value} is not a valid " + ref_col.col_type.value + " value"
         )
+        transform_fn: Callable[[str | None], Any]
         if ref_col.col_type == ColType.REGULAR_LANGUAGE:
             assert ref_col.id is not None
             pattern = self.regex_patterns[ref_col.id]
-            transform_fn = lambda x: x if x is None or pattern.match(x) else NoReturn
+            transform_fn = partial(self._transform_regex_value, pattern=pattern)
             code = "b1c4e5f6"
             msg_template = "{orig_value} does not match regex"
         elif ref_col.col_type in ColTypeSet.STRING_SET.value:
             concept_set_id = ref_col.concept_set_id
             assert concept_set_id is not None
             concept_value_map = self.concept_value_maps[concept_set_id]
-            transform_fn = lambda x: (
-                concept_value_map.get(x.lower(), NoReturn) if x else None
+            transform_fn = partial(
+                self._transform_mapped_value, value_map=concept_value_map
             )
             code = "c2d5f6a7"
             msg_template = "{orig_value} cannot be mapped to concept"
         elif ref_col.col_type in ColTypeSet.HAS_REGION_SET.value:
             assert ref_col.region_set_id
             region_value_map = self.region_value_maps[ref_col.region_set_id]
-            transform_fn = lambda x: (
-                region_value_map.get(x.lower(), NoReturn) if x else None
+            transform_fn = partial(
+                self._transform_mapped_value, value_map=region_value_map
             )
             code = "d3e9f1a8"
             msg_template = "{orig_value} cannot be mapped to region"
@@ -382,18 +399,20 @@ class CaseValidator:
         elif ref_col.col_type in ColTypeSet.NUMBER.value:
             n_decimals = self.N_DECIMALS[ref_col.col_type]
             code = "f5a2b3c0"
-            transform_fn = lambda x: CaseValidator._transform_decimal(x, n_decimals)
+            transform_fn = partial(
+                CaseValidator._transform_decimal, n_decimals=n_decimals
+            )
         elif ref_col.col_type == ColType.ORGANIZATION:
             organization_value_map = self.organization_value_map
-            transform_fn = lambda x: (
-                organization_value_map.get(x.lower(), NoReturn) if x else None
+            transform_fn = partial(
+                self._transform_mapped_value, value_map=organization_value_map
             )
             code = "a6b1c2d3"
             msg_template = "{orig_value} cannot be mapped to organization"
         else:
             # TODO: transform any other col_types
             code = "8f7a2d1b"
-            transform_fn = lambda x: x
+            transform_fn = self._transform_identity_value
         return transform_fn, code, msg_template
 
     def _transform_column_values(
@@ -746,7 +765,7 @@ class CaseValidator:
         try:
             adapter = ObjectAdapter({"time_value": from_time})
             transformed_adapter = time_transformer.transform(adapter)
-        except Exception:
+        except (RuntimeError, ValueError):
             # Skip if transformation fails
             return
         to_time = transformed_adapter.get("time_value")
@@ -827,7 +846,6 @@ class CaseValidator:
                     ref_col2,
                     multiplier,
                 )
-            pass
 
     def _transform_decimal_to_interval(
         self,
@@ -980,7 +998,7 @@ class CaseValidator:
                 on_no_match=OnException.SET_NONE,
                 transform_strategy=IntervalTransformStrategy.CONTAINS_ONLY,
             )
-        except Exception:
+        except (TypeError, ValueError, OverflowError):
             # Skip if transformer creation fails
             return None
 
@@ -996,7 +1014,7 @@ class CaseValidator:
         try:
             adapter = ObjectAdapter({"interval_value": from_interval_id})
             transformed_adapter = transformer.transform(adapter)
-        except Exception:
+        except (RuntimeError, ValueError):
             # Skip if transformation fails
             return None
         return transformed_adapter.get("interval_value")

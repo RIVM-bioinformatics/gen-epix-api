@@ -21,6 +21,7 @@ def _app() -> Mock:
 
 @pytest.mark.parametrize("status", [401, 403, 404, 409, 422, 429, 500, 502, 504])
 def test_remote_service_error_is_returned_as_opaque_500(status: int) -> None:
+    """Verify expected behavior for remote service error is returned as opaque 500."""
     error = RemoteServiceError(
         "b7b0a22c", _REMOTE_MESSAGE.format(status=status), {"status_code": status}
     )
@@ -34,6 +35,8 @@ def test_remote_service_error_is_returned_as_opaque_500(status: int) -> None:
 
 
 def test_service_exception_caused_by_remote_service_error_is_opaque() -> None:
+    """Verify expected behavior for service exception caused by remote service error
+    is opaque."""
     remote = RemoteServiceError(
         "b7b0a22c", _REMOTE_MESSAGE.format(status=401), {"status_code": 401}
     )
@@ -48,6 +51,7 @@ def test_service_exception_caused_by_remote_service_error_is_opaque() -> None:
 
 
 def test_plain_service_exception_keeps_its_own_status() -> None:
+    """Verify expected behavior for plain service exception keeps its own status."""
     error = ServiceException("11111111", "x", {"status_code": 409})
 
     with pytest.raises(HTTPException) as e:
@@ -57,6 +61,8 @@ def test_plain_service_exception_keeps_its_own_status() -> None:
 
 
 def test_handle_command_uses_builtin_handler_when_callback_is_omitted() -> None:
+    """Verify expected behavior for handle command uses builtin handler when callback
+    is omitted."""
     app = _app()
     app.handle.side_effect = ValueError("command failed")
 

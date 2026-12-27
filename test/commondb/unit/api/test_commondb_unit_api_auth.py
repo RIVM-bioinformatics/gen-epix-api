@@ -52,6 +52,8 @@ def _get_identity_providers_route(router: APIRouter) -> APIRoute:
 
 
 def test_public_identity_provider_route_dispatches_public_command() -> None:
+    """Verify expected behavior for public identity provider route dispatches public
+    command."""
     providers: list[object] = []
     router, app, _, _, _ = _create_auth_routes(providers)
 
@@ -66,6 +68,8 @@ def test_public_identity_provider_route_dispatches_public_command() -> None:
 
 
 def test_identity_provider_route_delegates_dispatch_errors() -> None:
+    """Verify expected behavior for identity provider route delegates dispatch
+    errors."""
     router, app, handle_exception, _, _ = _create_auth_routes([])
     app.handle.side_effect = ValueError("dispatch failed")
     translated_error = RuntimeError("translated")
@@ -81,6 +85,8 @@ def test_identity_provider_route_delegates_dispatch_errors() -> None:
 
 
 def test_identity_provider_route_uses_default_exception_adapter() -> None:
+    """Verify expected behavior for identity provider route uses default exception
+    adapter."""
     router = APIRouter()
     app = Mock()
     app.impl.registered_user_dependency = _registered_user_dependency
@@ -110,6 +116,8 @@ def test_identity_provider_route_uses_default_exception_adapter() -> None:
 def test_crud_endpoint_generation_receives_service_and_registered_dependency(
     service_type: enum.ServiceType,
 ) -> None:
+    """Verify expected behavior for crud endpoint generation receives service and
+    registered dependency."""
     router, app, handle_exception, create_endpoint_set, generate_endpoints = (
         _create_auth_routes([], service_type)
     )

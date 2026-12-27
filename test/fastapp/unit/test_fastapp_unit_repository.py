@@ -22,7 +22,8 @@ from gen_epix.fastapp.enum import CrudOperation
 from gen_epix.fastapp.model import Model
 from gen_epix.fastapp.repository import BaseRepository
 from gen_epix.fastapp.unit_of_work import BaseUnitOfWork
-from test.util.mock_compat import Mock
+
+from ...util.mock_compat import Mock
 
 
 class AssocModel(Model):
@@ -39,10 +40,10 @@ class AssocModel(Model):
 def make_assoc(
     src: Hashable,
     dst: Hashable,
-    id: Hashable | None = None,
+    assoc_id: Hashable | None = None,
 ) -> AssocModel:
     """Helper to create association objects."""
-    return AssocModel(id=id, src=src, dst=dst)
+    return AssocModel(id=assoc_id, src=src, dst=dst)
 
 
 class DummyRepository(BaseRepository):
@@ -57,35 +58,38 @@ class DummyRepository(BaseRepository):
     def create_repository(cls, **kwargs: Any) -> "DummyRepository":
         return cls(**kwargs)
 
-    def crud(
-        self,
-        uow: BaseUnitOfWork,
-        user_id: Hashable | None,
-        model_class: type[Model],
-        operation: CrudOperation,
-        objs: Model | Iterable[Model] | None = None,
-        obj_ids: Hashable | Iterable[Hashable] | None = None,
-        filter: Any | None = None,
-        **kwargs: Any,
-    ) -> Any:
+    @classmethod
+    def clear_repository_content(cls, **_kwargs: Any) -> None:
+        """Leave the in-memory test double unchanged when clearing content."""
+
+    def crud(self, *args: Any, **kwargs: Any) -> Any:
+        """Record CRUD calls in the test double's established argument order."""
+        names = (
+            "uow",
+            "user_id",
+            "model_class",
+            "operation",
+            "objs",
+            "obj_ids",
+            "filter",
+        )
+        arguments = dict(zip(names, args))
+        arguments.update(kwargs)
         return self._crud_mock(
-            uow, user_id, model_class, operation, filter, objs, obj_ids, **kwargs
+            arguments.pop("uow"),
+            arguments.pop("user_id"),
+            arguments.pop("model_class"),
+            arguments.pop("operation"),
+            arguments.pop("filter", None),
+            arguments.pop("objs", None),
+            arguments.pop("obj_ids", None),
+            **arguments,
         )
 
-    def read_fields(
-        self,
-        uow: BaseUnitOfWork,
-        user_id: Hashable | None,
-        model_class: type[Model],
-        field_names: list[str],
-        filter: Any | None = None,
-        **kwargs: Any,
-    ) -> Iterable[tuple]:
+    def read_fields(self, *args: Any, **kwargs: Any) -> Iterable[tuple]:
         return cast(
             Iterable[tuple],
-            self._read_fields_mock(
-                uow, user_id, model_class, field_names, filter, **kwargs
-            ),
+            self._read_fields_mock(*args, **kwargs),
         )
 
     def split_filter(
@@ -93,15 +97,7 @@ class DummyRepository(BaseRepository):
     ) -> tuple[Any | None, Any | None]:
         return None, filter
 
-    def verify_valid_ids(
-        self,
-        uow: BaseUnitOfWork,
-        user_id: Hashable,
-        model_class: type[Model],
-        obj_ids: Iterable[Hashable],
-        verify_exists: bool = True,
-        verify_duplicate: bool = True,
-    ) -> None:
+    def verify_valid_ids(self, *_args: Any, **_kwargs: Any) -> None:
         return None
 
     def uow(self, **kwargs: Any) -> BaseUnitOfWork:
@@ -111,16 +107,21 @@ class DummyRepository(BaseRepository):
 class BaseRepositoryTestCase:
     """Base test case with common fixtures and utilities."""
 
+    repo: DummyRepository
+    uow: BaseUnitOfWork
+
     def setup_method(self) -> None:
+        """Create a repository double and unit-of-work mock."""
         self.repo = DummyRepository()
         self.uow: BaseUnitOfWork = cast(BaseUnitOfWork, Mock(spec=BaseUnitOfWork))
 
-    def expectCrudCalled(
+    def expect_crud_called(
         self,
         operation: CrudOperation,
         call_index: int | None = None,
         assert_args: Callable[..., None] | None = None,
     ) -> None:
+        """Assert that a CRUD operation was called and optionally inspect arguments."""
         calls = [
             c for c in self.repo._crud_mock.call_args_list if c.args[3] == operation
         ]
@@ -141,14 +142,15 @@ class TestUpdateAssociation(BaseRepositoryTestCase):
     """Tests for update_association covering all branches."""
 
     def test_delete_all_by_obj_id1_with_exclusions(self) -> None:
+        """Delete matching links while retaining excluded associations."""
         # 1. Input
         obj_id1 = "P1"
         existing: list[AssocModel] = [
-            make_assoc("P1", "C1", id="A1"),
-            make_assoc("P1", "C2", id="A2"),
-            make_assoc("P2", "C1", id="A3"),
+            make_assoc("P1", "C1", assoc_id="A1"),
+            make_assoc("P1", "C2", assoc_id="A2"),
+            make_assoc("P2", "C1", assoc_id="A3"),
         ]
-        excluded = [make_assoc("P1", "C2", id="A2")]
+        excluded = [make_assoc("P1", "C2", assoc_id="A2")]
 
         # 2. Mocks
         self.repo._crud_mock.return_value = existing
@@ -168,7 +170,7 @@ class TestUpdateAssociation(BaseRepositoryTestCase):
 
         # 4. Verify
         assert retval == []
-        self.expectCrudCalled(CrudOperation.READ_ALL)
+        self.expect_crud_called(CrudOperation.READ_ALL)
 
         def _assert_delete(
             _uow: Any,
@@ -183,17 +185,18 @@ class TestUpdateAssociation(BaseRepositoryTestCase):
         ) -> None:
             assert sorted(obj_ids) == ["A1"]
 
-        self.expectCrudCalled(CrudOperation.DELETE_SOME, assert_args=_assert_delete)
+        self.expect_crud_called(CrudOperation.DELETE_SOME, assert_args=_assert_delete)
 
     def test_delete_all_by_obj_id2_with_exclusions(self) -> None:
+        """Delete links for the second ID while retaining excluded associations."""
         # 1. Input
         obj_id2 = "C1"
         existing: list[AssocModel] = [
-            make_assoc("P1", "C1", id="A1"),
-            make_assoc("P2", "C1", id="A2"),
-            make_assoc("P2", "C2", id="A3"),
+            make_assoc("P1", "C1", assoc_id="A1"),
+            make_assoc("P2", "C1", assoc_id="A2"),
+            make_assoc("P2", "C2", assoc_id="A3"),
         ]
-        excluded = [make_assoc("P2", "C1", id="A2")]
+        excluded = [make_assoc("P2", "C1", assoc_id="A2")]
 
         # 2. Mocks
         self.repo._crud_mock.return_value = existing
@@ -212,7 +215,7 @@ class TestUpdateAssociation(BaseRepositoryTestCase):
         )
 
         # 4. Verify
-        self.expectCrudCalled(CrudOperation.READ_ALL)
+        self.expect_crud_called(CrudOperation.READ_ALL)
 
         def _assert_delete(
             _uow: Any,
@@ -227,12 +230,13 @@ class TestUpdateAssociation(BaseRepositoryTestCase):
         ) -> None:
             assert sorted(obj_ids) == ["A1"]
 
-        self.expectCrudCalled(CrudOperation.DELETE_SOME, assert_args=_assert_delete)
+        self.expect_crud_called(CrudOperation.DELETE_SOME, assert_args=_assert_delete)
 
     def test_duplicate_pairs_raise(self) -> None:
+        """Reject duplicate association link pairs."""
         # 1. Input
-        a1 = make_assoc("P1", "C1", id="A1")
-        a2 = make_assoc("P1", "C1", id="A2")
+        a1 = make_assoc("P1", "C1", assoc_id="A1")
+        a2 = make_assoc("P1", "C1", assoc_id="A2")
         objs = [a1, a2]
 
         # 2. Mocks
@@ -253,9 +257,10 @@ class TestUpdateAssociation(BaseRepositoryTestCase):
         assert set(ei.value.ids).issubset(["P1", "C1"])  # type: ignore[arg-type]
 
     def test_excluded_ids_present_raise(self) -> None:
+        """Reject association IDs that are also explicitly excluded."""
         # 1. Input
-        objs = [make_assoc("P1", "C1", id="A1")]
-        excluded = [make_assoc("P1", "C1", id="A1")]
+        objs = [make_assoc("P1", "C1", assoc_id="A1")]
+        excluded = [make_assoc("P1", "C1", assoc_id="A1")]
 
         # 2. Mocks
         self.repo._crud_mock.return_value = []
@@ -276,9 +281,10 @@ class TestUpdateAssociation(BaseRepositoryTestCase):
         assert set(ei.value.ids).issubset(["A1"])  # type: ignore[arg-type]
 
     def test_excluded_pairs_present_raise(self) -> None:
+        """Reject link pairs that appear in both included and excluded sets."""
         # 1. Input
-        objs = [make_assoc("P1", "C1", id="A1")]
-        excluded = [make_assoc("P1", "C1", id="A9")]
+        objs = [make_assoc("P1", "C1", assoc_id="A1")]
+        excluded = [make_assoc("P1", "C1", assoc_id="A9")]
 
         # 2. Mocks
         self.repo._crud_mock.return_value = []
@@ -298,11 +304,12 @@ class TestUpdateAssociation(BaseRepositoryTestCase):
             )
 
     def test_invalid_entity_id_field_type_raises(self) -> None:
+        """Reject an entity whose ID field name is not a string."""
         # 1. Input
         bad_entity = Entity(persistable=True, id_field_name="123")
         AssocModel.ENTITY = bad_entity
         AssocModel.ENTITY.id_field_name = 123  # type: ignore[assignment]
-        objs = [make_assoc("P1", "C1", id="A1")]
+        objs = [make_assoc("P1", "C1", assoc_id="A1")]
 
         # 2. Mocks
         self.repo._crud_mock.return_value = []
@@ -323,15 +330,16 @@ class TestUpdateAssociation(BaseRepositoryTestCase):
         AssocModel.ENTITY = Entity(persistable=True, id_field_name="id")
 
     def test_create_update_delete_and_return_ids(self) -> None:
+        """Create, update, and delete associations and return their IDs."""
         # 1. Input (scoped by obj_id1="P1")
         existing: list[AssocModel] = [
-            make_assoc("P1", "C1", id="E11"),
-            make_assoc("P1", "C2", id="E12"),
-            make_assoc("P2", "C2", id="E13"),
+            make_assoc("P1", "C1", assoc_id="E11"),
+            make_assoc("P1", "C2", assoc_id="E12"),
+            make_assoc("P2", "C2", assoc_id="E13"),
         ]
         # For P1: to_update: (P1,C1); to_create: (P1,C3); to_delete: (P1,C2)
         u1 = make_assoc("P1", "C1")
-        c1 = make_assoc("P1", "C3", id="NEW1")
+        c1 = make_assoc("P1", "C3", assoc_id="NEW1")
         objs = [u1, c1]
 
         # 2. Mocks
@@ -354,16 +362,17 @@ class TestUpdateAssociation(BaseRepositoryTestCase):
         # IDs are set on update objs
         assert u1.id == "E11"
         # Calls
-        self.expectCrudCalled(CrudOperation.CREATE_SOME)
-        self.expectCrudCalled(CrudOperation.UPDATE_SOME)
-        self.expectCrudCalled(CrudOperation.DELETE_SOME)
+        self.expect_crud_called(CrudOperation.CREATE_SOME)
+        self.expect_crud_called(CrudOperation.UPDATE_SOME)
+        self.expect_crud_called(CrudOperation.DELETE_SOME)
         # Return order corresponds to objs after mutation
         assert retval == ["E11", "NEW1"]
 
     def test_create_with_missing_id_raises(self) -> None:
+        """Reject creating an association without its required ID."""
         # 1. Input (scoped by obj_id1="P1")
-        existing: list[AssocModel] = [make_assoc("P1", "C1", id="E11")]
-        objs = [make_assoc("P1", "C2", id=None)]
+        existing: list[AssocModel] = [make_assoc("P1", "C1", assoc_id="E11")]
+        objs = [make_assoc("P1", "C2", assoc_id=None)]
 
         # 2. Mocks
         self.repo._crud_mock.return_value = existing
@@ -387,6 +396,7 @@ class TestRaiseOnDuplicateIds(BaseRepositoryTestCase):
     """Tests for static helper raise_on_duplicate_ids."""
 
     def test_no_duplicates(self) -> None:
+        """Allow an ID sequence with no duplicates."""
         # 1. Input
         ids = ["a", "b", "c"]
 
@@ -399,6 +409,7 @@ class TestRaiseOnDuplicateIds(BaseRepositoryTestCase):
         assert True
 
     def test_duplicates_raise(self) -> None:
+        """Raise with the duplicated IDs when duplicates are present."""
         # 1. Input
         ids = ["a", "b", "a", "c", "b"]
 
@@ -415,6 +426,7 @@ class TestInitAndAbstracts(BaseRepositoryTestCase):
     """Tests for __init__, properties, and abstract methods coverage."""
 
     def test_id_and_name_defaults_and_overrides(self) -> None:
+        """Generate default repository identity and accept explicit overrides."""
         # 1. Input
         repo1 = DummyRepository()
         repo2 = DummyRepository(id="RID", name="RNAME")
@@ -432,16 +444,15 @@ class TestInitAndAbstracts(BaseRepositoryTestCase):
         assert _id2 == "RID" and _name2 == "RNAME"
 
     def test_class_abstract_create_repository_raises(self) -> None:
+        """Raise when the abstract factory is called on BaseRepository."""
         # 1-4. Directly call on base class to cover NotImplementedError
         with pytest.raises(NotImplementedError):
             BaseRepository.create_repository()
 
     def test_instance_abstract_methods_raise_when_called_unbound(self) -> None:
+        """Raise when abstract repository methods are invoked unbound."""
         # 1. Input: dummy self object
-        class Dummy:  # Minimal self placeholder
-            pass
-
-        dummy = Dummy()
+        dummy = object()
 
         # 2-4. Call unbound functions directly to cover base raises
         with pytest.raises(NotImplementedError):
@@ -468,47 +479,46 @@ class TestInitAndAbstracts(BaseRepositoryTestCase):
 def _valid_args_for_operation(op: CrudOperation) -> tuple[type[Model], Any, Any]:
     """Return (model_class, objs, obj_ids) with valid shapes for given op."""
     model_class: type[Model] = AssocModel
-    obj = make_assoc("S", "D", id="X")
-    if op == CrudOperation.CREATE_ONE:
+    obj = make_assoc("S", "D", assoc_id="X")
+    if op in {
+        CrudOperation.CREATE_ONE,
+        CrudOperation.UPDATE_ONE,
+        CrudOperation.UPSERT_ONE,
+    }:
         return model_class, obj, None
-    if op == CrudOperation.CREATE_SOME:
+    if op in {
+        CrudOperation.CREATE_SOME,
+        CrudOperation.UPDATE_SOME,
+        CrudOperation.UPSERT_SOME,
+    }:
         return model_class, [obj], None
-    if op == CrudOperation.READ_ONE:
+    if op in {
+        CrudOperation.READ_ONE,
+        CrudOperation.DELETE_ONE,
+        CrudOperation.UNDELETE_ONE,
+        CrudOperation.EXISTS_ONE,
+    }:
         return model_class, None, "ID1"
-    if op == CrudOperation.READ_SOME:
+    if op in {
+        CrudOperation.READ_SOME,
+        CrudOperation.DELETE_SOME,
+        CrudOperation.UNDELETE_SOME,
+        CrudOperation.EXISTS_SOME,
+    }:
         return model_class, None, ["ID1", "ID2"]
-    if op == CrudOperation.READ_ALL:
+    if op in {
+        CrudOperation.READ_ALL,
+        CrudOperation.DELETE_ALL,
+        CrudOperation.UNDELETE_ALL,
+    }:
         return model_class, None, None
-    if op == CrudOperation.UPDATE_ONE:
-        return model_class, obj, None
-    if op == CrudOperation.UPDATE_SOME:
-        return model_class, [obj], None
-    if op == CrudOperation.UPSERT_ONE:
-        return model_class, obj, None
-    if op == CrudOperation.UPSERT_SOME:
-        return model_class, [obj], None
-    if op == CrudOperation.DELETE_ONE:
-        return model_class, None, "ID1"
-    if op == CrudOperation.DELETE_SOME:
-        return model_class, None, ["ID1", "ID2"]
-    if op == CrudOperation.DELETE_ALL:
-        return model_class, None, None
-    if op == CrudOperation.UNDELETE_ONE:
-        return model_class, None, "ID1"
-    if op == CrudOperation.UNDELETE_SOME:
-        return model_class, None, ["ID1", "ID2"]
-    if op == CrudOperation.UNDELETE_ALL:
-        return model_class, None, None
-    if op == CrudOperation.EXISTS_ONE:
-        return model_class, None, "ID1"
-    if op == CrudOperation.EXISTS_SOME:
-        return model_class, None, ["ID1", "ID2"]
     raise AssertionError(f"Unhandled operation: {op}")
 
 
 @pytest.mark.scenario_ids("TC-SEC-28-03")
 @pytest.mark.parametrize("operation", list(CrudOperation))
 def test_verify_crud_args_valid(operation: CrudOperation) -> None:
+    """Accept valid object and ID shapes for each CRUD operation."""
     # 1. Input
     model_class, objs, obj_ids = _valid_args_for_operation(operation)
 
@@ -523,9 +533,10 @@ def test_verify_crud_args_valid(operation: CrudOperation) -> None:
 
 @pytest.mark.scenario_ids("TC-SEC-28-03")
 def test_verify_crud_args_errors() -> None:
+    """Reject invalid object and ID combinations for CRUD operations."""
     # 1. Input: various invalid shapes to hit all error branches
     model_class: type[Model] = AssocModel
-    valid_obj: AssocModel = make_assoc("S", "D", id="X")
+    valid_obj: AssocModel = make_assoc("S", "D", assoc_id="X")
 
     # 2. Mocks: N/A
 

@@ -97,9 +97,7 @@ class SARepository(BaseRepository):
         skipped because a stale version row is still on record.
         """
         alembic_schema: str | None = kwargs.pop("alembic_schema", None)
-        entities, connection_string, remaining_kwargs = cls._process_repository_params(
-            kwargs
-        )
+        entities, connection_string, _ = cls._process_repository_params(kwargs)
         if connection_string is None:
             raise ValueError("connection_string is required to clear an SARepository")
         # Get engine
@@ -966,7 +964,6 @@ class SARepository(BaseRepository):
         )
         # Retrieve row
         mapper = self.get_mapper(model_class)
-        row_class = mapper.row_class
         SARepository._verify_duplicate_ids(
             model_class, [mapper.get_id(obj) for obj in objs]
         )
@@ -1036,7 +1033,6 @@ class SARepository(BaseRepository):
             raise ValueError(f"Not all objs are of type {model_class.__name__}")
 
         mapper = self.get_mapper(model_class)
-        row_class = mapper.row_class
         SARepository._verify_duplicate_ids(
             model_class, [mapper.get_id(obj) for obj in objs]
         )
@@ -1323,7 +1319,6 @@ class SARepository(BaseRepository):
         session: Session = kwargs.get("session")  # type: ignore[assignment]
 
         mapper = self.get_mapper(model_class)
-        row_class = mapper.row_class
         obj_ids = obj_ids if isinstance(obj_ids, list) else list(obj_ids)
         SARepository._verify_duplicate_ids(model_class, obj_ids)
 
@@ -1397,14 +1392,10 @@ class SARepository(BaseRepository):
             row_class, mapper, filter, column_function_map
         )
         invert = filter.invert
-        if (
-            isinstance(filter, StringSetFilter)
-            or isinstance(filter, NumberSetFilter)
-            or isinstance(filter, UuidSetFilter)
-        ):
+        if isinstance(filter, (StringSetFilter, NumberSetFilter, UuidSetFilter)):
             return self._get_set_where_clause(filter, result_column, invert)
         if isinstance(filter, ExistsFilter):
-            return result_column != None if not invert else result_column == None
+            return result_column.is_not(None) if not invert else result_column.is_(None)
         if isinstance(filter, EqualsFilter):
             return (
                 result_column == filter.value
@@ -1702,6 +1693,8 @@ class SARepository(BaseRepository):
             if table_name.startswith("#"):
                 raise ValueError("table_name must not contain a '#' prefix")
             temp_table_name = f"#{table_name}"
+        else:
+            raise TypeError("table_name must be a string or None")
         dialect = session.get_bind().dialect
         col_sql = col_type.compile(dialect=dialect)
         temp_table = sa.Table(

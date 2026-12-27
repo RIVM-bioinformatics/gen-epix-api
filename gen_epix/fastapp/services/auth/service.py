@@ -772,7 +772,7 @@ class AuthService(BaseAuthService):
 
             return user
 
-        except exc.NoResultsError:
+        except exc.NoResultsError as exception:
             # User does not exist
             if self._logger:
                 self._logger.warning(
@@ -808,7 +808,7 @@ class AuthService(BaseAuthService):
             raise exc.UnauthorizedAuthError(
                 "f14da79c",
                 f"User ({user_key}) does not exist and auto-creation is disabled",
-            )
+            ) from exception
 
     def _auto_create_new_user(
         self,
@@ -938,10 +938,9 @@ class AuthService(BaseAuthService):
                     ssl_context=idp_cfg.get("ssl_context", ssl_context),  # type: ignore
                 )
                 return idp_client
-            else:
-                raise NotImplementedError(
-                    f"Initialization of Protocol {protocol.value} not implemented"
-                )
+            raise NotImplementedError(
+                f"Initialization of Protocol {protocol.value} not implemented"
+            )
         except NotImplementedError as not_implemented_error:
             if self._logger:
                 self._logger.error(

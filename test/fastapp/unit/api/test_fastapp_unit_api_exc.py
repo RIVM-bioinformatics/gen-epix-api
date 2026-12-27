@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from fastapi import status
+from fastapi import HTTPException, status
 
 from gen_epix.fastapp.api.exc import (
     BadRequest400HTTPException,
@@ -124,8 +124,6 @@ class TestResourceConflict409HTTPException:
 
     def test_all_exceptions_are_http_exceptions(self) -> None:
         """Verify all exceptions are proper HTTPException subclasses."""
-        from fastapi import HTTPException
-
         exceptions = [
             BadRequest400HTTPException(),
             UnauthorizedUser401HTTPException(),

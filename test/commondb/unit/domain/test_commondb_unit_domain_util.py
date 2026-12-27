@@ -237,6 +237,8 @@ def test_get_app_cfgs_builds_each_repository_config_and_links_seqdb(
     env_calls = []
 
     class FakeAppCfg:
+        """Support tests involving fake app cfg."""
+
         def __init__(self, app_type, _service_type, _repository_type, **kwargs):
             self.app_type = app_type
             self.name = kwargs["name"]
@@ -244,6 +246,7 @@ def test_get_app_cfgs_builds_each_repository_config_and_links_seqdb(
             self.log_level = None
 
         def set_log_level(self, level):
+            """Set log level."""
             self.log_level = level
 
     monkeypatch.setattr(util, "get_app_cfg_class", lambda _app: FakeAppCfg)
@@ -279,11 +282,13 @@ def test_get_app_cfgs_accepts_string_test_type(monkeypatch: pytest.MonkeyPatch) 
     """Use string test names directly when creating configuration keys."""
 
     class FakeAppCfg:
+        """Support tests involving fake app cfg."""
+
         def __init__(self, *args, **kwargs):
             self.name = kwargs["name"]
 
         def set_log_level(self, _level):
-            pass
+            """Set log level."""
 
     monkeypatch.setattr(util, "get_app_cfg_class", lambda _app: FakeAppCfg)
     monkeypatch.setattr(util, "set_env_variables", lambda *args, **kwargs: None)
@@ -303,11 +308,15 @@ def test_create_demo_data_from_repository_deletes_then_copies_in_order() -> None
     """Delete in reverse entity order, then copy dict records to the SA repo."""
 
     class FirstModel(Model):
+        """Support tests involving first model."""
+
         ENTITY: ClassVar[Entity] = Entity(persistable=True)
         id: int = 0
         value: int = 1
 
     class SecondModel(Model):
+        """Support tests involving second model."""
+
         ENTITY: ClassVar[Entity] = Entity(persistable=True)
         id: int = 0
         value: int = 2
@@ -317,13 +326,18 @@ def test_create_demo_data_from_repository_deletes_then_copies_in_order() -> None
     events = []
 
     class FakeRepository:
+        """Support tests involving fake repository."""
+
         def uow(self):
+            """Support uow in the test suite."""
             return nullcontext(object())
 
         def crud(self, _uow, _user_id, model_class, operation, **kwargs):
+            """Support crud in the test suite."""
             events.append((self, model_class, operation, kwargs))
             if operation is CrudOperation.READ_ALL:
                 return [{"model": model_class.__name__}]
+            return None
 
     dict_repository = FakeRepository()
     sa_repository = FakeRepository()
@@ -367,6 +381,8 @@ def test_load_demo_data_imports_modules_and_dispatches_each_service(
     """Load app metadata and dispatch one demo-data operation per service."""
 
     class ServiceType(Enum):
+        """Support tests involving service type."""
+
         FIRST = "FIRST"
         SECOND = "SECOND"
 
@@ -382,6 +398,8 @@ def test_load_demo_data_imports_modules_and_dispatches_each_service(
     config_calls = []
 
     class FakeAppCfg:
+        """Support tests involving fake app cfg."""
+
         def __init__(self, *args, **kwargs):
             config_calls.append((args, kwargs))
             if len(config_calls) == 3 and sql_validation_error is not None:
@@ -429,6 +447,8 @@ def test_load_demo_data_raises_when_opted_in_without_sql_credentials(
     calls = 0
 
     class FakeAppCfg:
+        """Support tests involving fake app cfg."""
+
         def __init__(self, *_args, **_kwargs):
             nonlocal calls
             calls += 1
@@ -476,27 +496,33 @@ def test_load_demo_data_for_service_routes_connection_timeout_args(
     """Pass the backend-specific timeout keyword arguments to connection checks."""
 
     class FakeDictRepository:
+        """Support tests involving fake dict repository."""
+
         db = {"model": {"id": 1}}
 
         @classmethod
         def create_repository(cls, **kwargs):
+            """Create repository."""
             return cls()
 
     class FakeSARepository:
+        """Support tests involving fake s a repository."""
+
         checked = []
 
         @classmethod
         def create_repository(cls, **kwargs):
+            """Create repository."""
             return cls()
 
         @classmethod
         def test_connection(cls, connection, **kwargs):
+            """Verify expected behavior for connection."""
             cls.checked.append((connection, kwargs))
-            return None
 
         @classmethod
         def clear_repository_content(cls, **kwargs):
-            pass
+            """Support clear repository content in the test suite."""
 
     dict_file = tmp_path / "demo.full.pkl.gz"
     sqlite_file = tmp_path / "demo_sa.full.sqlite"
@@ -565,25 +591,33 @@ def test_load_demo_data_for_service_skips_sql_copy_when_connection_fails(
     """Stop before clearing SQL data when the connection test returns an error."""
 
     class FakeDictRepository:
+        """Support tests involving fake dict repository."""
+
         db = {}
 
         @classmethod
         def create_repository(cls, **kwargs):
+            """Create repository."""
             return cls()
 
     class FakeSARepository:
+        """Support tests involving fake s a repository."""
+
         cleared = False
 
         @classmethod
         def create_repository(cls, **kwargs):
+            """Create repository."""
             return cls()
 
         @classmethod
         def test_connection(cls, *_args, **_kwargs):
+            """Verify expected behavior for connection."""
             return RuntimeError("unavailable")
 
         @classmethod
         def clear_repository_content(cls, **kwargs):
+            """Support clear repository content in the test suite."""
             cls.cleared = True
 
     domain = Mock()
@@ -634,11 +668,15 @@ def test_complete_stored_model_field_props_adds_missing_defaults() -> None:
     """Create defaults for missing persisted models and fields, but not transient ones."""
 
     class PersistedModel(Model):
+        """Support tests involving persisted model."""
+
         ENTITY: ClassVar[Entity] = Entity(persistable=True)
         id: int = 0
         value: str | None = None
 
     class TransientModel(Model):
+        """Support tests involving transient model."""
+
         ENTITY: ClassVar[Entity] = Entity(persistable=False)
         value: str | None = None
 
@@ -656,6 +694,8 @@ def test_complete_stored_model_field_props_adds_all_defaults_for_new_model() -> 
     """Create default field properties when a persisted model has no entry."""
 
     class PersistedModel(Model):
+        """Support tests involving persisted model."""
+
         ENTITY: ClassVar[Entity] = Entity(persistable=True)
         value: int = 1
 
@@ -682,6 +722,8 @@ def test_complete_stored_model_field_props_rejects_invalid_models(
     """Reject missing entity metadata and properties on transient models."""
 
     class InvalidModel(Model):
+        """Support tests involving invalid model."""
+
         ENTITY: ClassVar[Entity | None] = entity
 
     initial = {InvalidModel: stored} if stored else {}
@@ -693,17 +735,25 @@ def test_register_domain_entities_substitutes_models_and_commands() -> None:
     """Substitute common implementations and infer an unset persisted schema."""
 
     class BaseModel(Model):
+        """Support tests involving base model."""
+
         ENTITY: ClassVar[Entity] = Entity(persistable=True)
         NAME: ClassVar[str] = "UtilBaseModel"
 
     class CommonModel(Model):
+        """Support tests involving common model."""
+
         ENTITY: ClassVar[Entity] = Entity(persistable=True)
         NAME: ClassVar[str] = "UtilCommonModel"
 
     class BaseCommand(Command):
+        """Support tests involving base command."""
+
         NAME: ClassVar[str] = "UtilBaseCommand"
 
     class CommonCommand(Command):
+        """Support tests involving common command."""
+
         NAME: ClassVar[str] = "UtilCommonCommand"
 
     models = [BaseModel]
@@ -739,6 +789,8 @@ def test_register_domain_entities_preserves_explicit_schema_and_allows_no_models
     """Keep explicit schemas and safely register service types without models."""
 
     class ExplicitSchemaModel(Model):
+        """Support tests involving explicit schema model."""
+
         ENTITY: ClassVar[Entity] = Entity(persistable=True, schema_name="custom")
         NAME: ClassVar[str] = "UtilExplicitSchemaModel"
 
@@ -761,6 +813,8 @@ def test_register_domain_entities_rejects_model_without_entity() -> None:
     """Raise the framework initialization error when a registered model lacks metadata."""
 
     class MissingEntityModel(Model):
+        """Support tests involving missing entity model."""
+
         ENTITY: ClassVar[Entity | None] = None
 
     with pytest.raises(exc.InitializationServiceError, match="Entity for model class"):

@@ -1,6 +1,5 @@
 """Test shared system service operations."""
 
-import json
 import logging
 from importlib import import_module
 from importlib.metadata import PackageNotFoundError
@@ -233,15 +232,17 @@ def test_delete_all_ref_data_requires_empty_operational_models(app_name: str) ->
 
 def test_delete_all_ref_data_keeps_casedb_user_policies_and_their_targets() -> None:
     """Delete organization policies but keep user policies and the sets they use."""
-    from gen_epix.casedb.domain import DOMAIN, command, model
+    import gen_epix.casedb.domain as casedb_domain
 
     app = Mock()
-    app.domain = DOMAIN
+    app.domain = casedb_domain.DOMAIN
     app.handle.return_value = []
     service = object.__new__(SystemService)
     service._app = app
 
-    result = service.delete_all_ref_data(command.DeleteAllRefDataCommand(user=None))
+    result = service.delete_all_ref_data(
+        casedb_domain.command.DeleteAllRefDataCommand(user=None)
+    )
 
     assert result.success
     delete_commands = [
@@ -251,35 +252,37 @@ def test_delete_all_ref_data_keeps_casedb_user_policies_and_their_targets() -> N
     ]
     deleted_models = [crud_command.MODEL_CLASS for crud_command in delete_commands]
     assert {
-        model.OrganizationAccessCasePolicy,
-        model.OrganizationShareCasePolicy,
-        model.CaseTypeSetMember,
-        model.ColSetMember,
+        casedb_domain.model.OrganizationAccessCasePolicy,
+        casedb_domain.model.OrganizationShareCasePolicy,
+        casedb_domain.model.CaseTypeSetMember,
+        casedb_domain.model.ColSetMember,
     } <= set(deleted_models)
     assert not {
-        model.UserAccessCasePolicy,
-        model.UserShareCasePolicy,
-        model.CaseTypeSet,
-        model.CaseTypeSetCategory,
-        model.ColSet,
+        casedb_domain.model.UserAccessCasePolicy,
+        casedb_domain.model.UserShareCasePolicy,
+        casedb_domain.model.CaseTypeSet,
+        casedb_domain.model.CaseTypeSetCategory,
+        casedb_domain.model.ColSet,
     } & set(deleted_models)
     assert result.details.keys().isdisjoint(
         {
-            model.UserAccessCasePolicy.ENTITY.name,
-            model.UserShareCasePolicy.ENTITY.name,
+            casedb_domain.model.UserAccessCasePolicy.ENTITY.name,
+            casedb_domain.model.UserShareCasePolicy.ENTITY.name,
         }
     )
 
 
 def test_delete_all_ref_data_reports_missing_crud_command() -> None:
     """Report a missing CRUD mapping instead of silently leaving data behind."""
-    from gen_epix.casedb.domain import DOMAIN, command
+    import gen_epix.casedb.domain as casedb_domain
 
     app = Mock()
-    app.domain = DOMAIN
+    app.domain = casedb_domain.DOMAIN
     app.handle.return_value = []
-    missing_model = command.DeleteAllRefDataCommand.SORTED_REF_DATA_MODEL_CLASSES[0]
-    original_get_crud_command = DOMAIN.get_crud_command_for_model
+    missing_model = (
+        casedb_domain.command.DeleteAllRefDataCommand.SORTED_REF_DATA_MODEL_CLASSES[0]
+    )
+    original_get_crud_command = casedb_domain.DOMAIN.get_crud_command_for_model
 
     def get_crud_command(model_class):
         if model_class is missing_model:
@@ -290,9 +293,13 @@ def test_delete_all_ref_data_reports_missing_crud_command() -> None:
     service._app = app
 
     with patch.object(
-        DOMAIN, "get_crud_command_for_model", side_effect=get_crud_command
+        casedb_domain.DOMAIN,
+        "get_crud_command_for_model",
+        side_effect=get_crud_command,
     ):
-        result = service.delete_all_ref_data(command.DeleteAllRefDataCommand(user=None))
+        result = service.delete_all_ref_data(
+            casedb_domain.command.DeleteAllRefDataCommand(user=None)
+        )
 
     assert result.success is False
     assert (
@@ -303,6 +310,7 @@ def test_delete_all_ref_data_reports_missing_crud_command() -> None:
 def test_package_metadata_supports_missing_project_urls(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
+    """Verify expected behavior for package metadata supports missing project urls."""
     _write_pyproject(
         tmp_path,
         monkeypatch,
@@ -318,11 +326,13 @@ def test_package_metadata_supports_missing_project_urls(
 
 
 def test_init_resolves_concrete_policy_classes() -> None:
+    """Verify expected behavior for init resolves concrete policy classes."""
+
     class OutagePolicy:
-        pass
+        """Support tests involving outage policy."""
 
     class MetadataPolicy:
-        pass
+        """Support tests involving metadata policy."""
 
     app = Mock()
     app.impl.get_mapped_class.side_effect = {
@@ -337,6 +347,7 @@ def test_init_resolves_concrete_policy_classes() -> None:
 
 
 def test_register_policies_uses_before_and_after_timings() -> None:
+    """Verify expected behavior for register policies uses before and after timings."""
     command_classes = [command.RetrieveOutagesCommand, command.RetrieveLicensesCommand]
     app = Mock()
     app.domain.commands = command_classes
@@ -360,6 +371,7 @@ def test_register_policies_uses_before_and_after_timings() -> None:
 
 
 def test_retrieve_outages_and_feature_flags() -> None:
+    """Verify expected behavior for retrieve outages and feature flags."""
     outages = [object()]
     app = Mock()
     app.feature_flags = {object(): True}
@@ -384,6 +396,7 @@ def test_retrieve_outages_and_feature_flags() -> None:
 def test_retrieve_licenses_returns_parsed_metadata(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
+    """Verify expected behavior for retrieve licenses returns parsed metadata."""
     packages = [object()]
     monkeypatch.setattr(
         SystemService, "_parse_and_get_package_metadata", staticmethod(lambda: packages)
@@ -397,17 +410,20 @@ def test_retrieve_licenses_returns_parsed_metadata(
 
 
 def test_linked_models_are_found_transitively_in_reverse_order() -> None:
+    """Verify expected behavior for linked models are found transitively in reverse
+    order."""
+
     class Ref:
-        pass
+        """Support tests involving ref."""
 
     class DirectDependent:
-        pass
+        """Support tests involving direct dependent."""
 
     class IndirectDependent:
-        pass
+        """Support tests involving indirect dependent."""
 
     class Unrelated:
-        pass
+        """Support tests involving unrelated."""
 
     models = [Ref, DirectDependent, IndirectDependent, Unrelated]
     links = {
@@ -430,6 +446,8 @@ def test_linked_models_are_found_transitively_in_reverse_order() -> None:
 
 
 def test_delete_all_ref_data_reports_operational_lookup_failure() -> None:
+    """Verify expected behavior for delete all ref data reports operational lookup
+    failure."""
     from gen_epix.casedb.domain import DOMAIN
     from gen_epix.casedb.domain import command as casedb_command
 
@@ -463,6 +481,8 @@ def test_delete_all_ref_data_reports_operational_lookup_failure() -> None:
 
 
 def test_delete_all_ref_data_continues_after_delete_failure() -> None:
+    """Verify expected behavior for delete all ref data continues after delete
+    failure."""
     from gen_epix.casedb.domain import DOMAIN
     from gen_epix.casedb.domain import command as casedb_command
 
@@ -495,17 +515,20 @@ def test_delete_all_ref_data_continues_after_delete_failure() -> None:
 def test_package_metadata_skips_missing_pyproject(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
+    """Verify expected behavior for package metadata skips missing pyproject."""
     monkeypatch.setattr(
         f"{SystemService.__module__}.get_package_root", lambda: tmp_path
     )
     SystemService._parse_and_get_package_metadata.cache_clear()
 
-    assert SystemService._parse_and_get_package_metadata() == []
+    assert not SystemService._parse_and_get_package_metadata()
 
 
 def test_package_metadata_reads_dependency_homepage_and_skips_missing_packages(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
+    """Verify expected behavior for package metadata reads dependency homepage and
+    skips missing packages."""
     _write_pyproject(
         tmp_path,
         monkeypatch,
@@ -561,8 +584,11 @@ def test_package_metadata_reads_dependency_homepage_and_skips_missing_packages(
     ],
 )
 def test_extract_homepage_from_project_urls(urls: str, expected: str) -> None:
+    """Verify expected behavior for extract homepage from project urls."""
     assert SystemService._extract_homepage_from_project_urls(urls) == expected
 
 
 def test_normalize_project_url_label_removes_punctuation_and_whitespace() -> None:
+    """Verify expected behavior for normalize project url label removes punctuation
+    and whitespace."""
     assert SystemService._normalize_project_url_label(" Source-Code ") == "sourcecode"

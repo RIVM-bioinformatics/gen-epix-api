@@ -26,7 +26,7 @@ def create_omop_endpoints(
     router: APIRouter | FastAPI,
     app: App,
     handle_exception: Callable[[str, Any, Exception], NoReturn] | None = None,
-    **kwargs: Any,
+    **_kwargs: Any,
 ) -> None:
     """Register OMOP upload, retrieval, and generated CRUD transport endpoints."""
     assert handle_exception

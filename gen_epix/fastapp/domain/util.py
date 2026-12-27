@@ -63,7 +63,7 @@ def get_type_from_annotation(
     origin = get_origin(annotation)
     if origin is None:
         return annotation
-    elif origin is Annotated:
+    if origin is Annotated:
         return get_type_from_annotation(get_args(annotation)[0])
     if origin is UnionType or origin is Union:
         bases = get_args(annotation)

@@ -105,26 +105,11 @@ class ImportGraphAnalyzer:
 
     def find_shortest_paths(self) -> None:
         """Find shortest import paths and update edges accordingly."""
-        # Create a mapping of what symbols are available from each module
-        # via re-exports (e.g., gen_epix.commondb.api provides UpdateUserRequestBody)
-        symbol_availability = defaultdict(set)  # module -> set of symbols available
-
-        for edge in self.edges:
-            if isinstance(edge.target_key, tuple):
-                target_module, symbol_name = edge.target_key
-                # Normalize the source module path - __init__ modules are accessible as their parent package
-                source_module = edge.source_module
-                if source_module.endswith(".__init__"):
-                    source_module = source_module[:-9]  # Remove '.__init__'
-
-                # The source module makes this symbol available
-                symbol_availability[source_module].add((target_module, symbol_name))
-
+        symbol_availability = self._get_symbol_availability()
         print(
             f"DEBUG: Symbol availability built for {len(symbol_availability)} modules"
         )
 
-        # Check specific case
         test_symbol = ("gen_epix.commondb.api.organization", "UpdateUserRequestBody")
         modules_with_symbol = [
             module
@@ -133,112 +118,125 @@ class ImportGraphAnalyzer:
         ]
         print(f"DEBUG: Modules that provide {test_symbol}: {modules_with_symbol}")
 
-        # For each original import edge, see if we can find a shorter path
         original_edges = [e for e in self.edges if e.is_original and e.is_current]
         print(f"DEBUG: Processing {len(original_edges)} original edges")
 
         changes_made = 0
-
         for edge in original_edges:
             if not isinstance(edge.target_key, tuple):
-                continue  # Skip module imports for now
+                continue
 
             target_module, symbol_name = edge.target_key
             source_module = edge.source_module
-
-            # Debug specific case
-            if (
-                symbol_name == "UpdateUserRequestBody"
-                and target_module == "gen_epix.commondb.api.organization"
-            ):
+            if self._is_special_symbol(target_module, symbol_name):
                 print(
                     f"DEBUG: Processing UpdateUserRequestBody import from {source_module}"
                 )
 
-            # Look for modules that provide this symbol and are shorter paths
-            best_intermediate = None
-            best_length = len(target_module.split("."))
+            best_intermediate = self._find_best_intermediate(
+                source_module,
+                target_module,
+                symbol_name,
+                symbol_availability,
+            )
+            if best_intermediate is None:
+                continue
 
-            for intermediate_module, symbols in symbol_availability.items():
-                if (target_module, symbol_name) in symbols:
-                    # This intermediate module provides the same symbol
-                    intermediate_parts = intermediate_module.split(".")
-                    target_parts = target_module.split(".")
-
-                    if (
-                        symbol_name == "UpdateUserRequestBody"
-                        and target_module == "gen_epix.commondb.api.organization"
-                    ):
-                        print(f"  Considering intermediate: {intermediate_module}")
-                        print(
-                            f"    Intermediate parts: {len(intermediate_parts)}, Target parts: {len(target_parts)}"
-                        )
-                        print(
-                            f"    Is prefix: {target_parts[: len(intermediate_parts)] == intermediate_parts}"
-                        )
-                        print(
-                            f"    Would be shorter: {len(intermediate_parts) < len(target_parts)}"
-                        )
-
-                    # Check if it's genuinely shorter and a valid prefix
-                    if (
-                        len(intermediate_parts) < len(target_parts)
-                        and len(intermediate_parts) < best_length
-                        and target_parts[: len(intermediate_parts)]
-                        == intermediate_parts
-                    ):
-                        # Check for cycles
-                        if not self.has_cycle(source_module, intermediate_module):
-                            best_intermediate = intermediate_module
-                            best_length = len(intermediate_parts)
-
-                            if symbol_name == "UpdateUserRequestBody":
-                                print(
-                                    f"    Found valid shorter path: {intermediate_module}"
-                                )
-
-            # Create shorter path if found
-            if best_intermediate:
-                # Create new edge
-                new_edge = ImportEdge(
-                    source_module=source_module,
-                    target_key=(best_intermediate, symbol_name),
-                    line_number=edge.line_number,
-                    symbol_name=symbol_name,
-                    is_original=False,
-                    is_current=True,
-                    file_path=edge.file_path,
-                    original_import_statement=edge.original_import_statement,
-                )
-
-                # Update current edge
-                edge.is_current = False
-                edge.new_edge = (best_intermediate, new_edge.line_number, symbol_name)
-
-                # Add the new edge
-                self.add_import_edge(new_edge)
-                changes_made += 1
-
-                print(
-                    f"DEBUG: Created shorter path: {source_module} -> {best_intermediate} for {symbol_name}"
-                )
+            self._add_shorter_edge(edge, source_module, symbol_name, best_intermediate)
+            changes_made += 1
 
         print(f"DEBUG: Made {changes_made} changes")
 
-    def _is_genuinely_shorter_path(
-        self, source_module: str, intermediate_module: str, target_module: str
-    ) -> bool:
-        """Check if intermediate_module represents a genuinely shorter import path."""
-        # Intermediate should be shorter than target
+    def _get_symbol_availability(self) -> dict[str, set[tuple[str, str]]]:
+        """Map each module to symbols it re-exports."""
+        symbol_availability: dict[str, set[tuple[str, str]]] = defaultdict(set)
+        for edge in self.edges:
+            if not isinstance(edge.target_key, tuple):
+                continue
+            target_module, symbol_name = edge.target_key
+            source_module = edge.source_module
+            if source_module.endswith(".__init__"):
+                source_module = source_module[:-9]
+            symbol_availability[source_module].add((target_module, symbol_name))
+        return symbol_availability
+
+    @staticmethod
+    def _is_special_symbol(target_module: str, symbol_name: str) -> bool:
+        """Check whether an import is the symbol tracked by debug output."""
+        return (
+            symbol_name == "UpdateUserRequestBody"
+            and target_module == "gen_epix.commondb.api.organization"
+        )
+
+    def _find_best_intermediate(
+        self,
+        source_module: str,
+        target_module: str,
+        symbol_name: str,
+        symbol_availability: dict[str, set[tuple[str, str]]],
+    ) -> str | None:
+        """Find the shortest valid re-export that does not create a cycle."""
+        best_intermediate = None
         target_parts = target_module.split(".")
-        intermediate_parts = intermediate_module.split(".")
+        best_length = len(target_parts)
 
-        # Intermediate should have fewer parts
-        if len(intermediate_parts) >= len(target_parts):
-            return False
+        for intermediate_module, symbols in symbol_availability.items():
+            if (target_module, symbol_name) not in symbols:
+                continue
 
-        # Intermediate should be a prefix of target
-        return target_parts[: len(intermediate_parts)] == intermediate_parts
+            intermediate_parts = intermediate_module.split(".")
+            if self._is_special_symbol(target_module, symbol_name):
+                print(f"  Considering intermediate: {intermediate_module}")
+                print(
+                    f"    Intermediate parts: {len(intermediate_parts)}, Target parts: {len(target_parts)}"
+                )
+                print(
+                    f"    Is prefix: {target_parts[: len(intermediate_parts)] == intermediate_parts}"
+                )
+                print(
+                    f"    Would be shorter: {len(intermediate_parts) < len(target_parts)}"
+                )
+
+            if len(intermediate_parts) >= len(target_parts):
+                continue
+            if len(intermediate_parts) >= best_length:
+                continue
+            if target_parts[: len(intermediate_parts)] != intermediate_parts:
+                continue
+            if self.has_cycle(source_module, intermediate_module):
+                continue
+
+            best_intermediate = intermediate_module
+            best_length = len(intermediate_parts)
+            if symbol_name == "UpdateUserRequestBody":
+                print(f"    Found valid shorter path: {intermediate_module}")
+
+        return best_intermediate
+
+    def _add_shorter_edge(
+        self,
+        edge: ImportEdge,
+        source_module: str,
+        symbol_name: str,
+        intermediate_module: str,
+    ) -> None:
+        """Replace an edge's current target with the shorter intermediate."""
+        new_edge = ImportEdge(
+            source_module=source_module,
+            target_key=(intermediate_module, symbol_name),
+            line_number=edge.line_number,
+            symbol_name=symbol_name,
+            is_original=False,
+            is_current=True,
+            file_path=edge.file_path,
+            original_import_statement=edge.original_import_statement,
+        )
+        edge.is_current = False
+        edge.new_edge = (intermediate_module, new_edge.line_number, symbol_name)
+        self.add_import_edge(new_edge)
+        print(
+            f"DEBUG: Created shorter path: {source_module} -> {intermediate_module} for {symbol_name}"
+        )
 
 
 class ImportStatementVisitor(ast.NodeVisitor):
@@ -301,7 +299,7 @@ class ImportStatementVisitor(ast.NodeVisitor):
 
 def scan_python_files(root_dir: Path) -> list[Path]:
     """Scan for all Python files in the gen_epix package."""
-    python_files = []
+    python_files: list[Path] = []
     gen_epix_dir = root_dir / "gen_epix"
 
     if not gen_epix_dir.exists():
@@ -330,163 +328,142 @@ def analyze_imports(project_root: Path) -> ImportGraphAnalyzer:
 
     print(f"Analyzing imports in {len(python_files)} Python files...")
 
-    # STAGE 1: Build the import graph
     for py_file in python_files:
-        try:
-            content = py_file.read_text(encoding="utf-8")
-            tree = ast.parse(content, filename=str(py_file))
+        _add_file_imports(analyzer, project_root, py_file)
 
-            # Convert file path to module path
-            relative_path = py_file.relative_to(project_root)
-            module_path = (
-                str(relative_path.with_suffix("")).replace("\\", ".").replace("/", ".")
-            )
-
-            # Add module node
-            analyzer.add_module_node(module_path, str(py_file))
-
-            # Extract imports
-            visitor = ImportStatementVisitor(str(py_file), module_path)
-            visitor.visit(tree)
-
-            # Add import edges
-            for line_no, imported_module, symbol_name, import_stmt in visitor.imports:
-                if symbol_name:
-                    # Symbol import: module -> (imported_module, symbol)
-                    target_key = (imported_module, symbol_name)
-                    analyzer.add_symbol_node(imported_module, "", symbol_name)
-                else:
-                    # Module import: module -> imported_module
-                    target_key = imported_module
-                    analyzer.add_module_node(imported_module, "")
-
-                edge = ImportEdge(
-                    source_module=module_path,
-                    target_key=target_key,
-                    line_number=line_no,
-                    symbol_name=symbol_name,
-                    is_original=True,
-                    is_current=True,
-                    file_path=str(py_file),
-                    original_import_statement=import_stmt,
-                )
-                analyzer.add_import_edge(edge)
-
-        except (SyntaxError, UnicodeDecodeError, OSError) as e:
-            print(f"Warning: Could not analyze {py_file}: {e}")
-
-    # STAGE 2: Find shortest paths
     analyzer.find_shortest_paths()
 
     return analyzer
 
 
+def _add_file_imports(
+    analyzer: ImportGraphAnalyzer,
+    project_root: Path,
+    py_file: Path,
+) -> None:
+    """Extract a file's imports and add them to the graph."""
+    try:
+        content = py_file.read_text(encoding="utf-8")
+        tree = ast.parse(content, filename=str(py_file))
+        relative_path = py_file.relative_to(project_root)
+        module_path = (
+            str(relative_path.with_suffix("")).replace("\\", ".").replace("/", ".")
+        )
+        analyzer.add_module_node(module_path, str(py_file))
+
+        visitor = ImportStatementVisitor(str(py_file), module_path)
+        visitor.visit(tree)
+        for line_no, imported_module, symbol_name, import_stmt in visitor.imports:
+            target_key: Union[str, tuple[str, str]]
+            if symbol_name:
+                target_key = (imported_module, symbol_name)
+                analyzer.add_symbol_node(imported_module, "", symbol_name)
+            else:
+                target_key = imported_module
+                analyzer.add_module_node(imported_module, "")
+
+            edge = ImportEdge(
+                source_module=module_path,
+                target_key=target_key,
+                line_number=line_no,
+                symbol_name=symbol_name,
+                is_original=True,
+                is_current=True,
+                file_path=str(py_file),
+                original_import_statement=import_stmt,
+            )
+            analyzer.add_import_edge(edge)
+    except (SyntaxError, UnicodeDecodeError, OSError) as error:
+        print(f"Warning: Could not analyze {py_file}: {error}")
+
+
+def _edge_report_values(
+    edge: ImportEdge, project_root: Path
+) -> tuple[str, str, str | None]:
+    """Return the location, original import, and suggested import for an edge."""
+    location = f"{Path(edge.file_path).relative_to(project_root)}:{edge.line_number}"
+    if not edge.new_edge:
+        return location, edge.original_import_statement, None
+
+    intermediate_module, _, _ = edge.new_edge
+    if edge.symbol_name:
+        shortest_import = f"from {intermediate_module} import {edge.symbol_name}"
+    else:
+        shortest_import = f"import {intermediate_module}"
+    return location, edge.original_import_statement, shortest_import
+
+
+def _write_import_report(
+    output_file: Path, project_root: Path, updated_edges: list[ImportEdge]
+) -> None:
+    """Write and print the full list of import paths that can be shortened."""
+    with output_file.open("w", encoding="utf-8", newline="") as report:
+        report.write("location\tcurrent_import\tshortest_import\n")
+        if not updated_edges:
+            report.write("# No unnecessarily long import statements found!\n")
+        else:
+            for edge in updated_edges:
+                location, current_import, shortest_import = _edge_report_values(
+                    edge, project_root
+                )
+                suggested_import = shortest_import or "ERROR: No new edge found"
+                report.write(f"{location}\t{current_import}\t{suggested_import}\n")
+
+    print(f"Results written to: {output_file}")
+    if not updated_edges:
+        print("\nNo unnecessarily long import statements found!")
+        return
+
+    print(f"\nFound {len(updated_edges)} unnecessarily long import statements:\n")
+    print("LOCATION\t\t\t\tCURRENT IMPORT\t\t\t\tSUGGESTED IMPORT")
+    print("=" * 120)
+    for edge in updated_edges[:20]:
+        location, current_import, shortest_import = _edge_report_values(
+            edge, project_root
+        )
+        print(f"{location:<40}\t{current_import:<50}\t{shortest_import or 'ERROR'}")
+
+    if len(updated_edges) > 20:
+        print(
+            f"\n... and {len(updated_edges) - 20} more "
+            f"(see {output_file} for complete list)"
+        )
+
+
+def _format_import_failure(
+    output_file: Path, project_root: Path, updated_edges: list[ImportEdge]
+) -> str:
+    """Format the first few shortened imports for the test failure."""
+    failure_message = (
+        f"Found {len(updated_edges)} unnecessarily long import statements. "
+        f"See {output_file} for complete list.\n\n"
+        "First few examples:\n"
+    )
+    for edge in updated_edges[:5]:
+        location, current_import, shortest_import = _edge_report_values(
+            edge, project_root
+        )
+        failure_message += f"  {location} - {current_import}\n"
+        if shortest_import is not None:
+            failure_message += f"    Suggested: {shortest_import}\n"
+
+    if len(updated_edges) > 5:
+        failure_message += f"  ... and {len(updated_edges) - 5} more\n"
+    return failure_message
+
+
 @pytest.mark.scenario_ids("TC-SEC-28-08")
 def test_shortest_import_path() -> None:
-    """
-    Test that all import statements use the shortest possible path without creating cycles.
-    """
-    # Get project root
+    """Check import paths for shorter cycle-free re-exports."""
     project_root = Path(__file__).parent.parent.parent.parent
     output_dir = project_root / "test" / "output"
     output_file = output_dir / "too_long_import_statements.tsv"
-
-    # Ensure output directory exists
     output_dir.mkdir(exist_ok=True)
-
-    # Analyze imports
     analyzer = analyze_imports(project_root)
-
-    # STAGE 3: Find updated edges (original imports that can be shortened)
     updated_edges = [e for e in analyzer.edges if e.is_original and not e.is_current]
-
-    # Write results to tab-delimited file
-    with open(output_file, "w", encoding="utf-8", newline="") as f:
-        f.write("location\tcurrent_import\tshortest_import\n")
-
-        if not updated_edges:
-            f.write("# No unnecessarily long import statements found!\n")
-        else:
-            for edge in updated_edges:
-                location = f"{Path(edge.file_path).relative_to(project_root)}:{edge.line_number}"
-                current_import = edge.original_import_statement
-
-                # Generate shortest import from new_edge
-                if edge.new_edge:
-                    intermediate_module, _, symbol_name = edge.new_edge
-                    if edge.symbol_name:
-                        shortest_import = (
-                            f"from {intermediate_module} import {edge.symbol_name}"
-                        )
-                    else:
-                        shortest_import = f"import {intermediate_module}"
-                else:
-                    shortest_import = "ERROR: No new edge found"
-
-                f.write(f"{location}\t{current_import}\t{shortest_import}\n")
-
-    print(f"Results written to: {output_file}")
-
-    # Print results to screen
+    _write_import_report(output_file, project_root, updated_edges)
     if updated_edges:
-        print(f"\nFound {len(updated_edges)} unnecessarily long import statements:\n")
-        print("LOCATION\t\t\t\tCURRENT IMPORT\t\t\t\tSUGGESTED IMPORT")
-        print("=" * 120)
-
-        for i, edge in enumerate(updated_edges[:20]):  # Show first 20
-            location = (
-                f"{Path(edge.file_path).relative_to(project_root)}:{edge.line_number}"
-            )
-            current_import = edge.original_import_statement
-
-            if edge.new_edge:
-                intermediate_module, _, _ = edge.new_edge
-                if edge.symbol_name:
-                    shortest_import = (
-                        f"from {intermediate_module} import {edge.symbol_name}"
-                    )
-                else:
-                    shortest_import = f"import {intermediate_module}"
-            else:
-                shortest_import = "ERROR"
-
-            print(f"{location:<40}\t{current_import:<50}\t{shortest_import}")
-
-        if len(updated_edges) > 20:
-            print(
-                f"\n... and {len(updated_edges) - 20} more (see {output_file} for complete list)"
-            )
-    else:
-        print("\nNo unnecessarily long import statements found!")
-
-    # Fail the test if any updated edges were found
-    if updated_edges:
-        failure_msg = (
-            f"Found {len(updated_edges)} unnecessarily long import statements. "
-            f"See {output_file} for complete list.\n\n"
-            "First few examples:\n"
-        )
-
-        for i, edge in enumerate(updated_edges[:5]):
-            location = (
-                f"{Path(edge.file_path).relative_to(project_root)}:{edge.line_number}"
-            )
-            failure_msg += f"  {location} - {edge.original_import_statement}\n"
-
-            if edge.new_edge:
-                intermediate_module, _, _ = edge.new_edge
-                if edge.symbol_name:
-                    shortest_import = (
-                        f"from {intermediate_module} import {edge.symbol_name}"
-                    )
-                else:
-                    shortest_import = f"import {intermediate_module}"
-                failure_msg += f"    Suggested: {shortest_import}\n"
-
-        if len(updated_edges) > 5:
-            failure_msg += f"  ... and {len(updated_edges) - 5} more\n"
-
-        pytest.fail(failure_msg)
+        pytest.fail(_format_import_failure(output_file, project_root, updated_edges))
 
 
 if __name__ == "__main__":

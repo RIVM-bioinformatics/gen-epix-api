@@ -73,7 +73,7 @@ def create_case_endpoints(
     router: APIRouter | FastAPI,
     app: App,
     handle_exception: Callable[[str, Any, Exception], NoReturn] | None = None,
-    **kwargs: Any,
+    **_kwargs: Any,
 ) -> None:
     """Register all non-CRUD case endpoints on the given router."""
     assert handle_exception

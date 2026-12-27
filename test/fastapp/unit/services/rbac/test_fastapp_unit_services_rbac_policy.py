@@ -1,3 +1,5 @@
+"""Tests for FastApp role-based access control behavior."""
+
 import logging
 import uuid
 from collections.abc import Hashable
@@ -7,16 +9,16 @@ from typing import Any
 import pytest
 
 from gen_epix.fastapp.enum import CrudOperation, PermissionTypeSet
-from gen_epix.fastapp.model import CrudCommand, Model
+from gen_epix.fastapp.model import CrudCommand, Model, Permission
 from gen_epix.fastapp.model import User as ServiceUser
 from gen_epix.fastapp.repositories.dict.repository import DictRepository
 from gen_epix.fastapp.repository import BaseRepository
-from gen_epix.fastapp.services.rbac import BaseRbacService
+from gen_epix.fastapp.services.rbac import BaseRbacService as FastAppBaseRbacService
 from test.fastapp.command import (
-    Model1_1CrudCommand,
-    Model1_2CrudCommand,
-    Model2_1CrudCommand,
-    Model2_2CrudCommand,
+    ModelOneOneCrudCommand,
+    ModelOneTwoCrudCommand,
+    ModelTwoOneCrudCommand,
+    ModelTwoTwoCrudCommand,
 )
 from test.fastapp.enum import ServiceType
 from test.fastapp.model import DOMAIN, Model1_1, Model1_2, Model2_1, Model2_2
@@ -25,6 +27,8 @@ from test.fastapp.user_manager import UserManager
 
 
 class Role(Enum):
+    """Roles used to test role-based access control."""
+
     ROOT = "ROOT"
     ADMIN = "ADMIN"
     WRITER = "WRITER"
@@ -33,6 +37,8 @@ class Role(Enum):
 
 
 class User(ServiceUser):
+    """User model with an associated set of test roles."""
+
     id: uuid.UUID
     name: str
     email: str
@@ -42,7 +48,9 @@ class User(ServiceUser):
         return self.email
 
 
-class BaseRbacService(BaseRbacService):
+class BaseRbacService(FastAppBaseRbacService):
+    """RBAC service that returns roles from the test user model."""
+
     def retrieve_user_roles(self, user: User) -> set[Hashable]:
         return user.roles
 
@@ -51,6 +59,8 @@ class BaseRbacService(BaseRbacService):
 
 
 class RBACTestClient(ServiceTestClient):
+    """Create a test client configured with role-based permissions."""
+
     def __init__(
         self,
         repository_class: type[BaseRepository],
@@ -62,27 +72,36 @@ class RBACTestClient(ServiceTestClient):
         rbac_service = BaseRbacService(self.app, service_type=ServiceType.RBAC)
         rbac_service.register_handlers()
         for permission in rbac_service.app.domain.get_permissions_for_command(
-            Model1_1CrudCommand
+            ModelOneOneCrudCommand
         ):
             rbac_service.register_permission_without_rbac(permission)
+
         # Register roles and policies
-        f = lambda x, y: rbac_service.app.domain.get_permissions_for_command(
-            x, frozen=False, permission_type_set=y
-        )
+        def get_permissions(
+            command_class: type[CrudCommand], permission_type_set: PermissionTypeSet
+        ) -> set[Permission]:
+            return set(
+                rbac_service.app.domain.get_permissions_for_command(
+                    command_class,
+                    frozen=False,
+                    permission_type_set=permission_type_set,
+                )
+            )
+
         command_classes = {
-            Model1_2CrudCommand,
-            Model2_1CrudCommand,
-            Model2_2CrudCommand,
+            ModelOneTwoCrudCommand,
+            ModelTwoOneCrudCommand,
+            ModelTwoTwoCrudCommand,
         }
         permission_map: dict[Role, set] = {
             Role.READER: set.union(
-                *[f(x, PermissionTypeSet.R) for x in command_classes]
+                *[get_permissions(x, PermissionTypeSet.R) for x in command_classes]
             ),
             Role.WRITER: set.union(
-                *[f(x, PermissionTypeSet.CU) for x in command_classes]
+                *[get_permissions(x, PermissionTypeSet.CU) for x in command_classes]
             ),
             Role.ADMIN: set.union(
-                *[f(x, PermissionTypeSet.D) for x in command_classes]
+                *[get_permissions(x, PermissionTypeSet.D) for x in command_classes]
             ),
             Role.ROOT: set(self.app.domain.permissions),
         }
@@ -108,6 +127,7 @@ class RBACTestClient(ServiceTestClient):
         self.create_all_fixture_model_instances(self.users_by_role[Role.ROOT][0].id)
 
     def get_user(self, user_idx: int, roles: set[Role]) -> User:
+        """Create a test user with the requested roles."""
         if user_idx < 0:
             user_idx = len(self.user_ids) + user_idx
         return User(
@@ -118,6 +138,7 @@ class RBACTestClient(ServiceTestClient):
         )
 
     def create_one(self, model_class: type[Model], user: User | None) -> CrudCommand:
+        """Create one model instance as the selected user."""
         crud_command_class = self.app.domain.get_crud_command_for_model(model_class)
         obj = self.get_model_instance_for_class(model_class, set_id=False)
         if isinstance(obj, Model1_2):
@@ -132,6 +153,7 @@ class RBACTestClient(ServiceTestClient):
         return instance_created
 
     def read_one(self, model_class: type[Model], user: User | None) -> Model:
+        """Read one model instance as the selected user."""
         crud_command_class = self.app.domain.get_crud_command_for_model(model_class)
         obj = list(self.df[model_class].values())[0]
         instance_read = self.app.handle(
@@ -142,6 +164,7 @@ class RBACTestClient(ServiceTestClient):
         return instance_read
 
     def update_one(self, obj: Model, user: User | None) -> Model:
+        """Update one model instance as the selected user."""
         crud_command_class = self.app.domain.get_crud_command_for_model(type(obj))
 
         def update_link(current_id, available_ids):
@@ -168,6 +191,7 @@ class RBACTestClient(ServiceTestClient):
         return instance_updated
 
     def delete_one(self, obj: Model, user: User | None) -> None:
+        """Delete one model instance as the selected user."""
         crud_command_class = self.app.domain.get_crud_command_for_model(type(obj))
         self.app.handle(
             crud_command_class(
@@ -178,20 +202,25 @@ class RBACTestClient(ServiceTestClient):
 
 @pytest.fixture(scope="module", name="env")
 def get_test_client() -> RBACTestClient:
+    """Provide the shared RBAC test client."""
     return RBACTestClient.get_test_client(DictRepository, domain=DOMAIN)
 
 
 @pytest.mark.scenario_ids("TC-SEC-28-05")
 class TestRBAC:
+    """Verify command permissions for users with different roles."""
+
     def test_get_user_roles(self, env: RBACTestClient) -> None:
+        """Return each role assigned to a user."""
         for role in Role:
             for user in env.users_by_role[role]:
                 assert role in env.rbac_service.retrieve_user_roles(user)
 
     def test_create_one(self, env: RBACTestClient) -> None:
+        """Allow or deny create operations according to the user's role."""
         for role in Role:
             user = env.users_by_role[role][0]
-            # No RBAC policy on Model1_1CrudCommand
+            # No RBAC policy on ModelOneOneCrudCommand
             env.create_one(Model1_1, user=user)
             # RBAC policy on other commands
             for command_class in [Model1_2, Model2_1, Model2_2]:
@@ -202,9 +231,10 @@ class TestRBAC:
                     env.create_one(command_class, user=user)
 
     def test_read_one(self, env: RBACTestClient) -> None:
+        """Allow or deny read operations according to the user's role."""
         for role in Role:
             user = env.users_by_role[role][0]
-            # No RBAC policy on Model1_1CrudCommand
+            # No RBAC policy on ModelOneOneCrudCommand
             env.read_one(Model1_1, user=user)
             for model_class in [Model1_2, Model2_1, Model2_2]:
                 if role in {Role.TEST}:
@@ -214,9 +244,10 @@ class TestRBAC:
                     env.read_one(model_class, user=user)
 
     def test_update_one(self, env: RBACTestClient) -> None:
+        """Allow or deny update operations according to the user's role."""
         for role in Role:
             user = env.users_by_role[role][0]
-            # No RBAC policy on Model1_1CrudCommand
+            # No RBAC policy on ModelOneOneCrudCommand
             obj = env.create_one(Model1_1, user=user)
             env.update_one(obj, user=user)
             for model_class in [Model1_2, Model2_1, Model2_2]:
@@ -229,9 +260,10 @@ class TestRBAC:
                     env.update_one(obj, user=user)
 
     def test_delete_one(self, env: RBACTestClient) -> None:
+        """Allow or deny delete operations according to the user's role."""
         for role in Role:
             user = env.users_by_role[role][0]
-            # No RBAC policy on Model1_1CrudCommand
+            # No RBAC policy on ModelOneOneCrudCommand
             obj = env.create_one(Model1_1, user=user)
             env.delete_one(obj, user=user)
             for model_class in [Model1_2, Model2_1, Model2_2]:
@@ -244,28 +276,29 @@ class TestRBAC:
                     env.delete_one(obj, user=user)
 
     def test_create_role(self, env: RBACTestClient) -> None:
+        """Apply a newly registered role's command permissions."""
         role = Role.TEST
         permissions = env.app.domain.get_permissions_for_command(
-            Model1_2CrudCommand, frozen=False
+            ModelOneTwoCrudCommand, frozen=False
         )
         permissions.update(
             env.app.domain.get_permissions_for_command(
-                Model2_1CrudCommand, permission_type_set=PermissionTypeSet.C
+                ModelTwoOneCrudCommand, permission_type_set=PermissionTypeSet.C
             )
         )
         env.rbac_service.register_role(role, permissions)
         user = env.get_user(-1, {role})
-        # No RBAC policy on Model1_1CrudCommand
+        # No RBAC policy on ModelOneOneCrudCommand
         obj = env.create_one(Model1_1, user=user)
         env.read_one(Model1_1, user=user)
         env.update_one(obj, user=user)
         env.delete_one(obj, user=user)
-        # RBAC policy on Model1_2CrudCommand, role allows every operation
+        # RBAC policy on ModelOneTwoCrudCommand, role allows every operation
         obj = env.create_one(Model1_2, user=user)
         env.read_one(Model1_2, user=user)
         env.update_one(obj, user=user)
         env.delete_one(obj, user=user)
-        # RBAC policy on Model2_1CrudCommand, role allows only create operation
+        # RBAC policy on ModelTwoOneCrudCommand, role allows only create operation
         obj = env.create_one(Model2_1, user=user)
         with pytest.raises(Exception):
             env.read_one(Model2_1, user=user)
@@ -273,22 +306,23 @@ class TestRBAC:
             env.update_one(obj, user=user)
         with pytest.raises(Exception):
             env.delete_one(obj, user=user)
-        # RBAC policy on Model2_2CrudCommand, role allows no operations
+        # RBAC policy on ModelTwoTwoCrudCommand, role allows no operations
         with pytest.raises(Exception):
             obj = env.create_one(Model2_2, user=user)
 
     def test_update_role(self, env: RBACTestClient) -> None:
+        """Apply updated permissions to an existing role."""
         # Update role permissions
         role = Role.TEST
-        permissions = {x for x in env.rbac_service.permissions_by_role[Role.TEST]}
+        permissions = set(env.rbac_service.permissions_by_role[Role.TEST])
         permissions.update(
             env.app.domain.get_permissions_for_command(
-                Model2_2CrudCommand, permission_type_set=PermissionTypeSet.C
+                ModelTwoTwoCrudCommand, permission_type_set=PermissionTypeSet.C
             )
         )
         env.rbac_service.register_role(role, permissions)
         user = env.get_user(-1, {role})
-        # RBAC policy on Model2_2CrudCommand, role allows only create operation
+        # RBAC policy on ModelTwoTwoCrudCommand, role allows only create operation
         obj = env.create_one(Model2_2, user=user)
         with pytest.raises(Exception):
             env.read_one(Model2_2, user=user)

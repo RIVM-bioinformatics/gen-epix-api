@@ -249,7 +249,6 @@ from gen_epix.omopdb.domain.command.omop import (
 from gen_epix.omopdb.domain.command.omop import (
     VisitOccurrenceIdentifierCrudCommand as VisitOccurrenceIdentifierCrudCommand,
 )
-from gen_epix.omopdb.domain.command.omop import VocabularyCrudCommand
 from gen_epix.omopdb.domain.command.omop import (
     VocabularyCrudCommand as VocabularyCrudCommand,
 )

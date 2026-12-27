@@ -1,3 +1,5 @@
+"""Tests for CommonDB unit domain policy test_commondb_unit_domain_policy_permission."""
+
 from enum import Enum
 
 from gen_epix.commondb.domain import command
@@ -20,6 +22,8 @@ class _DomainRole(Enum):
 
 
 def test_map_from_common_role_permission_sets_maps_roles_and_commands() -> None:
+    """Verify expected behavior for map from common role permission sets maps roles
+    and commands."""
     common_role_enum_map = {
         role: _DomainRole[role.name] for role in Role if role.name != "ROLE1"
     }
@@ -44,6 +48,8 @@ def test_map_from_common_role_permission_sets_maps_roles_and_commands() -> None:
 
 
 def test_map_from_common_role_hierarchy_maps_every_role_and_subrole() -> None:
+    """Verify expected behavior for map from common role hierarchy maps every role
+    and subrole."""
     common_role_enum_map = {
         role: _DomainRole[role.name] for role in Role if role.name != "ROLE1"
     }
@@ -72,7 +78,12 @@ def test_map_from_common_role_hierarchy_maps_every_role_and_subrole() -> None:
 
 
 def test_get_role_map_includes_mapped_common_and_extra_domain_roles() -> None:
+    """Verify expected behavior for get role map includes mapped common and extra
+    domain roles."""
+
     class DomainRoleGenerator(RoleGenerator):
+        """Support tests involving domain role generator."""
+
         COMMON_ROLE_ENUM_MAP = {Role.GUEST: _DomainRole.GUEST}
 
     assert DomainRoleGenerator.get_role_map() == {
@@ -87,10 +98,16 @@ def test_get_role_map_includes_mapped_common_and_extra_domain_roles() -> None:
 
 
 def test_get_role_set_map_maps_common_and_extra_role_sets() -> None:
+    """Verify expected behavior for get role set map maps common and extra role sets."""
+
     class DomainRoleSet(Enum):
+        """Support tests involving domain role set."""
+
         ANALYSTS = frozenset({_DomainRole.ANALYST})
 
     class DomainRoleGenerator(RoleGenerator):
+        """Support tests involving domain role generator."""
+
         COMMON_ROLE_ENUM_MAP = {Role.GUEST: _DomainRole.GUEST}
         EXTRA_ROLE_SET_MAP = {
             DomainRoleSet.ANALYSTS: {_DomainRole.ANALYST},
@@ -112,6 +129,8 @@ def test_get_role_set_map_maps_common_and_extra_role_sets() -> None:
 
 
 def test_get_role_permissions_map_indexes_expanded_permissions_by_role_value() -> None:
+    """Verify expected behavior for get role permissions map indexes expanded
+    permissions by role value."""
     mapped = RoleGenerator.get_role_permissions_map()
 
     assert set(mapped) == {role.value for role in RoleGenerator.ROLE_PERMISSIONS}
@@ -122,6 +141,8 @@ def test_get_role_permissions_map_indexes_expanded_permissions_by_role_value() -
 
 
 def test_no_rbac_permissions_include_public_and_onboarding_commands() -> None:
+    """Verify expected behavior for no rbac permissions include public and onboarding
+    commands."""
     assert {
         (command.RegisterInvitedUserCommand, PermissionType.EXECUTE),
         (command.GetIdentityProvidersCommand, PermissionType.EXECUTE),

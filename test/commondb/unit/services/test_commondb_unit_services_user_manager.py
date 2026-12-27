@@ -28,14 +28,14 @@ from test.commondb.unit.services.auth_test_support import (
 from test.util.mock_compat import Mock
 
 
-@pytest.fixture
-def root_org_id() -> UUID:
+@pytest.fixture(name="root_org_id")
+def _root_org_id_fixture() -> UUID:
     """UUID for the configured root organization."""
     return UUID("00000000-0000-0000-0000-000000000001")
 
 
-@pytest.fixture
-def root_org(root_org_id: UUID) -> model.Organization:
+@pytest.fixture(name="root_org")
+def _root_org_fixture(root_org_id: UUID) -> model.Organization:
     """Root organization model."""
     return model.Organization(
         id=root_org_id,
@@ -44,14 +44,14 @@ def root_org(root_org_id: UUID) -> model.Organization:
     )
 
 
-@pytest.fixture
-def other_org_id() -> UUID:
+@pytest.fixture(name="other_org_id")
+def _other_org_id_fixture() -> UUID:
     """UUID for a non-root organization."""
     return UUID("00000000-0000-0000-0000-000000000002")
 
 
-@pytest.fixture
-def other_org(other_org_id: UUID) -> model.Organization:
+@pytest.fixture(name="other_org")
+def _other_org_fixture(other_org_id: UUID) -> model.Organization:
     """Non-root organization model."""
     return model.Organization(
         id=other_org_id,
@@ -60,8 +60,8 @@ def other_org(other_org_id: UUID) -> model.Organization:
     )
 
 
-@pytest.fixture
-def root_user(root_org_id: UUID) -> model.User:
+@pytest.fixture(name="root_user")
+def _root_user_fixture(root_org_id: UUID) -> model.User:
     """Root user model for root_cfg."""
     return model.User(
         id=uuid4(),
@@ -74,14 +74,14 @@ def root_user(root_org_id: UUID) -> model.User:
     )
 
 
-@pytest.fixture
-def test_user_id() -> UUID:
+@pytest.fixture(name="test_user_id")
+def _test_user_id_fixture() -> UUID:
     """UUID for test user to be auto-created."""
     return UUID("00000000-0000-0000-0000-000000000010")
 
 
-@pytest.fixture
-def claims_basic() -> dict[str, Any]:
+@pytest.fixture(name="claims_basic")
+def _claims_basic_fixture() -> dict[str, Any]:
     """Basic claims for auto-create user."""
     return {
         "__key__": "testuser@example.org",
@@ -90,8 +90,8 @@ def claims_basic() -> dict[str, Any]:
     }
 
 
-@pytest.fixture
-def mock_organization_service(root_org: model.Organization) -> Mock:
+@pytest.fixture(name="mock_organization_service")
+def _mock_organization_service_fixture(root_org: model.Organization) -> Mock:
     """Mock BaseOrganizationService."""
     service = Mock()
     service.repository = Mock()
@@ -102,8 +102,8 @@ def mock_organization_service(root_org: model.Organization) -> Mock:
     return service
 
 
-@pytest.fixture
-def mock_rbac_service() -> Mock:
+@pytest.fixture(name="mock_rbac_service")
+def _mock_rbac_service_fixture() -> Mock:
     """Mock BaseRbacService."""
     service = Mock()
     service.root_role = "COMMONDB_ROOT"
@@ -496,7 +496,7 @@ class TestAutoCreateNewUserRootOrgFeature:
             operation = args[3]
             if operation == CrudOperation.EXISTS_ONE:
                 return False
-            elif operation == CrudOperation.CREATE_ONE:
+            if operation == CrudOperation.CREATE_ONE:
                 # CREATE_ONE for organization
                 if "objs" in kwargs and isinstance(kwargs["objs"], model.Organization):
                     return kwargs["objs"]
@@ -563,7 +563,7 @@ class TestAutoCreateNewUserRootOrgFeature:
             if operation == CrudOperation.EXISTS_ONE:
                 # Organization exists
                 return True
-            elif operation == CrudOperation.CREATE_ONE:
+            if operation == CrudOperation.CREATE_ONE:
                 # Only user creation, not org
                 return kwargs.get("objs")
             return None
@@ -627,7 +627,7 @@ class TestAutoCreateNewUserRootOrgFeature:
             if operation == CrudOperation.EXISTS_ONE:
                 call_order.append("EXISTS_ONE_ORG")
                 return True
-            elif operation == CrudOperation.CREATE_ONE:
+            if operation == CrudOperation.CREATE_ONE:
                 call_order.append("CREATE_ONE_USER")
                 return kwargs.get("objs")
             return None
@@ -743,10 +743,14 @@ class TestAutoCreateNewUserRootOrgFeature:
 
 
 class TestUpdateUserName:
+    """Group tests for update user name."""
+
     def make_env_with_user(self, user: model.User) -> AuthEnv:
+        """Build env with user."""
         return AuthEnv(initial_users=[user], with_http=False)
 
     def test_unchanged_name_returns_same_user(self) -> None:
+        """Verify expected behavior for unchanged name returns same user."""
         user = make_cdb_user(name="John")
         env = self.make_env_with_user(user)
         returned = env.user_manager.update_user_name(user, "John")
@@ -754,6 +758,7 @@ class TestUpdateUserName:
         assert user.name == "John"
 
     def test_changed_name_is_returned(self) -> None:
+        """Verify expected behavior for changed name is returned."""
         user = make_cdb_user(name="John")
         env = self.make_env_with_user(user)
         returned = env.user_manager.update_user_name(user, "Johnny")
@@ -761,6 +766,7 @@ class TestUpdateUserName:
         assert returned.name == "Johnny"
 
     def test_empty_name_is_allowed(self) -> None:
+        """Verify expected behavior for empty name is allowed."""
         user = make_cdb_user(name="John")
         env = self.make_env_with_user(user)
         returned = env.user_manager.update_user_name(user, "")
@@ -768,6 +774,7 @@ class TestUpdateUserName:
         assert returned.name == ""
 
     def test_name_change_is_persisted(self) -> None:
+        """Verify expected behavior for name change is persisted."""
         user = make_cdb_user(name="Original Name")
         env = self.make_env_with_user(user)
         env.user_manager.update_user_name(user, "Updated Name")
@@ -777,9 +784,12 @@ class TestUpdateUserName:
 
 
 class TestCreateNewUserFromToken:
+    """Group tests for create new user from token."""
+
     INVITATION_TOKEN = "invitation-token-abc123"
 
     def make_invitation_env(self) -> tuple[AuthEnv, model.User]:
+        """Build invitation env."""
         creator = make_cdb_user(user_id=CREATOR_USER_ID, email="creator@org.org")
         env = AuthEnv(initial_users=[creator], with_http=False)
         env.repo.add_organization(
@@ -790,6 +800,7 @@ class TestCreateNewUserFromToken:
     def add_invitation(
         self, env: AuthEnv, creator: model.User, token: str, email: str | None = None
     ) -> None:
+        """Add invitation."""
         env.repo.add_invitation(
             make_cdb_invitation(
                 invited_by_user_id=creator.id,
@@ -800,9 +811,11 @@ class TestCreateNewUserFromToken:
         )
 
     def make_pending_user(self, email: str = "newuser@org.org") -> model.User:
+        """Build pending user."""
         return make_cdb_user(email=email, organization_id=ROOT_ORG_ID)
 
     def test_invitation_stores_user(self) -> None:
+        """Verify expected behavior for invitation stores user."""
         env, creator = self.make_invitation_env()
         self.add_invitation(env, creator, self.INVITATION_TOKEN)
         user = self.make_pending_user()
@@ -813,6 +826,7 @@ class TestCreateNewUserFromToken:
         assert env.repo.user_exists_by_key(user.email)
 
     def test_created_user_is_retrievable(self) -> None:
+        """Verify expected behavior for created user is retrievable."""
         env, creator = self.make_invitation_env()
         self.add_invitation(env, creator, self.INVITATION_TOKEN)
         user = self.make_pending_user("retrievable@org.org")
@@ -824,6 +838,7 @@ class TestCreateNewUserFromToken:
         assert retrieved.key == "retrievable@org.org"
 
     def test_duplicate_user_creation_is_rejected(self) -> None:
+        """Verify expected behavior for duplicate user creation is rejected."""
         env, creator = self.make_invitation_env()
         self.add_invitation(env, creator, self.INVITATION_TOKEN)
         user = self.make_pending_user("duplicate@org.org")
@@ -836,6 +851,7 @@ class TestCreateNewUserFromToken:
             )
 
     def test_missing_invitation_is_rejected(self) -> None:
+        """Verify expected behavior for missing invitation is rejected."""
         env, creator = self.make_invitation_env()
         with pytest.raises(exc.UnauthorizedAuthError):
             env.user_manager.create_new_user_from_token(
@@ -845,6 +861,7 @@ class TestCreateNewUserFromToken:
             )
 
     def test_missing_creator_is_rejected(self) -> None:
+        """Verify expected behavior for missing creator is rejected."""
         env = AuthEnv(with_http=False)
         env.repo.add_organization(
             make_cdb_organization(ROOT_ORG_ID, "Root Organization", "ROOT")
@@ -857,6 +874,7 @@ class TestCreateNewUserFromToken:
             )
 
     def test_creating_user_does_not_affect_other_users(self) -> None:
+        """Verify expected behavior for creating user does not affect other users."""
         env, creator = self.make_invitation_env()
         other_user = make_cdb_user(email="other@org.org")
         env.repo.add_user(other_user)
@@ -874,6 +892,7 @@ class TestCreateNewUserFromToken:
         ids=["short_token", "another_token", "uuid_token"],
     )
     def test_accepts_various_token_formats(self, token: str) -> None:
+        """Verify expected behavior for accepts various token formats."""
         env, creator = self.make_invitation_env()
         self.add_invitation(env, creator, token)
         created = env.user_manager.create_new_user_from_token(
@@ -885,32 +904,42 @@ class TestCreateNewUserFromToken:
 
 
 class TestRootUserManagement:
+    """Group tests for root user management."""
+
     def test_root_user_creation_persists_user_and_organization(self) -> None:
+        """Verify expected behavior for root user creation persists user and
+        organization."""
         env = AuthEnv(with_http=False)
         root_user = env.user_manager.create_root_user_from_claims({})
         assert env.repo.get_user_by_key(DEFAULT_USER_EMAIL) is root_user
         assert ROOT_ORG_ID in env.repo._orgs
 
     def test_root_user_creation_assigns_root_role(self) -> None:
+        """Verify expected behavior for root user creation assigns root role."""
         env = AuthEnv(with_http=False)
         root_user = env.user_manager.create_root_user_from_claims({})
         assert ROOT_ROLE in root_user.roles
 
     def test_existing_root_user_is_detected(self) -> None:
+        """Verify expected behavior for existing root user is detected."""
         user = make_cdb_user(email=DEFAULT_USER_EMAIL, roles={ROOT_ROLE})
         env = AuthEnv(initial_users=[user], with_http=False)
         assert env.user_manager.is_root_user(user)
 
     def test_regular_user_is_not_detected_as_root(self) -> None:
+        """Verify expected behavior for regular user is not detected as root."""
         user = make_cdb_user(email=DEFAULT_USER_EMAIL)
         env = AuthEnv(initial_users=[user], with_http=False)
         assert not env.user_manager.is_root_user(user)
 
     def test_root_claim_matches_configured_identity(self) -> None:
+        """Verify expected behavior for root claim matches configured identity."""
         env = AuthEnv(with_http=False)
         assert env.user_manager.is_root_user_claims({"__key__": DEFAULT_USER_EMAIL})
 
     def test_non_root_claim_does_not_match_configured_identity(self) -> None:
+        """Verify expected behavior for non root claim does not match configured
+        identity."""
         env = AuthEnv(with_http=False)
         assert not env.user_manager.is_root_user_claims(
             {"__key__": "unknown@other.org"}

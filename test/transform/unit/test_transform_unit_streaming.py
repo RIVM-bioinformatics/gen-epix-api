@@ -5,7 +5,7 @@ from collections.abc import Iterator
 import pytest
 
 from gen_epix.transform.pipeline import Pipeline
-from gen_epix.transform.streaming import StreamingPipeline
+from gen_epix.transform.streaming_pipeline import StreamingPipeline
 from gen_epix.transform.transform_result import TransformResult
 from test.util.mock_compat import Mock
 

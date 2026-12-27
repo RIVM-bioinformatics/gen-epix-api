@@ -14,6 +14,7 @@ keys or functions exist.
 
 from collections.abc import Callable, Iterable, Iterator, Mapping
 from contextlib import ExitStack, contextmanager
+from dataclasses import fields
 from enum import Enum
 from typing import Any
 
@@ -37,11 +38,7 @@ from gen_epix.fastapp.cache.invalidation import (
 from gen_epix.fastapp.cache.model import RegionConfig
 from gen_epix.fastapp.cache.region import CacheRegion
 from gen_epix.fastapp.cache.stats import CacheListener, CacheStatistics
-from gen_epix.fastapp.cache.transaction import (
-    InvalidationTransaction,
-    enlist,
-    invalidation_transaction,
-)
+from gen_epix.fastapp.cache.transaction import InvalidationTransaction
 from gen_epix.fastapp.cache.version import MemoryVersionStore, VersionStore
 
 _ENUM_FIELDS: dict[str, type[Enum]] = {
@@ -71,7 +68,7 @@ def region_config_from_mapping(
         CacheConfigurationError: If a field is unknown or an enumerated value is
             not one of the accepted names.
     """
-    known = set(RegionConfig.__dataclass_fields__)
+    known = {field.name for field in fields(RegionConfig)}
     unknown = set(settings) - known
     if unknown:
         raise CacheConfigurationError(
@@ -384,7 +381,9 @@ class CacheManager:
         Yields:
             The transaction, so that a caller can inspect `pending`.
         """
-        with invalidation_transaction(self._apply_everywhere) as transaction:
+        with InvalidationTransaction.invalidation_transaction(
+            self._apply_everywhere
+        ) as transaction:
             yield transaction
 
     def apply(self, invalidation: Invalidation) -> None:
@@ -410,12 +409,9 @@ class CacheManager:
         Args:
             invalidation: The request to route.
         """
-        if enlist(invalidation):
-            return
-        if self._bus is not None:
-            self._bus.publish(invalidation)
-            return
-        self._apply_everywhere(invalidation)
+        InvalidationTransaction.dispatch_invalidation(
+            invalidation, self._bus, self._apply_everywhere
+        )
 
     def _apply_everywhere(self, invalidation: Invalidation) -> None:
         """Offer a request to every region, which ignores what is not its own.

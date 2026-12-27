@@ -1,3 +1,6 @@
+"""Tests for CommonDB unit domain service
+test_commondb_unit_domain_service_organization."""
+
 from types import SimpleNamespace
 from typing import cast
 from uuid import UUID
@@ -24,6 +27,7 @@ from gen_epix.fastapp.model import UpdateAssociationCommand
     ],
 )
 def test_abstract_handlers_raise_not_implemented_error(method_name: str) -> None:
+    """Verify expected behavior for abstract handlers raise not implemented error."""
     method = getattr(BaseOrganizationService, method_name)
 
     with pytest.raises(NotImplementedError):
@@ -31,6 +35,7 @@ def test_abstract_handlers_raise_not_implemented_error(method_name: str) -> None
 
 
 def test_generate_user_invitation_token_returns_uuid4() -> None:
+    """Verify expected behavior for generate user invitation token returns uuid4."""
     token = BaseOrganizationService.generate_user_invitation_token(object())
 
     assert str(UUID(token)) == token
@@ -38,6 +43,8 @@ def test_generate_user_invitation_token_returns_uuid4() -> None:
 
 
 def test_register_handlers_registers_expected_handlers() -> None:
+    """Verify expected behavior for register handlers registers expected handlers."""
+
     class AssociationCommand:
         """Test association command returned by the domain registry."""
 

@@ -38,7 +38,10 @@ def _make_obj(
 
 @pytest.mark.scenario_ids("TC-SEC-29-04")
 class TestCommondbDictModelModifier:
+    """Group tests for commondb dict model modifier."""
+
     def setup_method(self) -> None:
+        """Support setup method in the test suite."""
         self.user_id = uuid4()
         self.modifier = CommondbDictModelModifier(timestamp_factory=_fixed_factory)
 
@@ -46,6 +49,7 @@ class TestCommondbDictModelModifier:
 
     def test_on_create_sets_created_at(self) -> None:
         # 1. Input
+        """Verify expected behavior for on create sets created at."""
         obj = _make_obj(created_at=None, modified_at=None)
 
         # 2. Mocks (none)
@@ -58,6 +62,7 @@ class TestCommondbDictModelModifier:
 
     def test_on_create_sets_modified_at(self) -> None:
         # 1. Input
+        """Verify expected behavior for on create sets modified at."""
         obj = _make_obj(created_at=None, modified_at=None)
 
         # 2. Mocks (none)
@@ -70,6 +75,8 @@ class TestCommondbDictModelModifier:
 
     def test_on_create_created_at_and_modified_at_are_equal(self) -> None:
         # 1. Input
+        """Verify expected behavior for on create created at and modified at are
+        equal."""
         obj = _make_obj(created_at=None, modified_at=None)
 
         # 2. Mocks (none)
@@ -82,6 +89,7 @@ class TestCommondbDictModelModifier:
 
     def test_on_create_sets_modified_by(self) -> None:
         # 1. Input
+        """Verify expected behavior for on create sets modified by."""
         obj = _make_obj()
 
         # 2. Mocks (none)
@@ -94,6 +102,7 @@ class TestCommondbDictModelModifier:
 
     def test_on_create_with_none_user_id(self) -> None:
         # 1. Input
+        """Verify expected behavior for on create with none user id."""
         obj = _make_obj()
 
         # 2. Mocks (none)
@@ -109,6 +118,8 @@ class TestCommondbDictModelModifier:
 
     def test_on_update_preserves_created_at_from_stored_obj(self) -> None:
         # 1. Input
+        """Verify expected behavior for on update preserves created at from stored
+        obj."""
         original_created_at = datetime.datetime(
             2020, 1, 1, tzinfo=datetime.timezone.utc
         )
@@ -127,6 +138,7 @@ class TestCommondbDictModelModifier:
 
     def test_on_update_sets_modified_at_to_now(self) -> None:
         # 1. Input
+        """Verify expected behavior for on update sets modified at to now."""
         obj = _make_obj()
         stored_obj = _make_obj()
 
@@ -140,6 +152,7 @@ class TestCommondbDictModelModifier:
 
     def test_on_update_sets_modified_by(self) -> None:
         # 1. Input
+        """Verify expected behavior for on update sets modified by."""
         obj = _make_obj()
         stored_obj = _make_obj()
 
@@ -153,6 +166,7 @@ class TestCommondbDictModelModifier:
 
     def test_on_update_does_not_touch_stored_obj(self) -> None:
         # 1. Input
+        """Verify expected behavior for on update does not touch stored obj."""
         obj = _make_obj()
         stored_created_at = stored_obj_created_at = DEFAULT_CREATED_AT
         stored_obj = _make_obj(created_at=stored_created_at)
@@ -167,6 +181,7 @@ class TestCommondbDictModelModifier:
 
     def test_on_update_with_none_user_id(self) -> None:
         # 1. Input
+        """Verify expected behavior for on update with none user id."""
         obj = _make_obj()
         stored_obj = _make_obj()
 
@@ -183,6 +198,7 @@ class TestCommondbDictModelModifier:
 
     def test_default_factory_produces_utc_aware_datetime(self) -> None:
         # 1. Input
+        """Verify expected behavior for default factory produces utc aware datetime."""
         modifier = CommondbDictModelModifier()  # default factory
         obj = _make_obj(created_at=None, modified_at=None)
 

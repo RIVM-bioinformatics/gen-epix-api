@@ -15,7 +15,8 @@ import httpx
 import tenacity
 from pydantic import BaseModel as PydanticBaseModel
 
-from gen_epix.fastapp import exc, literal, model
+from gen_epix.fastapp import exc, literal
+from gen_epix.fastapp import model as fastapp_model
 from gen_epix.fastapp.app import App
 from gen_epix.fastapp.domain.domain import Domain
 from gen_epix.fastapp.domain.util import get_type_from_annotation
@@ -703,7 +704,7 @@ class Client(App):
                     )
                     return_model_class = bool
                 case CrudOperation.CREATE_ONE:
-                    assert isinstance(cmd.objs, model.Model)
+                    assert isinstance(cmd.objs, fastapp_model.Model)
                     response = client.post(
                         f"{base_route}",
                         json=json.loads(cmd.objs.model_dump_json()),
@@ -718,7 +719,7 @@ class Client(App):
                     )
                     is_list = True
                 case CrudOperation.UPDATE_ONE:
-                    assert isinstance(cmd.objs, model.Model)
+                    assert isinstance(cmd.objs, fastapp_model.Model)
                     response = client.put(
                         f"{base_route}/{cmd.objs.id}",  # type: ignore[attr-defined]
                         json=json.loads(cmd.objs.model_dump_json()),
@@ -767,14 +768,12 @@ class Client(App):
         decoded_obj = json.loads(response.content.decode(response.encoding or "utf-8"))
         if retval_class is bool:
             return decoded_obj
-        elif issubclass(retval_class, PydanticBaseModel):
+        if issubclass(retval_class, PydanticBaseModel):
             if is_list:
                 return [retval_class(**x) for x in decoded_obj]
-            else:
-                return retval_class(**decoded_obj)
-        elif issubclass(retval_class, UUID):
+            return retval_class(**decoded_obj)
+        if issubclass(retval_class, UUID):
             if is_list:
                 return [UUID(x) for x in decoded_obj]
-            else:
-                return UUID(decoded_obj)
+            return UUID(decoded_obj)
         raise NotImplementedError(f"Unsupported return type: {retval_class}")

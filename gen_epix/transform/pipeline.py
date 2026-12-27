@@ -75,7 +75,9 @@ class Pipeline(StreamProcessor):
     def _handle_error(self, result: TransformResult) -> None:
         """Handle transformation errors."""
         self.logger.error(
-            f"Transformation failed in {result.transformer_name}: {result.error}"
+            "Transformation failed in %s: %s",
+            result.transformer_name,
+            result.error,
         )
 
         # Call registered error handler if available

@@ -13,7 +13,8 @@ from gen_epix.omopdb.domain import model
 from gen_epix.omopdb.domain.enum import ServiceType
 from gen_epix.omopdb.repositories import sa_model as omop_sa
 from gen_epix.omopdb.repositories.omop_sa import OmopSARepository
-from test.util.mock_compat import Mock
+
+from ....util.mock_compat import Mock
 
 _PERSON_ID = UUID("00000000-0000-0000-0000-000000000001")
 _MISSING_PERSON_ID = UUID("00000000-0000-0000-0000-000000000002")
@@ -165,6 +166,7 @@ def _make_query_repo(session: Session) -> OmopSARepository:
 def test_full_person_retrieval_populates_specimen_identifiers(
     _omop_session: Session,
 ) -> None:
+    """Assemble the requested full person with its specimen identifiers."""
     repo = _make_query_repo(_omop_session)
 
     result = repo.get_full_persons_by_person_ids([_QUERY_PERSON_ID])
@@ -178,13 +180,15 @@ def test_full_person_retrieval_populates_specimen_identifiers(
 def test_full_person_retrieval_with_empty_ids_returns_empty_list(
     _omop_session: Session,
 ) -> None:
+    """Return no full-person results when the request contains no identifiers."""
     repo = _make_query_repo(_omop_session)
-    assert repo.get_full_persons_by_person_ids([]) == []
+    assert not repo.get_full_persons_by_person_ids([])
 
 
 def test_specimen_ids_are_grouped_into_distinct_cohort_date_windows(
     _omop_session: Session,
 ) -> None:
+    """Group SQLAlchemy specimen results by cohort date window."""
     repo = _make_query_repo(_omop_session)
 
     result = repo.get_specimen_ids_by_cohort_ids(

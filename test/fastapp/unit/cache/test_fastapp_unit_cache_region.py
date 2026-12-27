@@ -32,7 +32,7 @@ from gen_epix.fastapp.cache.resilience import FailurePolicy
 from gen_epix.fastapp.cache.scope import ContextVarScopeProvider, RequestScope
 from gen_epix.fastapp.cache.serializer import DeepCopySerializer, Serializer
 from gen_epix.fastapp.cache.stats import RecordingListener
-from gen_epix.fastapp.cache.transaction import invalidation_transaction
+from gen_epix.fastapp.cache.transaction import InvalidationTransaction
 
 
 class BrokenBackend(CacheBackend):
@@ -785,7 +785,7 @@ def test_transaction_defers_key_invalidation_until_commit() -> None:
     region, _, _ = make_region()
     region.set("key", "before")
 
-    with invalidation_transaction(region.apply):
+    with InvalidationTransaction.invalidation_transaction(region.apply):
         region.invalidate_keys("key")
         assert region.get("key") == "before"
 

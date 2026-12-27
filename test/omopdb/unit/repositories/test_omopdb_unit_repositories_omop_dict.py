@@ -64,6 +64,7 @@ def test_specimen_ids_include_both_cohort_date_boundaries() -> None:
 
 
 def test_specimen_ids_are_grouped_into_distinct_cohort_date_windows() -> None:
+    """Keep specimen results separate for distinct cohort date windows."""
     repo = OmopDictRepository.__new__(OmopDictRepository)
     first_cohort = model.Cohort(
         cohort_id=_COHORT_ID,
@@ -112,6 +113,7 @@ def test_specimen_ids_are_grouped_into_distinct_cohort_date_windows() -> None:
 
 
 def test_specimen_ids_skip_null_specimen_dates() -> None:
+    """Exclude specimens without a specimen date."""
     repo = OmopDictRepository.__new__(OmopDictRepository)
     cohort = model.Cohort(
         cohort_id=_COHORT_ID,
@@ -132,7 +134,7 @@ def test_specimen_ids_skip_null_specimen_dates() -> None:
         model.Specimen: {_SPECIMEN_NULL_DATE_ID: specimen},
     }
 
-    assert repo.get_specimen_ids_by_cohort_ids(_DEFINITION_ID, [_COHORT_ID]) == {}
+    assert not repo.get_specimen_ids_by_cohort_ids(_DEFINITION_ID, [_COHORT_ID])
 
 
 def _make_full_person_repo(with_specimen: bool) -> OmopDictRepository:
@@ -172,6 +174,7 @@ def _make_full_person_repo(with_specimen: bool) -> OmopDictRepository:
 
 
 def test_full_person_retrieval_populates_specimen_identifiers() -> None:
+    """Include specimen identifiers when assembling a full person."""
     repo = _make_full_person_repo(with_specimen=True)
 
     result = repo.get_full_persons_by_person_ids([_FULL_PERSON_ID])
@@ -183,6 +186,7 @@ def test_full_person_retrieval_populates_specimen_identifiers() -> None:
 
 
 def test_full_person_without_specimen_has_no_specimen_identifiers() -> None:
+    """Return no specimen identifiers when a person has no specimen."""
     repo = _make_full_person_repo(with_specimen=False)
 
     result = repo.get_full_persons_by_person_ids([_FULL_PERSON_ID])

@@ -76,7 +76,95 @@ class LogItem(BaseModel):
         return value.value
 
 
-class Result(BaseModel):
+class ResultStatusMixin:
+    """Provide status operations for ETL result models."""
+
+    status: EtlStatus
+    logs: list[LogItem]
+    COMPLETED_CODE: ClassVar[str]
+    COMPLETED_MESSAGE: ClassVar[str]
+
+    def add_info(
+        self,
+        code: str,
+        message: str,
+        source: str | None = None,
+        target: str | None = None,
+    ) -> None:
+        """Append an INFO-severity log item."""
+        self.logs.append(
+            LogItem(
+                code=code,
+                message=message,
+                severity=LogLevel.INFO,
+                source=source,
+                target=target,
+            )
+        )
+
+    def has_log_code(self, code: str) -> bool:
+        """Return True if any log item carries the given code."""
+        return any(x.code == code for x in self.logs)
+
+    def set_failed(self) -> None:
+        """Set status to FAILED."""
+        self.status = EtlStatus.FAILED
+
+    def set_mixed(self) -> None:
+        """Set status to MIXED."""
+        self.status = EtlStatus.MIXED
+
+    def set_success(self) -> None:
+        """Set status to SUCCESS."""
+        self.status = EtlStatus.SUCCESS
+
+    def is_success(self) -> bool:
+        """Return True if status is SUCCESS."""
+        return self.status == EtlStatus.SUCCESS
+
+    def is_failed(self) -> bool:
+        """Return True if status is FAILED."""
+        return self.status == EtlStatus.FAILED
+
+    def is_pending(self) -> bool:
+        """Return True if status is PENDING."""
+        return self.status == EtlStatus.PENDING
+
+    def is_mixed(self) -> bool:
+        """Return True if status is MIXED."""
+        return self.status == EtlStatus.MIXED
+
+    def is_unsuccessful(self) -> bool:
+        """Return True if status is FAILED or MIXED.
+
+        PENDING is deliberately excluded: a result that hasn't concluded yet
+        isn't unsuccessful, it's undetermined. Equivalent to
+        ``is_failed() or is_mixed()``, the recurring "did this batch/result
+        fail at least partially" check duplicated across every consumer
+        before this method existed.
+        """
+        return self.status in (EtlStatus.FAILED, EtlStatus.MIXED)
+
+    def set_completed(self) -> None:
+        """Write the completion log entry and set status to SUCCESS if still PENDING.
+
+        Uses ``== PENDING`` rather than ``!= ERROR`` so that subclasses can call
+        their own status-propagation logic before calling super(), without the base
+        method overwriting an already-set MIXED or ERROR status.
+        """
+        self.add_info(self.COMPLETED_CODE, self.COMPLETED_MESSAGE)
+        if self.status == EtlStatus.PENDING:
+            self.status = EtlStatus.SUCCESS
+
+    def is_completed(self) -> bool:
+        """Return True if the completion log code is present."""
+        return self.has_log_code(self.COMPLETED_CODE)
+
+
+_RESULT_SUBCLASS_REGISTRY: dict[str, type["Result"]] = {}
+
+
+class Result(ResultStatusMixin, BaseModel):
     """Represents an ETL result, storing logs and status information for ETL operations.
 
     Intended as the base class for specialized ETL results.
@@ -95,7 +183,7 @@ class Result(BaseModel):
     COMPLETED_CODE: ClassVar[str] = ""
     COMPLETED_MESSAGE: ClassVar[str] = ""
     SOURCE_ID_FIELD: ClassVar[str] = ""
-    _SUBCLASS_REGISTRY: ClassVar[dict[str, type["Result"]]] = {}
+    _SUBCLASS_REGISTRY: ClassVar[dict[str, type["Result"]]] = _RESULT_SUBCLASS_REGISTRY
 
     type: str = Field(
         default="",
@@ -166,24 +254,6 @@ class Result(BaseModel):
             )
         )
 
-    def add_info(
-        self,
-        code: str,
-        message: str,
-        source: str | None = None,
-        target: str | None = None,
-    ) -> None:
-        """Append an INFO-severity log item."""
-        self.logs.append(
-            LogItem(
-                code=code,
-                message=message,
-                severity=LogLevel.INFO,
-                source=source,
-                target=target,
-            )
-        )
-
     def has_errors(self) -> bool:
         """Return True if any log item has ERROR severity."""
         return any(x.severity == LogLevel.ERROR for x in self.logs)
@@ -195,10 +265,6 @@ class Result(BaseModel):
     def has_infos(self) -> bool:
         """Return True if any log item has INFO severity."""
         return any(x.severity == LogLevel.INFO for x in self.logs)
-
-    def has_log_code(self, code: str) -> bool:
-        """Return True if any log item carries the given code."""
-        return any(x.code == code for x in self.logs)
 
     def get_errors(self) -> list[LogItem]:
         """Return a list of log items with ERROR severity."""
@@ -212,60 +278,6 @@ class Result(BaseModel):
         """Return a list of log items with INFO severity."""
         return [x for x in self.logs if x.severity == LogLevel.INFO]
 
-    def set_failed(self) -> None:
-        """Set status to FAILED."""
-        self.status = EtlStatus.FAILED
-
-    def set_mixed(self) -> None:
-        """Set status to MIXED."""
-        self.status = EtlStatus.MIXED
-
-    def set_success(self) -> None:
-        """Set status to SUCCESS."""
-        self.status = EtlStatus.SUCCESS
-
-    def is_success(self) -> bool:
-        """Return True if status is SUCCESS."""
-        return self.status == EtlStatus.SUCCESS
-
-    def is_failed(self) -> bool:
-        """Return True if status is FAILED."""
-        return self.status == EtlStatus.FAILED
-
-    def is_pending(self) -> bool:
-        """Return True if status is PENDING."""
-        return self.status == EtlStatus.PENDING
-
-    def is_mixed(self) -> bool:
-        """Return True if status is MIXED."""
-        return self.status == EtlStatus.MIXED
-
-    def is_unsuccessful(self) -> bool:
-        """Return True if status is FAILED or MIXED.
-
-        PENDING is deliberately excluded: a result that hasn't concluded yet
-        isn't unsuccessful, it's undetermined. Equivalent to
-        ``is_failed() or is_mixed()``, the recurring "did this batch/result
-        fail at least partially" check duplicated across every consumer
-        before this method existed.
-        """
-        return self.status in (EtlStatus.FAILED, EtlStatus.MIXED)
-
-    def set_completed(self) -> None:
-        """Write the completion log entry and set status to SUCCESS if still PENDING.
-
-        Uses ``== PENDING`` rather than ``!= ERROR`` so that subclasses can call
-        their own status-propagation logic before calling super(), without the base
-        method overwriting an already-set MIXED or ERROR status.
-        """
-        self.add_info(self.COMPLETED_CODE, self.COMPLETED_MESSAGE)
-        if self.status == EtlStatus.PENDING:
-            self.status = EtlStatus.SUCCESS
-
-    def is_completed(self) -> bool:
-        """Return True if the completion log code is present."""
-        return self.has_log_code(self.COMPLETED_CODE)
-
     @staticmethod
     def _deserialize(data: Any) -> Any:
         """Restore the concrete EtlResult subclass when deserialising from a dict.
@@ -276,15 +288,7 @@ class Result(BaseModel):
         Otherwise, the ``type`` field is used to look up the appropriate subclass
         in the registry and the subclass's ``model_validate`` method is called.
         """
-        if isinstance(data, Result):
-            return data
-        if not isinstance(data, dict):
-            return data
-        class_id = data["type"]
-        if class_id not in Result._SUBCLASS_REGISTRY:
-            raise ValueError(f"Unknown subclass ID: {class_id}")
-        cls = Result._SUBCLASS_REGISTRY[class_id]
-        return cls.model_validate(data)
+        return _deserialize_result(data)
 
     @model_validator(mode="after")
     def _validate_type(self) -> Self:
@@ -310,6 +314,19 @@ class Result(BaseModel):
                 f"Duplicate {Result.__name__} subclass ID: {cls.RESULT_ID} - possibly the subclass ID was not set for class with name {cls.__name__}"
             )
         Result._SUBCLASS_REGISTRY[cls.RESULT_ID] = cls
+
+
+def _deserialize_result(data: Any) -> Any:
+    """Restore the concrete Result subclass when deserialising from a dict."""
+    if isinstance(data, Result):
+        return data
+    if not isinstance(data, dict):
+        return data
+    class_id = data["type"]
+    if class_id not in _RESULT_SUBCLASS_REGISTRY:
+        raise ValueError(f"Unknown subclass ID: {class_id}")
+    cls = _RESULT_SUBCLASS_REGISTRY[class_id]
+    return cls.model_validate(data)
 
 
 class LoadResult(Result):
@@ -378,16 +395,15 @@ class ExtractResult(Result):
 
 _T_Extract = TypeVar("_T_Extract", bound=ExtractResult)
 _T_Transform = TypeVar("_T_Transform", bound=TransformResult)
-_T_Load = TypeVar("_T_Load", bound=LoadResult)
 
 AnyExtractResult = Annotated[
-    SerializeAsAny[ExtractResult], BeforeValidator(Result._deserialize)
+    SerializeAsAny[ExtractResult], BeforeValidator(_deserialize_result)
 ]
 AnyTransformResult = Annotated[
-    SerializeAsAny[TransformResult], BeforeValidator(Result._deserialize)
+    SerializeAsAny[TransformResult], BeforeValidator(_deserialize_result)
 ]
 AnyLoadResult = Annotated[
-    SerializeAsAny[LoadResult], BeforeValidator(Result._deserialize)
+    SerializeAsAny[LoadResult], BeforeValidator(_deserialize_result)
 ]
 
 
@@ -417,7 +433,8 @@ class BatchResult(Result):
     )
 
     @field_validator("batch_id", mode="before")
-    def _validate_batch_id(cls, value):
+    @classmethod
+    def _validate_batch_id(cls, value: Any) -> Any:
         if value is not None and not isinstance(value, str):
             return str(value)
         return value
@@ -620,10 +637,11 @@ class JobResult(Result):
     )
 
     @field_validator("job_id", mode="before")
-    def _validate_job_id(cls, value):
+    @classmethod
+    def _validate_job_id(cls, value: Any) -> Any:
         if value is None:
             return str(uuid.uuid4())
-        elif not isinstance(value, str):
+        if not isinstance(value, str):
             return str(value)
         return value
 

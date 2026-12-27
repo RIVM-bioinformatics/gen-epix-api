@@ -1,3 +1,5 @@
+"""Tests for CommonDB unit services test_commondb_unit_services_abac."""
+
 from types import SimpleNamespace
 from uuid import UUID, uuid4
 
@@ -45,6 +47,8 @@ def make_user(
 
 
 def test_init_registers_cache_invalidator_and_maps_implementations() -> None:
+    """Verify expected behavior for init registers cache invalidator and maps
+    implementations."""
     app = Mock()
     app.impl.get_mapped_class.side_effect = lambda cls: cls
 
@@ -63,6 +67,8 @@ def test_init_registers_cache_invalidator_and_maps_implementations() -> None:
 
 
 def test_register_policies_uses_each_required_lifecycle_phase() -> None:
+    """Verify expected behavior for register policies uses each required lifecycle
+    phase."""
     service = make_service()
     service.is_organization_admin_policy_class = Mock(return_value="admin")
     service.read_user_policy_class = Mock(return_value="read-user")
@@ -96,6 +102,8 @@ def test_register_policies_uses_each_required_lifecycle_phase() -> None:
 
 
 def test_retrieve_organizations_under_admin_returns_active_policy_orgs() -> None:
+    """Verify expected behavior for retrieve organizations under admin returns active
+    policy orgs."""
     service = make_service()
     organization_id = uuid4()
     user = make_user(organization_id)
@@ -113,6 +121,7 @@ def test_retrieve_organizations_under_admin_returns_active_policy_orgs() -> None
 
 
 def test_application_admin_retrieves_all_organizations() -> None:
+    """Verify expected behavior for application admin retrieves all organizations."""
     service = make_service()
     organization_id = uuid4()
     user = make_user(organization_id, {enum.Role.APP_ADMIN.value})
@@ -136,6 +145,8 @@ def test_application_admin_retrieves_all_organizations() -> None:
 def test_retrieve_organization_admin_name_emails_filters_inactive_and_other_orgs() -> (
     None
 ):
+    """Verify expected behavior for retrieve organization admin name emails filters
+    inactive and other orgs."""
     service = make_service()
     organization_id = uuid4()
     user = make_user(organization_id)
@@ -169,6 +180,8 @@ def test_retrieve_organization_admin_name_emails_filters_inactive_and_other_orgs
 
 
 def test_retrieve_organization_admin_name_emails_rejects_missing_user() -> None:
+    """Verify expected behavior for retrieve organization admin name emails rejects
+    missing user."""
     service = make_service()
 
     with pytest.raises(exc.ServiceException):
@@ -178,6 +191,8 @@ def test_retrieve_organization_admin_name_emails_rejects_missing_user() -> None:
 
 
 def test_update_user_own_organization_deletes_previous_admin_policy() -> None:
+    """Verify expected behavior for update user own organization deletes previous
+    admin policy."""
     service = make_service()
     previous_organization_id = uuid4()
     target_organization_id = uuid4()
@@ -200,6 +215,8 @@ def test_update_user_own_organization_deletes_previous_admin_policy() -> None:
 
 
 def test_update_user_own_organization_skips_unchanged_user() -> None:
+    """Verify expected behavior for update user own organization skips unchanged
+    user."""
     service = make_service()
     organization_id = uuid4()
     user = make_user(organization_id)
@@ -216,6 +233,8 @@ def test_update_user_own_organization_skips_unchanged_user() -> None:
 
 
 def test_update_user_own_organization_skips_policy_delete_for_new_user() -> None:
+    """Verify expected behavior for update user own organization skips policy delete
+    for new user."""
     service = make_service()
     user = make_user(uuid4())
     service.app.handle.return_value = user
@@ -231,6 +250,8 @@ def test_update_user_own_organization_skips_policy_delete_for_new_user() -> None
 
 
 def test_update_user_own_organization_respects_feature_flag() -> None:
+    """Verify expected behavior for update user own organization respects feature
+    flag."""
     service = make_service()
     service.app.get_feature_flag.return_value = False
 
@@ -246,6 +267,7 @@ def test_update_user_own_organization_respects_feature_flag() -> None:
 
 
 def test_cached_user_lookup_reuses_and_invalidates_result() -> None:
+    """Verify expected behavior for cached user lookup reuses and invalidates result."""
     service = make_service()
     user = make_user(uuid4())
     service.app.handle.return_value = user

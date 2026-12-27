@@ -1,35 +1,46 @@
+"""Command classes and registrations for the FastApp test domain."""
+
 from typing import ClassVar
 
 from gen_epix import fastapp
 from gen_epix.fastapp.model import CrudCommand
-from test.fastapp import enum
-from test.fastapp.model import DOMAIN, Model1_1, Model1_2, Model2_1, Model2_2
+
+from . import enum
+from .model import DOMAIN, Model1_1, Model1_2, Model2_1, Model2_2
 
 
-class Model1_1CrudCommand(CrudCommand):
+class ModelOneOneCrudCommand(CrudCommand):
+    """CRUD command for the first SERVICE1 model."""
+
     MODEL_CLASS: ClassVar = Model1_1
 
 
-class Model1_2CrudCommand(CrudCommand):
+class ModelOneTwoCrudCommand(CrudCommand):
+    """CRUD command for the second SERVICE1 model."""
+
     MODEL_CLASS: ClassVar = Model1_2
 
 
-class Model2_1CrudCommand(CrudCommand):
+class ModelTwoOneCrudCommand(CrudCommand):
+    """CRUD command for the first SERVICE2 model."""
+
     MODEL_CLASS: ClassVar = Model2_1
 
 
-class Model2_2CrudCommand(CrudCommand):
+class ModelTwoTwoCrudCommand(CrudCommand):
+    """CRUD command for the second SERVICE2 model."""
+
     MODEL_CLASS: ClassVar = Model2_2
 
 
 COMMANDS_BY_SERVICE_TYPE: dict[enum.ServiceType, set[type[fastapp.Command]]] = {
     enum.ServiceType.SERVICE1: {
-        Model1_1CrudCommand,
-        Model1_2CrudCommand,
+        ModelOneOneCrudCommand,
+        ModelOneTwoCrudCommand,
     },
     enum.ServiceType.SERVICE2: {
-        Model2_1CrudCommand,
-        Model2_2CrudCommand,
+        ModelTwoOneCrudCommand,
+        ModelTwoTwoCrudCommand,
     },
 }
 

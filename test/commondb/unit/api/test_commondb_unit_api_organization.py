@@ -110,6 +110,7 @@ def test_user_me_endpoint_reports_a_failed_command() -> None:
 
 
 def test_invite_user_endpoint_builds_invitation_command() -> None:
+    """Verify expected behavior for invite user endpoint builds invitation command."""
     endpoint, app, error_handler, user = _create_endpoint("invite_user", object())
     organization_id = uuid4()
     request_body = InviteUserRequestBody(
@@ -133,6 +134,7 @@ def test_invite_user_endpoint_builds_invitation_command() -> None:
 
 
 def test_invite_user_endpoint_reports_command_failure() -> None:
+    """Verify expected behavior for invite user endpoint reports command failure."""
     endpoint, app, error_handler, user = _create_endpoint("invite_user", None)
     failure = RuntimeError("invitation failed")
     app.handle.side_effect = failure
@@ -151,6 +153,8 @@ def test_invite_user_endpoint_reports_command_failure() -> None:
 
 
 def test_invite_user_constraints_endpoint_dispatches_command() -> None:
+    """Verify expected behavior for invite user constraints endpoint dispatches
+    command."""
     constraints = object()
     endpoint, app, error_handler, user = _create_endpoint(
         "invite_user__constraints", constraints
@@ -166,6 +170,7 @@ def test_invite_user_constraints_endpoint_dispatches_command() -> None:
 
 
 def test_register_invited_user_endpoint_dispatches_token() -> None:
+    """Verify expected behavior for register invited user endpoint dispatches token."""
     endpoint, app, error_handler, user = _create_endpoint(
         "user_registrations__post_one", user_result := object()
     )
@@ -182,6 +187,8 @@ def test_register_invited_user_endpoint_dispatches_token() -> None:
 
 
 def test_organization_set_members_endpoint_dispatches_associations() -> None:
+    """Verify expected behavior for organization set members endpoint dispatches
+    associations."""
     endpoint, app, error_handler, user = _create_endpoint(
         "organization_sets__put__organizations", []
     )
@@ -205,6 +212,8 @@ def test_organization_set_members_endpoint_dispatches_associations() -> None:
 
 
 def test_data_collection_set_members_endpoint_dispatches_associations() -> None:
+    """Verify expected behavior for data collection set members endpoint dispatches
+    associations."""
     endpoint, app, error_handler, user = _create_endpoint(
         "data_collection_sets__put__data_collections", []
     )
@@ -228,6 +237,7 @@ def test_data_collection_set_members_endpoint_dispatches_associations() -> None:
 
 
 def test_association_endpoint_reports_command_failure() -> None:
+    """Verify expected behavior for association endpoint reports command failure."""
     endpoint, app, error_handler, user = _create_endpoint(
         "organization_sets__put__organizations", None
     )
@@ -245,6 +255,8 @@ def test_association_endpoint_reports_command_failure() -> None:
 
 
 def test_user_permissions_endpoint_converts_permissions_to_api_models() -> None:
+    """Verify expected behavior for user permissions endpoint converts permissions to
+    api models."""
     permission = Permission(
         command_name=next(iter(CommandName)).value,
         permission_type=PermissionType.READ,
@@ -286,6 +298,7 @@ def test_user_command_endpoints_report_failures(
     call_kind: str,
     error_user: str | None,
 ) -> None:
+    """Verify expected behavior for user command endpoints report failures."""
     endpoint, app, error_handler, user = _create_endpoint(operation_id, None)
     failure = RuntimeError("command failed")
     app.handle.side_effect = failure
@@ -313,6 +326,7 @@ def test_user_command_endpoints_report_failures(
 
 
 def test_update_user_endpoint_builds_update_command() -> None:
+    """Verify expected behavior for update user endpoint builds update command."""
     user_result = object()
     endpoint, app, error_handler, user = _create_endpoint("update_user", user_result)
     target_user_id = uuid4()
@@ -337,6 +351,8 @@ def test_update_user_endpoint_builds_update_command() -> None:
 
 
 def test_update_user_own_organization_endpoint_builds_command() -> None:
+    """Verify expected behavior for update user own organization endpoint builds
+    command."""
     user_result = object()
     endpoint, app, error_handler, user = _create_endpoint(
         "update_user_own_organization", user_result
@@ -355,6 +371,8 @@ def test_update_user_own_organization_endpoint_builds_command() -> None:
 
 
 def test_organization_identifier_issuers_dispatch_associations() -> None:
+    """Verify expected behavior for organization identifier issuers dispatch
+    associations."""
     endpoint, app, error_handler, user = _create_endpoint(
         "organizations__put__identifier_issuers", []
     )
@@ -378,6 +396,7 @@ def test_organization_identifier_issuers_dispatch_associations() -> None:
 
 
 def test_retrieve_organization_contacts_dispatches_id() -> None:
+    """Verify expected behavior for retrieve organization contacts dispatches id."""
     contacts = object()
     endpoint, app, error_handler, user = _create_endpoint(
         "retrieve__organization_contacts", contacts

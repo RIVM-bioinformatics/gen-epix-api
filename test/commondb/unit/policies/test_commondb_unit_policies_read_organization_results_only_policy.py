@@ -1,3 +1,6 @@
+"""Tests for CommonDB unit policies
+test_commondb_unit_policies_read_organization_results_only_policy."""
+
 from typing import Any, cast
 from uuid import UUID, uuid4
 
@@ -37,9 +40,11 @@ class BasePolicyTestCase:
 
         # App implementation details (role maps sufficient for tests)
         class DummyRbacService(FastBaseRbacService):
-            pass
+            """Support tests involving dummy rbac service."""
 
         class DummyUserManager(FastBaseUserManager):
+            """Support tests involving dummy user manager."""
+
             def construct_user_instance_from_claims(
                 self, claims: dict[str, Any]
             ) -> model.User | None:  # type: ignore[override]
@@ -75,10 +80,10 @@ class BasePolicyTestCase:
                 return False
 
         class DummyAbacService(BaseAbacService):
-            pass
+            """Support tests involving dummy abac service."""
 
         class DummyPolicyDecisionPoint(BasePolicyDecisionPoint):
-            pass
+            """Support tests involving dummy policy decision point."""
 
         self.app_impl: AppImplDetails = AppImplDetails(
             sorted_service_types=[enum.ServiceType.ABAC],
@@ -177,6 +182,7 @@ class TestPassThroughAndErrors(BasePolicyTestCase):
 
     def test_no_user_raises_service_exception(self) -> None:
         # 1) Input
+        """Verify expected behavior for no user raises service exception."""
         cmd: command.CrudCommand = self.create_crud_cmd(
             command.OrganizationAdminPolicyCrudCommand,
             CrudOperation.READ_ALL,
@@ -195,6 +201,7 @@ class TestPassThroughAndErrors(BasePolicyTestCase):
 
     def test_retrieve_invite_constraints_passthrough(self) -> None:
         # 1) Input
+        """Verify expected behavior for retrieve invite constraints passthrough."""
         cmd: command.RetrieveInviteUserConstraintsCommand = (
             command.RetrieveInviteUserConstraintsCommand(user=self.user)
         )
@@ -210,6 +217,7 @@ class TestPassThroughAndErrors(BasePolicyTestCase):
 
     def test_non_crud_command_raises_not_implemented(self) -> None:
         # 1) Input
+        """Verify expected behavior for non crud command raises not implemented."""
         cmd: command.RetrieveOrganizationsUnderAdminCommand = (
             command.RetrieveOrganizationsUnderAdminCommand(user=self.user)
         )
@@ -223,6 +231,7 @@ class TestPassThroughAndErrors(BasePolicyTestCase):
 
     def test_non_read_operation_passthrough(self) -> None:
         # 1) Input
+        """Verify expected behavior for non read operation passthrough."""
         cmd: command.CrudCommand = self.create_crud_cmd(
             command.OrganizationAdminPolicyCrudCommand,
             CrudOperation.DELETE_ONE,
@@ -244,6 +253,7 @@ class TestPassThroughAndErrors(BasePolicyTestCase):
 
     def test_exempt_roles_passthrough(self) -> None:
         # 1) Input
+        """Verify expected behavior for exempt roles passthrough."""
         exempt_user: model.User = self.create_user(roles={enum.Role.APP_ADMIN.value})
         cmd: command.CrudCommand = self.create_crud_cmd(
             command.OrganizationAdminPolicyCrudCommand,
@@ -271,6 +281,7 @@ class TestOrganizationIdFiltering(BasePolicyTestCase):
 
     def test_read_all_filters_with_abac_orgs_and_user_org(self) -> None:
         # 1) Input
+        """Verify expected behavior for read all filters with abac orgs and user org."""
         cmd: command.CrudCommand = self.create_crud_cmd(
             command.OrganizationAdminPolicyCrudCommand,
             CrudOperation.READ_ALL,
@@ -301,6 +312,8 @@ class TestOrganizationIdFiltering(BasePolicyTestCase):
 
     def test_read_all_filters_with_no_abac_orgs_uses_user_org_only(self) -> None:
         # 1) Input
+        """Verify expected behavior for read all filters with no abac orgs uses user
+        org only."""
         cmd: command.CrudCommand = self.create_crud_cmd(
             command.OrganizationAdminPolicyCrudCommand,
             CrudOperation.READ_ALL,
@@ -323,6 +336,7 @@ class TestOrganizationIdFiltering(BasePolicyTestCase):
 
     def test_read_one_not_in_org_raises_unauthorized(self) -> None:
         # 1) Input
+        """Verify expected behavior for read one not in org raises unauthorized."""
         cmd: command.CrudCommand = self.create_crud_cmd(
             command.OrganizationAdminPolicyCrudCommand,
             CrudOperation.READ_ONE,
@@ -342,6 +356,7 @@ class TestOrganizationIdFiltering(BasePolicyTestCase):
 
     def test_read_some_mixed_orgs_raises_unauthorized(self) -> None:
         # 1) Input
+        """Verify expected behavior for read some mixed orgs raises unauthorized."""
         cmd: command.CrudCommand = self.create_crud_cmd(
             command.OrganizationAdminPolicyCrudCommand,
             CrudOperation.READ_SOME,
@@ -366,6 +381,8 @@ class TestOrganizationIdFiltering(BasePolicyTestCase):
 
     def test_unrecognized_crud_command_raises_not_implemented(self) -> None:
         # 1) Input
+        """Verify expected behavior for unrecognized crud command raises not
+        implemented."""
         cmd: command.CrudCommand = self.create_crud_cmd(
             command.SiteCrudCommand,
             CrudOperation.READ_ALL,
@@ -392,6 +409,8 @@ class TestUserIdFiltering(BasePolicyTestCase):
 
         # Provide a subclass with get_objs() to satisfy policy expectations
         class UserCrudCommandWithGetObjs(command.UserCrudCommand):
+            """Support tests involving user crud command with get objs."""
+
             def get_objs(self) -> list:
                 return []
 
@@ -399,6 +418,8 @@ class TestUserIdFiltering(BasePolicyTestCase):
 
     def test_user_id_read_all_filters_and_app_handle_called(self) -> None:
         # 1) Input
+        """Verify expected behavior for user id read all filters and app handle
+        called."""
         cmd: command.CrudCommand = self.create_crud_cmd(
             self.user_crud_cmd_with_get_objs,
             CrudOperation.READ_ALL,
@@ -442,6 +463,7 @@ class TestUserIdFiltering(BasePolicyTestCase):
 
     def test_user_id_read_one_not_allowed_raises(self) -> None:
         # 1) Input
+        """Verify expected behavior for user id read one not allowed raises."""
         cmd: command.CrudCommand = self.create_crud_cmd(
             self.user_crud_cmd_with_get_objs,
             CrudOperation.READ_ONE,
@@ -506,6 +528,7 @@ class TestUserIdFiltering(BasePolicyTestCase):
 
     def test_user_id_read_some_not_subset_raises(self) -> None:
         # 1) Input
+        """Verify expected behavior for user id read some not subset raises."""
         cmd: command.CrudCommand = self.create_crud_cmd(
             self.user_crud_cmd_with_get_objs,
             CrudOperation.READ_SOME,

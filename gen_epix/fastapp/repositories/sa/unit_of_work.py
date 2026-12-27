@@ -83,18 +83,17 @@ class SAUnitOfWork(BaseUnitOfWork):
                     "e2cabb6c",
                     f"Unique constraint violation: {orig_msg}",
                 ) from None
-            elif "NOT NULL" in exc_upper:
+            if "NOT NULL" in exc_upper:
                 raise exc.NotNullConstraintViolationError(
                     "f8368798",
                     f"Not null constraint violation: {orig_msg}",
                 ) from None
-            elif "FOREIGN KEY" in exc_upper or "REFERENCE CONSTRAINT" in exc_upper:
+            if "FOREIGN KEY" in exc_upper or "REFERENCE CONSTRAINT" in exc_upper:
                 raise exc.LinkConstraintViolationError(
                     "eba3198a",
                     f"Foreign key constraint violation: {orig_msg}",
                 ) from None
-            else:
-                raise NotImplementedError() from None
+            raise NotImplementedError() from None
         if issubclass(exception_class, sa_exc.StatementError):
             orig_msg = str(getattr(exception_value, "orig", exception_value))
             # Suppress context — the original SA exception includes [SQL:] and

@@ -22,10 +22,12 @@ from gen_epix.fastapp.api.router import RouterData
 def create_routers(
     app: App | None = None,
     handle_exception: Callable[[str, Any, Exception], NoReturn] | None = None,
-    router_kwargs: dict = {},
+    router_kwargs: dict[str, Any] | None = None,
 ) -> list[APIRouter]:
     """Create the tagged routers that make up the casedb API."""
     assert app
+    if router_kwargs is None:
+        router_kwargs = {}
     router_data: list[RouterData] = [
         # commondb routers
         {

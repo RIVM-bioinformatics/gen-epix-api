@@ -2,10 +2,7 @@
 
 from uuid import UUID
 
-import gen_epix.casedb.domain.command as command
-import gen_epix.casedb.domain.enum as enum
-import gen_epix.casedb.domain.model as model
-from gen_epix.casedb.domain import exc
+from gen_epix.casedb.domain import command, enum, exc, model
 from gen_epix.casedb.domain.policy.pdp import BasePolicyDecisionPoint
 from gen_epix.casedb.services.case.base import BaseCaseService
 from gen_epix.casedb.services.case.crud_common import (
@@ -34,7 +31,7 @@ def case_service_crud_case_set(
 
 def _crud_case_set_without_abac(
     self: BaseCaseService,
-    uow: BaseUnitOfWork,
+    _uow: BaseUnitOfWork,
     cmd: command.CaseSetCrudCommand,
 ) -> list[model.CaseSet] | model.CaseSet | list[UUID] | UUID | list[bool] | bool | None:
     """CaseSet admin command handling, no ABAC applied."""
@@ -82,7 +79,7 @@ def _crud_case_set_with_abac(
     if cmd.is_create():
         # Implemented through separate create case set command
         raise AssertionError("Unexpected operation")
-    elif cmd.is_read():
+    if cmd.is_read():
         # At least one data collection with read access is required
         retval = _retrieve_case_sets_with_content_right(
             self,
@@ -102,7 +99,7 @@ def _crud_case_set_with_abac(
                 ids=case_set_ids,
             )
         return retval[0]
-    elif cmd.is_update():
+    if cmd.is_update():
         # At least one data collection with write access is required
         _retrieve_case_sets_with_content_right(
             self,
@@ -113,15 +110,14 @@ def _crud_case_set_with_abac(
             case_set_ids=case_set_ids,
         )
         return self.crud(cmd)  # type: ignore[return-value]
-    elif cmd.is_delete():
+    if cmd.is_delete():
         # All linked data collections have remove right
         _validate_case_set_deletion(
             self, uow, cmd, case_abac, cmd.is_delete_all(), case_set_ids
         )
         # Delete with cascade
         return self.crud(cmd)  # type: ignore[return-value]
-    else:
-        raise AssertionError("Unexpected operation")
+    raise AssertionError("Unexpected operation")
 
 
 def _retrieve_case_sets_with_content_right(

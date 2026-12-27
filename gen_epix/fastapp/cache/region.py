@@ -58,7 +58,7 @@ from gen_epix.fastapp.cache.stats import (
     StatsRecorder,
 )
 from gen_epix.fastapp.cache.tag import MemoryTagIndex, TagIndex
-from gen_epix.fastapp.cache.transaction import enlist
+from gen_epix.fastapp.cache.transaction import InvalidationTransaction
 from gen_epix.fastapp.cache.version import MemoryVersionStore, VersionStore
 
 _DISABLED_REGIONS: ContextVar[frozenset[str]] = ContextVar(
@@ -1115,12 +1115,9 @@ class CacheRegion:
         Args:
             invalidation: The request to route.
         """
-        if enlist(invalidation):
-            return
-        if self._bus is not None:
-            self._bus.publish(invalidation)
-            return
-        self.apply(invalidation)
+        InvalidationTransaction.dispatch_invalidation(
+            invalidation, self._bus, self.apply
+        )
 
     def _emit(
         self,

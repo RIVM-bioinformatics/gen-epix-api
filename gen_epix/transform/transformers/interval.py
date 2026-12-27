@@ -2,6 +2,7 @@
 
 import math
 from collections.abc import Hashable
+from dataclasses import dataclass
 from decimal import Decimal
 from typing import Any, Literal, NoReturn, TypedDict
 
@@ -20,6 +21,17 @@ class IntervalDict(TypedDict):
     ub: float
     lb_in: bool
     ub_in: bool
+
+
+@dataclass
+class _Interval:
+    """Store an interval's label, bounds, and endpoint inclusivity."""
+
+    name: Hashable
+    lower_bound: float | int | Decimal
+    upper_bound: float | int | Decimal
+    lower_bound_is_inclusive: bool
+    upper_bound_is_inclusive: bool
 
 
 class IntervalTransformer(Transformer):
@@ -73,70 +85,88 @@ class IntervalTransformer(Transformer):
         self.src_field = src_field
         self.tgt_field = tgt_field or src_field
         self._on_no_match = on_no_match
-        self._n_intervals = len(lower_bounds)
-        self._lower_bounds = [-math.inf if x is None else x for x in lower_bounds]
-        self._upper_bounds = [math.inf if x is None else x for x in upper_bounds]
-        self._interval_names = interval_names
         if isinstance(lower_bound_is_inclusive, list):
-            self._lower_bound_is_inclusive = list(lower_bound_is_inclusive)
+            lower_inclusivity = list(lower_bound_is_inclusive)
         else:
-            self._lower_bound_is_inclusive = [
-                lower_bound_is_inclusive
-            ] * self._n_intervals
+            lower_inclusivity = [lower_bound_is_inclusive] * len(lower_bounds)
         if isinstance(upper_bound_is_inclusive, list):
-            self._upper_bound_is_inclusive = list(upper_bound_is_inclusive)
+            upper_inclusivity = list(upper_bound_is_inclusive)
         else:
-            self._upper_bound_is_inclusive = [
-                upper_bound_is_inclusive
-            ] * self._n_intervals
-
-        self._sort_intervals()
+            upper_inclusivity = [upper_bound_is_inclusive] * len(lower_bounds)
+        self._intervals = []
+        for index, lower_bound in enumerate(lower_bounds):
+            upper_bound = upper_bounds[index]
+            self._intervals.append(
+                _Interval(
+                    name=interval_names[index],
+                    lower_bound=(-math.inf if lower_bound is None else lower_bound),
+                    upper_bound=(math.inf if upper_bound is None else upper_bound),
+                    lower_bound_is_inclusive=lower_inclusivity[index],
+                    upper_bound_is_inclusive=upper_inclusivity[index],
+                )
+            )
+        self._intervals.sort(key=lambda interval: interval.lower_bound)
         self._validate_intervals()
 
-    def _sort_intervals(self) -> None:
-        """Sort intervals and associated metadata by their lower bounds."""
-        # Sort bins
-        sorted_indices = sorted(
-            range(self._n_intervals), key=lambda i: self._lower_bounds[i]
-        )
-        self._lower_bounds = [self._lower_bounds[i] for i in sorted_indices]
-        self._lower_bound_is_inclusive = [
-            self._lower_bound_is_inclusive[i] for i in sorted_indices
-        ]
-        self._upper_bounds = [self._upper_bounds[i] for i in sorted_indices]
-        self._upper_bound_is_inclusive = [
-            self._upper_bound_is_inclusive[i] for i in sorted_indices
-        ]
-        self._interval_names = [self._interval_names[i] for i in sorted_indices]
+    @property
+    def _interval_names(self) -> list[Hashable]:
+        """Return interval labels in lower-bound order."""
+        return [interval.name for interval in self._intervals]
+
+    @property
+    def _lower_bounds(self) -> list[float | int | Decimal]:
+        """Return lower bounds in interval order."""
+        return [interval.lower_bound for interval in self._intervals]
+
+    @property
+    def _upper_bounds(self) -> list[float | int | Decimal]:
+        """Return upper bounds in interval order."""
+        return [interval.upper_bound for interval in self._intervals]
+
+    @property
+    def _lower_bound_is_inclusive(self) -> list[bool]:
+        """Return lower-bound inclusivity in interval order."""
+        return [interval.lower_bound_is_inclusive for interval in self._intervals]
+
+    @property
+    def _upper_bound_is_inclusive(self) -> list[bool]:
+        """Return upper-bound inclusivity in interval order."""
+        return [interval.upper_bound_is_inclusive for interval in self._intervals]
 
     def _validate_intervals(self) -> None:
         """Ensure each interval is ordered and no adjacent intervals overlap."""
         # Verify input
-        for i in range(self._n_intervals):
-            lb = self._lower_bounds[i]
-            ub = self._upper_bounds[i]
-            if lb > ub:
-                raise ValueError(f"Lower bound {lb} must be less than upper bound {ub}")
-        for i, lb1 in enumerate(self._lower_bounds[0:-1]):
-            lb1_is_inclusive = self._lower_bound_is_inclusive[i]
-            ub1 = self._upper_bounds[i]
-            ub1_is_inclusive = self._upper_bound_is_inclusive[i]
-            lb2 = self._lower_bounds[i + 1]
-            ub2 = self._upper_bounds[i + 1]
-            lb2_is_inclusive = self._lower_bound_is_inclusive[i + 1]
-            ub2_is_inclusive = self._upper_bound_is_inclusive[i + 1]
-            if lb2 < ub1 or lb2 == ub1 and (lb2_is_inclusive and ub1_is_inclusive):
-                lb1_str = ("[" if lb1_is_inclusive else "]") + str(lb1)
-                ub1_str = str(ub1) + ("]" if ub1_is_inclusive else "[")
-                lb2_str = ("[" if lb2_is_inclusive else "]") + str(lb2)
-                ub2_str = str(ub2) + ("]" if ub2_is_inclusive else "[")
+        for interval in self._intervals:
+            if interval.lower_bound > interval.upper_bound:
                 raise ValueError(
-                    f"Intervals overlap: {lb1_str},{ub1_str} and {lb2_str},{ub2_str}"
+                    f"Lower bound {interval.lower_bound} must be less than "
+                    f"upper bound {interval.upper_bound}"
                 )
+        for first, second in zip(self._intervals, self._intervals[1:]):
+            if second.lower_bound < first.upper_bound or (
+                second.lower_bound == first.upper_bound
+                and second.lower_bound_is_inclusive
+                and first.upper_bound_is_inclusive
+            ):
+                raise ValueError(
+                    "Intervals overlap: "
+                    f"{self._format_interval(first)} and "
+                    f"{self._format_interval(second)}"
+                )
+
+    @staticmethod
+    def _format_interval(interval: _Interval) -> str:
+        """Return an interval as a bracketed pair of bounds."""
+        lower_bracket = "[" if interval.lower_bound_is_inclusive else "]"
+        upper_bracket = "]" if interval.upper_bound_is_inclusive else "["
+        return (
+            f"{lower_bracket}{interval.lower_bound},"
+            f"{interval.upper_bound}{upper_bracket}"
+        )
 
     def _map_to_interval(
         self,
-        value: float | int | Decimal | None,
+        value: Any,
         on_no_match: Literal[
             OnException.RAISE, OnException.SET_NONE, OnException.SET_NO_RETURN
         ],
@@ -160,33 +190,31 @@ class IntervalTransformer(Transformer):
             return None
         if not isinstance(value, (int, float, Decimal)):
             return self._handle_no_interval_match(value, on_no_match)
-        for i in range(self._n_intervals):
+        for interval in self._intervals:
             # Match interval
-            match_lb = value > self._lower_bounds[i] or (
-                value == self._lower_bounds[i] and self._lower_bound_is_inclusive[i]
+            match_lb = value > interval.lower_bound or (
+                value == interval.lower_bound and interval.lower_bound_is_inclusive
             )
-            match_ub = value < self._upper_bounds[i] or (
-                value == self._upper_bounds[i] and self._upper_bound_is_inclusive[i]
+            match_ub = value < interval.upper_bound or (
+                value == interval.upper_bound and interval.upper_bound_is_inclusive
             )
             if match_lb and match_ub:
                 # Interval matches -> assign value to target field and stop
-                return self._interval_names[i]
+                return interval.name
         # Does not match to any interval
         return self._handle_no_interval_match(value, on_no_match)
 
     @staticmethod
     def _handle_no_interval_match(
         value: Any,
-        on_no_match: Literal[
-            OnException.RAISE, OnException.SET_NONE, OnException.SET_NO_RETURN
-        ],
+        on_no_match: OnException,
     ) -> Hashable | None | NoReturn:
         """Apply the configured behavior when a value has no interval match."""
         if on_no_match == OnException.RAISE:
             raise ValueError(f"Value {value} does not match any interval")
-        elif on_no_match == OnException.SET_NONE:
+        if on_no_match == OnException.SET_NONE:
             return None
-        elif on_no_match == OnException.SET_NO_RETURN:
+        if on_no_match == OnException.SET_NO_RETURN:
             return NoReturn
         raise NotImplementedError(f"Invalid on_no_match value {on_no_match}")
 
@@ -197,14 +225,12 @@ class IntervalTransformer(Transformer):
         obj.set(self.tgt_field, tgt_value)
         return obj
 
-    def transform_value(
-        self, value: float | int | Decimal | None
-    ) -> Hashable | None | NoReturn:
+    def transform_value(self, value: Any) -> Hashable | None | NoReturn:
         """Return the interval name selected for `value` under no-match policy."""
-        tgt_value = self._map_to_interval(value, self._on_no_match)  # type: ignore[arg-type]
+        tgt_value = self._map_to_interval(value, self._on_no_match)
         return tgt_value
 
-    def is_transformable(self, value: float | int | Decimal | None) -> bool:
+    def is_transformable(self, value: Any) -> bool:
         """Return whether `value` matches an interval without mutating an object."""
         if value is None:
             return True  # None values are always transformable
@@ -360,7 +386,7 @@ class IntervalToIntervalTransformer(Transformer):
     def _find_target_interval(self, src_interval: IntervalDict) -> IntervalDict | None:
         """Find the containing target interval or the best positive overlap."""
         best_match = None
-        max_overlap = 0
+        max_overlap: float = 0.0
 
         for tgt_interval in self._tgt_intervals:
             overlap = self._calculate_overlap(src_interval, tgt_interval)
@@ -457,9 +483,9 @@ class IntervalToIntervalTransformer(Transformer):
                 raise ValueError(
                     f"Source interval '{src_interval_name}' does not exist in the mapping."
                 )
-            elif self._on_no_match == OnException.SET_NONE:
+            if self._on_no_match == OnException.SET_NONE:
                 return None
-            elif self._on_no_match == OnException.SET_NO_RETURN:
+            if self._on_no_match == OnException.SET_NO_RETURN:
                 return NoReturn
             raise NotImplementedError(
                 f"on_no_match={self._on_no_match} not implemented"

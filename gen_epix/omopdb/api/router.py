@@ -19,14 +19,13 @@ from gen_epix.omopdb.domain import command, enum
 
 def create_routers(
     app: App | None = None,
-    registered_user_dependency: Callable | None = None,
-    new_user_dependency: Callable | None = None,
-    idp_user_dependency: Callable | None = None,
     handle_exception: Callable[[str, Any, Exception], NoReturn] | None = None,
-    router_kwargs: dict = {},
+    router_kwargs: dict[str, Any] | None = None,
 ) -> list[APIRouter]:
     """Create the shared and OMOP routers mounted by the application."""
     assert app
+    if router_kwargs is None:
+        router_kwargs = {}
     router_data: list[RouterData] = [
         # Common routers
         {

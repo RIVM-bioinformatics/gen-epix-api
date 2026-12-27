@@ -582,11 +582,11 @@ class BaseService[Repository: BaseRepository = BaseRepository](abc.ABC):
                 )
                 try:
                     _ = self._app.handle(link_cmd)
-                except exc.InvalidIdsError:
+                except exc.InvalidIdsError as exception:
                     raise exc.InvalidLinkIdsError(
                         "2141a205",
                         f"Invalid {link.link_model_class.__name__} id(s) among input",
-                    )
+                    ) from exception
 
     def _verify_same_service_links(
         self,
@@ -617,11 +617,11 @@ class BaseService[Repository: BaseRepository = BaseRepository](abc.ABC):
                         link_obj_ids,
                         verify_duplicate=False,
                     )
-                except exc.InvalidIdsError:
+                except exc.InvalidIdsError as exception:
                     raise exc.InvalidLinkIdsError(
                         "1f342acf",
                         f"Invalid {link.link_model_class.__name__} id(s) among input",
-                    )
+                    ) from exception
 
     def __del__(self) -> None:
         """Del the requested value."""

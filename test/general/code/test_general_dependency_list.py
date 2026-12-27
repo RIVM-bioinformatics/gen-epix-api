@@ -1,3 +1,5 @@
+"""Tests for dependency separation between client and server installs."""
+
 import re
 import tomllib
 

@@ -19,7 +19,7 @@ def _get_registered_user() -> None:
 
 
 # Mirrors AuthService.create_user_dependencies, which returns an Annotated alias
-_registered_user_dependency = Annotated[model.User, Depends(_get_registered_user)]
+_RegisteredUserDependency = Annotated[model.User, Depends(_get_registered_user)]
 
 
 def _create_abac_routes(
@@ -30,7 +30,7 @@ def _create_abac_routes(
     router = router_factory()
     app = Mock()
     app.impl = SimpleNamespace(
-        registered_user_dependency=_registered_user_dependency,
+        registered_user_dependency=_RegisteredUserDependency,
     )
     app.handle.return_value = result
     handle_exception = Mock()
@@ -86,6 +86,7 @@ def test_create_abac_endpoints_generates_crud_routes(
     service_type_kwargs: dict[str, enum.ServiceType],
     expected_service_type: enum.ServiceType,
 ) -> None:
+    """Verify expected behavior for create abac endpoints generates crud routes."""
     router, app, handle_exception, create_endpoint_sets, generate_endpoints = (
         _create_abac_routes([], router_factory, service_type_kwargs)
     )
@@ -93,7 +94,7 @@ def test_create_abac_endpoints_generates_crud_routes(
     create_endpoint_sets.assert_called_once_with(
         app,
         service_type=expected_service_type,
-        user_dependency=_registered_user_dependency,
+        user_dependency=_RegisteredUserDependency,
     )
     generate_endpoints.assert_called_once_with(
         router,
@@ -103,6 +104,8 @@ def test_create_abac_endpoints_generates_crud_routes(
 
 
 def test_admin_names_route_dispatches_command_for_registered_user() -> None:
+    """Verify expected behavior for admin names route dispatches command for
+    registered user."""
     result: list[model.UserNameEmail] = []
     router, app, _, _, _ = _create_abac_routes(result)
     route = _get_admin_names_route(router)
@@ -129,6 +132,7 @@ def test_admin_names_route_dispatches_command_for_registered_user() -> None:
 
 
 def test_admin_names_route_delegates_dispatch_errors() -> None:
+    """Verify expected behavior for admin names route delegates dispatch errors."""
     router, app, handle_exception, _, _ = _create_abac_routes([])
     app.handle.side_effect = ValueError("dispatch failed")
     translated_error = RuntimeError("translated")

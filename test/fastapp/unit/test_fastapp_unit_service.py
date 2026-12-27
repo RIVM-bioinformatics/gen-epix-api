@@ -1,3 +1,5 @@
+"""Unit tests for FastApp service behavior."""
+
 import logging
 from collections.abc import Hashable
 from datetime import datetime, timezone
@@ -24,7 +26,8 @@ from gen_epix.fastapp.services.remote.service import BaseRemoteService
 from gen_epix.fastapp.unit_of_work import BaseUnitOfWork
 from gen_epix.filter import EqualsUuidFilter
 from gen_epix.filter.enum import FilterType
-from test.util.mock_compat import MagicMock
+
+from ...util.mock_compat import MagicMock
 
 
 class ServiceModel(Model):
@@ -88,22 +91,10 @@ class ExistsRepository(BaseRepository):
         """Create a repository instance for the abstract base contract."""
         raise NotImplementedError()
 
-    def crud(
-        self,
-        uow: BaseUnitOfWork,
-        user_id: Hashable | None,
-        model_class: type[Model],
-        operation: CrudOperation,
-        objs: Model | None = None,
-        obj_ids: Hashable | list[Hashable] | None = None,
-        return_id: bool = False,
-        filter: Any = None,
-        limit: int = 0,
-        offset: int = 0,
-        **kwargs: Any,
-    ) -> Any:
+    def crud(self, *args: Any, **kwargs: Any) -> Any:
         """Return configured raw existence results and existing models."""
-        del uow, user_id, model_class, objs, return_id, filter, limit, offset, kwargs
+        operation = args[3] if len(args) > 3 else kwargs.get("operation")
+        obj_ids = args[5] if len(args) > 5 else kwargs.get("obj_ids")
         if operation == CrudOperation.EXISTS_SOME:
             return self.exists_results
         if operation == CrudOperation.EXISTS_ONE:
@@ -130,24 +121,8 @@ class ExistsRepository(BaseRepository):
         del model_class, filter
         return None, None
 
-    def verify_valid_ids(
-        self,
-        uow: BaseUnitOfWork,
-        user_id: Hashable,
-        model_class: type[Model],
-        obj_ids: list[Hashable],
-        verify_exists: bool = True,
-        verify_duplicate: bool = True,
-    ) -> None:
+    def verify_valid_ids(self, *_args: Any, **_kwargs: Any) -> None:
         """Satisfy the abstract repository interface for these tests."""
-        del (
-            uow,
-            user_id,
-            model_class,
-            obj_ids,
-            verify_exists,
-            verify_duplicate,
-        )
 
     def uow(self, **kwargs: Any) -> BaseUnitOfWork:
         """Reject unit-of-work creation, which these direct delegation tests avoid."""
@@ -184,7 +159,7 @@ def _service_with_mock_repository() -> tuple[ConcreteService, MagicMock]:
     service._service_type = "test-service"
     service._id = "test-service-id"
     service._name = "test-service"
-    service._id_factory = lambda: uuid4()
+    service._id_factory = uuid4
     return service, repository
 
 
@@ -252,8 +227,18 @@ def test_crud_repository_hides_inaccessible_existing_ids(
 def test_crud_listener_lifecycle_and_validation() -> None:
     """Listeners register in order, unregister cleanly, and reject invalid states."""
     service, _ = _service_with_mock_repository()
-    listener = lambda service, cmd, retval: (cmd, retval)
-    other_listener = lambda service, cmd, retval: (cmd, retval)
+
+    def listener(
+        _service: BaseService, cmd: Command, retval: Any
+    ) -> tuple[Command, Any]:
+        """Return the command and result for the listener test."""
+        return cmd, retval
+
+    def other_listener(
+        _service: BaseService, cmd: Command, retval: Any
+    ) -> tuple[Command, Any]:
+        """Return the command and result for the second listener."""
+        return cmd, retval
 
     service.register_crud_listener(ServiceCrudCommand, EventTiming.BEFORE, listener)
     service.register_crud_listener(
@@ -552,6 +537,8 @@ def test_base_remote_service_forwards_commands_to_client() -> None:
     """Always delegate remote-service commands to its configured client."""
 
     class RemoteService(BaseRemoteService):
+        """Minimal remote service with no local handler registration."""
+
         def register_handlers(self) -> None:
             pass
 

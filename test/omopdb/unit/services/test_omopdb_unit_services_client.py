@@ -1,3 +1,5 @@
+"""Unit tests for OMOPDB's remote client service."""
+
 from datetime import datetime, timezone
 from types import SimpleNamespace
 from uuid import UUID
@@ -5,10 +7,11 @@ from uuid import UUID
 from gen_epix.fastapp.enum import AuthProtocol, HttpMethod
 from gen_epix.omopdb.domain import command, model
 from gen_epix.omopdb.services.client import OmopdbClient
-from test.util.mock_compat import MagicMock, Mock, patch
+
+from ....util.mock_compat import MagicMock, Mock, patch
 
 
-def _fake_app_init(self: object, domain: object, **kwargs: object) -> None:
+def _fake_app_init(self: object, domain: object, **_kwargs: object) -> None:
     setattr(self, "_domain", domain)
     setattr(self, "_logger", None)
     setattr(self, "_command_handler_map", {})
@@ -30,6 +33,7 @@ def _make_app() -> OmopdbClient:
 
 
 def test_registers_person_retrieval_routes_and_handlers() -> None:
+    """Register the person retrieval routes and handlers."""
     app = _make_app()
 
     query_cmd = command.RetrievePersonsByQueryCommand(
@@ -53,6 +57,7 @@ def test_registers_person_retrieval_routes_and_handlers() -> None:
 
 
 def test_retrieve_persons_by_query_posts_query_body() -> None:
+    """Post a person query and parse its response."""
     app = _make_app()
     query = model.PersonQuery(
         modified_since=datetime(2024, 1, 1, tzinfo=timezone.utc),
@@ -89,6 +94,7 @@ def test_retrieve_persons_by_query_posts_query_body() -> None:
 
 
 def test_upload_persons_sends_command_and_parses_result() -> None:
+    """Send an upload command and parse the batch result."""
     app = _make_app()
     cmd = command.UploadPersonsCommand(
         person_batch=model.PersonBatchForUpload(persons=[])
@@ -106,6 +112,7 @@ def test_upload_persons_sends_command_and_parses_result() -> None:
 
 
 def test_retrieve_persons_by_id_posts_ids_and_parses_response() -> None:
+    """Post person identifiers and parse the retrieved people."""
     app = _make_app()
     person_id = UUID("11111111-1111-1111-1111-111111111111")
     cmd = command.RetrievePersonsByIdCommand(person_ids=[person_id])
@@ -120,6 +127,7 @@ def test_retrieve_persons_by_id_posts_ids_and_parses_response() -> None:
 
 
 def test_retrieve_specimen_ids_by_cohort_ids_posts_cohort_data() -> None:
+    """Post cohort identifiers and parse the associated specimen identifiers."""
     app = _make_app()
     cohort_definition_id = UUID("11111111-1111-1111-1111-111111111111")
     cohort_id = UUID("22222222-2222-2222-2222-222222222222")
@@ -141,5 +149,6 @@ def test_retrieve_specimen_ids_by_cohort_ids_posts_cohort_data() -> None:
 
 
 def test_delete_all_ref_data_route_and_timeout_are_registered() -> None:
+    """Register the ref-data deletion route with its longer timeout."""
     assert OmopdbClient.ROUTE_MAP[command.DeleteAllRefDataCommand] == "/ref_data"
     assert OmopdbClient.DEFAULT_HTTP_TIMEOUTS[command.DeleteAllRefDataCommand] == 300.0

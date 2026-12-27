@@ -3,7 +3,8 @@
 # pylint: disable=duplicate-code
 
 from gen_epix.omopdb import env
-from test.util.mock_compat import Mock, patch
+
+from ...util.mock_compat import Mock, patch
 
 
 def _assert_composer_forwards_configuration(

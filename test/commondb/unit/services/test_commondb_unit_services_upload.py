@@ -95,7 +95,8 @@ from uuid import UUID, uuid4
 
 import pytest
 
-from gen_epix.commondb.domain import command, exc
+from gen_epix.commondb.domain import command as command_module
+from gen_epix.commondb.domain import exc
 from gen_epix.commondb.domain.enum import Role, RoleSet, UploadAction
 from gen_epix.commondb.domain.literal import NULL_ID
 from gen_epix.commondb.domain.model.organization import (
@@ -260,7 +261,7 @@ class BaseUploadTestCase:
     def get_parent_from_for_upload(
         self,
         parent_for_upload: ParentForUpload,
-        id: UUID | None = None,
+        parent_id: UUID | None = None,
         a: str | None = None,
         b: list[str] | None = None,
         c: dict[str, str | None] | None = None,
@@ -272,7 +273,7 @@ class BaseUploadTestCase:
         """Get the Parent model contained in a ParentForUpload model, with optional overrides."""
         parent = parent_for_upload.parent
         return Parent(
-            id=id or parent.parent_id if parent else None,
+            id=parent_id or parent.parent_id if parent else None,
             a=a or parent.a if parent else None,  # type: ignore[arg-type]
             b=b or parent.b if parent else None,  # type: ignore[arg-type]
             c=c
@@ -446,12 +447,14 @@ class BaseUploadTestCase:
         return batch_result  # type: ignore[return-value]
 
     def expectBatchProcessed(self, upload_result: UploadResult) -> None:
+        """Support expectBatchProcessed in the test suite."""
         if upload_result.status not in EtlStatusSet.SUCCEEDED.value:
             pytest.fail(
                 f"Upload was not processed, status: {upload_result.status.value}",
             )
 
     def expectBatchFailed(self, upload_result: UploadResult) -> None:
+        """Support expectBatchFailed in the test suite."""
         if upload_result.status not in EtlStatusSet.FAILED.value:
             pytest.fail(
                 f"Upload did not fail, status: {upload_result.status.value}",
@@ -460,6 +463,7 @@ class BaseUploadTestCase:
     def expectHasLogCode(
         self, upload_result: UploadResult, code: list[str] | str
     ) -> None:
+        """Support expectHasLogCode in the test suite."""
         if isinstance(code, str):
             code = [code]
         missing_codes = [x for x in code if not upload_result.has_log_code(x)]
@@ -469,7 +473,7 @@ class BaseUploadTestCase:
                 pytest.fail(f"Log missing for code {missing_codes_str}")
             pytest.fail(f"Logs missing for codes {missing_codes_str}")
 
-    def expectStatusCount(
+    def expect_status_count(
         self,
         upload_result: ParentUploadResult,
         n_skipped: int = 0,
@@ -483,6 +487,7 @@ class BaseUploadTestCase:
         n_success: int = 0,
         include_self: bool = False,
     ) -> None:
+        """Support expect_status_count in the test suite."""
         expected_status_count = {
             EtlStatus.SKIPPED: n_skipped,
             EtlStatus.CREATED: n_created,
@@ -604,7 +609,7 @@ class TestRetrieveParentIdByIntraChildLinkedId(BaseUploadTestCase):
             to_child_class=Child2,
         )
 
-        assert self.service.repository.read_fields.call_args.args[1] == None
+        assert self.service.repository.read_fields.call_args.args[1] is None
 
 
 # Test Scenario 1: Existence of parent and/or child objects in the repository
@@ -624,7 +629,7 @@ class Test1ObjectExistence(BaseUploadTestCase):
         # Perform upload and verify result
         batch_result = self.upload_batch(parent)
         self.expectBatchProcessed(batch_result)
-        self.expectStatusCount(batch_result, n_created=1)
+        self.expect_status_count(batch_result, n_created=1)
         assert batch_result.parents[0].id == created_parent_id
 
     def test_1_2_parent_id_provided_as_new_id_succeeds(self) -> None:
@@ -639,7 +644,7 @@ class Test1ObjectExistence(BaseUploadTestCase):
         # Perform upload and verify result
         batch_result = self.upload_batch(parent_for_upload)
         self.expectBatchProcessed(batch_result)
-        self.expectStatusCount(batch_result, n_created=1)
+        self.expect_status_count(batch_result, n_created=1)
         assert batch_result.parents[0].id == parent_for_upload.id
 
 
@@ -663,7 +668,7 @@ class Test2ChildObjectProvision(BaseUploadTestCase):
         # Perform upload and verify result
         batch_result = self.upload_batch(parent_for_upload)
         self.expectBatchProcessed(batch_result)
-        self.expectStatusCount(batch_result, n_created=1)
+        self.expect_status_count(batch_result, n_created=1)
         assert batch_result.parents[0].id == created_parent_id
 
     def test_2_2_parent_with_child1_only(self) -> None:
@@ -689,7 +694,7 @@ class Test2ChildObjectProvision(BaseUploadTestCase):
         # Perform upload and verify result
         batch_result = self.upload_batch(parent_for_upload)
         self.expectBatchProcessed(batch_result)
-        self.expectStatusCount(batch_result, n_created=2)
+        self.expect_status_count(batch_result, n_created=2)
         assert batch_result.parents[0].id == created_parent_id
         assert batch_result.parents[0].children1[0].id == created_child1_id  # type: ignore[index]
 
@@ -716,7 +721,7 @@ class Test2ChildObjectProvision(BaseUploadTestCase):
         # Perform upload and verify result
         batch_result = self.upload_batch(parent_for_upload)
         self.expectBatchProcessed(batch_result)
-        self.expectStatusCount(batch_result, n_created=2)
+        self.expect_status_count(batch_result, n_created=2)
         assert batch_result.parents[0].id == created_parent_id
         assert batch_result.parents[0].children2[0].id == created_child2_id  # type: ignore[index]
 
@@ -753,7 +758,7 @@ class Test2ChildObjectProvision(BaseUploadTestCase):
         # Perform upload and verify result
         batch_result = self.upload_batch(parent_for_upload)
         self.expectBatchProcessed(batch_result)
-        self.expectStatusCount(batch_result, n_created=3)
+        self.expect_status_count(batch_result, n_created=3)
         assert batch_result.parents[0].id == created_parent_id
         assert batch_result.parents[0].children1[0].id == created_child1_id  # type: ignore[index]
         assert batch_result.parents[0].children2[0].id == created_child2_id  # type: ignore[index]
@@ -778,7 +783,7 @@ class Test3ReferenceDataLinks(BaseUploadTestCase):
         # Perform upload and verify result
         batch_result = self.upload_batch(parent_for_upload)
         self.expectBatchFailed(batch_result)
-        self.expectStatusCount(batch_result, n_failed=2)
+        self.expect_status_count(batch_result, n_failed=2)
 
     def test_3_1_2_ref_id_provided_and_found_succeeds(self) -> None:
         """Test 3.1.2: Reference model ID found - should succeed."""
@@ -805,7 +810,7 @@ class Test3ReferenceDataLinks(BaseUploadTestCase):
         # Perform upload and verify result
         batch_result = self.upload_batch(parent_for_upload)
         self.expectBatchProcessed(batch_result)
-        self.expectStatusCount(batch_result, n_created=2)
+        self.expect_status_count(batch_result, n_created=2)
         assert batch_result.parents[0].id == created_parent_id
         assert batch_result.parents[0].children1[0].id == created_child1_id  # type: ignore[index]
 
@@ -823,7 +828,7 @@ class Test3ReferenceDataLinks(BaseUploadTestCase):
         # Perform upload and verify result
         batch_result = self.upload_batch(parent_for_upload)
         self.expectBatchFailed(batch_result)
-        self.expectStatusCount(batch_result, n_failed=2)
+        self.expect_status_count(batch_result, n_failed=2)
 
     def test_3_2_2_ref_code_provided_and_found_sets_id(self) -> None:
         """Test 3.2.2: Reference model code found - should succeed (and set reference model ID)."""
@@ -850,7 +855,7 @@ class Test3ReferenceDataLinks(BaseUploadTestCase):
         # Perform upload and verify result
         batch_result = self.upload_batch(parent_for_upload)
         self.expectBatchProcessed(batch_result)
-        self.expectStatusCount(batch_result, n_created=2)
+        self.expect_status_count(batch_result, n_created=2)
         assert batch_result.parents[0].id == created_parent_id
         assert batch_result.parents[0].children1[0].id == created_child1_id  # type: ignore[index]
         assert child1_for_upload.ref1_id == self.ref1_id
@@ -876,7 +881,7 @@ class Test3ReferenceDataLinks(BaseUploadTestCase):
         # Perform upload and verify result
         batch_result = self.upload_batch(parent_for_upload)
         self.expectBatchFailed(batch_result)
-        self.expectStatusCount(batch_result, n_failed=2)
+        self.expect_status_count(batch_result, n_failed=2)
 
     def test_3_3_2_ref_id_and_code_match_succeeds(self) -> None:
         """Test 3.3.2: Reference model ID and code match - should succeed."""
@@ -903,7 +908,7 @@ class Test3ReferenceDataLinks(BaseUploadTestCase):
         # Perform upload and verify result
         batch_result = self.upload_batch(parent_for_upload)
         self.expectBatchProcessed(batch_result)
-        self.expectStatusCount(batch_result, n_created=2)
+        self.expect_status_count(batch_result, n_created=2)
 
     def test_3_4_1_child2_null_id_no_code_provided_fails(self) -> None:
         """Test 3.4.1: Child2 with ref ID NULL_ID and no code provided - should fail since eventual reference ID cannot be NULL_ID."""
@@ -916,7 +921,7 @@ class Test3ReferenceDataLinks(BaseUploadTestCase):
         # Perform upload and verify result
         batch_result = self.upload_batch(parent_for_upload)
         self.expectBatchFailed(batch_result)
-        self.expectStatusCount(batch_result, n_failed=2)
+        self.expect_status_count(batch_result, n_failed=2)
 
     def test_3_4_2_child2_no_id_or_code_succeeds(self) -> None:
         """Test 3.4.2: Child2 with no ID or code - should succeed (reference is optional)."""
@@ -937,8 +942,8 @@ class Test3ReferenceDataLinks(BaseUploadTestCase):
         # Perform upload and verify result
         batch_result = self.upload_batch(parent_for_upload)
         self.expectBatchProcessed(batch_result)
-        self.expectStatusCount(batch_result, n_created=2)
-        assert parent_for_upload.children2[0].ref2_id == None  # type: ignore[index]
+        self.expect_status_count(batch_result, n_created=2)
+        assert parent_for_upload.children2[0].ref2_id is None  # type: ignore[index]
 
 
 # Test Scenario 4: Parent link in child objects
@@ -972,7 +977,7 @@ class Test4ParentLinks(BaseUploadTestCase):
         # Perform upload and verify result
         batch_result = self.upload_batch(parent_for_upload)
         self.expectBatchProcessed(batch_result)
-        self.expectStatusCount(batch_result, n_created=2)
+        self.expect_status_count(batch_result, n_created=2)
         assert parent_for_upload.children1[0].parent_id == created_parent_id  # type: ignore[index]
 
     def test_4_2_1_child_parent_id_parent_not_exists_fails(self) -> None:
@@ -1004,7 +1009,7 @@ class Test4ParentLinks(BaseUploadTestCase):
             parent_for_upload, validate_command=False
         )  # Skip command validation to allow inconsistent IDs
         self.expectBatchFailed(batch_result)
-        self.expectStatusCount(batch_result, n_failed=2)
+        self.expect_status_count(batch_result, n_failed=2)
 
     def test_4_2_2_child_parent_id_matches_succeeds(self) -> None:
         """Test 4.2.2: Parent exists with matching ID - should succeed."""
@@ -1035,7 +1040,7 @@ class Test4ParentLinks(BaseUploadTestCase):
         # Perform upload and verify result
         batch_result = self.upload_batch(parent_for_upload)
         self.expectBatchProcessed(batch_result)
-        self.expectStatusCount(batch_result, n_skipped=1, n_created=1)
+        self.expect_status_count(batch_result, n_skipped=1, n_created=1)
         assert parent_for_upload.id == created_parent_id
         assert batch_result.parents[0].children1[0].id == created_child1_id  # type: ignore[index]
 
@@ -1066,7 +1071,7 @@ class Test5FieldMutability(BaseUploadTestCase):
         # Perform upload and verify result
         batch_result = self.upload_batch(parent_for_upload)
         self.expectBatchProcessed(batch_result)
-        self.expectStatusCount(batch_result, n_updated=1)
+        self.expect_status_count(batch_result, n_updated=1)
         assert existing_parent.a == resulting_value
 
     def test_5_1_2_always_mutable_list_field(self) -> None:
@@ -1090,7 +1095,7 @@ class Test5FieldMutability(BaseUploadTestCase):
         # Perform upload and verify result
         batch_result = self.upload_batch(parent_for_upload)
         self.expectBatchProcessed(batch_result)
-        self.expectStatusCount(batch_result, n_updated=1)
+        self.expect_status_count(batch_result, n_updated=1)
         assert existing_parent.b == resulting_value
 
     def test_5_1_3_1_always_mutable_dict_add_new_key(self) -> None:
@@ -1115,7 +1120,7 @@ class Test5FieldMutability(BaseUploadTestCase):
         # Perform upload and verify result
         batch_result = self.upload_batch(parent_for_upload)
         self.expectBatchProcessed(batch_result)
-        self.expectStatusCount(batch_result, n_updated=1)
+        self.expect_status_count(batch_result, n_updated=1)
         assert existing_parent.c == resulting_value
 
     def test_5_1_3_2_always_mutable_dict_new_key_none_value(self) -> None:
@@ -1139,7 +1144,7 @@ class Test5FieldMutability(BaseUploadTestCase):
         # Perform upload and verify result
         batch_result = self.upload_batch(parent_for_upload)
         self.expectBatchProcessed(batch_result)
-        self.expectStatusCount(batch_result, n_skipped=1)
+        self.expect_status_count(batch_result, n_skipped=1)
         assert existing_parent.c == resulting_value
 
     def test_5_1_3_3_always_mutable_dict_update_existing_key(self) -> None:
@@ -1164,7 +1169,7 @@ class Test5FieldMutability(BaseUploadTestCase):
         # Perform upload and verify result
         batch_result = self.upload_batch(parent_for_upload)
         self.expectBatchProcessed(batch_result)
-        self.expectStatusCount(batch_result, n_updated=1)
+        self.expect_status_count(batch_result, n_updated=1)
         assert existing_parent.c == resulting_value
 
     def test_5_1_3_4_always_mutable_dict_remove_existing_key(self) -> None:
@@ -1189,7 +1194,7 @@ class Test5FieldMutability(BaseUploadTestCase):
         # Perform upload and verify result
         batch_result = self.upload_batch(parent_for_upload)
         self.expectBatchProcessed(batch_result)
-        self.expectStatusCount(batch_result, n_updated=1)
+        self.expect_status_count(batch_result, n_updated=1)
         assert existing_parent.c == resulting_value
 
     def test_5_2_1_mutable_if_empty_stored_empty_updated(self) -> None:
@@ -1206,7 +1211,7 @@ class Test5FieldMutability(BaseUploadTestCase):
         ]
         batch_result = self.upload_batch(parent_for_upload)
         self.expectBatchProcessed(batch_result)
-        self.expectStatusCount(batch_result, n_updated=1)
+        self.expect_status_count(batch_result, n_updated=1)
         assert existing_parent.x == "new"
 
     def test_5_2_2_mutable_if_empty_stored_not_empty_new_empty(self) -> None:
@@ -1223,7 +1228,7 @@ class Test5FieldMutability(BaseUploadTestCase):
         ]
         batch_result = self.upload_batch(parent_for_upload)
         self.expectBatchProcessed(batch_result)
-        self.expectStatusCount(batch_result, n_skipped=1)
+        self.expect_status_count(batch_result, n_skipped=1)
         assert existing_parent.x == "existing"
 
     def test_5_2_3_mutable_if_empty_stored_not_empty_new_not_empty_fails(self) -> None:
@@ -1241,7 +1246,7 @@ class Test5FieldMutability(BaseUploadTestCase):
         batch_result = self.upload_batch(parent_for_upload)
         # The error is found during verification, so nothing is upserted or rolled back
         self.expectBatchFailed(batch_result)
-        self.expectStatusCount(batch_result, n_failed=1)
+        self.expect_status_count(batch_result, n_failed=1)
         assert batch_result.parents[0].has_log_code("f5e09001")
         assert batch_result.has_log_code("02095f22")
         self.uow.rollback.assert_not_called()
@@ -1261,7 +1266,7 @@ class Test5FieldMutability(BaseUploadTestCase):
         ]
         batch_result = self.upload_batch(parent_for_upload)
         self.expectBatchProcessed(batch_result)
-        self.expectStatusCount(batch_result, n_skipped=1)
+        self.expect_status_count(batch_result, n_skipped=1)
         assert existing_parent.fk_id == stored_fk_id
 
 
@@ -1285,7 +1290,7 @@ class Test6Identifiers(BaseUploadTestCase):
         # Perform upload and verify result
         batch_result = self.upload_batch(parent_for_upload)
         self.expectBatchProcessed(batch_result)
-        self.expectStatusCount(batch_result, n_created=1)
+        self.expect_status_count(batch_result, n_created=1)
 
     def test_6_2_1_1_existing_identifier_null_parent_sets_id(self) -> None:
         """Test 6.2.1.1: Existing Identifier with NULL parent ID - should set parent ID."""
@@ -1299,7 +1304,7 @@ class Test6Identifiers(BaseUploadTestCase):
         )
         parent_for_upload = self.create_parent_for_upload(identifiers=[identifier])
         existing_parent = self.get_parent_from_for_upload(
-            parent_for_upload, id=existing_parent_id
+            parent_for_upload, parent_id=existing_parent_id
         )
         # Set up mocks
         self.service.app.handle.side_effect = [
@@ -1313,7 +1318,7 @@ class Test6Identifiers(BaseUploadTestCase):
         # Perform upload and verify result
         batch_result = self.upload_batch(parent_for_upload)
         self.expectBatchProcessed(batch_result)
-        self.expectStatusCount(batch_result, n_skipped=2)
+        self.expect_status_count(batch_result, n_skipped=2)
         assert batch_result.parents[0].id == existing_parent_id  # type
 
     def test_6_2_1_2_1_existing_identifier_same_parent_succeeds(self) -> None:
@@ -1342,7 +1347,7 @@ class Test6Identifiers(BaseUploadTestCase):
         # Perform upload and verify result
         batch_result = self.upload_batch(parent_for_upload)
         self.expectBatchProcessed(batch_result)
-        self.expectStatusCount(batch_result, n_skipped=2)
+        self.expect_status_count(batch_result, n_skipped=2)
 
     def test_6_2_1_2_2_existing_identifier_different_parent_fails(self) -> None:
         """Test 6.2.1.2.2: Existing Identifier with different parent ID - should fail."""
@@ -1371,7 +1376,7 @@ class Test6Identifiers(BaseUploadTestCase):
         # Perform upload and verify result
         batch_result = self.upload_batch(parent_for_upload)
         self.expectBatchFailed(batch_result)
-        self.expectStatusCount(batch_result, n_failed=2)
+        self.expect_status_count(batch_result, n_failed=2)
 
     def test_6_2_2_new_identifier_new_parent(self) -> None:
         """Test 6.2.2: New Identifier for new parent - should succeed."""
@@ -1400,7 +1405,7 @@ class Test6Identifiers(BaseUploadTestCase):
         # Perform upload and verify result
         batch_result = self.upload_batch(parent_for_upload)
         self.expectBatchProcessed(batch_result)
-        self.expectStatusCount(batch_result, n_created=2)
+        self.expect_status_count(batch_result, n_created=2)
         assert batch_result.parents[0].id == created_parent_id
         assert batch_result.parents[0].identifiers[0].id == created_identifier_id  # type: ignore[index]
 
@@ -1448,7 +1453,7 @@ class Test6Identifiers(BaseUploadTestCase):
         # Perform upload and verify result
         batch_result = self.upload_batch(parent_for_upload)
         self.expectBatchProcessed(batch_result)
-        self.expectStatusCount(batch_result, n_created=1, n_skipped=2)
+        self.expect_status_count(batch_result, n_created=1, n_skipped=2)
 
     def test_6_2_3_1_multiple_identifiers_some_existing_different_parent(self) -> None:
         """Test 6.2.3.1: Multiple Identifiers, some existing for different parent - should fail."""
@@ -1481,7 +1486,7 @@ class Test6Identifiers(BaseUploadTestCase):
         # Perform upload and verify result
         batch_result = self.upload_batch(parent_for_upload)
         self.expectBatchFailed(batch_result)
-        self.expectStatusCount(batch_result, n_failed=2, n_pending=1)
+        self.expect_status_count(batch_result, n_failed=2, n_pending=1)
 
     def test_6_2_3_2_multiple_identifiers_all_new_same_issuer(self) -> None:
         """Test 6.2.3.2: Multiple Identifiers, all new but same issuer - should fail."""
@@ -1493,9 +1498,7 @@ class Test6Identifiers(BaseUploadTestCase):
             external_id="new_ext_id_2", identifier_issuer_id=self.identifier_issuer_id
         )
         with pytest.raises(ValueError):
-            parent_for_upload = self.create_parent_for_upload(
-                identifiers=[identifier1, identifier2]
-            )
+            self.create_parent_for_upload(identifiers=[identifier1, identifier2])
 
     def test_6_2_3_2_multiple_identifiers_all_new_different_issuer(self) -> None:
         """Test 6.2.3.2: Multiple Identifiers, all new and different issuer - should succeed."""
@@ -1541,7 +1544,7 @@ class Test6Identifiers(BaseUploadTestCase):
         # Perform upload and verify result
         batch_result = self.upload_batch(parent_for_upload)
         self.expectBatchProcessed(batch_result)
-        self.expectStatusCount(batch_result, n_created=3)
+        self.expect_status_count(batch_result, n_created=3)
 
     # TODO: create tests for scenarios 6.3 on invalid identifier issuer
 
@@ -1564,7 +1567,7 @@ class Test7OnExistsAndOnNewActions(BaseUploadTestCase):
             parent_for_upload, on_exists=UploadAction.ERROR
         )
         self.expectBatchFailed(batch_result)
-        self.expectStatusCount(batch_result, n_failed=1)
+        self.expect_status_count(batch_result, n_failed=1)
 
     def test_7_2_on_exists_skip_with_existing_object_skips(self) -> None:
         """Test 7.2: on_exists=SKIP with existing object - should skip."""
@@ -1577,7 +1580,7 @@ class Test7OnExistsAndOnNewActions(BaseUploadTestCase):
         # Perform upload and verify result
         batch_result = self.upload_batch(parent_for_upload, on_exists=UploadAction.SKIP)
         self.expectBatchProcessed(batch_result)
-        self.expectStatusCount(batch_result, n_skipped=1)
+        self.expect_status_count(batch_result, n_skipped=1)
 
     def test_7_3_on_exists_update_with_existing_object_updates(self) -> None:
         """Test 7.3: on_exists=UPDATE with existing object - should update."""
@@ -1599,7 +1602,7 @@ class Test7OnExistsAndOnNewActions(BaseUploadTestCase):
             parent_for_upload, on_exists=UploadAction.UPDATE
         )
         self.expectBatchProcessed(batch_result)
-        self.expectStatusCount(batch_result, n_updated=1)
+        self.expect_status_count(batch_result, n_updated=1)
 
     def test_7_4_on_new_create_with_new_id_creates(self) -> None:
         """Test 7.4: on_new=CREATE with new object having provided ID - should create."""
@@ -1613,7 +1616,7 @@ class Test7OnExistsAndOnNewActions(BaseUploadTestCase):
         # Perform upload and verify result
         batch_result = self.upload_batch(parent_for_upload, on_new=UploadAction.CREATE)
         self.expectBatchProcessed(batch_result)
-        self.expectStatusCount(batch_result, n_created=1)
+        self.expect_status_count(batch_result, n_created=1)
 
     def test_7_5_on_new_skip_with_new_id_skips(self) -> None:
         """Test 7.5: on_new=SKIP with new object having provided ID - should skip."""
@@ -1626,7 +1629,7 @@ class Test7OnExistsAndOnNewActions(BaseUploadTestCase):
         # Perform upload and verify result
         batch_result = self.upload_batch(parent_for_upload, on_new=UploadAction.SKIP)
         self.expectBatchProcessed(batch_result)
-        self.expectStatusCount(batch_result, n_skipped=1)
+        self.expect_status_count(batch_result, n_skipped=1)
 
     def test_7_6_on_new_error_with_new_id_fails(self) -> None:
         """Test 7.6: on_new=ERROR with new object having provided ID - should fail."""
@@ -1639,7 +1642,7 @@ class Test7OnExistsAndOnNewActions(BaseUploadTestCase):
         # Perform upload and verify result
         batch_result = self.upload_batch(parent_for_upload, on_new=UploadAction.ERROR)
         self.expectBatchFailed(batch_result)
-        self.expectStatusCount(batch_result, n_failed=1)
+        self.expect_status_count(batch_result, n_failed=1)
 
 
 # Test Scenario 8: Parameterized batch sizes
@@ -1660,7 +1663,7 @@ class Test8ParameterizedBatchSizes(BaseUploadTestCase):
             ]
             batch_result = self.upload_batch(parents_for_upload)
             self.expectBatchProcessed(batch_result)
-            self.expectStatusCount(batch_result, n_created=n_parents)
+            self.expect_status_count(batch_result, n_created=n_parents)
             for i, created_id in enumerate(created_ids):
                 assert batch_result.parents[i].id == created_id
 
@@ -1692,7 +1695,7 @@ class Test8ParameterizedBatchSizes(BaseUploadTestCase):
                 ]
             batch_result = self.upload_batch(parent_for_upload)
             self.expectBatchProcessed(batch_result)
-            self.expectStatusCount(batch_result, n_created=1 + n_children)
+            self.expect_status_count(batch_result, n_created=1 + n_children)
 
 
 # Test Scenario 9: Identifiers for Child2 objects
@@ -1721,7 +1724,7 @@ class Test9Child2Identifiers(BaseUploadTestCase):
         # Perform upload and verify result
         batch_result = self.upload_batch(parent_for_upload)
         self.expectBatchProcessed(batch_result)
-        self.expectStatusCount(batch_result, n_created=2)
+        self.expect_status_count(batch_result, n_created=2)
 
     def test_9_2_1_1_existing_identifier_null_child2_sets_id(self) -> None:
         """Test 9.2.1.1: Existing Identifier with NULL child2 ID - should set child2 ID."""
@@ -1767,7 +1770,7 @@ class Test9Child2Identifiers(BaseUploadTestCase):
         # Perform upload and verify result
         batch_result = self.upload_batch(parent_for_upload)
         self.expectBatchProcessed(batch_result)
-        self.expectStatusCount(batch_result, n_created=1, n_skipped=2)
+        self.expect_status_count(batch_result, n_created=1, n_skipped=2)
         assert batch_result.parents[0].children2[0].id == existing_child2_id  # type: ignore[index]
 
     def test_9_2_1_2_1_existing_identifier_same_child2_succeeds(self) -> None:
@@ -1817,7 +1820,7 @@ class Test9Child2Identifiers(BaseUploadTestCase):
         # Perform upload and verify result
         batch_result = self.upload_batch(parent_for_upload)
         self.expectBatchProcessed(batch_result)
-        self.expectStatusCount(batch_result, n_created=1, n_skipped=2)
+        self.expect_status_count(batch_result, n_created=1, n_skipped=2)
 
     def test_9_2_1_2_2_existing_identifier_different_child2_fails(self) -> None:
         """Test 9.2.1.2.2: Existing Identifier with different child2 ID - should fail."""
@@ -1853,7 +1856,7 @@ class Test9Child2Identifiers(BaseUploadTestCase):
         # Perform upload and verify result
         batch_result = self.upload_batch(parent_for_upload)
         self.expectBatchFailed(batch_result)
-        self.expectStatusCount(batch_result, n_failed=3)
+        self.expect_status_count(batch_result, n_failed=3)
 
     def test_9_2_2_new_identifier_new_child2(self) -> None:
         """Test 9.2.2: New Identifier for new child2 - should succeed."""
@@ -1888,7 +1891,7 @@ class Test9Child2Identifiers(BaseUploadTestCase):
         # Perform upload and verify result
         batch_result = self.upload_batch(parent_for_upload)
         self.expectBatchProcessed(batch_result)
-        self.expectStatusCount(batch_result, n_created=3)
+        self.expect_status_count(batch_result, n_created=3)
         assert batch_result.parents[0].children2[0].id == created_child2_id  # type: ignore[index]
         assert (
             batch_result.parents[0].children2[0].identifiers[0].id
@@ -1915,7 +1918,7 @@ class Test9Child2Identifiers(BaseUploadTestCase):
             identifier1,
             self.child2_id,  # type: ignore[arg-type]
         )
-        created_identifier2 = self.get_child2_identifier_from_for_upload(
+        self.get_child2_identifier_from_for_upload(
             identifier2,
             self.child2_id,  # type: ignore[arg-type]
         )
@@ -1956,7 +1959,7 @@ class Test9Child2Identifiers(BaseUploadTestCase):
         # Perform upload and verify result
         batch_result = self.upload_batch(parent_for_upload)
         self.expectBatchProcessed(batch_result)
-        self.expectStatusCount(batch_result, n_created=2, n_skipped=1, n_pending=1)
+        self.expect_status_count(batch_result, n_created=2, n_skipped=1, n_pending=1)
 
     def test_9_2_3_1_multiple_identifiers_some_existing_different_child2(self) -> None:
         """Test 9.2.3.1: Multiple Identifiers, some existing for different child2 - should fail."""
@@ -1994,7 +1997,7 @@ class Test9Child2Identifiers(BaseUploadTestCase):
         # Perform upload and verify result
         batch_result = self.upload_batch(parent_for_upload)
         self.expectBatchFailed(batch_result)
-        self.expectStatusCount(batch_result, n_failed=3, n_pending=1)
+        self.expect_status_count(batch_result, n_failed=3, n_pending=1)
 
     def test_9_2_3_2_multiple_identifiers_all_new_same_issuer(self) -> None:
         """Test 9.2.3.2: Multiple Identifiers all new but same issuer - should fail."""
@@ -2058,7 +2061,7 @@ class Test9Child2Identifiers(BaseUploadTestCase):
         # Perform upload and verify result
         batch_result = self.upload_batch(parent_for_upload)
         self.expectBatchProcessed(batch_result)
-        self.expectStatusCount(batch_result, n_created=4)
+        self.expect_status_count(batch_result, n_created=4)
 
     def test_9_3_1_identifier_issuer_id_not_found(self) -> None:
         """Test 9.3.1: Identifier issuer ID (any except NULL_ID) provided and not found - should fail."""
@@ -2082,7 +2085,7 @@ class Test9Child2Identifiers(BaseUploadTestCase):
         # Perform upload and verify result
         batch_result = self.upload_batch(parent_for_upload)
         self.expectBatchFailed(batch_result)
-        self.expectStatusCount(batch_result, n_failed=3)
+        self.expect_status_count(batch_result, n_failed=3)
 
     def test_9_3_2_identifier_issuer_code_not_found(self) -> None:
         """Test 9.3.2: Identifier issuer code provided and not found - should fail."""
@@ -2106,7 +2109,7 @@ class Test9Child2Identifiers(BaseUploadTestCase):
         # Perform upload and verify result
         batch_result = self.upload_batch(parent_for_upload)
         self.expectBatchFailed(batch_result)
-        self.expectStatusCount(batch_result, n_failed=3)
+        self.expect_status_count(batch_result, n_failed=3)
 
     def test_9_3_3_identifier_issuer_id_and_code_mismatch(self) -> None:
         """Test 9.3.3: Both identifier issuer ID and code provided but do not match - should fail."""
@@ -2131,7 +2134,7 @@ class Test9Child2Identifiers(BaseUploadTestCase):
         # Perform upload and verify result
         batch_result = self.upload_batch(parent_for_upload)
         self.expectBatchFailed(batch_result)
-        self.expectStatusCount(batch_result, n_failed=3)
+        self.expect_status_count(batch_result, n_failed=3)
 
 
 # Combined scenario tests
@@ -2183,7 +2186,7 @@ class TestCombinedScenarios(BaseUploadTestCase):
         # Perform upload and verify result
         batch_result = self.upload_batch(parent_for_upload)
         self.expectBatchProcessed(batch_result)
-        self.expectStatusCount(batch_result, n_created=4)
+        self.expect_status_count(batch_result, n_created=4)
 
     def test_update_existing_parent_with_new_children(self) -> None:
         """Test updating an existing parent with new child objects."""
@@ -2212,7 +2215,7 @@ class TestCombinedScenarios(BaseUploadTestCase):
             parent_for_upload, on_exists=UploadAction.UPDATE
         )
         self.expectBatchProcessed(batch_result)
-        self.expectStatusCount(batch_result, n_updated=1, n_created=1)
+        self.expect_status_count(batch_result, n_updated=1, n_created=1)
 
     def test_complex_reference_resolution(self) -> None:
         """Test complex reference data resolution across multiple children."""
@@ -2261,7 +2264,7 @@ class TestCombinedScenarios(BaseUploadTestCase):
         # Perform upload and verify result
         batch_result = self.upload_batch(parent_for_upload)
         self.expectBatchProcessed(batch_result)
-        self.expectStatusCount(batch_result, n_created=5)
+        self.expect_status_count(batch_result, n_created=5)
 
     def test_child2_with_identifiers_and_parent_relationship(self) -> None:
         """Test Child2 with Identifiers in combination with parent relationships and other children."""
@@ -2313,7 +2316,7 @@ class TestCombinedScenarios(BaseUploadTestCase):
         batch_result = self.upload_batch(parent_for_upload)
         self.expectBatchProcessed(batch_result)
         # Result: 1 parent + 1 child1 + 1 child2 + 1 child2 Identifier
-        self.expectStatusCount(batch_result, n_created=4)
+        self.expect_status_count(batch_result, n_created=4)
 
 
 @pytest.mark.scenario_ids("TC-11-13-01")
@@ -2386,7 +2389,7 @@ class TestUploadEdgeCases(BaseUploadTestCase):
         )
 
         assert success
-        assert self.service.repository.read_fields.call_args.args[1] == None
+        assert self.service.repository.read_fields.call_args.args[1] is None
 
     def test_inconsistent_child_parent_ids_fail(self) -> None:
         """Different non-null parent IDs across children in one parent should fail."""
@@ -2561,6 +2564,7 @@ class TestUploadEdgeCases(BaseUploadTestCase):
         assert not batch_result.parents[0].has_log_code("70eb9e8b")
 
     def test_upload_batch_requires_command_id(self) -> None:
+        """Verify expected behavior for upload batch requires command id."""
         cmd = self.create_command_for_parents(
             self.create_parent_for_upload()
         ).model_copy(update={"id": None})
@@ -2569,6 +2573,8 @@ class TestUploadEdgeCases(BaseUploadTestCase):
             self.batch_uploader.upload_batch(cmd)
 
     def test_prepare_parent_id_without_parent_model_skips_parent_record(self) -> None:
+        """Verify expected behavior for prepare parent id without parent model skips
+        parent record."""
         parent_for_upload = self.create_parent_for_upload().model_copy(
             update={"parent": None}
         )
@@ -2600,6 +2606,8 @@ class TestUploadEdgeCases(BaseUploadTestCase):
         expected_status: EtlStatus,
         error_code: str | None,
     ) -> None:
+        """Verify expected behavior for prepare parent id without assigned id obeys
+        on new action."""
         parent_for_upload = self.create_parent_for_upload()
         parent_result = FixtureParentUploadResult(status=EtlStatus.PENDING)
         cmd = self.create_command_for_parents(parent_for_upload, on_new=action)
@@ -2631,6 +2639,7 @@ class TestUploadEdgeCases(BaseUploadTestCase):
         expected_status: EtlStatus,
         error_code: str,
     ) -> None:
+        """Verify expected behavior for inferred parent obeys error and skip actions."""
         parent_for_upload = self.create_parent_for_upload()
         parent_result = FixtureParentUploadResult(status=EtlStatus.PENDING)
         cmd = self.create_command_for_parents(
@@ -2670,6 +2679,7 @@ class TestUploadEdgeCases(BaseUploadTestCase):
         expected_success: bool,
         expected_status: EtlStatus,
     ) -> None:
+        """Verify expected behavior for existing child action outcomes."""
         child = self.create_child1_for_upload(ref1_id=self.ref1_id)
         cmd = self.create_command_for_parents(
             self.create_parent_for_upload(), on_exists=action
@@ -2703,6 +2713,7 @@ class TestUploadEdgeCases(BaseUploadTestCase):
         expected_success: bool,
         expected_status: EtlStatus,
     ) -> None:
+        """Verify expected behavior for new child action outcomes."""
         child = self.create_child1_for_upload(child_id=child_id, ref1_id=self.ref1_id)
         cmd = self.create_command_for_parents(
             self.create_parent_for_upload(), on_new=action
@@ -2717,6 +2728,8 @@ class TestUploadEdgeCases(BaseUploadTestCase):
         assert result.status == expected_status
 
     def test_existing_child_parent_link_mismatches_payload_and_storage(self) -> None:
+        """Verify expected behavior for existing child parent link mismatches payload
+        and storage."""
         child_id = self.random_ids[0]
         parent_id = self.random_ids[1]
         other_parent_id = self.random_ids[2]
@@ -2751,6 +2764,8 @@ class TestUploadEdgeCases(BaseUploadTestCase):
         assert child_result.has_log_code("cfc3da21")
 
     def test_prepare_child_for_creation_fails_without_resolved_parent_id(self) -> None:
+        """Verify expected behavior for prepare child for creation fails without
+        resolved parent id."""
         parent_for_upload = self.create_parent_for_upload()
         parent_result = FixtureParentUploadResult(status=EtlStatus.SKIPPED)
         child = self.create_child1_for_upload(ref1_id=self.ref1_id)
@@ -2772,9 +2787,11 @@ class TestUploadEdgeCases(BaseUploadTestCase):
 
         assert child_result.status == EtlStatus.FAILED
         assert child_result.has_log_code("f701df83")
-        assert create_pairs == []
+        assert not create_pairs
 
     def test_prepare_child_for_creation_accepts_persisted_child_instance(self) -> None:
+        """Verify expected behavior for prepare child for creation accepts persisted
+        child instance."""
         parent_for_upload = self.create_parent_for_upload(parent_id=self.parent_id)
         parent_result = FixtureParentUploadResult(status=EtlStatus.PENDING)
         child = Child1(
@@ -2803,6 +2820,8 @@ class TestUploadEdgeCases(BaseUploadTestCase):
         assert original_children == [child]
 
     def test_prepare_child_for_update_fails_without_resolved_parent_id(self) -> None:
+        """Verify expected behavior for prepare child for update fails without
+        resolved parent id."""
         parent_for_upload = self.create_parent_for_upload()
         parent_result = FixtureParentUploadResult(status=EtlStatus.SKIPPED)
         child = self.create_child1_for_upload(
@@ -2824,9 +2843,11 @@ class TestUploadEdgeCases(BaseUploadTestCase):
 
         assert child_result.status == EtlStatus.FAILED
         assert child_result.has_log_code("1417de99")
-        assert update_pairs == []
+        assert not update_pairs
 
     def test_create_child_identifiers_skips_child_without_resolved_id(self) -> None:
+        """Verify expected behavior for create child identifiers skips child without
+        resolved id."""
         child = self.create_child2_for_upload(
             ref2_id=self.ref2_id,
             identifiers=[
@@ -2847,6 +2868,7 @@ class TestUploadEdgeCases(BaseUploadTestCase):
         self.service.app.handle.assert_not_called()
 
     def test_provided_link_id_with_unknown_code_fails(self) -> None:
+        """Verify expected behavior for provided link id with unknown code fails."""
         child = self.create_child1_for_upload(
             ref1_id=self.ref1_id, ref1_code="unknown-code"
         )
@@ -2870,6 +2892,8 @@ class TestUploadEdgeCases(BaseUploadTestCase):
         assert child_result.has_log_code("95558de7")
 
     def test_empty_object_create_and_update_batches_are_successful_noops(self) -> None:
+        """Verify expected behavior for empty object create and update batches are
+        successful noops."""
         assert self.batch_uploader.create_objects(self.uow, self.user.id, Parent, [])
         assert self.batch_uploader.update_objects(self.uow, self.user.id, Parent, [])
         self.service.repository.crud.assert_not_called()
@@ -2877,6 +2901,8 @@ class TestUploadEdgeCases(BaseUploadTestCase):
     def test_parent_identifier_verification_only_copies_id_when_parent_is_present(
         self,
     ) -> None:
+        """Verify expected behavior for parent identifier verification only copies id
+        when parent is present."""
         parent_for_upload = self.create_parent_for_upload(
             parent_id=self.parent_id
         ).model_copy(update={"parent": None})
@@ -2888,6 +2914,8 @@ class TestUploadEdgeCases(BaseUploadTestCase):
         )
 
     def test_parent_identifier_verification_copies_resolved_id_to_parent(self) -> None:
+        """Verify expected behavior for parent identifier verification copies
+        resolved id to parent."""
         parent_for_upload = self.create_parent_for_upload(parent_id=self.parent_id)
         cmd = self.create_command_for_parents(parent_for_upload)
         batch_result = self.batch_uploader.init_batch_upload_result(cmd)
@@ -2899,6 +2927,8 @@ class TestUploadEdgeCases(BaseUploadTestCase):
         assert parent_for_upload.parent.parent_id == self.parent_id
 
     def test_failed_parent_is_skipped_when_preparing_parent_ids(self) -> None:
+        """Verify expected behavior for failed parent is skipped when preparing
+        parent ids."""
         parent_for_upload = self.create_parent_for_upload(parent_id=self.parent_id)
         cmd = self.create_command_for_parents(parent_for_upload)
         batch_result = self.batch_uploader.init_batch_upload_result(cmd)
@@ -2913,6 +2943,8 @@ class TestUploadEdgeCases(BaseUploadTestCase):
         assert success
 
     def test_duplicate_parent_detection_ignores_missing_ids(self) -> None:
+        """Verify expected behavior for duplicate parent detection ignores missing
+        ids."""
         parents = [
             self.create_parent_for_upload(),
             self.create_parent_for_upload(parent_id=self.parent_id),
@@ -2929,6 +2961,8 @@ class TestUploadEdgeCases(BaseUploadTestCase):
         )
 
     def test_update_parents_skips_upload_without_parent_model(self) -> None:
+        """Verify expected behavior for update parents skips upload without parent
+        model."""
         parent_for_upload = self.create_parent_for_upload(
             parent_id=self.parent_id
         ).model_copy(update={"parent": None})
@@ -2939,6 +2973,7 @@ class TestUploadEdgeCases(BaseUploadTestCase):
         self.service.repository.crud.assert_not_called()
 
     def test_child_preparation_ignores_ineligible_results(self) -> None:
+        """Verify expected behavior for child preparation ignores ineligible results."""
         parent_for_upload = self.create_parent_for_upload(parent_id=self.parent_id)
         parent_result = FixtureParentUploadResult(status=EtlStatus.PENDING)
         child = self.create_child1_for_upload(ref1_id=self.ref1_id)
@@ -2967,12 +3002,14 @@ class TestUploadEdgeCases(BaseUploadTestCase):
             [],
         )
 
-        assert create_pairs == []
-        assert create_originals == []
+        assert not create_pairs
+        assert not create_originals
 
     def test_child_preparation_skips_non_pending_and_passes_through_models(
         self,
     ) -> None:
+        """Verify expected behavior for child preparation skips non pending and
+        passes through models."""
         parent_for_upload = self.create_parent_for_upload(parent_id=self.parent_id)
         parent_result = FixtureParentUploadResult(status=EtlStatus.PENDING)
         child_for_upload = self.create_child1_for_upload(ref1_id=self.ref1_id)
@@ -3020,14 +3057,16 @@ class TestUploadEdgeCases(BaseUploadTestCase):
             update_pairs,
         )
 
-        assert create_pairs == []
-        assert create_originals == []
+        assert not create_pairs
+        assert not create_originals
         assert update_pairs[0][0] is persisted_child
         assert persisted_child.parent_id == self.parent_id
 
     def test_update_objects_does_not_treat_id_as_a_mutable_field(
         self, monkeypatch: pytest.MonkeyPatch
     ) -> None:
+        """Verify expected behavior for update objects does not treat id as a mutable
+        field."""
         monkeypatch.setitem(
             self.batch_uploader.stored_model_field_props[Parent],
             "parent_id",
@@ -3047,6 +3086,8 @@ class TestUploadEdgeCases(BaseUploadTestCase):
         assert self.service.repository.crud.call_count == 1
 
     def test_default_reference_data_verification_is_a_noop(self) -> None:
+        """Verify expected behavior for default reference data verification is a
+        noop."""
         cmd = self.create_command_for_parents(self.create_parent_for_upload())
         batch_result = ParentBatchUploadResult(batch_id=cmd.id, parents=[])
         default_uploader = BatchUploader(UploadParentsCommand, {}, self.service)
@@ -3056,6 +3097,8 @@ class TestUploadEdgeCases(BaseUploadTestCase):
     def test_create_objects_marks_only_duplicate_ids_after_repository_error(
         self,
     ) -> None:
+        """Verify expected behavior for create objects marks only duplicate ids after
+        repository error."""
         duplicate_id = self.random_ids[0]
         other_id = self.random_ids[1]
         duplicate_result = UploadResult(status=EtlStatus.PENDING)
@@ -3080,6 +3123,8 @@ class TestUploadEdgeCases(BaseUploadTestCase):
         assert other_result.status == EtlStatus.PENDING
 
     def test_create_objects_handles_duplicate_error_without_ids(self) -> None:
+        """Verify expected behavior for create objects handles duplicate error
+        without ids."""
         result = UploadResult(status=EtlStatus.PENDING)
         self.service.repository.crud.side_effect = DuplicateIdsError(
             "duplicate", "duplicate IDs"
@@ -3096,6 +3141,8 @@ class TestUploadEdgeCases(BaseUploadTestCase):
         assert result.status == EtlStatus.PENDING
 
     def test_update_objects_rejects_null_id_without_repository_read(self) -> None:
+        """Verify expected behavior for update objects rejects null id without
+        repository read."""
         parent = Parent(parent_id=NULL_ID)
         result = UploadResult(status=EtlStatus.PENDING)
 
@@ -3111,6 +3158,8 @@ class TestUploadEdgeCases(BaseUploadTestCase):
     def test_objects_exist_preserves_null_positions_and_skips_all_null_ids(
         self,
     ) -> None:
+        """Verify expected behavior for objects exist preserves null positions and
+        skips all null ids."""
         all_null = self.batch_uploader.objects_exist(
             self.uow, self.user.id, Parent, [None, NULL_ID]
         )
@@ -3126,6 +3175,8 @@ class TestUploadEdgeCases(BaseUploadTestCase):
     def test_obj_id_field_name_resolves_parent_child_wrappers_and_unknowns(
         self,
     ) -> None:
+        """Verify expected behavior for obj id field name resolves parent child
+        wrappers and unknowns."""
         parent_for_upload = self.create_parent_for_upload()
         child_for_upload = self.create_child1_for_upload(ref1_id=self.ref1_id)
 
@@ -3166,6 +3217,8 @@ class TestUploadEdgeCases(BaseUploadTestCase):
         expected: dict[str, str | None],
         expected_updated: bool,
     ) -> None:
+        """Verify expected behavior for update sub field dict noop and existing key
+        removal."""
         is_updated = self.batch_uploader.update_sub_field_dict(content, updates)
 
         assert content == expected
@@ -3193,6 +3246,8 @@ class TestUploadEdgeCases(BaseUploadTestCase):
     ids=["existing-parent-skipped", "new-parent-created"],
 )
 class TestChildInferredParentVerification(BaseUploadTestCase):
+    """Group tests for child inferred parent verification."""
+
     def test_parent_resolved_by_child_is_not_verified_twice(
         self,
         parent_exists: bool,
@@ -3201,6 +3256,8 @@ class TestChildInferredParentVerification(BaseUploadTestCase):
         expected_status: EtlStatus,
         info_code: str,
     ) -> None:
+        """Verify expected behavior for parent resolved by child is not verified
+        twice."""
         parent_for_upload = self.create_parent_for_upload(
             children1=[
                 self.create_child1_for_upload(
@@ -3254,8 +3311,6 @@ class TestDuplicateIds(BaseUploadTestCase):
         children1: list[Child1ForUpload] | None = None,
     ) -> ParentForUpload:
         """Construct a ParentForUpload bypassing Pydantic validators."""
-        from test.commondb.unit.upload.model import Parent
-
         return ParentForUpload.model_construct(
             id=parent_id,
             identifiers=None,
@@ -3605,7 +3660,7 @@ class TestOneBadItemFailsOnItsOwn(BaseUploadTestCase):
 
         batch_result = self.upload_batch(self._cmd(parents))
 
-        assert self.crud.created == {}
+        assert not self.crud.created
         self.expectBatchFailed(batch_result)
         self.expectHasLogCode(batch_result, "02095f22")
 
@@ -3615,13 +3670,13 @@ class TestOneBadItemFailsOnItsOwn(BaseUploadTestCase):
 
         batch_result = self.upload_batch(self._cmd(self._good_bad_good_parents()))
 
-        assert self.crud.created == {}
+        assert not self.crud.created
         self.expectBatchFailed(batch_result)
         self.expectHasLogCode(batch_result, "02095f22")
 
     def _verify_batch_with_batch_level_error(
         self,
-        cmd: command.UploadBatchCommandMixin,
+        cmd: command_module.UploadBatchCommandMixin,
         batch_result: BaseBatchUploadResult,
         uow: BaseUnitOfWork,
     ) -> bool:
@@ -3637,7 +3692,7 @@ class TestOneBadItemFailsOnItsOwn(BaseUploadTestCase):
 
         batch_result = self.upload_batch(self._cmd(self._good_bad_good_parents()))
 
-        assert self.crud.created == {}
+        assert not self.crud.created
         assert batch_result.parents[1].status == EtlStatus.FAILED
         self.expectBatchFailed(batch_result)
         self.expectHasLogCode(batch_result, "02095f22")
@@ -3680,7 +3735,7 @@ class TestOneBadItemFailsOnItsOwn(BaseUploadTestCase):
 
         batch_result = self.upload_batch(cmd)
 
-        assert self.crud.created == {}
+        assert not self.crud.created
         self.expectBatchFailed(batch_result)
         self.expectHasLogCode(batch_result, "02095f22")
         assert not batch_result.has_log_code("c0f70912")
@@ -3691,7 +3746,7 @@ class TestOneBadItemFailsOnItsOwn(BaseUploadTestCase):
             self._cmd(self._good_bad_good_parents(), verify_only=True)
         )
 
-        assert self.crud.created == {}
+        assert not self.crud.created
         assert [x.status for x in batch_result.parents] == [
             EtlStatus.SKIPPED,
             EtlStatus.FAILED,
@@ -3705,6 +3760,7 @@ class TestChildOrderCreateOrdering(BaseUploadTestCase):
     """Children linked by foreign keys are created in dependency order."""
 
     def test_children_are_created_in_child_order(self) -> None:
+        """Verify expected behavior for children are created in child order."""
         existing_ref1 = self.create_ref1(self.ref1_id, "test_ref1_code")
         existing_ref2 = self.create_ref2(self.ref2_id, "test_ref2_code")
         child1_for_upload = self.create_child1_for_upload(ref1_code=existing_ref1.code)
@@ -3762,6 +3818,7 @@ class TestUnchangeableFieldsInVerification(BaseUploadTestCase):
         return self.upload_batch(cmd)
 
     def test_other_parent_is_stored_when_flag_is_false(self) -> None:
+        """Verify expected behavior for other parent is stored when flag is false."""
         bad, good, existing_bad, existing_good = self._bad_and_good_parent()
         self.service.repository.crud.side_effect = [
             [True, True],  # Parents exist
@@ -3779,6 +3836,7 @@ class TestUnchangeableFieldsInVerification(BaseUploadTestCase):
         self.uow.rollback.assert_not_called()
 
     def test_nothing_is_stored_with_default_flag(self) -> None:
+        """Verify expected behavior for nothing is stored with default flag."""
         bad, good, existing_bad, existing_good = self._bad_and_good_parent()
         self.service.repository.crud.side_effect = [
             [True, True],
@@ -3793,6 +3851,7 @@ class TestUnchangeableFieldsInVerification(BaseUploadTestCase):
         assert self.service.repository.crud.call_count == 2  # No UPDATE_SOME
 
     def test_verify_only_reports_the_error(self) -> None:
+        """Verify expected behavior for verify only reports the error."""
         bad, good, existing_bad, existing_good = self._bad_and_good_parent()
         self.service.repository.crud.side_effect = [
             [True, True],
@@ -3821,6 +3880,8 @@ class TestUnchangeableFieldsInVerification(BaseUploadTestCase):
         self.service.repository.crud.assert_not_called()
 
     def test_child_changing_immutable_field_fails_its_parent(self) -> None:
+        """Verify expected behavior for child changing immutable field fails its
+        parent."""
         child_id = self.random_ids[2]
         child = self.create_child1_for_upload(
             child_id=child_id,
@@ -3882,6 +3943,7 @@ class TestPendingLinkObjs(BaseUploadTestCase):
         )
 
     def test_pending_obj_resolves_by_id(self) -> None:
+        """Verify expected behavior for pending obj resolves by id."""
         stored = self.create_ref1(self.ref1_id, "stored_code")
         pending = self.create_ref1(self.ref2_id, "pending_code")
         self.batch_uploader.pending_link_objs = {Ref1: [pending]}
@@ -3893,6 +3955,7 @@ class TestPendingLinkObjs(BaseUploadTestCase):
         assert code_id_map == {"stored_code": stored.id, "pending_code": pending.id}
 
     def test_pending_obj_resolves_by_code(self) -> None:
+        """Verify expected behavior for pending obj resolves by code."""
         pending = self.create_ref1(self.ref2_id, "pending_code")
         self.batch_uploader.pending_link_objs = {Ref1: [pending]}
         self.service.repository.read_fields.return_value = []
@@ -3903,6 +3966,7 @@ class TestPendingLinkObjs(BaseUploadTestCase):
         assert code_id_map == {"pending_code": pending.id}
 
     def test_pending_obj_resolves_without_same_service(self) -> None:
+        """Verify expected behavior for pending obj resolves without same service."""
         pending = self.create_ref1(self.ref2_id, "pending_code")
         self.batch_uploader.pending_link_objs = {Ref1: [pending]}
         self.service.app = Mock()
@@ -3916,6 +3980,7 @@ class TestPendingLinkObjs(BaseUploadTestCase):
         assert code_id_map == {"pending_code": pending.id}
 
     def test_pending_obj_not_asked_for_is_left_out(self) -> None:
+        """Verify expected behavior for pending obj not asked for is left out."""
         pending = self.create_ref1(self.ref2_id, "pending_code")
         self.batch_uploader.pending_link_objs = {Ref1: [pending]}
         self.service.repository.read_fields.return_value = []
@@ -3923,6 +3988,7 @@ class TestPendingLinkObjs(BaseUploadTestCase):
         assert self._get_maps({self.ref1_id}, {"other_code"}) == ({}, {})
 
     def test_pending_obj_of_other_model_is_left_out(self) -> None:
+        """Verify expected behavior for pending obj of other model is left out."""
         pending = self.create_ref1(self.ref2_id, "pending_code")
         self.batch_uploader.pending_link_objs = {Ref2: [pending]}
         self.service.repository.read_fields.return_value = []
@@ -3930,6 +3996,7 @@ class TestPendingLinkObjs(BaseUploadTestCase):
         assert self._get_maps({self.ref2_id}, {"pending_code"}) == ({}, {})
 
     def test_without_pending_objs_only_stored_resolve(self) -> None:
+        """Verify expected behavior for without pending objs only stored resolve."""
         stored = self.create_ref1(self.ref1_id, "stored_code")
         self.service.repository.read_fields.return_value = [(stored.id, stored.code)]
 
@@ -3939,6 +4006,7 @@ class TestPendingLinkObjs(BaseUploadTestCase):
         )
 
     def test_no_lookup_without_ids_and_codes(self) -> None:
+        """Verify expected behavior for no lookup without ids and codes."""
         self.batch_uploader.pending_link_objs = {
             Ref1: [self.create_ref1(self.ref2_id, "pending_code")]
         }
@@ -3947,6 +4015,7 @@ class TestPendingLinkObjs(BaseUploadTestCase):
         self.service.repository.read_fields.assert_not_called()
 
     def test_upload_batch_starts_without_pending_objs(self) -> None:
+        """Verify expected behavior for upload batch starts without pending objs."""
         pending = self.create_ref1(self.ref2_id, "pending_code")
         self.batch_uploader.pending_link_objs = {Ref1: [pending]}
         child1_for_upload = self.create_child1_for_upload(

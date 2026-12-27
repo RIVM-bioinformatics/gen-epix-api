@@ -478,13 +478,13 @@ def _crud_case_set_member_with_abac(
     return self.crud(cmd)  # type: ignore[return-value]
 
 
-def _check_bounded_field_filter(filter: Filter) -> bool:
+def _check_bounded_field_filter(query_filter: Filter) -> bool:
     uuid_filters = (UuidSetFilter, EqualsUuidFilter)
-    if not isinstance(filter, uuid_filters):
+    if not isinstance(query_filter, uuid_filters):
         return False
     return not (
-        filter.invert
-        or filter.key not in _ALLOWED_CASE_SET_MEMBER_FILTER_KEYS_WITH_ABAC
+        query_filter.invert
+        or query_filter.key not in _ALLOWED_CASE_SET_MEMBER_FILTER_KEYS_WITH_ABAC
     )
 
 

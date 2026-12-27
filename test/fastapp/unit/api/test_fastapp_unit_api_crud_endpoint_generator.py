@@ -33,7 +33,8 @@ from gen_epix.fastapp.model import CrudCommand, Model, Permission, User
 from gen_epix.filter import CompositeFilter
 from gen_epix.filter.enum import LogicalOperator
 from gen_epix.filter.equals_number import EqualsNumberFilter
-from test.util.mock_compat import MagicMock
+
+from ....util.mock_compat import MagicMock
 
 # Test models
 
@@ -98,8 +99,8 @@ class ItemCrudCommand(CrudCommand):
 # Fixtures
 
 
-@pytest.fixture
-def test_domain() -> Domain:
+@pytest.fixture(name="test_domain")
+def create_test_domain() -> Domain:
     """Create a test domain."""
     domain = Domain(name="test_domain")
     domain.register_entity(
@@ -110,27 +111,27 @@ def test_domain() -> Domain:
     return domain
 
 
-@pytest.fixture
-def test_app(test_domain: Domain) -> App:
+@pytest.fixture(name="test_app")
+def create_test_app(test_domain: Domain) -> App:
     """Create a test App instance."""
     app: App = App(name="test_app", domain=test_domain)
     return app
 
 
-@pytest.fixture
-def fastapi_app() -> FastAPI:
+@pytest.fixture(name="fastapi_app")
+def create_fastapi_app() -> FastAPI:
     """Create a FastAPI app for testing."""
     return FastAPI()
 
 
-@pytest.fixture
-def test_user() -> User:
+@pytest.fixture(name="test_user")
+def create_test_user() -> User:
     """Return a valid command user for direct endpoint calls."""
     return User(id="test-user")
 
 
-@pytest.fixture
-def route_factory(test_app: App):
+@pytest.fixture(name="route_factory")
+def create_route_factory(test_app: App):
     """Build CRUD endpoint sets with the common item configuration."""
 
     def create_route(**overrides: Any) -> CrudEndpointSet:
@@ -433,7 +434,7 @@ class TestConvertIdsStringToList:
         id_str = "1,2,3"
         ids, invalid = CrudEndpointGenerator.convert_ids_string_to_list(int, id_str)
         assert ids == [1, 2, 3]
-        assert invalid == []
+        assert not invalid
 
     def test_parses_json_encoded_ids(self) -> None:
         """Verify parsing of JSON-encoded IDs."""
@@ -441,7 +442,7 @@ class TestConvertIdsStringToList:
         id_str = json.dumps(id_list)
         ids, invalid = CrudEndpointGenerator.convert_ids_string_to_list(int, id_str)
         assert ids == [1, 2, 3]
-        assert invalid == []
+        assert not invalid
 
     def test_handles_invalid_comma_separated(self) -> None:
         """Verify handling of invalid IDs in comma-separated format."""
@@ -468,7 +469,7 @@ class TestConvertIdsStringToList:
         id_str = f"{uuid1},{uuid2}"
         ids, invalid = CrudEndpointGenerator.convert_ids_string_to_list(UUID, id_str)
         assert ids == [uuid1, uuid2]
-        assert invalid == []
+        assert not invalid
 
     def test_handles_empty_string_as_comma_separated(self) -> None:
         """Verify handling of empty ID string."""
@@ -487,39 +488,33 @@ class TestConvertIdsStringToList:
         assert id_str in invalid
 
 
-class TestModelConversion:
-    """Tests for model class conversion in generated endpoints."""
+def test_converts_when_read_model_differs(fastapi_app: FastAPI, test_app: App) -> None:
+    """Verify model conversion when read_api_model_class differs."""
 
-    def test_converts_when_read_model_differs(
-        self, fastapi_app: FastAPI, test_app: App
-    ) -> None:
-        """Verify model conversion when read_api_model_class differs."""
+    class DifferentResponseModel(BaseModel):
+        """Different response model."""
 
-        class DifferentResponseModel(BaseModel):
-            """Different response model."""
+        id: UUID
+        name: str
 
-            id: UUID
-            name: str
+    endpoint_set = CrudEndpointSet(
+        model_class=ItemModel,
+        read_api_model_class=DifferentResponseModel,
+        endpoint_basename="/items",
+        crud_command_class=ItemCrudCommand,
+        endpoint_types={CrudEndpointType.GET_ALL},
+        app=test_app,
+        id_class=UUID,
+        user_dependency=mock_user_dependency,
+    )
 
-        endpoint_set = CrudEndpointSet(
-            model_class=ItemModel,
-            read_api_model_class=DifferentResponseModel,
-            endpoint_basename="/items",
-            crud_command_class=ItemCrudCommand,
-            endpoint_types={CrudEndpointType.GET_ALL},
-            app=test_app,
-            id_class=UUID,
-            user_dependency=mock_user_dependency,
-        )
-
-        # Should handle the different model class without error
-        initial_routes = len(fastapi_app.routes)
-        CrudEndpointGenerator.generate_get_all(
-            fastapi_app,
-            endpoint_set,
-            mock_exception_handler,
-        )
-        assert len(fastapi_app.routes) > initial_routes
+    initial_routes = len(fastapi_app.routes)
+    CrudEndpointGenerator.generate_get_all(
+        fastapi_app,
+        endpoint_set,
+        mock_exception_handler,
+    )
+    assert len(fastapi_app.routes) > initial_routes
 
 
 class TestDefaultRouteSuffixes:
@@ -654,7 +649,7 @@ class TestCrudEndpointTypeOrder:
             last_batch_idx = max(order.index(t) for t in batch_types)
             first_single_idx = min(order.index(t) for t in single_types)
             # The ordering prevents conflicts
-            assert len(batch_types) >= 0 and len(single_types) >= 0
+            assert last_batch_idx < first_single_idx
 
 
 class TestExceptionHandlingInEndpoints:
@@ -664,11 +659,13 @@ class TestExceptionHandlingInEndpoints:
         self, fastapi_app: FastAPI, test_app: App
     ) -> None:
         """Verify GET_ALL handles ValueError during command creation."""
-        from unittest.mock import MagicMock, patch
 
         # Create a CrudCommand that raises ValueError on instantiation
         class FailingCrudCommand(ItemCrudCommand):
+            """Command double that fails during construction."""
+
             def __init__(self, **kwargs: Any) -> None:
+                super().__init__(**kwargs)
                 raise ValueError("Command creation failed")
 
         endpoint_set = CrudEndpointSet(
@@ -695,12 +692,8 @@ class TestExceptionHandlingInEndpoints:
         # Verify route was added
         assert len(fastapi_app.routes) > 0
 
-    def test_post_one_handles_app_handle_error(
-        self, fastapi_app: FastAPI, test_app: App
-    ) -> None:
+    def test_post_one_handles_app_handle_error(self, fastapi_app: FastAPI) -> None:
         """Verify POST_ONE handles exceptions from app.handle()."""
-        from unittest.mock import MagicMock
-
         # Create mock app that raises exception
         mock_app = MagicMock(spec=App)
         mock_app.handle.side_effect = RuntimeError("Database error")
@@ -814,10 +807,6 @@ class TestEndpointNameGeneration:
         # Should have added a route
         assert len(fastapi_app.routes) > initial_count
 
-
-class TestPostQueryEndpoint:
-    """Tests for POST_QUERY endpoint generation."""
-
     def test_generate_post_query_with_query_suffix(
         self, fastapi_app: FastAPI, test_app: App
     ) -> None:
@@ -854,6 +843,7 @@ class TestGeneratedEndpointExecution:
         route_factory: Any,
         test_user: User,
     ) -> None:
+        """Dispatch pagination and convert returned models to API models."""
         item_id = UUID("00000000-0000-0000-0000-000000000001")
         app = MagicMock(spec=App)
         app.handle.return_value = [ItemModel(id=item_id, name="one")]
@@ -876,10 +866,14 @@ class TestGeneratedEndpointExecution:
         fastapi_app: FastAPI,
         route_factory: Any,
     ) -> None:
+        """Forward command validation errors and return no result."""
         errors: list[tuple[Any, ...]] = []
 
         class InvalidCommand(ItemCrudCommand):
+            """Command double that rejects its constructor arguments."""
+
             def __init__(self, **kwargs: Any) -> None:
+                super().__init__(**kwargs)
                 raise ValueError("invalid pagination")
 
         route = route_factory(crud_command_class=InvalidCommand)
@@ -900,6 +894,7 @@ class TestGeneratedEndpointExecution:
         route_factory: Any,
         test_user: User,
     ) -> None:
+        """Convert batch IDs and returned models during dispatch."""
         item_id = UUID("00000000-0000-0000-0000-000000000002")
         app = MagicMock(spec=App)
         app.handle.return_value = [ItemModel(id=item_id, name="two")]
@@ -922,6 +917,7 @@ class TestGeneratedEndpointExecution:
         fastapi_app: FastAPI,
         route_factory: Any,
     ) -> None:
+        """Forward malformed batch IDs without calling the app."""
         app = MagicMock(spec=App)
         errors: list[tuple[Any, ...]] = []
         route = route_factory(app=app)
@@ -944,6 +940,7 @@ class TestGeneratedEndpointExecution:
         route_factory: Any,
         test_user: User,
     ) -> None:
+        """Return the app's result for a batch existence check."""
         item_id = UUID("00000000-0000-0000-0000-000000000003")
         app = MagicMock(spec=App)
         app.handle.return_value = [True]
@@ -962,6 +959,7 @@ class TestGeneratedEndpointExecution:
         route_factory: Any,
         test_user: User,
     ) -> None:
+        """Validate query filters and convert the returned models."""
         item_id = UUID("00000000-0000-0000-0000-000000000004")
         query_filter = EqualsNumberFilter(key="id", value=1)
         app = MagicMock(spec=App)
@@ -984,6 +982,7 @@ class TestGeneratedEndpointExecution:
         fastapi_app: FastAPI,
         route_factory: Any,
     ) -> None:
+        """Reject nested composite filters before dispatch."""
         nested_filter = CompositeFilter(
             operator=LogicalOperator.AND,
             filters=[
@@ -1014,6 +1013,7 @@ class TestGeneratedEndpointExecution:
         fastapi_app: FastAPI,
         route_factory: Any,
     ) -> None:
+        """Allow custom filter handling and return IDs from query routes."""
         item_id = UUID("00000000-0000-0000-0000-000000000005")
         app = MagicMock(spec=App)
         app.handle.return_value = [item_id]
@@ -1037,6 +1037,7 @@ class TestGeneratedEndpointExecution:
         route_factory: Any,
         test_user: User,
     ) -> None:
+        """Dispatch single-item reads and existence checks with the given ID."""
         item_id = UUID("00000000-0000-0000-0000-000000000006")
         app = MagicMock(spec=App)
         app.handle.return_value = ItemModel(id=item_id, name="six")
@@ -1066,6 +1067,7 @@ class TestGeneratedEndpointExecution:
         route_factory: Any,
         test_user: User,
     ) -> None:
+        """Convert single and batch write models before dispatch."""
         item_id = UUID("00000000-0000-0000-0000-000000000007")
         write_obj = ItemCreateRequest(id=item_id, name="seven")
         app = MagicMock(spec=App)
@@ -1100,6 +1102,7 @@ class TestGeneratedEndpointExecution:
         route_factory: Any,
         test_user: User,
     ) -> None:
+        """Reject mismatched update IDs and convert valid update models."""
         item_id = UUID("00000000-0000-0000-0000-000000000008")
         app = MagicMock(spec=App)
         app.handle.return_value = ItemModel(id=item_id, name="updated")
@@ -1130,6 +1133,7 @@ class TestGeneratedEndpointExecution:
         route_factory: Any,
         test_user: User,
     ) -> None:
+        """Dispatch batch updates and convert returned models."""
         item_id = UUID("00000000-0000-0000-0000-000000000009")
         app = MagicMock(spec=App)
         app.handle.return_value = [ItemModel(id=item_id, name="updated")]
@@ -1152,6 +1156,7 @@ class TestGeneratedEndpointExecution:
         route_factory: Any,
         test_user: User,
     ) -> None:
+        """Dispatch delete operations without pagination arguments."""
         item_id = UUID("00000000-0000-0000-0000-000000000010")
         app = MagicMock(spec=App)
         app.handle.return_value = [item_id]
@@ -1179,6 +1184,7 @@ class TestGeneratedEndpointExecution:
         fastapi_app: FastAPI,
         route_factory: Any,
     ) -> None:
+        """Dispatch valid batch IDs and forward malformed IDs."""
         item_id = UUID("00000000-0000-0000-0000-000000000011")
         app = MagicMock(spec=App)
         app.handle.return_value = [item_id]
@@ -1205,6 +1211,7 @@ class TestGeneratedEndpointExecution:
         fastapi_app: FastAPI,
         route_factory: Any,
     ) -> None:
+        """Forward application exceptions to the configured error handler."""
         app = MagicMock(spec=App)
         app.handle.side_effect = RuntimeError("storage failure")
         errors: list[tuple[Any, ...]] = []
@@ -1262,6 +1269,7 @@ class TestGeneratedEndpointExecution:
         route_factory: Any,
         test_user: User,
     ) -> None:
+        """Forward application failures for every generated handler."""
         item_id = UUID("00000000-0000-0000-0000-000000000013")
         app = MagicMock(spec=App)
         app.handle.side_effect = RuntimeError("storage failure")
@@ -1302,6 +1310,7 @@ class TestGeneratedEndpointExecution:
         fastapi_app: FastAPI,
         route_factory: Any,
     ) -> None:
+        """Forward malformed existence-check IDs without calling the app."""
         app = MagicMock(spec=App)
         errors: list[tuple[Any, ...]] = []
         endpoint = _register_endpoint(
@@ -1324,6 +1333,7 @@ class TestCrudEndpointGeneratorHelpers:
     def test_default_filter_validator_allows_flat_and_rejects_nested_filters(
         self,
     ) -> None:
+        """Accept flat filters and reject nested composite filters."""
         flat_filter = CompositeFilter(
             operator=LogicalOperator.AND,
             filters=[
@@ -1347,6 +1357,7 @@ class TestCrudEndpointGeneratorHelpers:
         assert not _default_validate_query_filter(nested_filter)
 
     def test_permission_types_map_to_supported_crud_operations(self) -> None:
+        """Map supported permissions to CRUD operations and reject EXECUTE."""
         permissions = {
             Permission(command_name="ItemCrud", permission_type=permission_type)
             for permission_type in (
@@ -1383,6 +1394,7 @@ class TestCrudEndpointGeneratorHelpers:
             )
 
     def test_operation_mapping_adds_query_routes_only_when_requested(self) -> None:
+        """Add query endpoint types only when requested."""
         operations = {CrudOperation.READ_ALL, CrudOperation.DELETE_ONE}
 
         with_query_routes = (
@@ -1451,6 +1463,7 @@ class TestCrudEndpointGeneratorHelpers:
         endpoint_type: CrudEndpointType,
         expected_keys: set[str],
     ) -> None:
+        """Return only the extra configuration required by each endpoint."""
         kwargs = CrudEndpointGenerator._get_endpoint_extra_args(
             endpoint_type,
             "/bulk",
@@ -1484,6 +1497,7 @@ class TestCrudEndpointGeneratorHelpers:
         self,
         test_app: App,
     ) -> None:
+        """Build endpoint types using permissions and explicit exclusions."""
         route = CrudEndpointGenerator.get_crud_endpoint_set_for_entity(
             ItemModel.ENTITY,
             test_app,
@@ -1515,12 +1529,13 @@ class TestCrudEndpointGeneratorHelpers:
         self,
         test_app: App,
     ) -> None:
+        """Filter domain routes by service type and permission exclusions."""
         test_app.domain.register_service_type("test_service")
         service_routes = CrudEndpointGenerator.create_crud_endpoint_set_for_domain(
             test_app,
             service_type={"test_service"},
         )
-        assert service_routes == []
+        assert not service_routes
 
         routes_with_exclusions = (
             CrudEndpointGenerator.create_crud_endpoint_set_for_domain(
@@ -1532,12 +1547,9 @@ class TestCrudEndpointGeneratorHelpers:
         assert CrudEndpointType.GET_ALL not in routes_with_exclusions[0].endpoint_types
         assert CrudEndpointType.POST_ONE in routes_with_exclusions[0].endpoint_types
 
-        assert (
-            CrudEndpointGenerator.create_crud_endpoint_set_for_domain(
-                test_app,
-                service_type=set(),
-            )
-            == []
+        assert not CrudEndpointGenerator.create_crud_endpoint_set_for_domain(
+            test_app,
+            service_type=set(),
         )
 
     def test_domain_endpoint_sets_skip_nonpersistable_entities(
@@ -1545,6 +1557,8 @@ class TestCrudEndpointGeneratorHelpers:
         test_domain: Domain,
         test_app: App,
     ) -> None:
+        """Exclude non-persistable entities from generated endpoint sets."""
+
         class TransientModel(Model):
             """Test model for a non-persistable entity."""
 
@@ -1564,6 +1578,7 @@ class TestCrudEndpointGeneratorHelpers:
         assert routes[0].endpoint_basename == "items"
 
     def test_invalid_service_type_raises_domain_exception(self, test_app: App) -> None:
+        """Reject service types that are not registered in the domain."""
         with pytest.raises(fastapp_exc.DomainException, match="Invalid service type"):
             CrudEndpointGenerator.create_crud_endpoint_set_for_domain(
                 test_app,
@@ -1571,6 +1586,7 @@ class TestCrudEndpointGeneratorHelpers:
             )
 
     def test_missing_crud_command_and_endpoint_name_raise(self, test_app: App) -> None:
+        """Reject entities without a CRUD command or endpoint name."""
         entity_without_command = Entity(
             snake_case_plural_name="orphan_items",
             persistable=True,
@@ -1592,6 +1608,7 @@ class TestCrudEndpointGeneratorHelpers:
             CrudEndpointGenerator.get_endpoint_basename(unnamed_entity)
 
     def test_custom_casing_and_nonplural_endpoint_basename(self) -> None:
+        """Derive endpoint names using custom casing and singular form."""
         entity = Entity(
             snake_case_singular_name="catalog_item",
             snake_case_plural_name="catalog_items",
@@ -1617,6 +1634,7 @@ class TestCrudEndpointGeneratorHelpers:
         fastapi_app: FastAPI,
         route_factory: Any,
     ) -> None:
+        """Apply route metadata and derive the operation ID from its path."""
         route = route_factory(
             endpoint_basename="records",
             description="Read a record.",
@@ -1624,7 +1642,8 @@ class TestCrudEndpointGeneratorHelpers:
         )
 
         async def endpoint(user: Any, object_id: UUID) -> None:
-            return None
+            """Represent an endpoint signature for route metadata checks."""
+            _ = user, object_id
 
         CrudEndpointGenerator._add_route(
             fastapi_app,
@@ -1647,6 +1666,7 @@ class TestCrudEndpointGeneratorHelpers:
         route_factory: Any,
         test_app: App,
     ) -> None:
+        """Register batch routes before potentially conflicting item routes."""
         route = route_factory(
             app=test_app,
             endpoint_types={
@@ -1666,78 +1686,172 @@ class TestCrudEndpointGeneratorHelpers:
         assert generated_paths == ["/items/batch", "/items/batch", "/items/{object_id}"]
 
     @pytest.mark.parametrize(
-        ("generator_name", "route_overrides", "missing_field", "message"),
+        "case",
         [
-            ("generate_get_all", {"user_dependency": None}, None, "User dependency"),
-            ("generate_get_all", {}, "read_api_model_class", "Read API model"),
-            ("generate_get_some", {"user_dependency": None}, None, "User dependency"),
-            ("generate_get_some", {}, "read_api_model_class", "Read API model"),
-            (
-                "generate_get_exists_some",
-                {"user_dependency": None},
-                None,
-                "User dependency",
+            pytest.param(
+                (
+                    "generate_get_all",
+                    {"user_dependency": None},
+                    None,
+                    "User dependency",
+                ),
+                id="get-all-no-user",
             ),
-            ("generate_post_query", {"user_dependency": None}, None, "User dependency"),
-            ("generate_post_query", {}, "read_api_model_class", "Read API model"),
-            ("generate_get_one", {"user_dependency": None}, None, "User dependency"),
-            ("generate_get_one", {}, "read_api_model_class", "Read API model"),
-            (
-                "generate_get_exists_one",
-                {"user_dependency": None},
-                None,
-                "User dependency",
+            pytest.param(
+                ("generate_get_all", {}, "read_api_model_class", "Read API model"),
+                id="get-all-no-read-model",
             ),
-            ("generate_post_one", {"user_dependency": None}, None, "User dependency"),
-            ("generate_post_one", {}, "create_api_model_class", "Create API model"),
-            ("generate_post_some", {"user_dependency": None}, None, "User dependency"),
-            ("generate_post_some", {}, "create_api_model_class", "Create API model"),
-            ("generate_put_one", {"user_dependency": None}, None, "User dependency"),
-            ("generate_put_one", {}, "create_api_model_class", "Create API model"),
-            ("generate_put_some", {"user_dependency": None}, None, "User dependency"),
-            ("generate_put_some", {}, "create_api_model_class", "Create API model"),
-            ("generate_delete_one", {"user_dependency": None}, None, "User dependency"),
-            ("generate_delete_all", {"user_dependency": None}, None, "User dependency"),
-            (
-                "generate_delete_some",
-                {"user_dependency": None},
-                None,
-                "User dependency",
+            pytest.param(
+                (
+                    "generate_get_some",
+                    {"user_dependency": None},
+                    None,
+                    "User dependency",
+                ),
+                id="get-some-no-user",
             ),
-        ],
-        ids=[
-            "get-all-no-user",
-            "get-all-no-read-model",
-            "get-some-no-user",
-            "get-some-no-read-model",
-            "exists-some-no-user",
-            "query-no-user",
-            "query-no-read-model",
-            "get-one-no-user",
-            "get-one-no-read-model",
-            "exists-one-no-user",
-            "post-one-no-user",
-            "post-one-no-create-model",
-            "post-some-no-user",
-            "post-some-no-create-model",
-            "put-one-no-user",
-            "put-one-no-create-model",
-            "put-some-no-user",
-            "put-some-no-create-model",
-            "delete-one-no-user",
-            "delete-all-no-user",
-            "delete-some-no-user",
+            pytest.param(
+                ("generate_get_some", {}, "read_api_model_class", "Read API model"),
+                id="get-some-no-read-model",
+            ),
+            pytest.param(
+                (
+                    "generate_get_exists_some",
+                    {"user_dependency": None},
+                    None,
+                    "User dependency",
+                ),
+                id="exists-some-no-user",
+            ),
+            pytest.param(
+                (
+                    "generate_post_query",
+                    {"user_dependency": None},
+                    None,
+                    "User dependency",
+                ),
+                id="query-no-user",
+            ),
+            pytest.param(
+                ("generate_post_query", {}, "read_api_model_class", "Read API model"),
+                id="query-no-read-model",
+            ),
+            pytest.param(
+                (
+                    "generate_get_one",
+                    {"user_dependency": None},
+                    None,
+                    "User dependency",
+                ),
+                id="get-one-no-user",
+            ),
+            pytest.param(
+                ("generate_get_one", {}, "read_api_model_class", "Read API model"),
+                id="get-one-no-read-model",
+            ),
+            pytest.param(
+                (
+                    "generate_get_exists_one",
+                    {"user_dependency": None},
+                    None,
+                    "User dependency",
+                ),
+                id="exists-one-no-user",
+            ),
+            pytest.param(
+                (
+                    "generate_post_one",
+                    {"user_dependency": None},
+                    None,
+                    "User dependency",
+                ),
+                id="post-one-no-user",
+            ),
+            pytest.param(
+                ("generate_post_one", {}, "create_api_model_class", "Create API model"),
+                id="post-one-no-create-model",
+            ),
+            pytest.param(
+                (
+                    "generate_post_some",
+                    {"user_dependency": None},
+                    None,
+                    "User dependency",
+                ),
+                id="post-some-no-user",
+            ),
+            pytest.param(
+                (
+                    "generate_post_some",
+                    {},
+                    "create_api_model_class",
+                    "Create API model",
+                ),
+                id="post-some-no-create-model",
+            ),
+            pytest.param(
+                (
+                    "generate_put_one",
+                    {"user_dependency": None},
+                    None,
+                    "User dependency",
+                ),
+                id="put-one-no-user",
+            ),
+            pytest.param(
+                ("generate_put_one", {}, "create_api_model_class", "Create API model"),
+                id="put-one-no-create-model",
+            ),
+            pytest.param(
+                (
+                    "generate_put_some",
+                    {"user_dependency": None},
+                    None,
+                    "User dependency",
+                ),
+                id="put-some-no-user",
+            ),
+            pytest.param(
+                ("generate_put_some", {}, "create_api_model_class", "Create API model"),
+                id="put-some-no-create-model",
+            ),
+            pytest.param(
+                (
+                    "generate_delete_one",
+                    {"user_dependency": None},
+                    None,
+                    "User dependency",
+                ),
+                id="delete-one-no-user",
+            ),
+            pytest.param(
+                (
+                    "generate_delete_all",
+                    {"user_dependency": None},
+                    None,
+                    "User dependency",
+                ),
+                id="delete-all-no-user",
+            ),
+            pytest.param(
+                (
+                    "generate_delete_some",
+                    {"user_dependency": None},
+                    None,
+                    "User dependency",
+                ),
+                id="delete-some-no-user",
+            ),
         ],
     )
     def test_generator_rejects_missing_required_configuration(
         self,
         fastapi_app: FastAPI,
         route_factory: Any,
-        generator_name: str,
-        route_overrides: dict[str, Any],
-        missing_field: str | None,
-        message: str,
+        case: tuple[str, dict[str, Any], str | None, str],
     ) -> None:
+        """Reject endpoint generators when required configuration is missing."""
+        generator_name, route_overrides, missing_field, message = case
         route = route_factory(**route_overrides)
         if missing_field:
             setattr(route, missing_field, None)

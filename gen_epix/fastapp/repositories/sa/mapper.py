@@ -227,13 +227,12 @@ class SAMapper(BaseSAMapper):
             self._field_names_by_set[FieldTypeSet.MODEL_DB_COMMON]
             == self._row_field_names_by_set[FieldTypeSet.MODEL_DB_COMMON]
         )
-        self.field_name_map = {
-            x: y
-            for x, y in zip(
+        self.field_name_map = dict(
+            zip(
                 self._field_names_by_set[FieldTypeSet.MODEL_DB_COMMON],
                 self._row_field_names_by_set[FieldTypeSet.MODEL_DB_COMMON],
             )
-        }
+        )
         self.rev_field_name_map = {y: x for x, y in self.field_name_map.items()}
 
     def get_field_names_by_type(self, field_type: FieldType) -> tuple:

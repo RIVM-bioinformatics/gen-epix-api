@@ -10,6 +10,8 @@ from gen_epix.commondb.domain.model.abac import OrganizationAdminPolicy
 
 @pytest.mark.parametrize("is_active", [True, False])
 def test_organization_admin_policy_accepts_required_fields(is_active: bool) -> None:
+    """Verify expected behavior for organization admin policy accepts required
+    fields."""
     organization_id = uuid4()
     user_id = uuid4()
 
@@ -30,6 +32,8 @@ def test_organization_admin_policy_accepts_required_fields(is_active: bool) -> N
 def test_organization_admin_policy_requires_foreign_keys_and_active_state(
     missing_field: str,
 ) -> None:
+    """Verify expected behavior for organization admin policy requires foreign keys
+    and active state."""
     values = {
         "organization_id": uuid4(),
         "user_id": uuid4(),
@@ -42,6 +46,7 @@ def test_organization_admin_policy_requires_foreign_keys_and_active_state(
 
 
 def test_organization_admin_policy_field_descriptions() -> None:
+    """Verify expected behavior for organization admin policy field descriptions."""
     fields = OrganizationAdminPolicy.model_fields
 
     assert fields["organization_id"].description == (
