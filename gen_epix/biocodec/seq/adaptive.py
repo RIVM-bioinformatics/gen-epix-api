@@ -26,14 +26,11 @@ class AdaptiveSeqCodec(SeqCodec):
     """
 
     CODEC_ID = SeqCodecId.ADAPTIVE
-    CAPABILITY = SeqCodecCapability(
+    CAPABILITY = SeqCodecCapability.for_framed_codec(
         codec_id=CODEC_ID,
         write_version=None,
-        read_versions=frozenset(),
         alphabets=frozenset(ALPHABET_SYMBOLS_MAP),
         ref_seq_mode=RefSeqMode.OPTIONAL,
-        supports_streaming=True,
-        supports_transcoding=True,
     )
 
     @classmethod
@@ -98,12 +95,7 @@ class AdaptiveSeqCodec(SeqCodec):
             raise TypeError("Sequences must be a list")
         if ref_seq is not None:
             cls.get_seq_hash(ref_seq)
-        if max_decoded_length is not None and (
-            not isinstance(max_decoded_length, int)
-            or isinstance(max_decoded_length, bool)
-            or max_decoded_length < 0
-        ):
-            raise ValueError("Maximum decoded length must be a non-negative integer")
+        cls._validate_max_decoded_length(max_decoded_length)
         result = []
         for frame in seqs:
             codec = cls._codec_for_frame(frame)

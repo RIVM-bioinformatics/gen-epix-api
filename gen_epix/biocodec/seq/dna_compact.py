@@ -1,5 +1,8 @@
 """Provide DnaCompactSeqCodec, an independently framed DNA-COMPACT compressor."""
 
+# Keep the codec's tightly coupled frame and arithmetic-coding implementation together.
+# pylint: disable=too-many-lines
+
 from __future__ import annotations
 
 import hashlib
@@ -32,14 +35,11 @@ class DnaCompactSeqCodec(SeqCodec):
     """
 
     CODEC_ID = SeqCodecId.DNA_COMPACT
-    CAPABILITY = SeqCodecCapability(
+    CAPABILITY = SeqCodecCapability.for_framed_codec(
         codec_id=CODEC_ID,
         write_version=1,
-        read_versions=frozenset({1}),
         alphabets=NUCLEOTIDE_ALPHABETS,
         ref_seq_mode=RefSeqMode.OPTIONAL,
-        supports_streaming=True,
-        supports_transcoding=True,
     )
 
     _VERSION = 1

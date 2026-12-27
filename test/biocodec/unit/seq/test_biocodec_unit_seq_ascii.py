@@ -1,3 +1,5 @@
+"""Test ASCII sequence encoding, validation and metadata."""
+
 import pytest
 
 from gen_epix.biocodec import ALPHABET_SYMBOLS_MAP, Alphabet, AsciiSeqCodec, SeqCodecId
@@ -5,6 +7,7 @@ from gen_epix.biocodec import ALPHABET_SYMBOLS_MAP, Alphabet, AsciiSeqCodec, Seq
 
 @pytest.mark.parametrize("alphabet", ALPHABET_SYMBOLS_MAP)
 def test_ascii_round_trips_every_alphabet(alphabet: Alphabet) -> None:
+    """Test ascii round trips every alphabet."""
     seq = "".join(sorted(ALPHABET_SYMBOLS_MAP[alphabet]))
     frame = AsciiSeqCodec.encode(seq.upper(), alphabet=alphabet)
     assert frame[:4] == SeqCodecId.ASCII.value.to_bytes(4, "big")
@@ -14,6 +17,7 @@ def test_ascii_round_trips_every_alphabet(alphabet: Alphabet) -> None:
 
 
 def test_ascii_validation_and_metadata() -> None:
+    """Test ascii validation and metadata."""
     frame = AsciiSeqCodec.encode("A-C", filter_gaps=True, alphabet=Alphabet.DNA_ACGT)
     assert AsciiSeqCodec.decode(frame) == "ac"
     assert AsciiSeqCodec.get_info(frame).seq_hash == AsciiSeqCodec.get_seq_hash("AC")
@@ -38,5 +42,6 @@ def test_ascii_validation_and_metadata() -> None:
     ],
 )
 def test_ascii_rejects_malformed_frames(frame: bytes) -> None:
+    """Test ascii rejects malformed frames."""
     with pytest.raises(ValueError):
         AsciiSeqCodec.decode(frame)

@@ -1,5 +1,8 @@
 """Provide JdnaSeqCodec, an independently framed reference-based sequence codec."""
 
+# Keep the codec's tightly coupled matching and record-format implementation together.
+# pylint: disable=too-many-lines
+
 from __future__ import annotations
 
 import binascii
@@ -42,14 +45,11 @@ class JdnaSeqCodec(SeqCodec):
     """
 
     CODEC_ID = SeqCodecId.JDNA
-    CAPABILITY = SeqCodecCapability(
+    CAPABILITY = SeqCodecCapability.for_framed_codec(
         codec_id=CODEC_ID,
         write_version=1,
-        read_versions=frozenset({1}),
         alphabets=NUCLEOTIDE_ALPHABETS,
         ref_seq_mode=RefSeqMode.REQUIRED,
-        supports_streaming=True,
-        supports_transcoding=True,
     )
     # Codebook order is part of the packed-record wire format.
     _CODES = {symbol: index for index, symbol in enumerate(b"acgturyswkmbdhvn")}
@@ -205,7 +205,7 @@ class JdnaSeqCodec(SeqCodec):
             output.extend(binascii.unhexlify(hexadecimal))
 
     @staticmethod
-    def _extend_match(
+    def _extend_match(  # pylint: disable=too-many-arguments,too-many-positional-arguments
         ascii_seq: bytes,
         ascii_ref_seq: bytes,
         target_pos: int,
@@ -323,7 +323,7 @@ class JdnaSeqCodec(SeqCodec):
         return ref_pos + length
 
     @staticmethod
-    def _emit_match(
+    def _emit_match(  # pylint: disable=too-many-arguments,too-many-positional-arguments
         records: bytearray,
         ascii_seq: bytes,
         pending: int,
@@ -450,7 +450,7 @@ class JdnaSeqCodec(SeqCodec):
                         occurrences.append((position, forward == key))
             return self.canonical_positions
 
-        def find(
+        def find(  # pylint: disable=too-many-locals
             self, ascii_seq: bytes, cursor: int, ref_cursor: int, end: int
         ) -> tuple[tuple[int, int, int] | None, int]:
             """Find a verified relocation within a bounded target scan.
@@ -523,7 +523,7 @@ class JdnaSeqCodec(SeqCodec):
             assert best is not None
             return best[1], anchor_pos + 1
 
-        def find_reverse(
+        def find_reverse(  # pylint: disable=too-many-locals
             self, ascii_seq: bytes, cursor: int, ref_cursor: int, end: int
         ) -> tuple[int, int, int] | None:
             """Find a bounded, symbol-verified reverse-complement anchor."""
@@ -580,7 +580,7 @@ class JdnaSeqCodec(SeqCodec):
             return best[1]
 
     @staticmethod
-    def _initial_anchor_votes(
+    def _initial_anchor_votes(  # pylint: disable=too-many-locals
         ascii_seq: bytes, sparse_index: JdnaSeqCodec._SparseIndex
     ) -> dict[tuple[bool, int], int]:
         """Compute initial anchor votes for the target sequence against the sparse index.
@@ -708,7 +708,7 @@ class JdnaSeqCodec(SeqCodec):
             return bytes(records) if len(records) < literal_cost else None
         return None
 
-    class _Matcher:
+    class _Matcher:  # pylint: disable=too-many-instance-attributes,too-few-public-methods
         """Keep target-specific matching state for bounded seed searches."""
 
         # pylint: disable=protected-access
@@ -814,7 +814,7 @@ class JdnaSeqCodec(SeqCodec):
             return None
 
     @staticmethod
-    def _encode_records(
+    def _encode_records(  # pylint: disable=too-many-locals,too-many-branches,too-many-statements
         ascii_seq: bytes,
         ascii_ref_seq: bytes,
         sparse_index: JdnaSeqCodec._SparseIndex | None = None,

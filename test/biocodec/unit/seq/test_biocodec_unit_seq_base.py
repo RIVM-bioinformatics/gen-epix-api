@@ -1,7 +1,11 @@
 """Verify the shared sequence codec contract."""
 
+# These assertions preserve exact empty-list return shapes.
+# pylint: disable=use-implicit-booleaness-not-comparison
+
 import base64
 import gzip
+import hashlib
 import inspect
 from io import BytesIO, StringIO, UnsupportedOperation
 from pathlib import Path
@@ -27,6 +31,7 @@ from gen_epix.biocodec import (
 def test_read_fasta_streams_contigs(
     tmp_path: Path, compressed: bool, as_string: bool
 ) -> None:
+    """Test read FASTA streams contigs."""
     file = tmp_path / ("sequences.txt" if compressed else "sequences.gz")
     content = ">first description\r\nACg\r\n t N \n\n>empty\r\n>third\ncc\r\n"
     data = content.encode("utf-8")
@@ -42,6 +47,7 @@ def test_read_fasta_streams_contigs(
 def test_read_fasta_defers_later_decode_errors(
     tmp_path: Path, compressed: bool
 ) -> None:
+    """Test read FASTA defers later decode errors."""
     file = tmp_path / "sequences"
     data = b">first\nacgt\n>second\n" + b"a" * 20000 + b"\n\xff"
     file.write_bytes(gzip.compress(data) if compressed else data)
@@ -54,12 +60,14 @@ def test_read_fasta_defers_later_decode_errors(
 
 @pytest.mark.parametrize("content", ["", "\n\r\n"])
 def test_read_fasta_empty_file(tmp_path: Path, content: str) -> None:
+    """Test read FASTA empty file."""
     file = tmp_path / "empty.fasta"
     file.write_text(content, encoding="utf-8")
     assert list(SeqCodec.read_fasta(file)) == []
 
 
 def test_read_fasta_rejects_sequence_before_header(tmp_path: Path) -> None:
+    """Test read FASTA rejects sequence before header."""
     file = tmp_path / "malformed.fasta"
     file.write_text("acgt\n>first\nacgt\n", encoding="utf-8")
     with pytest.raises(ValueError, match="precedes its header"):
@@ -67,6 +75,7 @@ def test_read_fasta_rejects_sequence_before_header(tmp_path: Path) -> None:
 
 
 def test_read_fasta_opens_lazily(tmp_path: Path) -> None:
+    """Test read FASTA opens lazily."""
     sequences = SeqCodec.read_fasta(tmp_path / "missing.fasta")
     with pytest.raises(FileNotFoundError):
         next(sequences)
@@ -74,6 +83,7 @@ def test_read_fasta_opens_lazily(tmp_path: Path) -> None:
 
 @pytest.mark.parametrize("compressed", [False, True])
 def test_read_fasta_stream_preserves_caller_ownership(compressed: bool) -> None:
+    """Test read FASTA stream preserves caller ownership."""
     content = ">first\r\nACg\n t N \r\n>second\nxyz\n"
     if compressed:
         stream = BytesIO(b"prefix" + gzip.compress(content.encode("utf-8")))
@@ -91,6 +101,7 @@ def test_read_fasta_stream_preserves_caller_ownership(compressed: bool) -> None:
 
 
 def test_read_fasta_rejects_bad_gzip_without_closing_stream() -> None:
+    """Test read FASTA rejects bad gzip without closing stream."""
     stream = BytesIO(b"not gzip")
     with pytest.raises(gzip.BadGzipFile):
         list(SeqCodec.read_fasta(stream))
@@ -98,8 +109,17 @@ def test_read_fasta_rejects_bad_gzip_without_closing_stream() -> None:
 
 
 def test_read_fasta_accepts_nonseekable_gzip_stream() -> None:
+    """Test read FASTA accepts nonseekable gzip stream."""
+
     class NonSeekableStream(BytesIO):
+        """Provide a byte stream that rejects seeking."""
+
         def seek(self, offset: int, whence: int = 0) -> int:
+            """Reject seeking on this test stream.
+
+            Raises:
+                UnsupportedOperation: Seeking is intentionally unsupported.
+            """
             raise UnsupportedOperation("not seekable")
 
     stream = NonSeekableStream(gzip.compress(b">first\r\nacGT\n"))
@@ -109,6 +129,7 @@ def test_read_fasta_accepts_nonseekable_gzip_stream() -> None:
 
 @pytest.mark.parametrize("compressed", [False, True])
 def test_read_fasta_uses_requested_encoding(tmp_path: Path, compressed: bool) -> None:
+    """Test read FASTA uses requested encoding."""
     file = tmp_path / "sequences"
     data = ">first\nac\u00e9\n".encode("latin-1")
     file.write_bytes(gzip.compress(data) if compressed else data)
@@ -118,6 +139,7 @@ def test_read_fasta_uses_requested_encoding(tmp_path: Path, compressed: bool) ->
 
 
 def test_read_fasta_stream_encoding_and_text_stream() -> None:
+    """Test read FASTA stream encoding and text stream."""
     content = ">first\nac\u00e9\n"
     stream = BytesIO(gzip.compress(content.encode("latin-1")))
     with pytest.raises(UnicodeDecodeError):
@@ -131,6 +153,7 @@ def test_read_fasta_stream_encoding_and_text_stream() -> None:
 
 
 def test_read_fasta_rejects_unknown_encoding(tmp_path: Path) -> None:
+    """Test read FASTA rejects unknown encoding."""
     file = tmp_path / "sequences"
     file.write_bytes(b">first\nacgt\n")
     with pytest.raises(LookupError):
@@ -138,6 +161,7 @@ def test_read_fasta_rejects_unknown_encoding(tmp_path: Path) -> None:
 
 
 def test_base_codec_requires_all_public_operations() -> None:
+    """Test base codec requires all public operations."""
     assert inspect.isabstract(SeqCodec)
     assert SeqCodec.__abstractmethods__ == {
         "_encode_many",
@@ -147,11 +171,12 @@ def test_base_codec_requires_all_public_operations() -> None:
         "get_seq_info",
     }
     with pytest.raises(TypeError):
-        SeqCodec()
+        SeqCodec()  # pylint: disable=abstract-class-instantiated
 
 
 @pytest.mark.parametrize("codec", [DnaCompactSeqCodec, GzipSeqCodec, JdnaSeqCodec])
 def test_codecs_implement_base_contract(codec: type[SeqCodec]) -> None:
+    """Test codecs implement base contract."""
     reference = None if codec is GzipSeqCodec else "acgtacgt"
     sequence = "acgta"
     frame = codec.encode_many([sequence], reference)[0]
@@ -163,6 +188,7 @@ def test_codecs_implement_base_contract(codec: type[SeqCodec]) -> None:
 
 @pytest.mark.parametrize("codec", [DnaCompactSeqCodec, GzipSeqCodec, JdnaSeqCodec])
 def test_singular_and_iterable_batch_operations(codec: type[SeqCodec]) -> None:
+    """Test singular and iterable batch operations."""
     reference = None if codec is GzipSeqCodec else "acgt"
     frame = codec.encode("ACGT", reference)
     assert isinstance(frame, bytes)
@@ -173,6 +199,7 @@ def test_singular_and_iterable_batch_operations(codec: type[SeqCodec]) -> None:
 
 @pytest.mark.parametrize("codec", [DnaCompactSeqCodec, GzipSeqCodec, JdnaSeqCodec])
 def test_streams_are_lazy_and_propagate_later_errors(codec: type[SeqCodec]) -> None:
+    """Test streams are lazy and propagate later errors."""
     reference = None if codec is GzipSeqCodec else "acgt"
     consumed: list[str] = []
 
@@ -196,6 +223,7 @@ def test_streams_are_lazy_and_propagate_later_errors(codec: type[SeqCodec]) -> N
 
 @pytest.mark.parametrize("codec", [DnaCompactSeqCodec, GzipSeqCodec, JdnaSeqCodec])
 def test_capabilities_validation_and_empty_streams(codec: type[SeqCodec]) -> None:
+    """Test capabilities validation and empty streams."""
     reference = None if codec is GzipSeqCodec else "acgt"
     frame = codec.encode("acgt", reference)
     assert codec.get_capability().supports_streaming
@@ -218,6 +246,7 @@ def test_capabilities_validation_and_empty_streams(codec: type[SeqCodec]) -> Non
 def test_transcode_across_codecs(
     source: type[SeqCodec], target: type[SeqCodec]
 ) -> None:
+    """Test transcode across codecs."""
     source_reference = None if source is GzipSeqCodec else "acgt"
     target_reference = None if target is GzipSeqCodec else "tttt"
     frames = source.encode_many(["ACGTU", "", "tgg"], source_reference)
@@ -239,6 +268,7 @@ def test_transcode_across_codecs(
 
 @pytest.mark.parametrize("codec", [DnaCompactSeqCodec, JdnaSeqCodec])
 def test_transcode_changes_reference(codec: type[SeqCodec]) -> None:
+    """Test transcode changes reference."""
     frame = codec.encode("acgtryn", "acgt")
     converted = codec.transcode(frame, codec, ref_seq="acgt", target_ref_seq="tttt")
     assert codec.decode(converted, "tttt") == "acgtryn"
@@ -248,6 +278,7 @@ def test_transcode_changes_reference(codec: type[SeqCodec]) -> None:
 
 
 def test_transcode_stream_is_lazy_and_checks_empty_stream_options() -> None:
+    """Test transcode stream is lazy and checks empty stream options."""
     consumed: list[bytes] = []
     frame = GzipSeqCodec.encode("acgt")
 
@@ -276,6 +307,7 @@ def test_transcode_stream_is_lazy_and_checks_empty_stream_options() -> None:
 
 @pytest.mark.parametrize("codec", [DnaCompactSeqCodec, GzipSeqCodec, JdnaSeqCodec])
 def test_decode_region_and_unsupported_index(codec: type[SeqCodec]) -> None:
+    """Test decode region and unsupported index."""
     reference = None if codec is GzipSeqCodec else "acgt"
     frame = codec.encode("acgtryn", reference)
     assert codec.decode_region(frame, 1, 4, reference) == "cgt"
@@ -297,6 +329,7 @@ def test_decode_region_and_unsupported_index(codec: type[SeqCodec]) -> None:
 def test_size_estimate_validates_without_encoding(
     codec: type[SeqCodec], monkeypatch: pytest.MonkeyPatch
 ) -> None:
+    """Test size estimate validates without encoding."""
     reference = None if codec is GzipSeqCodec else "acgt"
 
     def fail_if_encoding(*_args: object, **_kwargs: object) -> None:
@@ -318,6 +351,7 @@ def test_size_estimate_validates_without_encoding(
 
 
 def test_size_estimate_validates_reference_mode() -> None:
+    """Test size estimate validates reference mode."""
     with pytest.raises(ValueError):
         GzipSeqCodec.estimate_encoded_size("acgt", "acgt")
     with pytest.raises(ValueError):
@@ -328,8 +362,7 @@ def test_size_estimate_validates_reference_mode() -> None:
 
 @pytest.mark.parametrize("codec", [DnaCompactSeqCodec, JdnaSeqCodec])
 def test_reference_metadata_exposes_first_128_bits(codec: type[SeqCodec]) -> None:
-    import hashlib
-
+    """Test reference metadata exposes first 128 bits."""
     frame = codec.encode_many(["acgt"], "")[0]
     info = codec.get_info(frame)
     assert info.seq_hash == hashlib.sha256(b"acgt").digest()[:16]
@@ -384,6 +417,7 @@ def test_reference_metadata_exposes_first_128_bits(codec: type[SeqCodec]) -> Non
 def test_legacy_custom_frames_are_rejected(
     codec: type[SeqCodec], encoded: str, reference: str | None, expected: str
 ) -> None:
+    """Test legacy custom frames are rejected."""
     if codec is GzipSeqCodec:
         assert codec.decode_many([base64.b64decode(encoded)], reference) == [expected]
     else:
@@ -401,6 +435,7 @@ _CAPABILITY = SeqCodecCapability(
 
 
 def test_validate_encode_args_detects_types_per_canonical_target() -> None:
+    """Test validate encode args detects types per canonical target."""
     targets, reference = SeqCodec.validate_encode_args(
         _CAPABILITY, ["ACG-N", "acgu", "tu", "", "o*-"], "", False, Alphabet.AUTO_DETECT
     )
@@ -415,6 +450,7 @@ def test_validate_encode_args_detects_types_per_canonical_target() -> None:
 
 
 def test_validate_encode_args_preserves_explicit_type_after_filtering() -> None:
+    """Test validate encode args preserves explicit type after filtering."""
     targets, _ = SeqCodec.validate_encode_args(
         _CAPABILITY, ["A-CG"], "ACGT", True, Alphabet.PROTEIN_GAPPED
     )
@@ -425,6 +461,7 @@ def test_validate_encode_args_preserves_explicit_type_after_filtering() -> None:
 def test_validate_encode_args_accepts_each_explicit_alphabet(
     alphabet: Alphabet,
 ) -> None:
+    """Test validate encode args accepts each explicit alphabet."""
     sequence = "".join(sorted(ALPHABET_SYMBOLS_MAP[alphabet]))
     targets, _ = SeqCodec.validate_encode_args(
         _CAPABILITY, [sequence], "", False, alphabet
@@ -451,6 +488,7 @@ def test_validate_encode_args_rejects_invalid_requests(
     alphabet: Alphabet,
     exception: type[Exception],
 ) -> None:
+    """Test validate encode args rejects invalid requests."""
     with pytest.raises(exception):
         SeqCodec.validate_encode_args(
             _CAPABILITY, targets, reference, filter_gaps, alphabet

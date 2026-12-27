@@ -1,3 +1,9 @@
+"""Test JDNA frame encoding, decoding and matching algorithms."""
+
+# Tests inspect private details to verify the binary frame and matching contracts.
+# Exact empty-list returns matter.
+# pylint: disable=protected-access,use-implicit-booleaness-not-comparison
+
 import gzip
 import hashlib
 import inspect
@@ -11,6 +17,7 @@ from gen_epix.biocodec.seq import jdna
 
 
 def make_frame(records: bytes, target: bytes, reference: bytes) -> bytes:
+    """Build a JDNA frame from records and sequence digests."""
     payload = gzip.compress(records, mtime=0)
     header = JdnaSeqCodec._HEADER.pack(
         JdnaSeqCodec.CODEC_ID.value.to_bytes(4, "big"),
@@ -26,6 +33,7 @@ def make_frame(records: bytes, target: bytes, reference: bytes) -> bytes:
 
 
 def test_codec_internals_are_class_scoped():
+    """Test codec internals are class scoped."""
     assert not [
         name
         for name in vars(jdna)
@@ -41,6 +49,7 @@ def test_codec_internals_are_class_scoped():
 
 @pytest.mark.parametrize("reference", ["", "ACGTURYSWKMBDHVN" * 4])
 def test_round_trip_independent_frames(reference):
+    """Test round trip independent frames."""
     sequences = ["ACGTURYSWKMBDHVN", "", "uUtT", "nnn", "aaaccc"]
     frames = JdnaSeqCodec.encode_many(sequences, reference)
     assert JdnaSeqCodec.decode_many(frames, reference.lower()) == [
@@ -71,6 +80,7 @@ def test_round_trip_independent_frames(reference):
     ],
 )
 def test_worked_traces(monkeypatch, target, records):
+    """Test worked traces."""
     monkeypatch.setattr(JdnaSeqCodec, "_SEED", 3)
     reference = b"acgtacga"
     expected = bytes.fromhex(records)
@@ -88,6 +98,7 @@ def test_worked_traces(monkeypatch, target, records):
     [(b"n", "0201f0"), (b"nn", "0202ff"), (b"nnn", "03030f")],
 )
 def test_short_n_runs_use_the_cheapest_record(target, expected):
+    """Test short n runs use the cheapest record."""
     assert JdnaSeqCodec._encode_records(target, b"") == bytes.fromhex(expected)
 
 
@@ -99,6 +110,7 @@ def test_short_n_runs_use_the_cheapest_record(target, expected):
     ],
 )
 def test_snp_competes_with_packed_literal(prefix, expected):
+    """Test snp competes with packed literal."""
     target = prefix + b"a" * 22
     records = bytearray()
 
@@ -120,6 +132,7 @@ def test_snp_competes_with_packed_literal(prefix, expected):
     [(63, b"\x00\x7e\x02", 65, 2), (64, b"", 0, 0), (500, b"", 0, 0)],
 )
 def test_short_copy_accounts_for_offset_size(ref_pos, expected, cursor, pending):
+    """Test short copy accounts for offset size."""
     records = bytearray()
 
     result = JdnaSeqCodec._emit_match(
@@ -131,6 +144,7 @@ def test_short_copy_accounts_for_offset_size(ref_pos, expected, cursor, pending)
 
 
 def test_indexed_match_and_block_cursor(monkeypatch):
+    """Test indexed match and block cursor."""
     assert JdnaSeqCodec._encode_records(
         b"c" * 22, b"a" * 150 + b"c" * 22
     ) == bytes.fromhex("00ac0216")
@@ -142,6 +156,7 @@ def test_indexed_match_and_block_cursor(monkeypatch):
 
 
 def test_seed_search_preserves_baseline_order_and_window_boundaries(monkeypatch):
+    """Test seed search preserves baseline order and window boundaries."""
     monkeypatch.setattr(JdnaSeqCodec, "_SEED", 3)
     monkeypatch.setattr(JdnaSeqCodec, "_LOCAL_WINDOW", 6)
     monkeypatch.setattr(JdnaSeqCodec, "_INDEX_WINDOW", 9)
@@ -153,7 +168,14 @@ def test_seed_search_preserves_baseline_order_and_window_boundaries(monkeypatch)
         cursor = generator.randrange(end + 1)
         ref_cursor = generator.randrange(len(reference) + 1)
 
-        def equal(target_pos, ref_pos):
+        def equal(
+            target_pos,
+            ref_pos,
+            *,
+            end=end,
+            reference=reference,
+            target=target,
+        ):
             return (
                 target_pos + 3 <= end
                 and ref_pos + 3 <= len(reference)
@@ -191,6 +213,7 @@ def test_seed_search_preserves_baseline_order_and_window_boundaries(monkeypatch)
 
 
 def test_repeated_seed_search_matches_fresh_matchers(monkeypatch):
+    """Test repeated seed search matches fresh matchers."""
     monkeypatch.setattr(JdnaSeqCodec, "_SEED", 3)
     monkeypatch.setattr(JdnaSeqCodec, "_LOCAL_WINDOW", 6)
     monkeypatch.setattr(JdnaSeqCodec, "_INDEX_WINDOW", 9)
@@ -216,6 +239,7 @@ def test_repeated_seed_search_matches_fresh_matchers(monkeypatch):
 
 
 def test_sparse_relocation_is_lazy_and_reuses_reference_index():
+    """Test sparse relocation is lazy and reuses reference index."""
     generator = random.Random(4500)
     reference = bytes(generator.choices(b"acgt", k=4096))
     sparse_index = JdnaSeqCodec._SparseIndex(reference)
@@ -242,6 +266,7 @@ def test_sparse_relocation_is_lazy_and_reuses_reference_index():
 
 
 def test_initial_nearby_alignment_does_not_build_global_indexes():
+    """Test initial nearby alignment does not build global indexes."""
     generator = random.Random(4507)
     reference = bytes(generator.choices(b"acgt", k=5000))
     target = (
@@ -259,6 +284,7 @@ def test_initial_nearby_alignment_does_not_build_global_indexes():
 
 
 def test_sparse_index_caps_repeated_seed_occurrences():
+    """Test sparse index caps repeated seed occurrences."""
     sparse_index = JdnaSeqCodec._SparseIndex(b"a" * 2048)
     positions = sparse_index.get_positions()
 
@@ -266,6 +292,7 @@ def test_sparse_index_caps_repeated_seed_occurrences():
 
 
 def test_sparse_relocation_prefers_nearby_neighborhood():
+    """Test sparse relocation prefers nearby neighborhood."""
     generator = random.Random(4506)
     reference = bytearray(generator.choices(b"acgt", k=30000))
     seed = bytes(reference[128:147])
@@ -280,6 +307,7 @@ def test_sparse_relocation_prefers_nearby_neighborhood():
 
 
 def test_circular_origin_preserves_short_boundary_fragment_as_copy():
+    """Test circular origin preserves short boundary fragment as copy."""
     generator = random.Random(4500)
     reference = bytes(generator.choices(b"acgt", k=512))
     target = reference[509:] + reference[:509]
@@ -292,6 +320,7 @@ def test_circular_origin_preserves_short_boundary_fragment_as_copy():
 
 
 def test_circular_anchor_verifies_the_entire_target():
+    """Test circular anchor verifies the entire target."""
     generator = random.Random(4501)
     reference = bytes(generator.choices(b"acgt", k=512))
     rotated = reference[509:] + reference[:509]
@@ -311,6 +340,7 @@ def test_circular_anchor_verifies_the_entire_target():
 
 @pytest.mark.parametrize("internal", [False, True])
 def test_reverse_complement_relocation(internal):
+    """Test reverse complement relocation."""
     generator = random.Random(4502)
     reference = "".join(generator.choices("acgt", k=4096))
     complement = str.maketrans("acgt", "tgca")
@@ -330,6 +360,7 @@ def test_reverse_complement_relocation(internal):
 
 
 def test_reverse_complement_preserves_iupac_and_literal_u():
+    """Test reverse complement preserves IUPAC and literal u."""
     generator = random.Random(4503)
     reference = "".join(generator.choices("acgturyswkmbdhvn", k=4096))
     complement = str.maketrans("acgturyswkmbdhvn", "tgcaayrswmkvhdbn")
@@ -344,6 +375,7 @@ def test_reverse_complement_preserves_iupac_and_literal_u():
 
 
 def test_independent_contigs_choose_forward_reverse_and_short_literal():
+    """Test independent contigs choose forward reverse and short literal."""
     generator = random.Random(4504)
     reference = "".join(generator.choices("acgt", k=4096))
     complement = str.maketrans("acgt", "tgca")
@@ -365,6 +397,7 @@ def test_independent_contigs_choose_forward_reverse_and_short_literal():
 
 @pytest.mark.parametrize("insertion", [False, True])
 def test_large_indels_resynchronize(insertion):
+    """Test large indels resynchronize."""
     generator = random.Random(4505)
     reference = "".join(generator.choices("acgt", k=12000))
     if insertion:
@@ -381,6 +414,7 @@ def test_large_indels_resynchronize(insertion):
 
 @pytest.mark.parametrize("prefix_length", [1045, 1046, 1047])
 def test_match_extension_stops_at_chunk_boundaries(prefix_length):
+    """Test match extension stops at chunk boundaries."""
     reference = b"a" * prefix_length + b"c" + b"a" * 100
     target = b"a" * prefix_length + b"g" + b"a" * 100
     prefix_size = bytes(((prefix_length % 128) | 128, prefix_length // 128))
@@ -393,6 +427,7 @@ def test_match_extension_stops_at_chunk_boundaries(prefix_length):
 
 
 def test_literal_and_reverse_copy_wire_examples():
+    """Test literal and reverse copy wire examples."""
     assert JdnaSeqCodec.decode_many(
         [make_frame(bytes.fromhex("020304f0"), b"aun", b"")], ""
     ) == ["aun"]
@@ -407,6 +442,7 @@ def test_literal_and_reverse_copy_wire_examples():
 
 @pytest.mark.parametrize("length", [8191, 8192, 8193])
 def test_literal_packing_across_chunk_boundary(length):
+    """Test literal packing across chunk boundary."""
     sequence = (b"acgt" * ((length + 3) // 4))[:length]
     hexadecimal = ("0123" * ((length + 3) // 4))[:length]
     if length % 2:
@@ -424,6 +460,7 @@ def test_literal_packing_across_chunk_boundary(length):
 
 
 def test_literal_padding_is_rejected_after_chunk_boundary():
+    """Test literal padding is rejected after chunk boundary."""
     sequence = b"a" * 8193
     records = b"\x02\x81\x40" + b"\x00" * 4096 + b"\x01"
 
@@ -435,11 +472,13 @@ def test_literal_padding_is_rejected_after_chunk_boundary():
     "sequence", ["x", "xacgt", "acxgt", "acgtx", "a c", "ac-", "ä", "K"]
 )
 def test_invalid_sequence_symbols(sequence):
+    """Test invalid sequence symbols."""
     with pytest.raises(ValueError):
         JdnaSeqCodec.encode_many([sequence], "")
 
 
 def test_gap_filter_and_reference_validation():
+    """Test gap filter and reference validation."""
     frames = JdnaSeqCodec.encode_many(["A-C-"], "", filter_gaps=True)
     assert JdnaSeqCodec.decode_many(frames, "") == ["ac"]
     with pytest.raises(ValueError):
@@ -456,6 +495,7 @@ def test_gap_filter_and_reference_validation():
 
 @pytest.mark.parametrize("value", [None, "ac", 1])
 def test_container_types(value):
+    """Test container types."""
     with pytest.raises(TypeError):
         JdnaSeqCodec.encode_many(value, "")
     with pytest.raises(TypeError):
@@ -463,6 +503,7 @@ def test_container_types(value):
 
 
 def test_element_and_flag_types():
+    """Test element and flag types."""
     for action in (
         lambda: JdnaSeqCodec.encode_many([b"a"], ""),  # type: ignore[list-item]
         lambda: JdnaSeqCodec.encode_many([], b"a"),  # type: ignore[arg-type]
@@ -477,11 +518,13 @@ def test_element_and_flag_types():
 
 @pytest.mark.parametrize("limit", [-1, True, 1.5, "1"])
 def test_invalid_limits(limit):
+    """Test invalid limits."""
     with pytest.raises(ValueError):
         JdnaSeqCodec.decode_many([], "", limit)
 
 
 def test_limits_and_frame_integrity():
+    """Test limits and frame integrity."""
     frame = JdnaSeqCodec.encode_many(["ac"], "")[0]
     with pytest.raises(ValueError, match="limit"):
         JdnaSeqCodec.decode_many([frame], "", 1)
@@ -516,11 +559,13 @@ def test_limits_and_frame_integrity():
     ],
 )
 def test_rejects_malformed_records(records):
+    """Test rejects malformed records."""
     with pytest.raises(ValueError):
         JdnaSeqCodec.decode_many([make_frame(records, b"a", b"")], "")
 
 
 def test_rejects_trailing_or_truncated_gzip():
+    """Test rejects trailing or truncated gzip."""
     frame = JdnaSeqCodec.encode_many(["ac"], "")[0]
     header = list(JdnaSeqCodec._HEADER.unpack_from(frame))
     original_payload = frame[JdnaSeqCodec._HEADER.size : -32]
@@ -533,6 +578,7 @@ def test_rejects_trailing_or_truncated_gzip():
 
 
 def test_streams_literal_across_inflation_chunks():
+    """Test streams literal across inflation chunks."""
     target = b"a" * 20_000
     records = bytes.fromhex("02a09c01") + bytes(10_000)
     assert JdnaSeqCodec.decode_many([make_frame(records, target, b"")], "") == [
@@ -541,6 +587,7 @@ def test_streams_literal_across_inflation_chunks():
 
 
 def test_rejects_inflation_beyond_declared_record_bound():
+    """Test rejects inflation beyond declared record bound."""
     frame = make_frame(b"\x02" * 22, b"a", b"")
     with pytest.raises(ValueError, match="bound"):
         JdnaSeqCodec.decode_many([frame], "")
@@ -548,6 +595,7 @@ def test_rejects_inflation_beyond_declared_record_bound():
 
 @pytest.mark.parametrize(("offset", "value"), [(0, 0), (4, 2), (5, 0)])
 def test_rejects_unknown_frame_identifiers(offset, value):
+    """Test rejects unknown frame identifiers."""
     frame = bytearray(JdnaSeqCodec.encode_many(["a"], "")[0])
     frame[offset] = value
     frame[-32:] = hashlib.sha256(frame[:-32]).digest()
@@ -556,6 +604,7 @@ def test_rejects_unknown_frame_identifiers(offset, value):
 
 
 def test_random_round_trips():
+    """Test random round trips."""
     generator = random.Random(4500)
     alphabet = "acgturyswkmbdhvn"
     reference = "".join(generator.choices(alphabet, k=140))

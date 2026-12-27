@@ -1,3 +1,5 @@
+"""Test adaptive codec selection, encoding and decoding."""
+
 import pytest
 
 from gen_epix.biocodec import (
@@ -12,6 +14,7 @@ from gen_epix.biocodec import (
 
 
 def test_adaptive_selects_smallest_applicable_frame() -> None:
+    """Test adaptive selects smallest applicable frame."""
     reference = "acgt" * 100
     for seq in ("", "acg", "acgt" * 200, reference, "tu" * 200, "a-c*o"):
         frame = AdaptiveSeqCodec.encode(seq, reference)
@@ -23,6 +26,7 @@ def test_adaptive_selects_smallest_applicable_frame() -> None:
 
 
 def test_adaptive_decodes_existing_frames_and_rejects_unknown() -> None:
+    """Test adaptive decodes existing frames and rejects unknown."""
     for codec, ref in (
         (AsciiSeqCodec, None),
         (GzipSeqCodec, None),
@@ -39,6 +43,7 @@ def test_adaptive_decodes_existing_frames_and_rejects_unknown() -> None:
 
 
 def test_best_reference_selects_per_sequence_and_identifies_reference() -> None:
+    """Test best reference selects per sequence and identifies reference."""
     refs = ["a" * 500, "c" * 500]
     seqs = ["a" * 500, "c" * 500]
     frames = AdaptiveSeqCodec.encode_many_with_best_reference(
@@ -62,6 +67,7 @@ def test_best_reference_selects_per_sequence_and_identifies_reference() -> None:
 
 
 def test_best_reference_rejects_invalid_requests() -> None:
+    """Test best reference rejects invalid requests."""
     with pytest.raises(ValueError):
         AdaptiveSeqCodec.encode_with_best_reference("ac", [])
     with pytest.raises(ValueError):
@@ -83,5 +89,6 @@ def test_best_reference_rejects_invalid_requests() -> None:
 
 
 def test_best_reference_supports_legacy_mixed_nucleotides() -> None:
+    """Test best reference supports legacy mixed nucleotides."""
     frame = AdaptiveSeqCodec.encode_with_best_reference("tu" * 100, ["tu" * 100])
     assert AdaptiveSeqCodec.decode(frame, "tu" * 100) == "tu" * 100

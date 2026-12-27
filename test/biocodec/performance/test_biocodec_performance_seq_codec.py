@@ -1,5 +1,8 @@
 """Measure reference-based SeqCodec workloads with reproducible inputs."""
 
+# Benchmark baselines intentionally measure private index-building operations.
+# pylint: disable=protected-access
+
 import platform
 import random
 import statistics
@@ -256,7 +259,11 @@ def test_dna_compact_reference_based(
     _profile_benchmark[0].add("reference_based")
 
 
-def _workload(name: str) -> tuple[str, list[str]]:
+# Each branch is one explicit benchmark fixture scenario.
+# pylint: disable=too-many-return-statements,too-many-branches
+def _workload(
+    name: str,
+) -> tuple[str, list[str]]:
     if name == "collinear_5m":
         reference = _random_dna(random.Random(SEED), 5_000_000)
         return reference, [reference]
@@ -312,6 +319,9 @@ def _workload(name: str) -> tuple[str, list[str]]:
     raise ValueError(f"Unknown workload {name}")
 
 
+# This benchmark deliberately keeps related timing, memory and index metrics together.
+# pylint: enable=too-many-return-statements,too-many-branches
+# pylint: disable=too-many-locals,too-many-statements
 @pytest.mark.parametrize("name", _CASE_NAMES)
 def test_jdna_reference_based(
     name: str, _profile_benchmark: tuple[set[str], pyinstrument.Profiler]

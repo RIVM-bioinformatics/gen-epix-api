@@ -22,7 +22,7 @@ from gen_epix.biocodec.seq.seq_codec_capability import SeqCodecCapability
 from gen_epix.biocodec.seq.seq_info import SeqInfo
 
 
-class SeqCodec(ABC):
+class SeqCodec(ABC):  # pylint: disable=too-many-public-methods
     """Encapsulates encoding, decoding and inspection of sequence frames.
 
     Subclasses declare their own identifier and immutable capabilities.
@@ -106,6 +106,16 @@ class SeqCodec(ABC):
             raise TypeError(f"{cls.__name__} must define 'CODEC_ID'")
         if "CAPABILITY" not in cls.__dict__:
             raise TypeError(f"{cls.__name__} must define 'CAPABILITY'")
+
+    @staticmethod
+    def _validate_max_decoded_length(max_decoded_length: int | None) -> None:
+        """Reject invalid decoded-length limits."""
+        if max_decoded_length is not None and (
+            not isinstance(max_decoded_length, int)
+            or isinstance(max_decoded_length, bool)
+            or max_decoded_length < 0
+        ):
+            raise ValueError("Maximum decoded length must be a non-negative integer")
 
     @staticmethod
     def validate_encode_args(

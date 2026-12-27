@@ -8,7 +8,7 @@ from gen_epix.biocodec.seq.enum import Alphabet, CodecParameter, SeqCodecId
 
 
 @dataclass(frozen=True)
-class SeqInfo:
+class SeqInfo:  # pylint: disable=too-many-instance-attributes
     """Represent sequence metadata, which may be unknown or unverified.
 
     Attributes:

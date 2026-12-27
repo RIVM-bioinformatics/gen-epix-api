@@ -22,14 +22,11 @@ class AsciiSeqCodec(SeqCodec):
     """
 
     CODEC_ID = SeqCodecId.ASCII
-    CAPABILITY = SeqCodecCapability(
+    CAPABILITY = SeqCodecCapability.for_framed_codec(
         codec_id=CODEC_ID,
         write_version=1,
-        read_versions=frozenset({1}),
         alphabets=frozenset(ALPHABET_SYMBOLS_MAP),
         ref_seq_mode=RefSeqMode.FORBIDDEN,
-        supports_streaming=True,
-        supports_transcoding=True,
     )
 
     _MAGIC: Final = SeqCodecId.ASCII.value.to_bytes(4, "big")
@@ -118,12 +115,7 @@ class AsciiSeqCodec(SeqCodec):
             raise TypeError("Sequences must be a list")
         if ref_seq is not None:
             raise ValueError("ASCII does not use a reference sequence")
-        if max_decoded_length is not None and (
-            not isinstance(max_decoded_length, int)
-            or isinstance(max_decoded_length, bool)
-            or max_decoded_length < 0
-        ):
-            raise ValueError("Maximum decoded length must be a non-negative integer")
+        cls._validate_max_decoded_length(max_decoded_length)
         result = []
         for frame in seqs:
             seq, _ = cls._read_frame(frame)

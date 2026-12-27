@@ -25,14 +25,11 @@ class GzipSeqCodec(SeqCodec):
     """
 
     CODEC_ID = SeqCodecId.GZIP
-    CAPABILITY = SeqCodecCapability(
+    CAPABILITY = SeqCodecCapability.for_framed_codec(
         codec_id=CODEC_ID,
         write_version=None,
-        read_versions=frozenset(),
         alphabets=frozenset(ALPHABET_SYMBOLS_MAP),
         ref_seq_mode=RefSeqMode.FORBIDDEN,
-        supports_streaming=True,
-        supports_transcoding=True,
     )
 
     _CHUNK_SIZE = 65536
@@ -137,12 +134,7 @@ class GzipSeqCodec(SeqCodec):
             raise TypeError("Sequences must be a list")
         if ref_seq is not None:
             raise ValueError("Gzip does not use a reference sequence")
-        if max_decoded_length is not None and (
-            not isinstance(max_decoded_length, int)
-            or isinstance(max_decoded_length, bool)
-            or max_decoded_length < 0
-        ):
-            raise ValueError("Maximum decoded length must be a non-negative integer")
+        cls._validate_max_decoded_length(max_decoded_length)
         return [cls._decode_frame(frame, max_decoded_length)[0] for frame in seqs]
 
     @classmethod
@@ -194,12 +186,7 @@ class GzipSeqCodec(SeqCodec):
             TypeError: If the frame is not bytes.
             ValueError: If the limit, frame, or sequence is invalid.
         """
-        if max_decoded_length is not None and (
-            not isinstance(max_decoded_length, int)
-            or isinstance(max_decoded_length, bool)
-            or max_decoded_length < 0
-        ):
-            raise ValueError("Maximum decoded length must be a non-negative integer")
+        cls._validate_max_decoded_length(max_decoded_length)
         seq, changed = cls._decode_frame(frame, max_decoded_length, filter_gaps=True)
         changed = changed or not cls._has_canonical_headers(frame)
         return seq, cls.encode(seq) if changed else frame

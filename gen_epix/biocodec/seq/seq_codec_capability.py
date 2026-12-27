@@ -17,7 +17,7 @@ NUCLEOTIDE_ALPHABETS = frozenset(
 
 
 @dataclass(frozen=True)
-class SeqCodecCapability:
+class SeqCodecCapability:  # pylint: disable=too-many-instance-attributes
     """Represent the immutable capabilities of a sequence codec.
 
     Attributes:
@@ -49,3 +49,36 @@ class SeqCodecCapability:
     supports_parallel: bool = False
     supports_progressive: bool = False
     supports_transcoding: bool = False
+
+    @classmethod
+    def for_framed_codec(
+        cls,
+        codec_id: SeqCodecId,
+        write_version: int | None,
+        alphabets: frozenset[Alphabet],
+        ref_seq_mode: RefSeqMode,
+    ) -> SeqCodecCapability:
+        """Build the shared lossless profile used by sequence-frame codecs.
+
+        Args:
+            codec_id: Identifier of the codec.
+            write_version: Version produced, or None for an unversioned format.
+            alphabets: Sequence alphabets supported by the codec.
+            ref_seq_mode: Reference sequence policy.
+
+        Returns:
+            A batch-capable, lossless profile supporting streaming and
+            transcoding.
+        """
+        read_versions = (
+            frozenset() if write_version is None else frozenset({write_version})
+        )
+        return cls(
+            codec_id=codec_id,
+            write_version=write_version,
+            read_versions=read_versions,
+            alphabets=alphabets,
+            ref_seq_mode=ref_seq_mode,
+            supports_streaming=True,
+            supports_transcoding=True,
+        )
