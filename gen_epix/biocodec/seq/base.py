@@ -1,8 +1,10 @@
 """Define SeqCodec, the shared sequence-frame interface and validation helpers."""
 
+import base64
+import binascii
 from abc import ABC, abstractmethod
-from collections.abc import Generator, Iterable, Iterator
-from contextlib import ExitStack, closing
+from collections.abc import Callable, Generator, Iterable, Iterator
+from contextlib import ExitStack, closing, nullcontext
 from gzip import open as gzip_open
 from hashlib import sha256
 from inspect import isabstract
@@ -21,6 +23,10 @@ from gen_epix.biocodec.seq.enum import (
 from gen_epix.biocodec.seq.seq_codec_spec import SeqCodecSpec
 from gen_epix.biocodec.seq.seq_info import SeqInfo
 
+FastaSource = str | Path | TextIO | BinaryIO
+FastaOutput = str | Path | TextIO
+PAYLOAD_ENCODINGS = ("base64", "hex")
+
 
 class SeqCodec(ABC):  # pylint: disable=too-many-public-methods
     """Encapsulates encoding, decoding and inspection of sequence frames.
@@ -37,6 +43,102 @@ class SeqCodec(ABC):  # pylint: disable=too-many-public-methods
 
     CODEC_ID: ClassVar[SeqCodecId]
     SPEC: ClassVar[SeqCodecSpec]
+
+    @staticmethod
+    def _decode_fasta_payload(payload: str, payload_encoding: str) -> bytes:
+        """Decode one unwrapped FASTA payload without ignoring invalid characters.
+
+        Raises:
+            ValueError: If the encoding or payload is invalid.
+        """
+        if payload_encoding == "base64":
+            return base64.b64decode(payload, validate=True)
+        if payload_encoding == "hex":
+            return binascii.unhexlify(payload)
+        raise ValueError(f"Unknown payload encoding: {payload_encoding}")
+
+    @classmethod
+    def get_fasta_record_info(
+        cls, payload: str, payload_encoding: str = "base64", *, decode: bool = False
+    ) -> SeqInfo:
+        """Inspect the text payload of one encoded FASTA record.
+
+        Args:
+            payload: Joined payload lines without the FASTA header.
+            payload_encoding: Frame representation used by encode_fasta.
+            decode: Request decoding-assisted metadata where supported.
+
+        Returns:
+            Frame metadata, which may be incomplete or unverified.
+
+        Raises:
+            ValueError: If the payload or frame is invalid.
+        """
+        return cls.get_info(
+            cls._decode_fasta_payload(payload, payload_encoding), decode
+        )
+
+    @classmethod
+    def _prepare_fasta(
+        cls,
+        source: FastaSource,
+        output: FastaOutput,
+        reference: FastaSource | None,
+        encoding: str,
+        payload_encoding: str,
+    ) -> str | None:
+        """Validate output and load the shared reference before writing.
+
+        Raises:
+            ValueError: If paths conflict, the payload encoding is unknown or
+                the reference is invalid.
+        """
+        if payload_encoding not in PAYLOAD_ENCODINGS:
+            raise ValueError(f"Unknown payload encoding: {payload_encoding}")
+        if isinstance(output, (str, Path)):
+            path = Path(output)
+            for file in (source, reference):
+                if isinstance(file, (str, Path)) and (
+                    path.resolve() == Path(file).resolve()
+                    or (path.exists() and path.samefile(file))
+                ):
+                    raise ValueError("Output must differ from input and reference")
+        elif output is source or output is reference:
+            raise ValueError("Output must differ from input and reference")
+
+        return (
+            cls.read_reference_fasta(reference, encoding)
+            if reference is not None
+            else None
+        )
+
+    @classmethod
+    def _write_fasta(
+        cls,
+        source: FastaSource,
+        output: FastaOutput,
+        encoding: str,
+        transform: Callable[[str], str],
+    ) -> None:
+        """Transform and write each contig before reading the next.
+
+        Raises:
+            ValueError: If a record cannot be converted.
+        """
+        with (
+            closing(cls.read_fasta_records(source, encoding)) as records,
+            (
+                open(output, "w", encoding=encoding, newline="\n")
+                if isinstance(output, (str, Path))
+                else nullcontext(output)
+            ) as stream,
+        ):
+            for number, (header, data) in enumerate(records, 1):
+                try:
+                    result = transform(data)
+                    stream.write(f">{header}\n{result}\n")
+                except ValueError as error:
+                    raise ValueError(f"Record {number}: {error}") from error
 
     @classmethod
     def read_fasta(
@@ -65,6 +167,22 @@ class SeqCodec(ABC):  # pylint: disable=too-many-public-methods
             LookupError: If the specified encoding is unknown.
             UnicodeDecodeError: If the data is invalid for the specified encoding.
         """
+        with closing(cls.read_fasta_records(file, encoding)) as records:
+            for _, sequence in records:
+                yield sequence
+
+    @staticmethod
+    def read_fasta_records(
+        file: FastaSource, encoding: str = "ascii"
+    ) -> Generator[tuple[str, str]]:
+        """Read FASTA records with the same stream ownership as read_fasta.
+
+        Yields:
+            Header without the leading marker and joined sequence lines.
+
+        Raises:
+            ValueError: If sequence data precedes the first header.
+        """
         with ExitStack() as stack:
             text: TextIO
             if isinstance(file, (str, Path)):
@@ -81,19 +199,101 @@ class SeqCodec(ABC):  # pylint: disable=too-many-public-methods
                     gzip_open(cast(BinaryIO, file), "rt", encoding=encoding)
                 )
 
-            seq_lines: list[str] | None = None
+            header: str | None = None
+            seq_lines: list[str] = []
             for line in text:
                 line = line.rstrip("\r\n")
                 if line.startswith(">"):
-                    if seq_lines is not None:
-                        yield "".join(seq_lines)
+                    if header is not None:
+                        yield header, "".join(seq_lines)
+                    header = line[1:]
                     seq_lines = []
                 elif line:
-                    if seq_lines is None:
+                    if header is None:
                         raise ValueError("FASTA sequence data precedes its header")
                     seq_lines.append(line)
-            if seq_lines is not None:
-                yield "".join(seq_lines)
+            if header is not None:
+                yield header, "".join(seq_lines)
+
+    @classmethod
+    def encode_fasta(  # pylint: disable=too-many-arguments
+        cls,
+        source: FastaSource,
+        output: FastaOutput,
+        *,
+        reference: FastaSource | None = None,
+        filter_gaps: bool = False,
+        encoding: str = "ascii",
+        payload_encoding: str = "base64",
+    ) -> None:
+        """Write each FASTA contig as a text-encoded native frame.
+
+        Preserve headers and leave caller streams open. Earlier records remain
+        written if a later record fails.
+
+        Args:
+            source: Input accepted by read_fasta.
+            output: Plain FASTA path or writable text stream.
+            reference: Optional single-contig FASTA shared by all records.
+            filter_gaps: Remove target gaps before encoding.
+            encoding: Character encoding for files and compressed input streams.
+            payload_encoding: Frame representation, base64 or hex.
+
+        Raises:
+            ValueError: If inputs conflict or a record cannot be encoded.
+            OSError: If a file cannot be opened or read.
+        """
+        ref_seq = cls._prepare_fasta(
+            source, output, reference, encoding, payload_encoding
+        )
+
+        def encode_record(sequence: str) -> str:
+            frame = cls.encode(sequence, ref_seq, filter_gaps)
+            if payload_encoding == "hex":
+                return frame.hex()
+            return base64.b64encode(frame).decode("ascii")
+
+        cls._write_fasta(source, output, encoding, encode_record)
+
+    @classmethod
+    def decode_fasta(  # pylint: disable=too-many-arguments
+        cls,
+        source: FastaSource,
+        output: FastaOutput,
+        *,
+        reference: FastaSource | None = None,
+        max_decoded_length: int | None = None,
+        encoding: str = "ascii",
+        payload_encoding: str = "base64",
+    ) -> None:
+        """Write decoded FASTA records, retaining headers and caller-owned streams.
+
+        Use AdaptiveSeqCodec for mixed codecs. Earlier records may have been
+        written when a later frame fails.
+
+        Args:
+            source: Encoded FASTA path or stream accepted by read_fasta.
+            output: Plain FASTA path or writable text stream.
+            reference: Optional single-contig FASTA shared by all records.
+            max_decoded_length: Maximum length per decoded contig.
+            encoding: Character encoding for files and compressed input streams.
+            payload_encoding: Frame representation used by encode_fasta.
+
+        Raises:
+            ValueError: If inputs conflict, the limit is invalid or decoding fails.
+            OSError: If a file cannot be opened or read.
+        """
+        cls._validate_max_decoded_length(max_decoded_length)
+
+        ref_seq = cls._prepare_fasta(
+            source, output, reference, encoding, payload_encoding
+        )
+
+        def decode_record(payload: str) -> str:
+            frame = cls._decode_fasta_payload(payload, payload_encoding)
+            return cls.decode(frame, ref_seq, max_decoded_length)
+
+        cls._write_fasta(source, output, encoding, decode_record)
 
     @classmethod
     def read_reference_fasta(

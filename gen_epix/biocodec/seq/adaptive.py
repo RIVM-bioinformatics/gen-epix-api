@@ -29,7 +29,7 @@ class AdaptiveSeqCodec(SeqCodec):
     SPEC = SeqCodecSpec.for_framed_codec(
         codec_id=CODEC_ID,
         write_version=None,
-        alphabets=frozenset(ALPHABET_SYMBOLS_MAP),
+        supported_alphabets=frozenset(ALPHABET_SYMBOLS_MAP),
         ref_seq_mode=RefSeqMode.OPTIONAL,
     )
 

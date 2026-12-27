@@ -38,6 +38,9 @@ dependencies = [
     "pydantic-settings==2.*",
 ]
 
+[project.scripts]
+biocodec = "gen_epix.biocodec.cli:main"
+
 [project.optional-dependencies]
 # Needed to run an application: the web framework, the SQLAlchemy repositories,
 # the validation of signed tokens, the calculations and caches of the services,

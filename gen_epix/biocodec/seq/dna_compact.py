@@ -35,7 +35,7 @@ class DnaCompactSeqCodec(SeqCodec):
     SPEC = SeqCodecSpec.for_framed_codec(
         codec_id=CODEC_ID,
         write_version=1,
-        alphabets=NUCLEOTIDE_ALPHABETS,
+        supported_alphabets=NUCLEOTIDE_ALPHABETS,
         ref_seq_mode=RefSeqMode.OPTIONAL,
     )
 

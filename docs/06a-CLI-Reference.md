@@ -1,12 +1,51 @@
 Creation Date: March 1, 2026
 
-# CLI Reference — run.py
+# CLI Reference
 
-`run.py` is the single CLI entry point for the entire project. It uses [Python Fire](https://github.com/google/python-fire) to expose every public method on the `Run` class as a subcommand (`uv run python run.py <method_name> [args]`).
+Use `biocodec` for biological data encoding and `run.py` for project operations.
+`run.py` uses [Python Fire](https://github.com/google/python-fire) to expose every public method on the `Run` class as a subcommand (`uv run python run.py <method_name> [args]`).
 
 For configuration context, see [05-Configuration-and-Runtime](./05-Configuration-and-Runtime.md). For development workflows, see [06-Development-Guide](./06-Development-Guide.md).
 
 ---
+
+## biocodec
+
+The [client installation](./06-Development-Guide.md) includes `biocodec`;
+the server extra is not required. `python -m gen_epix.biocodec` accepts the
+same arguments. From a development checkout, prefix commands with `uv run`.
+
+```sh
+biocodec types
+biocodec seq codecs
+biocodec seq encode --codec adaptive -o encoded.fa input.fa
+biocodec seq inspect encoded.fa
+biocodec seq decode -o decoded.fa encoded.fa
+```
+
+`seq` selects sequence data. `--codec` selects an encoder. `adaptive` chooses
+a native codec for each contig; decoding and inspection identify the codec
+from each frame. Use `biocodec seq encode --help` for all encoder options.
+
+- Encoded files preserve FASTA headers and order, but the payload is a **text
+  representation of a binary frame**, not sequence data. Base64 is the default.
+  If you use `--payload-encoding hex`, pass it to inspection and decoding too.
+  `--encoding` separately controls FASTA text (default ASCII).
+- Input paths support plain and gzip FASTA. Use `-` for plain stdin. Encode
+  and decode write plain FASTA to stdout unless `-o` specifies a file. Output
+  contains canonical sequences on decode, not the original case or wrapping.
+  `--filter-gaps` removes target gaps irreversibly during encoding.
+- Supply `--reference ref.fa` for reference-dependent frames, including JDNA.
+  Use the same single-contig reference for encoding and decoding. On decode,
+  `--max-decoded-length N` limits each contig separately.
+- Inspection writes JSON Lines with `header` and `info` per record. `--decode`
+  requests additional metadata where supported; it does not verify authenticity.
+- Exit status is 0 on success, 2 for usage errors and 1 for file or data errors.
+  Check the status before using output: earlier records may have been written
+  when a later record fails. Diagnostics go to stderr.
+
+Python callers can use [SeqCodec.encode_fasta and SeqCodec.decode_fasta](../gen_epix/biocodec/seq/base.py)
+on a concrete codec class. Use `AdaptiveSeqCodec.decode_fasta` for mixed frames.
 
 ## Quick Start
 
@@ -108,7 +147,7 @@ The entire file is one class passed to `fire.Fire(Run)`. Every public method bec
 
 ### Lazy imports
 
-`uvicorn`, `pytest`, `subprocess`, and application entrypoint modules are imported inside the relevant methods. However, module-level enum and utility imports execute `gen_epix/__init__.py`, which eagerly imports all three application domains. CLI startup therefore includes shared eager imports and is not necessarily negligible. These imports are investigation candidates; their performance impact must be measured. The separate [startup benchmark harness](./06-Development-Guide.md#startup-benchmark) measures fresh-process readiness without importing `gen_epix` in its parent entrypoint.
+`uvicorn`, `pytest`, `subprocess`, and application entrypoint modules are imported inside the relevant methods. The [package initializer](../gen_epix/__init__.py) uses lazy exports rather than eagerly loading all application domains. The separate [startup benchmark harness](./06-Development-Guide.md#startup-benchmark) measures fresh-process readiness without importing `gen_epix` in its parent entrypoint.
 
 ### Class-level configuration dictionaries
 

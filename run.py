@@ -187,6 +187,7 @@ class Run:
             Run.DEFAULT_PYTEST_ARGS
             + [
                 "test/biocodec/unit",
+                "test/biocodec/integration",
                 "test/filter/unit",
                 "test/transform/unit",
                 "test/etl/unit",
@@ -307,6 +308,7 @@ class Run:
             Run.DEFAULT_PYTEST_ARGS
             + [
                 "test/general/integration/startup_benchmark",
+                "test/biocodec/integration",
                 "test/fastapp/integration",
                 "test/commondb/integration",
                 "test/casedb/integration",

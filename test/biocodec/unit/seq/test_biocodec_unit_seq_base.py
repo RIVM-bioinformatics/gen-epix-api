@@ -14,6 +14,7 @@ import pytest
 
 from gen_epix.biocodec import (
     ALPHABET_SYMBOLS_MAP,
+    AdaptiveSeqCodec,
     Alphabet,
     DnaCompactSeqCodec,
     GzipSeqCodec,
@@ -24,6 +25,78 @@ from gen_epix.biocodec import (
     SeqCodecSpec,
     UnsupportedOperationError,
 )
+
+
+@pytest.mark.parametrize("payload_encoding", ["base64", "hex"])
+def test_fasta_native_frames_and_stream_ownership(payload_encoding: str) -> None:
+    """Preserve duplicate headers and leave borrowed streams open."""
+    source = BytesIO(gzip.compress(b">same desc\r\nA-\r\nCG\r\n>same desc\nTT\n"))
+    encoded = StringIO()
+    GzipSeqCodec.encode_fasta(
+        source, encoded, filter_gaps=True, payload_encoding=payload_encoding
+    )
+    assert not source.closed
+    encoded.seek(0)
+    records = list(SeqCodec.read_fasta_records(encoded))
+    unpack = base64.b64decode if payload_encoding == "base64" else bytes.fromhex
+    assert [(header, gzip.decompress(unpack(data))) for header, data in records] == [
+        ("same desc", b"acg"),
+        ("same desc", b"tt"),
+    ]
+    encoded.seek(0)
+    decoded = StringIO()
+    AdaptiveSeqCodec.decode_fasta(
+        encoded, decoded, max_decoded_length=3, payload_encoding=payload_encoding
+    )
+    assert not encoded.closed
+    assert decoded.getvalue() == ">same desc\nacg\n>same desc\ntt\n"
+
+
+def test_fasta_reference_round_trip(tmp_path: Path) -> None:
+    """Reuse a single forward-only reference across target records."""
+    reference = StringIO(">ref\nacgtacgt\n")
+    targets = ">a\nacgtacgt\n>b\nacgtacga\n"
+    path = tmp_path / "encoded.fa"
+    JdnaSeqCodec.encode_fasta(StringIO(targets), path, reference=reference)
+    reference.seek(0)
+    decoded = StringIO()
+    AdaptiveSeqCodec.decode_fasta(path, decoded, reference=reference)
+    assert decoded.getvalue() == targets
+
+
+@pytest.mark.parametrize("payload_encoding", ["base64", "hex"])
+def test_fasta_rejects_embedded_spaces(payload_encoding: str) -> None:
+    """Reject invalid payload characters even inside a valid frame."""
+    frame = GzipSeqCodec.encode("acgt")
+    data = (
+        frame.hex() if payload_encoding == "hex" else base64.b64encode(frame).decode()
+    )
+    with pytest.raises(ValueError, match="Record 1"):
+        GzipSeqCodec.decode_fasta(
+            StringIO(f">bad\n{data[:2]} {data[2:]}\n"),
+            StringIO(),
+            payload_encoding=payload_encoding,
+        )
+
+
+def test_fasta_rejects_invalid_settings_before_writing(tmp_path: Path) -> None:
+    """Keep existing output intact on invalid options or conflicting paths."""
+    path = tmp_path / "source.fa"
+    path.write_text(">ref\nacgt\n", encoding="ascii")
+    alias = tmp_path / "alias"
+    alias.hardlink_to(path)
+    with pytest.raises(ValueError, match="Output"):
+        GzipSeqCodec.encode_fasta(path, alias)
+    with pytest.raises(ValueError, match="Output"):
+        JdnaSeqCodec.encode_fasta(StringIO(), path, reference=path)
+    with pytest.raises(ValueError, match="payload encoding"):
+        GzipSeqCodec.encode_fasta(StringIO(), path, payload_encoding="other")
+    with pytest.raises(ValueError, match="non-negative"):
+        GzipSeqCodec.decode_fasta(StringIO(), path, max_decoded_length=-1)
+    stream = StringIO()
+    with pytest.raises(ValueError, match="Output"):
+        GzipSeqCodec.encode_fasta(stream, stream)
+    assert path.read_text(encoding="ascii") == ">ref\nacgt\n"
 
 
 @pytest.mark.parametrize("compressed", [False, True])
@@ -475,7 +548,7 @@ _SPEC = SeqCodecSpec(
     codec_id=SeqCodecId.JDNA,
     write_version=2,
     read_versions=frozenset({1, 2}),
-    alphabets=frozenset(ALPHABET_SYMBOLS_MAP),
+    supported_alphabets=frozenset(ALPHABET_SYMBOLS_MAP),
     ref_seq_mode=RefSeqMode.REQUIRED,
 )
 

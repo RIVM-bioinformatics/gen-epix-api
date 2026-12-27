@@ -25,7 +25,7 @@ class SeqCodecSpec:  # pylint: disable=too-many-instance-attributes
         write_version: Frame version produced, if versioned.
         read_versions: Supported frame versions.
         ref_seq_mode: Whether a reference is forbidden, optional or required.
-        alphabets: Supported sequence alphabets.
+        supported_alphabets: Supported sequence alphabets.
         supports_filter_gaps: Whether encoding can remove target gaps.
         supports_batch: Whether multiple sequences can be encoded together.
         is_lossless: Whether encoding preserves the normalized sequence.
@@ -40,7 +40,7 @@ class SeqCodecSpec:  # pylint: disable=too-many-instance-attributes
     write_version: int | None
     read_versions: frozenset[int]
     ref_seq_mode: RefSeqMode
-    alphabets: frozenset[Alphabet]
+    supported_alphabets: frozenset[Alphabet]
     supports_filter_gaps: bool = True
     supports_batch: bool = True
     is_lossless: bool = True
@@ -55,7 +55,7 @@ class SeqCodecSpec:  # pylint: disable=too-many-instance-attributes
         cls,
         codec_id: SeqCodecId,
         write_version: int | None,
-        alphabets: frozenset[Alphabet],
+        supported_alphabets: frozenset[Alphabet],
         ref_seq_mode: RefSeqMode,
     ) -> SeqCodecSpec:
         """Build the shared lossless profile used by sequence-frame codecs.
@@ -63,7 +63,7 @@ class SeqCodecSpec:  # pylint: disable=too-many-instance-attributes
         Args:
             codec_id: Identifier of the codec.
             write_version: Version produced, or None for an unversioned format.
-            alphabets: Sequence alphabets supported by the codec.
+            supported_alphabets: Sequence alphabets supported by the codec.
             ref_seq_mode: Reference sequence policy.
 
         Returns:
@@ -77,7 +77,7 @@ class SeqCodecSpec:  # pylint: disable=too-many-instance-attributes
             codec_id=codec_id,
             write_version=write_version,
             read_versions=read_versions,
-            alphabets=alphabets,
+            supported_alphabets=supported_alphabets,
             ref_seq_mode=ref_seq_mode,
             supports_streaming=True,
             supports_transcoding=True,
