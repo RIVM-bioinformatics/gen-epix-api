@@ -3,6 +3,8 @@
 import base64
 import gzip
 import inspect
+from io import BytesIO, StringIO, UnsupportedOperation
+from pathlib import Path
 
 import pytest
 
@@ -18,6 +20,121 @@ from gen_epix.biocodec import (
     SeqCodecId,
     UnsupportedOperationError,
 )
+
+
+@pytest.mark.parametrize("compressed", [False, True])
+@pytest.mark.parametrize("as_string", [False, True])
+def test_read_fasta_streams_contigs(
+    tmp_path: Path, compressed: bool, as_string: bool
+) -> None:
+    file = tmp_path / ("sequences.txt" if compressed else "sequences.gz")
+    content = ">first description\r\nACg\r\n t N \n\n>empty\r\n>third\ncc\r\n"
+    data = content.encode("utf-8")
+    file.write_bytes(gzip.compress(data) if compressed else data)
+
+    sequences = GzipSeqCodec.read_fasta(str(file) if as_string else file)
+    assert iter(sequences) is sequences
+    assert next(sequences) == "ACg t N "
+    assert list(sequences) == ["", "cc"]
+
+
+@pytest.mark.parametrize("compressed", [False, True])
+def test_read_fasta_defers_later_decode_errors(
+    tmp_path: Path, compressed: bool
+) -> None:
+    file = tmp_path / "sequences"
+    data = b">first\nacgt\n>second\n" + b"a" * 20000 + b"\n\xff"
+    file.write_bytes(gzip.compress(data) if compressed else data)
+
+    sequences = SeqCodec.read_fasta(file)
+    assert next(sequences) == "acgt"
+    with pytest.raises(UnicodeDecodeError):
+        next(sequences)
+
+
+@pytest.mark.parametrize("content", ["", "\n\r\n"])
+def test_read_fasta_empty_file(tmp_path: Path, content: str) -> None:
+    file = tmp_path / "empty.fasta"
+    file.write_text(content, encoding="utf-8")
+    assert list(SeqCodec.read_fasta(file)) == []
+
+
+def test_read_fasta_rejects_sequence_before_header(tmp_path: Path) -> None:
+    file = tmp_path / "malformed.fasta"
+    file.write_text("acgt\n>first\nacgt\n", encoding="utf-8")
+    with pytest.raises(ValueError, match="precedes its header"):
+        list(SeqCodec.read_fasta(file))
+
+
+def test_read_fasta_opens_lazily(tmp_path: Path) -> None:
+    sequences = SeqCodec.read_fasta(tmp_path / "missing.fasta")
+    with pytest.raises(FileNotFoundError):
+        next(sequences)
+
+
+@pytest.mark.parametrize("compressed", [False, True])
+def test_read_fasta_stream_preserves_caller_ownership(compressed: bool) -> None:
+    content = ">first\r\nACg\n t N \r\n>second\nxyz\n"
+    if compressed:
+        stream = BytesIO(b"prefix" + gzip.compress(content.encode("utf-8")))
+    else:
+        stream = StringIO("prefix" + content)
+    stream.seek(len("prefix"))
+
+    sequences = SeqCodec.read_fasta(stream)
+    assert next(sequences) == "ACg t N "
+    sequences.close()
+    assert not stream.closed
+    stream.seek(len("prefix"))
+    assert list(SeqCodec.read_fasta(stream)) == ["ACg t N ", "xyz"]
+    assert not stream.closed
+
+
+def test_read_fasta_rejects_bad_gzip_without_closing_stream() -> None:
+    stream = BytesIO(b"not gzip")
+    with pytest.raises(gzip.BadGzipFile):
+        list(SeqCodec.read_fasta(stream))
+    assert not stream.closed
+
+
+def test_read_fasta_accepts_nonseekable_gzip_stream() -> None:
+    class NonSeekableStream(BytesIO):
+        def seek(self, offset: int, whence: int = 0) -> int:
+            raise UnsupportedOperation("not seekable")
+
+    stream = NonSeekableStream(gzip.compress(b">first\r\nacGT\n"))
+    assert list(SeqCodec.read_fasta(stream)) == ["acGT"]
+    assert not stream.closed
+
+
+@pytest.mark.parametrize("compressed", [False, True])
+def test_read_fasta_uses_requested_encoding(tmp_path: Path, compressed: bool) -> None:
+    file = tmp_path / "sequences"
+    data = ">first\nac\u00e9\n".encode("latin-1")
+    file.write_bytes(gzip.compress(data) if compressed else data)
+    with pytest.raises(UnicodeDecodeError):
+        list(SeqCodec.read_fasta(file))
+    assert list(SeqCodec.read_fasta(file, encoding="latin-1")) == ["ac\u00e9"]
+
+
+def test_read_fasta_stream_encoding_and_text_stream() -> None:
+    content = ">first\nac\u00e9\n"
+    stream = BytesIO(gzip.compress(content.encode("latin-1")))
+    with pytest.raises(UnicodeDecodeError):
+        list(SeqCodec.read_fasta(stream))
+    assert not stream.closed
+    stream.seek(0)
+    assert list(SeqCodec.read_fasta(stream, encoding="latin-1")) == ["ac\u00e9"]
+    text = StringIO(content)
+    assert list(SeqCodec.read_fasta(text)) == ["ac\u00e9"]
+    assert not text.closed
+
+
+def test_read_fasta_rejects_unknown_encoding(tmp_path: Path) -> None:
+    file = tmp_path / "sequences"
+    file.write_bytes(b">first\nacgt\n")
+    with pytest.raises(LookupError):
+        list(SeqCodec.read_fasta(file, encoding="unknown-encoding"))
 
 
 def test_base_codec_requires_all_public_operations() -> None:

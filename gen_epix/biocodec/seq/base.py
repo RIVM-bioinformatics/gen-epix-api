@@ -2,9 +2,13 @@
 
 from abc import ABC, abstractmethod
 from collections.abc import Iterable, Iterator
+from contextlib import ExitStack
+from gzip import open as gzip_open
 from hashlib import sha256
 from inspect import isabstract
-from typing import ClassVar
+from io import TextIOWrapper
+from pathlib import Path
+from typing import BinaryIO, ClassVar, TextIO, cast
 from uuid import UUID
 
 from gen_epix.biocodec.exception import UnsupportedOperationError
@@ -33,6 +37,63 @@ class SeqCodec(ABC):
 
     CODEC_ID: ClassVar[SeqCodecId]
     CAPABILITY: ClassVar[SeqCodecCapability]
+
+    @classmethod
+    def read_fasta(
+        cls, file: str | Path | TextIO | BinaryIO, encoding: str = "ascii"
+    ) -> Iterator[str]:
+        """Yield sequences from a FASTA file or stream.
+
+        For paths, compression is detected from the file contents. Streams must
+        provide either text or gzip-compressed bytes and are read from their
+        current position. Sequence lines are joined without line terminators or
+        other changes; headers are discarded. Files are opened on iteration and
+        closed when the iterator is closed or exhausted. Caller-provided streams
+        remain open. Encoding applies to files and binary streams, not already
+        decoded text streams. Sequences are not checked against a codec alphabet.
+
+        Args:
+            file: Path, text stream, or gzip-compressed binary stream.
+            encoding: Character encoding for files and binary streams.
+
+        Yields:
+            Each contig sequence in file order.
+
+        Raises:
+            ValueError: If sequence data occurs before the first FASTA header.
+            OSError: If the file cannot be read or decompressed.
+            LookupError: If the specified encoding is unknown.
+            UnicodeDecodeError: If the data is invalid for the specified encoding.
+        """
+        with ExitStack() as stack:
+            text: TextIO
+            if isinstance(file, (str, Path)):
+                binary = stack.enter_context(open(file, "rb"))
+                text = stack.enter_context(
+                    gzip_open(binary, "rt", encoding=encoding)
+                    if binary.peek(2).startswith(b"\x1f\x8b")
+                    else TextIOWrapper(binary, encoding=encoding)
+                )
+            elif isinstance(file.read(0), str):
+                text = cast(TextIO, file)
+            else:
+                text = stack.enter_context(
+                    gzip_open(cast(BinaryIO, file), "rt", encoding=encoding)
+                )
+
+            seq_lines: list[str] | None = None
+            for line in text:
+                line = line.rstrip("\r\n")
+                if line.startswith(">"):
+                    if seq_lines is not None:
+                        yield "".join(seq_lines)
+                    seq_lines = []
+                elif line:
+                    if seq_lines is None:
+                        raise ValueError("FASTA sequence data precedes its header")
+                    seq_lines.append(line)
+            if seq_lines is not None:
+                yield "".join(seq_lines)
 
     def __init_subclass__(cls, **kwargs):
         """Require subclasses to declare their own codec identity and capability.
