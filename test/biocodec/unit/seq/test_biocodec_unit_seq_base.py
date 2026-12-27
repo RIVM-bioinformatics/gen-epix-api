@@ -160,6 +160,52 @@ def test_read_fasta_rejects_unknown_encoding(tmp_path: Path) -> None:
         list(SeqCodec.read_fasta(file, encoding="unknown-encoding"))
 
 
+@pytest.mark.parametrize(
+    ("content", "expected"),
+    [
+        (">reference description\r\nACg\n t N \r\n", "ACg t N "),
+        (">empty\n", ""),
+    ],
+)
+@pytest.mark.parametrize("compressed", [False, True])
+def test_read_reference_fasta_returns_sole_contig(
+    tmp_path: Path, content: str, expected: str, compressed: bool
+) -> None:
+    """Test read reference FASTA returns its sole contig."""
+    file = tmp_path / "reference.fasta"
+    data = content.encode("ascii")
+    file.write_bytes(gzip.compress(data) if compressed else data)
+    assert SeqCodec.read_reference_fasta(file) == expected
+
+
+@pytest.mark.parametrize(
+    "content",
+    ["", ">first\nacgt\n>second\ntt\n", ">first\n>second\n"],
+)
+def test_read_reference_fasta_rejects_zero_or_multiple_contigs(
+    tmp_path: Path, content: str
+) -> None:
+    """Test read reference FASTA requires exactly one contig."""
+    file = tmp_path / "reference.fasta"
+    file.write_text(content, encoding="ascii")
+    with pytest.raises(ValueError, match="exactly one contig"):
+        SeqCodec.read_reference_fasta(file)
+
+
+def test_read_reference_fasta_forwards_stream_and_encoding() -> None:
+    """Test read reference FASTA forwards its stream and encoding."""
+    stream = BytesIO(gzip.compress(">reference\ncaf\xe9\n".encode("latin-1")))
+    assert SeqCodec.read_reference_fasta(stream, encoding="latin-1") == "caf\u00e9"
+    assert not stream.closed
+
+
+def test_read_reference_fasta_accepts_text_stream() -> None:
+    """Test read reference FASTA accepts a text stream."""
+    stream = StringIO(">reference\nacgt\n")
+    assert SeqCodec.read_reference_fasta(stream) == "acgt"
+    assert not stream.closed
+
+
 def test_base_codec_requires_all_public_operations() -> None:
     """Test base codec requires all public operations."""
     assert inspect.isabstract(SeqCodec)

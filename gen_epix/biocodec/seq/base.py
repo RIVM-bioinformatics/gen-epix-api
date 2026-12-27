@@ -1,8 +1,8 @@
 """Define SeqCodec, the shared sequence-frame interface and validation helpers."""
 
 from abc import ABC, abstractmethod
-from collections.abc import Iterable, Iterator
-from contextlib import ExitStack
+from collections.abc import Generator, Iterable, Iterator
+from contextlib import ExitStack, closing
 from gzip import open as gzip_open
 from hashlib import sha256
 from inspect import isabstract
@@ -41,7 +41,7 @@ class SeqCodec(ABC):  # pylint: disable=too-many-public-methods
     @classmethod
     def read_fasta(
         cls, file: str | Path | TextIO | BinaryIO, encoding: str = "ascii"
-    ) -> Iterator[str]:
+    ) -> Generator[str, None, None]:
         """Yield sequences from a FASTA file or stream.
 
         For paths, compression is detected from the file contents. Streams must
@@ -94,6 +94,40 @@ class SeqCodec(ABC):  # pylint: disable=too-many-public-methods
                     seq_lines.append(line)
             if seq_lines is not None:
                 yield "".join(seq_lines)
+
+    @classmethod
+    def read_reference_fasta(
+        cls, file: str | Path | TextIO | BinaryIO, encoding: str = "ascii"
+    ) -> str:
+        """Read the sole contig from a FASTA file or stream.
+
+        Args:
+            file: Path, text stream, or gzip-compressed binary stream.
+            encoding: Character encoding for files and binary streams.
+
+        Returns:
+            The single contig sequence; an empty contig returns an empty string.
+
+        Raises:
+            ValueError: If the FASTA contains zero or multiple contigs, or has
+                sequence data before its first header.
+            OSError: If the file cannot be read or decompressed.
+            LookupError: If the specified encoding is unknown.
+            UnicodeDecodeError: If the data is invalid for the specified encoding.
+        """
+        with closing(cls.read_fasta(file, encoding)) as sequences:
+            try:
+                reference = next(sequences)
+            except StopIteration as error:
+                raise ValueError(
+                    "Reference FASTA must contain exactly one contig"
+                ) from error
+
+            try:
+                next(sequences)
+            except StopIteration:
+                return reference
+            raise ValueError("Reference FASTA must contain exactly one contig")
 
     def __init_subclass__(cls, **kwargs):
         """Require subclasses to declare their own codec identity and capability.
