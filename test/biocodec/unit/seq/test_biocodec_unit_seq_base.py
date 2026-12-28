@@ -537,11 +537,12 @@ def test_legacy_custom_frames_are_rejected(
     codec: type[SeqCodec], encoded: str, reference: str | None, expected: str
 ) -> None:
     """Test legacy custom frames are rejected."""
+    decoded = base64.b64decode(encoded)
     if codec is GzipSeqCodec:
-        assert codec.decode_many([base64.b64decode(encoded)], reference) == [expected]
+        assert codec.decode_many([decoded], reference) == [expected]
     else:
         with pytest.raises(ValueError):
-            codec.decode_many([base64.b64decode(encoded)], reference)
+            codec.decode_many([decoded], reference)
 
 
 _SPEC = SeqCodecSpec(

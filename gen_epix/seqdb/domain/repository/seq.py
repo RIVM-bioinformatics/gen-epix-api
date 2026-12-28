@@ -51,6 +51,13 @@ class BaseSeqRepository(BaseRepository):
             ValueError: If reference content is invalid or dependencies are cyclic.
             InvalidIdsError: A requested reference or dependency does not exist.
         """
+        references = self._read_ref_seq_dependencies(uow, ref_seq_ids)
+        return self._resolve_ref_seq_content(references)
+
+    def _read_ref_seq_dependencies(
+        self, uow: BaseUnitOfWork, ref_seq_ids: list[UUID]
+    ) -> dict[UUID, model.RefSeq]:
+        """Load the requested references and all references they depend on."""
         pending = set(ref_seq_ids)
         references: dict[UUID, model.RefSeq] = {}
         while pending:
@@ -69,6 +76,13 @@ class BaseSeqRepository(BaseRepository):
                     pending.add(dependency)
             pending.difference_update(references)
 
+        return references
+
+    @staticmethod
+    def _resolve_ref_seq_content(
+        references: dict[UUID, model.RefSeq],
+    ) -> dict[UUID, str]:
+        """Resolve references in dependency order and validate their identities."""
         resolved: dict[UUID, str] = {}
         while len(resolved) < len(references):
             progress = False

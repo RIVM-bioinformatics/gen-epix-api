@@ -14,24 +14,7 @@ class SeqCodecId(IntEnum):
     JDNA = 0xAA63BF3F
     ASCII = 0xAA63BF40
     ADAPTIVE = 0xAA63BF41
-    # Reserved: 0xAA63BF42
-    # Reserved: 0xAA63BF43
-    # Reserved: 0xAA63BF44
-    # Reserved: 0xAA63BF45
-    # Reserved: 0xAA63BF46
-    # Reserved: 0xAA63BF47
-    # Reserved: 0xAA63BF48
-    # Reserved: 0xAA63BF49
-    # Reserved: 0xAA63BF4A
-    # Reserved: 0xAA63BF4B
-    # Reserved: 0xAA63BF4C
-    # Reserved: 0xAA63BF4D
-    # Reserved: 0xAA63BF4E
-    # Reserved: 0xAA63BF4F
-    # Reserved: 0xAA63BF50
-    # Reserved: 0xAA63BF51
-    # Reserved: 0xAA63BF52
-    # Reserved: 0xAA63BF53
+    # Reserved IDs: 0xAA63BF42-0xAA63BF53.
 
 
 @unique

@@ -184,21 +184,7 @@ class SeqCodec(ABC):  # pylint: disable=too-many-public-methods
             ValueError: If sequence data precedes the first header.
         """
         with ExitStack() as stack:
-            text: TextIO
-            if isinstance(file, (str, Path)):
-                binary = stack.enter_context(open(file, "rb"))
-                text = stack.enter_context(
-                    gzip_open(binary, "rt", encoding=encoding)
-                    if binary.peek(2).startswith(b"\x1f\x8b")
-                    else TextIOWrapper(binary, encoding=encoding)
-                )
-            elif isinstance(file.read(0), str):
-                text = cast(TextIO, file)
-            else:
-                text = stack.enter_context(
-                    gzip_open(cast(BinaryIO, file), "rt", encoding=encoding)
-                )
-
+            text = SeqCodec._open_fasta_text(file, encoding, stack)
             header: str | None = None
             seq_lines: list[str] = []
             for line in text:
@@ -214,6 +200,24 @@ class SeqCodec(ABC):  # pylint: disable=too-many-public-methods
                     seq_lines.append(line)
             if header is not None:
                 yield header, "".join(seq_lines)
+
+    @staticmethod
+    def _open_fasta_text(file: FastaSource, encoding: str, stack: ExitStack) -> TextIO:
+        """Open or wrap a FASTA source as text, registering owned streams."""
+        if isinstance(file, (str, Path)):
+            # The local CLI intentionally supports operator-selected files.
+            binary = stack.enter_context(open(file, "rb"))  # NOSONAR
+            text_stream = (
+                gzip_open(binary, "rt", encoding=encoding)
+                if binary.peek(2).startswith(b"\x1f\x8b")
+                else TextIOWrapper(binary, encoding=encoding)
+            )
+            return stack.enter_context(text_stream)
+        if isinstance(file.read(0), str):
+            return cast(TextIO, file)
+        return stack.enter_context(
+            gzip_open(cast(BinaryIO, file), "rt", encoding=encoding)
+        )
 
     @classmethod
     def encode_fasta(  # pylint: disable=too-many-arguments

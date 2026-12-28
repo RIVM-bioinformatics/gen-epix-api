@@ -105,9 +105,7 @@ def test_abstract_handlers_raise_not_implemented(method_name: str) -> None:
     """Keep each abstract sequence handler's base implementation explicit."""
     service = MagicMock(spec=BaseSeqService)
     handler = getattr(BaseSeqService, method_name)
+    handler_args = (None, []) if method_name == "retrieve_ref_seqs" else (None,)
 
     with pytest.raises(NotImplementedError):
-        if method_name == "retrieve_ref_seqs":
-            handler(service, None, [])
-        else:
-            handler(service, None)
+        handler(service, *handler_args)

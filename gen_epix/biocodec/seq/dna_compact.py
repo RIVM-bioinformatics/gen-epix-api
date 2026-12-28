@@ -56,6 +56,7 @@ class DnaCompactSeqCodec(SeqCodec):
     _PAYLOAD_COUNT = struct.Struct(">Q")
     _PAYLOAD_LITERAL = struct.Struct(">BQ")
     _PAYLOAD_MATCH = struct.Struct(">BQQ")
+    _INVALID_MATCH_RECORD_MESSAGE = "Invalid match record"
     _CONTEXT_SLOTS = 4096
     _CONTEXT_HISTORY_MASK = (1 << 128) - 1
     _RUN_FEATURES = (
@@ -394,7 +395,7 @@ class DnaCompactSeqCodec(SeqCodec):
         """Predict the next bit without changing the model state."""
         slots = cls._get_context_slots(model.history)
         features: list[int] = []
-        # TODO: The paper does not define the three map tables or collisions.
+        # The paper does not define the three map tables or collisions.
         # These run, count and recency estimators are deterministic substitutes.
         for slot in slots:
             features.append(
@@ -410,7 +411,7 @@ class DnaCompactSeqCodec(SeqCodec):
                 estimate = 4095
             features.append(estimate - 2048)
 
-        # TODO: The paper omits mixer initialization and update details. Use
+        # The paper omits mixer initialization and update details. Use
         # a fixed-point rational sigmoid and bounded online updates instead.
         weighted_sum = sum(map(operator.mul, model.weights, features))
         # The final weight is the bias, not a feature coefficient.
@@ -437,21 +438,39 @@ class DnaCompactSeqCodec(SeqCodec):
         if not cls._is_nonnegative_integer(bit) or bit not in (0, 1):
             raise ValueError("Context model requires an integer bit")
         for slot in prediction.slots:
-            if bit == 0:
-                model.zero_counts[slot] += 1
-            else:
-                model.one_counts[slot] += 1
-            if model.zero_counts[slot] + model.one_counts[slot] >= 1024:
-                model.zero_counts[slot] = (model.zero_counts[slot] + 1) // 2
-                model.one_counts[slot] = (model.one_counts[slot] + 1) // 2
-            if model.last_bits[slot] == bit + 1:
-                model.run_lengths[slot] = min(255, model.run_lengths[slot] + 1)
-            else:
-                model.last_bits[slot] = bit + 1
-                model.run_lengths[slot] = 1
-            model.estimates[slot] = (7 * model.estimates[slot] + 4096 * (bit == 0)) // 8
+            cls._update_context_slot(model, slot, bit)
 
         # Adjust mixer weights after updating each context's observations.
+        cls._update_context_weights(model, prediction, bit)
+        model.history = ((model.history << 1) | bit) & cls._CONTEXT_HISTORY_MASK
+
+    @classmethod
+    def _update_context_slot(
+        cls, model: DnaCompactSeqCodec._ContextModel, slot: int, bit: int
+    ) -> None:
+        """Update one context's counts, run length, and probability estimate."""
+        if bit == 0:
+            model.zero_counts[slot] += 1
+        else:
+            model.one_counts[slot] += 1
+        if model.zero_counts[slot] + model.one_counts[slot] >= 1024:
+            model.zero_counts[slot] = (model.zero_counts[slot] + 1) // 2
+            model.one_counts[slot] = (model.one_counts[slot] + 1) // 2
+        if model.last_bits[slot] == bit + 1:
+            model.run_lengths[slot] = min(255, model.run_lengths[slot] + 1)
+        else:
+            model.last_bits[slot] = bit + 1
+            model.run_lengths[slot] = 1
+        model.estimates[slot] = (7 * model.estimates[slot] + 4096 * (bit == 0)) // 8
+
+    @classmethod
+    def _update_context_weights(
+        cls,
+        model: DnaCompactSeqCodec._ContextModel,
+        prediction: DnaCompactSeqCodec._ContextPrediction,
+        bit: int,
+    ) -> None:
+        """Adjust mixer weights from the prediction error."""
         error = 4096 * (bit == 0) - prediction.probability_zero
         model.weights[-1] = max(
             -32768, min(32768, model.weights[-1] + cls._divide_toward_zero(error, 128))
@@ -460,13 +479,14 @@ class DnaCompactSeqCodec(SeqCodec):
             product = error * feature
             # Divide by 4096 * 128 toward zero, including negative products.
             adjustment = product >> 19 if product >= 0 else -((-product) >> 19)
-            weight = model.weights[index] + adjustment
-            if weight < -32768:
-                weight = -32768
-            elif weight > 32768:
-                weight = 32768
-            model.weights[index] = weight
-        model.history = ((model.history << 1) | bit) & cls._CONTEXT_HISTORY_MASK
+            model.weights[index] = cls._clip_context_weight(
+                model.weights[index] + adjustment
+            )
+
+    @staticmethod
+    def _clip_context_weight(weight: int) -> int:
+        """Keep a mixer coefficient within its signed fixed-point limits."""
+        return max(-32768, min(32768, weight))
 
     @classmethod
     def _validate_probability(cls, probability_zero: int) -> None:
@@ -521,7 +541,7 @@ class DnaCompactSeqCodec(SeqCodec):
         else:
             encoder.low = split + 1
 
-        # TODO: The paper does not define the binary coder's interval,
+        # The paper does not define the binary coder's interval,
         # rounding or termination; these are independent format choices.
         while True:
             if encoder.high < cls._CODER_HALF:
@@ -669,34 +689,44 @@ class DnaCompactSeqCodec(SeqCodec):
         """
         encoder = cls._Encoder()
         model = cls._create_context_model()
-        # TODO: The paper does not specify record serialization or stream
+        # The paper does not specify record serialization or stream
         # boundaries; these fields define the independent version 1 payload.
         for record in records:
-            if isinstance(record, cls._Literal):
-                if not isinstance(record.data, bytes) or not record.data:
-                    raise ValueError("Invalid literal record")
-                cls._write_payload_bytes(
-                    encoder, model, cls._PAYLOAD_LITERAL.pack(0, len(record.data))
-                )
-                cls._write_payload_bytes(encoder, model, record.data)
-            elif isinstance(record, cls._Match):
-                if (
-                    not cls._is_nonnegative_integer(record.position)
-                    or not cls._is_nonnegative_integer(record.length)
-                    or record.position >= 1 << 64
-                    or not cls._MIN_MATCH_LENGTH <= record.length < 1 << 64
-                    or not isinstance(record.reverse, bool)
-                ):
-                    raise ValueError("Invalid match record")
-                tag = 2 if record.reverse else 1
-                cls._write_payload_bytes(
-                    encoder,
-                    model,
-                    cls._PAYLOAD_MATCH.pack(tag, record.position, record.length),
-                )
-            else:
-                raise ValueError("Invalid first-pass record")
+            cls._encode_payload_record(encoder, model, record)
         return cls._PAYLOAD_COUNT.pack(len(records)) + cls._finish_coder(encoder)
+
+    @classmethod
+    def _encode_payload_record(
+        cls,
+        encoder: DnaCompactSeqCodec._Encoder,
+        model: DnaCompactSeqCodec._ContextModel,
+        record: DnaCompactSeqCodec._Literal | DnaCompactSeqCodec._Match,
+    ) -> None:
+        """Validate and encode one literal or match record."""
+        if isinstance(record, cls._Literal):
+            if not isinstance(record.data, bytes) or not record.data:
+                raise ValueError("Invalid literal record")
+            cls._write_payload_bytes(
+                encoder, model, cls._PAYLOAD_LITERAL.pack(0, len(record.data))
+            )
+            cls._write_payload_bytes(encoder, model, record.data)
+            return
+        if not isinstance(record, cls._Match):
+            raise ValueError("Invalid first-pass record")
+        if (
+            not cls._is_nonnegative_integer(record.position)
+            or not cls._is_nonnegative_integer(record.length)
+            or record.position >= 1 << 64
+            or not cls._MIN_MATCH_LENGTH <= record.length < 1 << 64
+            or not isinstance(record.reverse, bool)
+        ):
+            raise ValueError(cls._INVALID_MATCH_RECORD_MESSAGE)
+        tag = 2 if record.reverse else 1
+        cls._write_payload_bytes(
+            encoder,
+            model,
+            cls._PAYLOAD_MATCH.pack(tag, record.position, record.length),
+        )
 
     @classmethod
     def _decode_payload_record(
@@ -774,15 +804,20 @@ class DnaCompactSeqCodec(SeqCodec):
         source_end = position if ref_seq is None else len(source)
         source_start = max(0, source_end - cls._WINDOW_SIZE) if ref_seq is None else 0
         best: DnaCompactSeqCodec._Match | None = None
-        # TODO: The paper does not specify tie-breaking or how to locate an
+        # The paper does not specify tie-breaking or how to locate an
         # independent contig in its ref_seq. Search the full ref_seq and
         # break ties deterministically as documented in the issue report.
         orientations = (False, True) if ref_seq is None else (False,)
-        for reverse in orientations:
+
+        def find_orientation_match(
+            reverse: bool,
+        ) -> DnaCompactSeqCodec._Match | None:
+            """Find the best match for one sequence orientation."""
             if reverse and b"u" in seed:
-                continue
+                return None
             search_seed = seed.translate(cls._COMPLEMENT)[::-1] if reverse else seed
             found = source.find(search_seed, source_start, source_end)
+            best: DnaCompactSeqCodec._Match | None = None
             while found != -1:
                 match = cls._extend_match(
                     seq,
@@ -796,6 +831,15 @@ class DnaCompactSeqCodec(SeqCodec):
                 ):
                     best = match
                 found = source.find(search_seed, found + 1, source_end)
+            return best
+
+        for reverse in orientations:
+            match = find_orientation_match(reverse)
+            if match is not None and (
+                best is None
+                or cls._match_rank(match, position) > cls._match_rank(best, position)
+            ):
+                best = match
         return best
 
     @classmethod
@@ -889,7 +933,7 @@ class DnaCompactSeqCodec(SeqCodec):
                 output.extend(record.data)
                 continue
             if not isinstance(record, cls._Match):
-                raise ValueError("Invalid match record")
+                raise ValueError(cls._INVALID_MATCH_RECORD_MESSAGE)
             output.extend(
                 cls._decode_match(
                     record, output, expected_length - len(output), ref_seq
@@ -923,7 +967,7 @@ class DnaCompactSeqCodec(SeqCodec):
             or record.length < cls._MIN_MATCH_LENGTH
             or not isinstance(record.reverse, bool)
         ):
-            raise ValueError("Invalid match record")
+            raise ValueError(cls._INVALID_MATCH_RECORD_MESSAGE)
         if record.length > remaining:
             raise ValueError("Decoded sequence exceeds expected length")
         source = output if ref_seq is None else ref_seq
@@ -956,7 +1000,7 @@ class DnaCompactSeqCodec(SeqCodec):
         ref_seq_digest = (
             cls._ZERO_DIGEST if ref_seq is None else hashlib.sha256(ref_seq).digest()
         )
-        # TODO: The paper does not define framing; this independent format is a
+        # The paper does not define framing; this independent format is a
         # best-guess design and is not compatible with the original tool.
         header = cls._HEADER.pack(
             cls.CODEC_ID.value.to_bytes(4, "big"),

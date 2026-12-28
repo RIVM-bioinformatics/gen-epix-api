@@ -181,10 +181,12 @@ class TestModelSeq:
             {"sample_id": uuid4(), "contigs": [contig.model_dump()]}
         )
         assert seq.contigs == [contig]
+        duplicate_seq = {
+            "sample_id": uuid4(),
+            "contigs": [contig, contig.model_dump()],
+        }
         with pytest.raises(ValueError, match="Duplicate contig"):
-            model.Seq.model_validate(
-                {"sample_id": uuid4(), "contigs": [contig, contig.model_dump()]}
-            )
+            model.Seq.model_validate(duplicate_seq)
 
     def test_seq_without_contigs(self) -> None:
         """Test creating Seq without contigs (not available)."""

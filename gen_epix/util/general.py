@@ -171,16 +171,7 @@ def copy_model_field(
         "multiple_of": "multiple_of",
         "pattern": "pattern",
     }
-    # Currently unmapped attributes
-    other_attributes = {
-        "fail_fast": "fail_fast",
-        "field_title_generator": "field_title_generator",
-        "repr": "repr",
-        "union_mode": "union_mode",
-        "validate_default": "validate_default",
-        "validation_alias": "validation_alias",
-        "strict": "strict",
-    }
+    # Other FieldInfo attributes are intentionally unmapped.
     # Add field_info attributes
     field_info = from_model.model_fields[field_name]
     field_kwargs = {
@@ -224,7 +215,7 @@ def add_parent_class_docs(
     if exclude is None:
         exclude = set()
     elif not isinstance(exclude, set):
-        exclude = set(x for x in exclude)
+        exclude = set(exclude)
     exclude.add(object)
     if isinstance(cls, set):
         class_bases_map = _collect_class_bases(cls, exclude)
