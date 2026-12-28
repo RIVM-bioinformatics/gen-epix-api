@@ -20,7 +20,7 @@ round-trip as the base class.
 import uuid
 from collections.abc import Callable, Iterable
 from datetime import UTC, datetime
-from typing import Annotated, Any, ClassVar, Self, TypeVar
+from typing import Annotated, Any, ClassVar, Self
 from uuid import UUID
 
 from pydantic import (
@@ -393,9 +393,6 @@ class ExtractResult(Result):
         _require_own_completed_code(cls)
 
 
-_T_Extract = TypeVar("_T_Extract", bound=ExtractResult)
-_T_Transform = TypeVar("_T_Transform", bound=TransformResult)
-
 AnyExtractResult = Annotated[
     SerializeAsAny[ExtractResult], BeforeValidator(_deserialize_result)
 ]
@@ -452,11 +449,11 @@ class BatchResult(Result):
         self.update_status_from_loads()
         super().set_completed()
 
-    def start_extract(
+    def start_extract[T: ExtractResult](
         self,
         source_id: str | None = None,
-        result_type: type[_T_Extract] = ExtractResult,  # type: ignore[assignment]  # mypy can't prove the bare class satisfies type[_T] for an unbound TypeVar; callers get correct inference
-    ) -> _T_Extract:
+        result_type: type[T] = ExtractResult,  # type: ignore[assignment]  # The default is the bound type; explicit subclasses retain their inferred return type.
+    ) -> T:
         """Create and register a new ExtractResult (or subclass), then return it.
 
         Registering up-front ensures that any logs written to the result are
@@ -476,11 +473,11 @@ class BatchResult(Result):
             if x.is_completed() and x.source_id is not None
         )
 
-    def start_transform(
+    def start_transform[T: TransformResult](
         self,
         source_id: str | None = None,
-        result_type: type[_T_Transform] = TransformResult,  # type: ignore[assignment]  # mypy can't prove the bare class satisfies type[_T] for an unbound TypeVar; callers get correct inference
-    ) -> _T_Transform:
+        result_type: type[T] = TransformResult,  # type: ignore[assignment]  # The default is the bound type; explicit subclasses retain their inferred return type.
+    ) -> T:
         """Create and register a new TransformResult (or subclass), then return it.
 
         Registering up-front ensures that any logs written to the result are

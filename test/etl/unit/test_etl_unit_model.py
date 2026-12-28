@@ -96,7 +96,9 @@ class TestEtlResult:
         result.add_error("error", "failure", source="source", target="target")
 
         assert result.status is EtlStatus.FAILED
-        assert result.has_infos() and result.has_warnings() and result.has_errors()
+        assert result.has_infos()
+        assert result.has_warnings()
+        assert result.has_errors()
         assert result.has_log_code("warning")
         assert [item.code for item in result.get_infos()] == ["info"]
         assert [item.code for item in result.get_warnings()] == ["warning"]
