@@ -142,7 +142,7 @@ class AsciiSeqCodec(SeqCodec):
             alphabet = Alphabet(frame[5])
             symbols = ALPHABET_SYMBOLS_MAP[alphabet]
             seq = frame[cls._HEADER_SIZE :].decode("ascii")
-        except (ValueError, KeyError, UnicodeDecodeError) as error:
+        except (ValueError, KeyError) as error:
             raise ValueError("Invalid ASCII sequence alphabet or content") from error
         if seq != seq.lower() or not set(seq) <= symbols:
             raise ValueError("Invalid ASCII sequence content")

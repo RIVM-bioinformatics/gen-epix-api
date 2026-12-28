@@ -14,6 +14,8 @@ import pytest
 
 from gen_epix.biocodec import JdnaSeqCodec
 from gen_epix.biocodec.seq import jdna
+from gen_epix.biocodec.seq.jdna.matcher import Matcher
+from gen_epix.biocodec.seq.jdna.sparse_index import SparseIndex
 
 
 def make_frame(records: bytes, target: bytes, reference: bytes) -> bytes:
@@ -43,7 +45,7 @@ def test_codec_internals_are_class_scoped():
         name
         for name, value in vars(jdna).items()
         if (inspect.isfunction(value) or inspect.isclass(value))
-        and value.__module__ == jdna.__name__
+        and value.__module__.startswith(jdna.__name__ + ".")
     } == {"JdnaSeqCodec"}
 
 
@@ -207,7 +209,9 @@ def test_seed_search_preserves_baseline_order_and_window_boundaries(monkeypatch)
                         break
 
         assert (
-            JdnaSeqCodec._Matcher(target, reference).find_seed(cursor, ref_cursor, end)
+            Matcher(target, reference, codec=JdnaSeqCodec).find_seed(
+                cursor, ref_cursor, end
+            )
             == expected
         )
 
@@ -221,7 +225,7 @@ def test_repeated_seed_search_matches_fresh_matchers(monkeypatch):
     for _ in range(100):
         target = bytes(generator.choices(b"acgt", k=30))
         reference = bytes(generator.choices(b"acgt", k=20))
-        matcher = JdnaSeqCodec._Matcher(target, reference)
+        matcher = Matcher(target, reference, codec=JdnaSeqCodec)
         positions = [(cursor, 0, len(target)) for cursor in range(len(target) + 1)]
         positions += [
             (
@@ -232,7 +236,7 @@ def test_repeated_seed_search_matches_fresh_matchers(monkeypatch):
             for end in (generator.randrange(len(target) + 1) for _ in range(50))
         ]
         for cursor, ref_cursor, end in positions:
-            expected = JdnaSeqCodec._Matcher(target, reference).find_seed(
+            expected = Matcher(target, reference, codec=JdnaSeqCodec).find_seed(
                 cursor, ref_cursor, end
             )
             assert matcher.find_seed(cursor, ref_cursor, end) == expected
@@ -242,7 +246,7 @@ def test_sparse_relocation_is_lazy_and_reuses_reference_index():
     """Test sparse relocation is lazy and reuses reference index."""
     generator = random.Random(4500)
     reference = bytes(generator.choices(b"acgt", k=4096))
-    sparse_index = JdnaSeqCodec._SparseIndex(reference)
+    sparse_index = SparseIndex(reference, codec=JdnaSeqCodec)
 
     JdnaSeqCodec._encode_records(reference, reference, sparse_index)
     initial_positions = sparse_index.positions
@@ -272,7 +276,7 @@ def test_initial_nearby_alignment_does_not_build_global_indexes():
     target = (
         bytes(97 if symbol != 97 else 99 for symbol in reference[:2]) + reference[2:]
     )
-    sparse_index = JdnaSeqCodec._SparseIndex(reference)
+    sparse_index = SparseIndex(reference, codec=JdnaSeqCodec)
 
     records = JdnaSeqCodec._encode_records(target, reference, sparse_index)
 
@@ -285,7 +289,7 @@ def test_initial_nearby_alignment_does_not_build_global_indexes():
 
 def test_sparse_index_caps_repeated_seed_occurrences():
     """Test sparse index caps repeated seed occurrences."""
-    sparse_index = JdnaSeqCodec._SparseIndex(b"a" * 2048)
+    sparse_index = SparseIndex(b"a" * 2048, codec=JdnaSeqCodec)
     positions = sparse_index.get_positions()
 
     assert positions[b"a" * 19] == list(range(0, 512, 64))
@@ -298,7 +302,7 @@ def test_sparse_relocation_prefers_nearby_neighborhood():
     seed = bytes(reference[128:147])
     reference[20032:20051] = seed
     target = seed + b"n" * 20
-    sparse_index = JdnaSeqCodec._SparseIndex(bytes(reference))
+    sparse_index = SparseIndex(bytes(reference), codec=JdnaSeqCodec)
 
     match, _ = sparse_index.find(target, 0, 21000, len(target))
 
@@ -328,7 +332,7 @@ def test_circular_anchor_verifies_the_entire_target():
 
     assert (
         JdnaSeqCodec._encode_initial_anchor(
-            target, JdnaSeqCodec._SparseIndex(reference)
+            target, SparseIndex(reference, codec=JdnaSeqCodec)
         )
         is None
     )
@@ -463,9 +467,10 @@ def test_literal_padding_is_rejected_after_chunk_boundary():
     """Test literal padding is rejected after chunk boundary."""
     sequence = b"a" * 8193
     records = b"\x02\x81\x40" + b"\x00" * 4096 + b"\x01"
+    frame = make_frame(records, sequence, b"")
 
     with pytest.raises(ValueError, match="Invalid literal padding"):
-        JdnaSeqCodec.decode_many([make_frame(records, sequence, b"")], "")
+        JdnaSeqCodec.decode_many([frame], "")
 
 
 @pytest.mark.parametrize(
@@ -560,8 +565,10 @@ def test_limits_and_frame_integrity():
 )
 def test_rejects_malformed_records(records):
     """Test rejects malformed records."""
+    frame = make_frame(records, b"a", b"")
+
     with pytest.raises(ValueError):
-        JdnaSeqCodec.decode_many([make_frame(records, b"a", b"")], "")
+        JdnaSeqCodec.decode_many([frame], "")
 
 
 def test_rejects_trailing_or_truncated_gzip():

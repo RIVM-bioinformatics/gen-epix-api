@@ -185,9 +185,11 @@ def test_dna_compact_rejects_wrong_length_hash_and_reference_mode() -> None:
 def test_dna_compact_rejects_corrupted_frame() -> None:
     frame = bytearray(DnaCompactSeqCodec.encode_many(["ACGT"])[0])
     frame[-1] ^= 1
+    encoded_frame = base64.b64encode(frame).decode("ascii")
+
     with pytest.raises(ValidationError, match="checksum"):
         model.Contig(
-            seq=base64.b64encode(frame).decode("ascii"),
+            seq=encoded_frame,
             seq_format=model.enum.SeqFormat.DNA_COMPACT_B64,
         )
 
@@ -574,12 +576,12 @@ class TestModelBaseSeq:
         else:
             assert set(base_seq.seq) <= set(expected_alphabet)
 
+        invalid_sequence = (
+            encode_ascii_as_gzip_base64("AT-X")
+            if seq_format == model.enum.SeqFormat.STR_DNA_INCL_GAP_GZB64
+            else "AT-X"
+        )
         with pytest.raises(ValidationError, match="invalid .*characters"):
-            invalid_sequence = (
-                encode_ascii_as_gzip_base64("AT-X")
-                if seq_format == model.enum.SeqFormat.STR_DNA_INCL_GAP_GZB64
-                else "AT-X"
-            )
             model.BaseSeq(seq=invalid_sequence, seq_format=seq_format)
 
     @pytest.mark.parametrize(

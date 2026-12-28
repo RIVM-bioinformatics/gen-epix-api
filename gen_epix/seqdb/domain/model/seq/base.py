@@ -453,7 +453,7 @@ class BaseSeq(Model):
             self._set_or_verify_hash(self.id, self.get_seq_hash(sequence))
             return sequence
         if self.seq_format == enum.SeqFormat.NEXTCLADE:
-            # TODO: move to NextCladeSeqCodec in util
+            # Sequence reconstruction will move to a dedicated NextClade codec.
             # Parse compact NextClade notation for a single sequence
             nextclade_seq: dict[str, Any] = json.loads(self.seq)
             # Derive nucleotide sequence from the reference sequence and the list of mutations

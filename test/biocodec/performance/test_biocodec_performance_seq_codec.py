@@ -17,6 +17,7 @@ import pyinstrument
 import pytest
 
 from gen_epix.biocodec import DnaCompactSeqCodec, JdnaSeqCodec
+from gen_epix.biocodec.seq.jdna.sparse_index import SparseIndex
 
 pytestmark = pytest.mark.performance
 
@@ -357,7 +358,7 @@ def test_jdna_reference_based(
 
     reference_bytes = reference.encode("ascii")
     target_bytes = [target.encode("ascii") for target in targets]
-    batch_index = JdnaSeqCodec._SparseIndex(reference_bytes)
+    batch_index = SparseIndex(reference_bytes, codec=JdnaSeqCodec)
     started = time.perf_counter()
     for target in target_bytes:
         JdnaSeqCodec._encode_records(target, reference_bytes, batch_index)
@@ -370,7 +371,7 @@ def test_jdna_reference_based(
         JdnaSeqCodec._encode_records(target, reference_bytes, batch_index)
     reused_batch_seconds = time.perf_counter() - started
 
-    sparse_index = JdnaSeqCodec._SparseIndex(reference_bytes)
+    sparse_index = SparseIndex(reference_bytes, codec=JdnaSeqCodec)
     started = time.perf_counter()
     sparse_index.get_positions()
     cold_index_seconds = time.perf_counter() - started
@@ -385,7 +386,7 @@ def test_jdna_reference_based(
     reused_reverse_index_seconds = time.perf_counter() - started
     tracemalloc.start()
     try:
-        measured_index = JdnaSeqCodec._SparseIndex(reference.encode("ascii"))
+        measured_index = SparseIndex(reference.encode("ascii"), codec=JdnaSeqCodec)
         measured_index.get_positions()
         _, index_peak_bytes = tracemalloc.get_traced_memory()
         measured_index.get_canonical_positions()

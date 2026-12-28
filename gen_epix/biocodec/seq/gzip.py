@@ -33,6 +33,7 @@ class GzipSeqCodec(SeqCodec):
     )
 
     _CHUNK_SIZE = 65536
+    _INVALID_SEQUENCE_SYMBOLS_MESSAGE = "Sequence contains invalid symbols"
 
     @classmethod
     def estimate_encoded_size(
@@ -50,7 +51,7 @@ class GzipSeqCodec(SeqCodec):
         try:
             normalized = cls._normalize(seq.encode("ascii"), filter_gaps)
         except UnicodeEncodeError as error:
-            raise ValueError("Sequence contains invalid symbols") from error
+            raise ValueError(cls._INVALID_SEQUENCE_SYMBOLS_MESSAGE) from error
         return len(normalized) + 20
 
     @classmethod
@@ -66,12 +67,12 @@ class GzipSeqCodec(SeqCodec):
         try:
             symbols = set(normalized.decode("ascii"))
         except UnicodeDecodeError as error:
-            raise ValueError("Sequence contains invalid symbols") from error
+            raise ValueError(cls._INVALID_SEQUENCE_SYMBOLS_MESSAGE) from error
         if (
             symbols
             - ALPHABET_SYMBOLS_MAP[Alphabet.PROTEIN_EXTENDED_AMBIGUOUS_STOP_GAPPED]
         ):
-            raise ValueError("Sequence contains invalid symbols")
+            raise ValueError(cls._INVALID_SEQUENCE_SYMBOLS_MESSAGE)
         return normalized
 
     @classmethod
@@ -105,7 +106,7 @@ class GzipSeqCodec(SeqCodec):
             try:
                 normalized = cls._normalize(seq.encode("ascii"), filter_gaps)
             except UnicodeEncodeError as error:
-                raise ValueError("Sequence contains invalid symbols") from error
+                raise ValueError(cls._INVALID_SEQUENCE_SYMBOLS_MESSAGE) from error
             frames.append(gzip.compress(normalized, mtime=0))
         return frames
 
@@ -269,21 +270,44 @@ class GzipSeqCodec(SeqCodec):
         position = 10
         trailer_start = len(frame) - 8
         if flags & 4:
-            if position + 2 > trailer_start:
-                raise ValueError("Truncated gzip extra field")
-            length = int.from_bytes(frame[position : position + 2], "little")
-            position += 2 + length
-            if position > trailer_start:
-                raise ValueError("Truncated gzip extra field")
+            position = GzipSeqCodec._skip_extra_field(frame, position, trailer_start)
+        position = GzipSeqCodec._skip_optional_fields(
+            frame, position, trailer_start, flags
+        )
+        if flags & 2:
+            GzipSeqCodec._validate_header_checksum(frame, position, trailer_start)
+
+    @staticmethod
+    def _skip_extra_field(frame: bytes, position: int, trailer_start: int) -> int:
+        """Advance past the gzip extra field after checking its bounds."""
+        if position + 2 > trailer_start:
+            raise ValueError("Truncated gzip extra field")
+        length = int.from_bytes(frame[position : position + 2], "little")
+        position += 2 + length
+        if position > trailer_start:
+            raise ValueError("Truncated gzip extra field")
+        return position
+
+    @staticmethod
+    def _skip_optional_fields(
+        frame: bytes, position: int, trailer_start: int, flags: int
+    ) -> int:
+        """Advance past optional NUL-terminated gzip header fields."""
         for flag in (8, 16):
             if flags & flag:
                 terminator = frame.find(b"\0", position, trailer_start)
                 if terminator < 0:
                     raise ValueError("Unterminated gzip header field")
                 position = terminator + 1
-        if flags & 2:
-            if position + 2 > trailer_start:
-                raise ValueError("Truncated gzip header checksum")
-            expected = int.from_bytes(frame[position : position + 2], "little")
-            if zlib.crc32(frame[:position]) & 0xFFFF != expected:
-                raise ValueError("Invalid gzip header checksum")
+        return position
+
+    @staticmethod
+    def _validate_header_checksum(
+        frame: bytes, position: int, trailer_start: int
+    ) -> None:
+        """Validate the optional gzip header checksum."""
+        if position + 2 > trailer_start:
+            raise ValueError("Truncated gzip header checksum")
+        expected = int.from_bytes(frame[position : position + 2], "little")
+        if zlib.crc32(frame[:position]) & 0xFFFF != expected:
+            raise ValueError("Invalid gzip header checksum")

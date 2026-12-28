@@ -529,7 +529,8 @@ def test_iupac_upload_and_convert_all_formats(
                 user=user, operation=CrudOperation.CREATE_ONE, objs=ref_seq
             )
         )
-    assert root.id is not None and nested.id is not None
+    assert root.id is not None
+    assert nested.id is not None
 
     samples = []
     for _, _, seq in iupac_seq_uploads:
@@ -570,7 +571,8 @@ def test_iupac_upload_and_convert_all_formats(
     for sample_result, (source, expected, uploaded_seq) in zip(
         result.samples, iupac_seq_uploads, strict=True
     ):
-        assert sample_result.seqs is not None and len(sample_result.seqs) == 1
+        assert sample_result.seqs is not None
+        assert len(sample_result.seqs) == 1
         seq_result = sample_result.seqs[0]
         assert seq_result.status == EtlStatus.CREATED
         assert seq_result.id is not None
