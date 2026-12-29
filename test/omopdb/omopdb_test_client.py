@@ -71,6 +71,8 @@ class OmopdbTestClient(TestClient):
             )
         return cls.TEST_CLIENTS[app_cfg.name]  # type: ignore[no-any-return]
 
+    # Keep the test client's existing configuration arguments explicit for callers.
+    # pylint: disable-next=too-many-arguments,too-many-positional-arguments
     def __init__(
         self,
         test_name: str,

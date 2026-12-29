@@ -10,7 +10,6 @@ import threading
 from collections.abc import Callable
 from concurrent.futures import Future, ThreadPoolExecutor
 from concurrent.futures import TimeoutError as FutureTimeoutError
-from typing import TypeVar
 
 from gen_epix.fastapp.cache.clock import Clock, SystemClock
 from gen_epix.fastapp.cache.enum import CircuitState, FailureMode
@@ -19,8 +18,6 @@ from gen_epix.fastapp.cache.exc import (
     CacheTimeoutError,
     CircuitOpenError,
 )
-
-_T = TypeVar("_T")
 
 
 class CircuitBreaker:
@@ -149,7 +146,7 @@ class TimeoutGuard:
         self._lock = threading.Lock()
         self._max_workers = max_workers
 
-    def call(self, operation: Callable[[], _T]) -> _T:
+    def call[T](self, operation: Callable[[], T]) -> T:
         """Run `operation`, giving up after the configured timeout.
 
         Args:
@@ -164,7 +161,7 @@ class TimeoutGuard:
         """
         if self.timeout is None:
             return operation()
-        future: Future[_T] = self._get_executor().submit(operation)
+        future: Future[T] = self._get_executor().submit(operation)
         try:
             return future.result(timeout=self.timeout)
         except FutureTimeoutError as exception:
@@ -221,7 +218,7 @@ class FailurePolicy:
         self.guard = guard
         self.on_error = on_error
 
-    def run(self, operation: Callable[[], _T], fallback: _T) -> _T:
+    def run[T](self, operation: Callable[[], T], fallback: T) -> T:
         """Run a backend operation under the configured protections.
 
         The breaker is consulted first, then the timeout guard, and the outcome
@@ -252,7 +249,7 @@ class FailurePolicy:
             self.breaker.record_success()
         return result
 
-    def _handle(self, exception: BaseException, fallback: _T) -> _T:
+    def _handle[T](self, exception: BaseException, fallback: T) -> T:
         """Absorb or re-raise a failure according to the configured mode.
 
         Args:

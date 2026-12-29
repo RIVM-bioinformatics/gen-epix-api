@@ -479,19 +479,17 @@ def test_retrieve_genetic_sequence_fasta_delegates_errors(
     handle_exception = registered_case_endpoints[1].handle_exception
     handle_exception.side_effect = RuntimeError("handled")
     endpoint = _get_endpoint(router, "/retrieve/genetic_sequence/fasta")
+    endpoint_call = partial(
+        endpoint,
+        token="token",
+        case_type_id=uuid4(),
+        genetic_sequence_col_id=uuid4(),
+        case_ids=[uuid4()],
+        file_name="sequences.fasta",
+    )
 
     with pytest.raises(RuntimeError, match="handled"):
-        anyio.run(
-            anyio.to_thread.run_sync,
-            partial(
-                endpoint,
-                token="token",
-                case_type_id=uuid4(),
-                genetic_sequence_col_id=uuid4(),
-                case_ids=[uuid4()],
-                file_name="sequences.fasta",
-            ),
-        )
+        anyio.run(anyio.to_thread.run_sync, endpoint_call)
 
     handle_exception.assert_called_once()
     assert handle_exception.call_args.args[0] == "d4c2e1b1"
@@ -592,9 +590,10 @@ def test_ref_col_validation_rules_delegates_construction_error(
         "RefColValidationRulesResponseBody",
         Mock(side_effect=ValueError("invalid schema")),
     )
+    endpoint = _get_endpoint(router, "/ref_cols/validation_rules")
 
     with pytest.raises(RuntimeError, match="handled"):
-        _get_endpoint(router, "/ref_cols/validation_rules")(user=None)
+        endpoint(user=None)
 
     handle_exception.assert_called_once()
     assert handle_exception.call_args.args[0] == "f2a4b8c6"

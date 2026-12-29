@@ -269,7 +269,7 @@ class TokenIntrospectionManager:
                     self.logger.warning(
                         self._log_item_class(
                             code="7a3e6d1f",
-                            msg=("Token introspection returned non-200 status"),
+                            msg="Token introspection returned non-200 status",
                             status=response.status_code,
                         ).dumps()
                     )
@@ -286,7 +286,7 @@ class TokenIntrospectionManager:
                 self.logger.warning(
                     self._log_item_class(
                         code="f2b3c9aa",
-                        msg=("Token introspection failed (timeout/network/parse)"),
+                        msg="Token introspection failed (timeout/network/parse)",
                         exception=exc_,
                     ).dumps()
                 )

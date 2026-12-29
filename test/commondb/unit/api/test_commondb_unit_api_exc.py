@@ -26,8 +26,9 @@ def test_remote_service_error_is_returned_as_opaque_500(status: int) -> None:
         "b7b0a22c", _REMOTE_MESSAGE.format(status=status), {"status_code": status}
     )
 
+    app = _app()
     with pytest.raises(HTTPException) as e:
-        handle_exception(_app(), None, "id", None, error)
+        handle_exception(app, None, "id", None, error)
 
     assert e.value.status_code == 500
     assert e.value.detail == "System unavailable"
@@ -43,8 +44,9 @@ def test_service_exception_caused_by_remote_service_error_is_opaque() -> None:
     wrapper = ServiceException("11111111", "wrapped", remote.http_props)
     wrapper.__cause__ = remote
 
+    app = _app()
     with pytest.raises(HTTPException) as e:
-        handle_exception(_app(), None, "id", None, wrapper)
+        handle_exception(app, None, "id", None, wrapper)
 
     assert e.value.status_code == 500
     assert e.value.detail == "System unavailable"
@@ -54,8 +56,9 @@ def test_plain_service_exception_keeps_its_own_status() -> None:
     """Verify expected behavior for plain service exception keeps its own status."""
     error = ServiceException("11111111", "x", {"status_code": 409})
 
+    app = _app()
     with pytest.raises(HTTPException) as e:
-        handle_exception(_app(), None, "id", None, error)
+        handle_exception(app, None, "id", None, error)
 
     assert e.value.status_code == 409
 

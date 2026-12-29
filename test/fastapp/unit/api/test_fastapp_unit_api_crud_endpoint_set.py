@@ -1,3 +1,5 @@
+# pylint: disable=duplicate-code
+# Keep the dummy entity independent from other test modules' model fixtures.
 """Unit tests for CrudEndpointSet configuration model."""
 
 from __future__ import annotations
@@ -259,7 +261,7 @@ class TestCrudEndpointSetValidation:
     def test_validator_rejects_non_mapping_data(self) -> None:
         """Verify the validator rejects non-mapping initialization data."""
         with pytest.raises(NotImplementedError, match="non-dict data"):
-            CrudEndpointSet._validate_args(None)
+            CrudEndpointSet._validate_args(None)  # pylint: disable=protected-access
 
     def test_requires_endpoint_basename(self, test_app: App) -> None:
         """Verify endpoint_basename is required."""

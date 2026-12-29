@@ -168,7 +168,7 @@ def test_drop_legacy_seq_code_constraints() -> None:
         "6f2f4fb9b3d1_drop_legacy_code_constraints"
     )
 
-    class Result:
+    class Result:  # pylint: disable=too-few-public-methods
         """Result double exposing the queried scalar value."""
 
         def __init__(self, value: bool) -> None:
@@ -178,7 +178,7 @@ def test_drop_legacy_seq_code_constraints() -> None:
             """Return the configured scalar."""
             return self.value
 
-    class Connection:
+    class Connection:  # pylint: disable=too-few-public-methods
         """Connection double that returns a sequence of query results."""
 
         dialect = SimpleNamespace(name="mssql")
@@ -260,7 +260,7 @@ def test_seqdb_qc_migration_backfills_legacy_results(
             Operations(MigrationContext.configure(connection)),
         )
 
-        migration._backfill_qc_results("qc_result")
+        migration._backfill_qc_results("qc_result")  # pylint: disable=protected-access
 
         rows = connection.execute(
             sa.text(
@@ -288,7 +288,7 @@ def test_seqdb_qc_migration_uses_enum_typed_backfill_fallback(
     statements = []
     monkeypatch.setattr(migration, "op", SimpleNamespace(execute=statements.append))
 
-    migration._backfill_qc_results("qc_result")
+    migration._backfill_qc_results("qc_result")  # pylint: disable=protected-access
 
     compiled = str(statements[0].compile(dialect=postgresql.dialect()))
     assert "coalesce(" in compiled.lower()

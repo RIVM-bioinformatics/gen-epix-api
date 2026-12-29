@@ -630,7 +630,7 @@ class ParentUploadResult(UploadResultWithIdentifiers):
         Returns:
             A count for every ETL status.
         """
-        status_count_map: dict[EtlStatus, int] = {x: 0 for x in EtlStatus}
+        status_count_map: dict[EtlStatus, int] = dict.fromkeys(EtlStatus, 0)
         if include_self:
             status_count_map[self.status] += 1
         for field_name in self.get_child_results_field_names():
@@ -836,9 +836,7 @@ class BaseBatchForUpload(Model):
             x.id for x in parents_for_upload if x.id is not None and x.id != NULL_ID
         ]
         if len(parent_ids) != len(set(parent_ids)):
-            duplicate_ids = sorted(
-                set(x for x in parent_ids if parent_ids.count(x) > 1)
-            )
+            duplicate_ids = sorted({x for x in parent_ids if parent_ids.count(x) > 1})
             duplicate_ids_str = ", ".join(str(x) for x in duplicate_ids)
             raise ValueError(
                 f"Duplicate parent IDs found in batch: {duplicate_ids_str}"
@@ -1231,7 +1229,7 @@ class BaseBatchUploadResult(UploadResult):
         Returns:
             A count for every ETL status.
         """
-        status_count_map: dict[EtlStatus, int] = {x: 0 for x in EtlStatus}
+        status_count_map: dict[EtlStatus, int] = dict.fromkeys(EtlStatus, 0)
         if include_self:
             status_count_map[self.status] += 1
         for parent_result in self.get_parent_results():

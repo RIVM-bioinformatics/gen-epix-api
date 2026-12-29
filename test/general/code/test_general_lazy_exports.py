@@ -115,4 +115,4 @@ def test_lazy_export_unknown_name_raises() -> None:
 def test_facade_all_matches_exports() -> None:
     """Ensure that ``gen_epix.__all__`` lists exactly the exported names."""
     package = importlib.import_module("gen_epix")
-    assert sorted(package.__all__) == sorted(package._EXPORTS)
+    assert sorted(package.__all__) == sorted(package._EXPORTS)  # pylint: disable=protected-access

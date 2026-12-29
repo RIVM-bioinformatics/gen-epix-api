@@ -224,14 +224,12 @@ def test_get_headers_handles_absent_and_email_fallback_users(
     )
     assert claims["__key__"] == "fallback@example.org"
 
+    user = EmailOnlyUser(
+        id=uuid4(), email="", roles={"reader"}, organization_id=uuid4()
+    )
+    cmd = Command(user=user)
     with pytest.raises(ValueError, match="neither key nor email"):
-        endpoint_client.get_headers(
-            Command(
-                user=EmailOnlyUser(
-                    id=uuid4(), email="", roles={"reader"}, organization_id=uuid4()
-                )
-            )
-        )
+        endpoint_client.get_headers(cmd)
 
 
 def test_dummy_jwt_supports_custom_claims_and_explicit_zero_expiry(

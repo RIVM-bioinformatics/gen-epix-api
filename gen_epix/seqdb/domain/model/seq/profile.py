@@ -137,7 +137,6 @@ class SeqProfile(
 
         # Validate
         # TODO: 3268 changed meaning of functions from "compute hash" to in general "validate profile", and returning the hash as a by-product for further use (OK for private method)
-        computed_content_hash = NULL_ID
         if self.seq_profile_type == enum.SeqProfileType.LOCUS:
             computed_content_hash = self._validate_locus_profile()
         elif self.seq_profile_type == enum.SeqProfileType.ALLELE:
@@ -548,22 +547,6 @@ class SeqProfile(
             sha256.update(str(position).encode("ascii"))
             sha256.update(nucleotide.encode("ascii"))
         return UUID(sha256.digest()[:16].hex())
-
-    # def get_snp_profile_hash(nextclade_fields: dict[str, Any]) -> UUID:
-    #     """Compute a deterministic hash from the flat NextClade fields of a single
-    #     sample. Field names and values are iterated in sorted order."""
-    #     sha256 = hashlib.sha256()
-    #     for field_name in sorted(nextclade_fields.keys()):
-    #         value = nextclade_fields[field_name]
-    #         sha256.update(field_name.encode("ascii"))
-    #         if isinstance(value, str):
-    #             sha256.update(value.encode("ascii"))
-    #         elif isinstance(value, list):
-    #             for item in value:
-    #                 sha256.update(str(item).encode("ascii"))
-    #         elif value is not None:
-    #             sha256.update(str(value).encode("ascii"))
-    #     return UUID(sha256.digest()[:16].hex())
 
     @staticmethod
     def _raise_no_computable_hash() -> None:

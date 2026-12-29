@@ -682,7 +682,7 @@ class AuthService(BaseAuthService):
                         self.create_log_message(
                             "c1e4f2b3",
                             "User manager could not create user from claims",
-                            claim_keys=sorted(list(claims.claims.keys())),
+                            claim_keys=sorted(claims.claims),
                         )
                     )
                 raise exc.UnauthorizedAuthError(

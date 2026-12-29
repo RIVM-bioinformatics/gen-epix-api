@@ -208,6 +208,7 @@ class SingleFlight:
                 call.value = loader()
             except BaseException as exception:
                 call.error = exception
+                raise
             finally:
                 with self._guard:
                     self._calls.pop(key, None)

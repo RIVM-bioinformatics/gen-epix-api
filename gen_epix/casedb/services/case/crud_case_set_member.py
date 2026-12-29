@@ -25,6 +25,7 @@ from gen_epix.filter import (
 )
 
 _ALLOWED_CASE_SET_MEMBER_FILTER_KEYS_WITH_ABAC = {"case_id", "case_set_id", "id"}
+_UNABLE_TO_VERIFY_CASE_SET_MEMBER_ACCESS = "Unable to verify access to case set members"
 
 
 def case_service_crud_case_set_member(
@@ -220,7 +221,7 @@ def _crud_case_set_member_with_abac(
                 for member in create_member_result
             ):
                 raise exc.UnauthorizedAuthError(
-                    "9ef9c356", "Unable to verify access to case set members"
+                    "9ef9c356", _UNABLE_TO_VERIFY_CASE_SET_MEMBER_ACCESS
                 )
             create_members = cast(list[model.CaseSetMember], create_member_result)
             readable_case_ids = _get_readable_case_ids(
@@ -264,7 +265,7 @@ def _crud_case_set_member_with_abac(
                     member_ids = cast(list[UUID], result)
                 else:
                     raise exc.UnauthorizedAuthError(
-                        "81df183b", "Unable to verify access to case set members"
+                        "81df183b", _UNABLE_TO_VERIFY_CASE_SET_MEMBER_ACCESS
                     )
                 if not member_ids:
                     return result
@@ -290,13 +291,13 @@ def _crud_case_set_member_with_abac(
                 member_ids = []
             else:
                 raise exc.UnauthorizedAuthError(
-                    "2deaa390", "Unable to verify access to case set members"
+                    "2deaa390", _UNABLE_TO_VERIFY_CASE_SET_MEMBER_ACCESS
                 )
             if not isinstance(member_result, list) or any(
                 not isinstance(member, model.CaseSetMember) for member in member_result
             ):
                 raise exc.UnauthorizedAuthError(
-                    "c214a8fd", "Unable to verify access to case set members"
+                    "c214a8fd", _UNABLE_TO_VERIFY_CASE_SET_MEMBER_ACCESS
                 )
             case_set_members = cast(list[model.CaseSetMember], member_result)
             readable_case_ids = _get_readable_case_ids(
@@ -358,7 +359,7 @@ def _crud_case_set_member_with_abac(
                 for member in existence_member_result
             ):
                 raise exc.UnauthorizedAuthError(
-                    "9ef9c356", "Unable to verify access to case set members"
+                    "9ef9c356", _UNABLE_TO_VERIFY_CASE_SET_MEMBER_ACCESS
                 )
             existence_members = cast(list[model.CaseSetMember], existence_member_result)
             readable_case_ids = _get_readable_case_ids(
@@ -416,7 +417,7 @@ def _crud_case_set_member_with_abac(
                 for member in delete_member_result
             ):
                 raise exc.UnauthorizedAuthError(
-                    "9ef9c356", "Unable to verify access to case set members"
+                    "9ef9c356", _UNABLE_TO_VERIFY_CASE_SET_MEMBER_ACCESS
                 )
             members_to_delete = cast(list[model.CaseSetMember], delete_member_result)
             if {member.id for member in members_to_delete} != set(requested_ids):
@@ -440,7 +441,7 @@ def _crud_case_set_member_with_abac(
                 for member in delete_member_result
             ):
                 raise exc.UnauthorizedAuthError(
-                    "9ef9c356", "Unable to verify access to case set members"
+                    "9ef9c356", _UNABLE_TO_VERIFY_CASE_SET_MEMBER_ACCESS
                 )
             members_to_delete = cast(list[model.CaseSetMember], delete_member_result)
 

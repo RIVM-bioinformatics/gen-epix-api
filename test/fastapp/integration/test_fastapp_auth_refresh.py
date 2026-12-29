@@ -1,5 +1,8 @@
 """Concurrency tests for token introspection and identity-provider refresh."""
 
+# These tests inspect refresh state to verify atomic publication and ownership.
+# pylint: disable=protected-access
+
 from concurrent.futures import ThreadPoolExecutor
 from threading import Event
 from unittest.mock import MagicMock, Mock, patch

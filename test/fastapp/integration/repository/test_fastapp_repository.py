@@ -168,16 +168,17 @@ def test_repository_lifecycle(
         )
         assert created_ids == ["one", "two"]
 
+        duplicate_updates = [
+            LifecycleModel(id="one", value=10),
+            LifecycleModel(id="one", value=11),
+        ]
         with pytest.raises(exc.DuplicateIdsError):
             repository.crud(
                 uow,
                 "user",
                 LifecycleModel,
                 CrudOperation.UPDATE_SOME,
-                objs=[
-                    LifecycleModel(id="one", value=10),
-                    LifecycleModel(id="one", value=11),
-                ],
+                objs=duplicate_updates,
             )
 
         read_objs = repository.crud(

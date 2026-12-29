@@ -33,7 +33,8 @@ class SymbolNode:
 
 
 @dataclass
-class ImportEdge:
+# An edge records both original and proposed locations for import-graph rewrites.
+class ImportEdge:  # pylint: disable=too-many-instance-attributes
     """Represents an import relationship in the graph."""
 
     source_module: str
@@ -249,7 +250,7 @@ class ImportStatementVisitor(ast.NodeVisitor):
             tuple[int, str, str | None, str]
         ] = []  # line, module, symbol, statement
 
-    def visit_ImportFrom(self, node: ast.ImportFrom) -> None:
+    def visit_ImportFrom(self, node: ast.ImportFrom) -> None:  # pylint: disable=invalid-name
         """Visit 'from ... import ...' statements."""
         if node.module is None:
             return
@@ -267,7 +268,7 @@ class ImportStatementVisitor(ast.NodeVisitor):
 
         self.generic_visit(node)
 
-    def visit_Import(self, node: ast.Import) -> None:
+    def visit_Import(self, node: ast.Import) -> None:  # pylint: disable=invalid-name
         """Visit 'import ...' statements."""
         line_no = node.lineno
 

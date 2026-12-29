@@ -1,5 +1,8 @@
 """Tests for isolation of FastApp dispatch state across workers."""
 
+# The concurrency test asserts the private dispatch stack's worker-local behavior.
+# pylint: disable=protected-access
+
 from concurrent.futures import ThreadPoolExecutor
 from unittest.mock import patch
 

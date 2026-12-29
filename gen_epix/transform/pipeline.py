@@ -127,7 +127,7 @@ class RetryTransformer(Transformer):
             except Exception as e:
                 last_exception = e
                 if attempt < self.max_retries:
-                    time.sleep(self.backoff_factor * (2**attempt))
+                    time.sleep(self.backoff_factor * 2**attempt)
                     continue
                 break
 

@@ -35,6 +35,7 @@ def test_full_person_assembly_skips_missing_people_and_preserves_order() -> None
         model.Person.model_construct(person_id=_PERSON_ID)
     )
 
+    # pylint: disable-next=protected-access
     persons = OmopSARepository._create_full_persons(
         [_MISSING_PERSON_ID, _PERSON_ID], db
     )
@@ -152,11 +153,12 @@ def _omop_session() -> Session:  # type: ignore[misc]
 
 def _make_query_repo(session: Session) -> OmopSARepository:
     repo = OmopSARepository.__new__(OmopSARepository)
-    repo._uow_context_stack = []  # type: ignore[attr-defined]
+    repo._uow_context_stack = []  # type: ignore[attr-defined]  # pylint: disable=protected-access
     repo.uow = lambda **kwargs: SAUnitOfWork(  # type: ignore[method-assign]
-        session, context_stack=repo._uow_context_stack
+        session,
+        context_stack=repo._uow_context_stack,  # pylint: disable=protected-access
     )
-    repo._mapper_by_model = {  # type: ignore[attr-defined]
+    repo._mapper_by_model = {  # type: ignore[attr-defined]  # pylint: disable=protected-access
         model_class: _column_mapper(model_class)
         for model_class in (_PHASE1_CLASSES + list(model.FullPerson.IDENTIFIER_CLASSES))
     }

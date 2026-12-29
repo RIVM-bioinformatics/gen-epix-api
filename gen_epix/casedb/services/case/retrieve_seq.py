@@ -234,7 +234,7 @@ def case_service_retrieve_protocols(
     Returns:
         Protocols whose type equals the requested type.
     """
-    user, _repository = self._get_user_and_repository(cmd)
+    user, _ = self._get_user_and_repository(cmd)
     assert isinstance(user, model.User) and user.id is not None
 
     protocols: list[seqdb_model.Protocol] = self.app.handle(
@@ -271,7 +271,7 @@ def _get_seq_ids_from_cases(
         UUIDs parsed from populated sequence values in accessible result order.
     """
     # @ABAC: Get cases and sequence_ids
-    cases, _is_max_results_exceeded = self._retrieve_cases_with_content_right(
+    cases, _ = self._retrieve_cases_with_content_right(
         uow,
         user.id,  # type: ignore[arg-type]
         case_abac,

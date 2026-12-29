@@ -12,7 +12,8 @@ _MODULE_PATH = (
     "bbc386e12a58_initial_schema.py"
 )
 _MODULE_SPEC = importlib.util.spec_from_file_location("initial_schema", _MODULE_PATH)
-assert _MODULE_SPEC is not None and _MODULE_SPEC.loader is not None
+assert _MODULE_SPEC is not None
+assert _MODULE_SPEC.loader is not None
 MIGRATION = importlib.util.module_from_spec(_MODULE_SPEC)
 _MODULE_SPEC.loader.exec_module(MIGRATION)
 

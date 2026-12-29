@@ -197,10 +197,7 @@ class OauthTokenClient:
                     f"OIDC configuration from discovery URL is not valid. Invalid fields: {invalid_fields}",
                 )
         except httpx.TimeoutException as exception:
-            msg = (
-                "Timed out accessing discovery URL "
-                f"(HTTP timeout: {self.discovery_timeout} seconds)"
-            )
+            msg = f"Timed out accessing discovery URL (HTTP timeout: {self.discovery_timeout} seconds)"
             if self.logger:
                 self.logger.error(
                     self._log_item_class(

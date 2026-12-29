@@ -201,7 +201,7 @@ class AbacService(BaseAbacService):
                     ),
                 )
             )
-        return set(x.organization_id for x in organization_admin_policies)
+        return {x.organization_id for x in organization_admin_policies}
 
     def retrieve_organization_admin_name_emails(
         self,

@@ -335,11 +335,12 @@ def test_role_hierarchy_and_property_lookup(client: CommondbTestClient, monkeypa
     monkeypatch.setattr(
         client, "read_some_by_property", lambda *args, **kwargs: matches
     )
+    user = _user()
     with pytest.raises(ValueError, match="not found"):
-        client.read_one_by_property(_user(), model.Organization, "name", "Org")
+        client.read_one_by_property(user, model.Organization, "name", "Org")
     matches.extend([_organization("One"), _organization("Two")])
     with pytest.raises(ValueError, match="Multiple"):
-        client.read_one_by_property(_user(), model.Organization, "name", "Org")
+        client.read_one_by_property(user, model.Organization, "name", "Org")
 
 
 def test_cascade_reads_preserve_fk_and_attach_relationship(

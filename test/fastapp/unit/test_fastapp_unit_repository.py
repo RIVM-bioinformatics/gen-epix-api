@@ -1,3 +1,5 @@
+# These tests inspect the repository's private mock calls to verify CRUD delegation.
+# pylint: disable=protected-access
 """
 Unit tests for BaseRepository utilities and association updates.
 
@@ -303,12 +305,14 @@ class TestUpdateAssociation(BaseRepositoryTestCase):
                 excluded_association_objs=excluded,
             )
 
-    def test_invalid_entity_id_field_type_raises(self) -> None:
+    def test_invalid_entity_id_field_type_raises(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
         """Reject an entity whose ID field name is not a string."""
         # 1. Input
         bad_entity = Entity(persistable=True, id_field_name="123")
-        AssocModel.ENTITY = bad_entity
-        AssocModel.ENTITY.id_field_name = 123  # type: ignore[assignment]
+        monkeypatch.setattr(AssocModel, "ENTITY", bad_entity)
+        monkeypatch.setattr(bad_entity, "id_field_name", 123)  # type: ignore[assignment]
         objs = [make_assoc("P1", "C1", assoc_id="A1")]
 
         # 2. Mocks
@@ -326,8 +330,6 @@ class TestUpdateAssociation(BaseRepositoryTestCase):
                 None,
                 objs,
             )
-        # Reset entity to valid state for subsequent tests
-        AssocModel.ENTITY = Entity(persistable=True, id_field_name="id")
 
     def test_create_update_delete_and_return_ids(self) -> None:
         """Create, update, and delete associations and return their IDs."""
@@ -405,9 +407,6 @@ class TestRaiseOnDuplicateIds(BaseRepositoryTestCase):
         # 3. Execute
         BaseRepository.raise_on_duplicate_ids(ids)
 
-        # 4. Verify: no exception
-        assert True
-
     def test_duplicates_raise(self) -> None:
         """Raise with the duplicated IDs when duplicates are present."""
         # 1. Input
@@ -440,8 +439,10 @@ class TestInitAndAbstracts(BaseRepositoryTestCase):
         _name2 = repo2.name
 
         # 4. Verify
-        assert isinstance(_id1, str) and isinstance(_name1, str)
-        assert _id2 == "RID" and _name2 == "RNAME"
+        assert isinstance(_id1, str)
+        assert isinstance(_name1, str)
+        assert _id2 == "RID"
+        assert _name2 == "RNAME"
 
     def test_class_abstract_create_repository_raises(self) -> None:
         """Raise when the abstract factory is called on BaseRepository."""
@@ -526,9 +527,6 @@ def test_verify_crud_args_valid(operation: CrudOperation) -> None:
 
     # 3. Execute
     BaseRepository.verify_crud_args(model_class, objs, obj_ids, operation)
-
-    # 4. Verify: no exception
-    assert True
 
 
 @pytest.mark.scenario_ids("TC-SEC-28-03")

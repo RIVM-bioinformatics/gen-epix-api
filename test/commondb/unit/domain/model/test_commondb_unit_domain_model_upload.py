@@ -358,28 +358,31 @@ class TestParentForUploadValidation:
     def test_duplicate_child_ids_are_rejected(self) -> None:
         """Verify expected behavior for duplicate child ids are rejected."""
         duplicate_id = uuid4()
+        children = [
+            make_child1(duplicate_id),
+            make_child1(duplicate_id),
+        ]
         with pytest.raises(ValueError, match="Duplicate ID child1_id"):
-            make_parent(
-                children1=[make_child1(duplicate_id), make_child1(duplicate_id)]
-            )
+            make_parent(children1=children)
 
     def test_child_parent_id_must_match_parent(self) -> None:
         """Verify expected behavior for child parent id must match parent."""
+        parent_id = uuid4()
+        child = make_child1(parent_id=uuid4())
         with pytest.raises(ValueError, match="does not match parent.id"):
-            make_parent(parent_id=uuid4(), children1=[make_child1(parent_id=uuid4())])
+            make_parent(parent_id=parent_id, children1=[child])
 
     def test_duplicate_child_identifiers_are_rejected(self) -> None:
         """Verify expected behavior for duplicate child identifiers are rejected."""
         identifier = IdentifierForUpload(
             identifier_issuer_code="issuer", external_id="same"
         )
+        children = [
+            make_child2(identifiers=[identifier]),
+            make_child2(identifiers=[identifier]),
+        ]
         with pytest.raises(ValueError, match="Duplicate identifier"):
-            make_parent(
-                children2=[
-                    make_child2(identifiers=[identifier]),
-                    make_child2(identifiers=[identifier]),
-                ]
-            )
+            make_parent(children2=children)
 
     def test_replace_child_id_updates_intra_parent_references(self) -> None:
         """Verify expected behavior for replace child id updates intra parent

@@ -392,7 +392,8 @@ class RefCol(Model):
         """Validate column-type requirements and prohibited linked metadata."""
         self._validate_unit_requirement()
         self._validate_set_requirements()
-        self._validate_protocol_regex_schema_requirements()
+        self._validate_protocol_regex_requirements()
+        self._validate_schema_requirements()
         return self
 
     def _validate_unit_requirement(self) -> None:
@@ -432,7 +433,7 @@ class RefCol(Model):
                 f"RefCol {self.code}: region_set_id not allowed for col_type {self.col_type.value}",
             )
 
-    def _validate_protocol_regex_schema_requirements(self) -> None:
+    def _validate_protocol_regex_requirements(self) -> None:
         if self.col_type in enum.ColTypeSet.HAS_GENETIC_DISTANCE_PROTOCOL.value:
             if self.genetic_distance_protocol_id is None:
                 raise exc.InvalidArgumentsError(
@@ -455,6 +456,8 @@ class RefCol(Model):
                 "dee07f88",
                 f"RefCol {self.code}: regex not allowed for col_type {self.col_type.value}",
             )
+
+    def _validate_schema_requirements(self) -> None:
         if self.col_type in enum.ColTypeSet.HAS_SCHEMA.value:
             if self.schema_definition is None and self.schema_uri is None:
                 raise exc.InvalidArgumentsError(

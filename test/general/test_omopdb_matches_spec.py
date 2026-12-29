@@ -166,7 +166,7 @@ Base: type = orm.declarative_base(name=enum.ServiceType.OMOP.value)
 
 
 @pytest.mark.scenario_ids("TC-SEC-31-02")
-class TestOmopSpecification:
+class TestOmopSpecification:  # pylint: disable=too-few-public-methods
     """Validate OMOPDB model metadata against the CDM specification."""
 
     CHARACTER_REPLACEMENTS = {
@@ -175,6 +175,8 @@ class TestOmopSpecification:
         "\x0b": "\v",
     }
 
+    # This audit accumulates every model mismatch rather than failing on the first.
+    # pylint: disable-next=too-many-locals,too-many-branches,too-many-statements
     def test_model_specification(self) -> None:
         """Verify table, field, and SQLAlchemy model metadata."""
 

@@ -133,10 +133,16 @@ def test_association_command_rejects_mismatching_obj_id1(
     disease_id, make_etiology
 ) -> None:
     """Reject association objects belonging to another disease."""
+    other_disease_id = uuid4()
+    association_objs = [
+        make_etiology(disease_id),
+        make_etiology(other_disease_id),
+    ]
+
     with pytest.raises(exc.DomainException):
         ontology.DiseaseEtiologicalAgentUpdateAssociationCommand(
             obj_id1=disease_id,
-            association_objs=[make_etiology(disease_id), make_etiology(uuid4())],
+            association_objs=association_objs,
         )
 
 
@@ -144,15 +150,20 @@ def test_association_command_rejects_mismatching_obj_id2(
     disease_id, make_etiology
 ) -> None:
     """Reject association objects belonging to another agent."""
+    other_agent_id = uuid4()
+    association_objs = [make_etiology(disease_id)]
+
     with pytest.raises(exc.DomainException):
         ontology.DiseaseEtiologicalAgentUpdateAssociationCommand(
-            obj_id2=uuid4(), association_objs=[make_etiology(disease_id)]
+            obj_id2=other_agent_id, association_objs=association_objs
         )
 
 
 def test_association_command_rejects_wrong_object_type(disease_id) -> None:
     """Reject association objects that are not etiologies."""
+    disease = model.Disease(name="flu")
+
     with pytest.raises(ValueError):
         ontology.DiseaseEtiologicalAgentUpdateAssociationCommand(
-            obj_id1=disease_id, association_objs=[model.Disease(name="flu")]
+            obj_id1=disease_id, association_objs=[disease]
         )

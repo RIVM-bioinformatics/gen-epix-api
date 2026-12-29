@@ -13,7 +13,8 @@ from .unit.auth.mock_jwk_and_token import MockJWKAndToken
 from .user_manager import MOCK_USER, UserManager
 
 
-class AuthTestClient:
+# This fixture exposes the app components used by authentication endpoint tests.
+class AuthTestClient:  # pylint: disable=too-many-instance-attributes
     """Build an app and client for testing authentication endpoints."""
 
     MOCK_JWK_TOKEN = MockJWKAndToken(token_expiration_minutes=10)

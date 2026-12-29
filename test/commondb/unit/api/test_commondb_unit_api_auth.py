@@ -74,9 +74,10 @@ def test_identity_provider_route_delegates_dispatch_errors() -> None:
     app.handle.side_effect = ValueError("dispatch failed")
     translated_error = RuntimeError("translated")
     handle_exception.side_effect = translated_error
+    route = _get_identity_providers_route(router).endpoint
 
     with pytest.raises(RuntimeError, match="translated"):
-        _get_identity_providers_route(router).endpoint()
+        route()
 
     handle_exception.assert_called_once()
     assert handle_exception.call_args.args[0] == "3ddf8ebb"
@@ -102,8 +103,9 @@ def test_identity_provider_route_uses_default_exception_adapter() -> None:
     ):
         create_auth_endpoints(router, app)
 
+    route = _get_identity_providers_route(router).endpoint
     with pytest.raises(HTTPException) as error:
-        _get_identity_providers_route(router).endpoint()
+        route()
 
     assert error.value.status_code == 500
 

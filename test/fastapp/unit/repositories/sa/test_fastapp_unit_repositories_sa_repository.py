@@ -896,9 +896,10 @@ def test_in_session_verify_retrieved_ids_reports_missing_ids(
     code: str,
     message: str,
 ) -> None:
+    mapper = repo.get_mapper(RepoModel)
     with pytest.raises(exc.InvalidIdsError, match=code) as error:
         SARepository._in_session_verify_retrieved_ids(
-            repo.get_mapper(RepoModel), obj_ids, row_ids, table_name=message
+            mapper, obj_ids, row_ids, table_name=message
         )
 
     assert message in str(error.value)
@@ -1797,10 +1798,11 @@ def test_verify_valid_ids_can_skip_both_checks(repo: SARepository) -> None:
 def test_create_sqlite_engine_rejects_multiple_file_schemas(tmp_path: Path) -> None:
     sqlite_file = tmp_path / "multiple_schemas.sqlite"
     sqlite_file.touch()
+    connection_string = f"sqlite:///{sqlite_file.as_posix()}"
 
     with pytest.raises(NotImplementedError, match="Multiple schemas"):
         SARepository._create_sqlite_engine(
-            f"sqlite:///{sqlite_file.as_posix()}",
+            connection_string,
             {"first", "second"},
             echo=False,
             recreate_sqlite_file=False,

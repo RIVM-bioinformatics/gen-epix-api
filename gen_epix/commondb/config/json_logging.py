@@ -122,7 +122,7 @@ def _safe_json_loads(s: str) -> Any:
     s = s.strip()
     if not s:
         return None
-    if not (s.startswith("{") or s.startswith("[")):
+    if not s.startswith(("{", "[")):
         return None
     try:
         return json.loads(s)

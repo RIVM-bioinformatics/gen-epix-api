@@ -204,8 +204,12 @@ def test_put_endpoint_delegates_exceptions_to_handler(
     request_body = ontology_module.DiseaseEtiologicalAgentUpdateAssociationRequestBody(
         etiologies=[]
     )
+    disease_id = uuid4()
+    endpoint_call = endpoint(
+        user=user, disease_id=disease_id, request_body=request_body
+    )
 
     with pytest.raises(Handled):
-        asyncio.run(endpoint(user=user, disease_id=uuid4(), request_body=request_body))
+        asyncio.run(endpoint_call)
 
     handle_exception.assert_called_once_with("d5459ee4", user, error)

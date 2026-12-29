@@ -78,9 +78,10 @@ def test_a_tampered_entry_is_rejected() -> None:
 def test_an_entry_signed_with_another_secret_is_rejected() -> None:
     """Rotating the signing secret makes old entries unreadable."""
     stored = SigningSerializer(JsonSerializer(), secret=b"old").dumps("value")
+    reader = SigningSerializer(JsonSerializer(), secret=b"new")
 
     with pytest.raises(CantDeserializeError):
-        SigningSerializer(JsonSerializer(), secret=b"new").loads(stored)
+        reader.loads(stored)
 
 
 def test_an_empty_signing_secret_is_refused() -> None:
@@ -91,5 +92,6 @@ def test_an_empty_signing_secret_is_refused() -> None:
 
 def test_a_byte_wrapper_refuses_a_non_byte_inner_serializer() -> None:
     """Compression requires an inner serializer that produces bytes."""
+    serializer = CompressingSerializer(IdentitySerializer())
     with pytest.raises(SerializationError):
-        CompressingSerializer(IdentitySerializer()).dumps("value")
+        serializer.dumps("value")

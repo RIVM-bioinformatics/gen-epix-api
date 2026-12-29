@@ -131,9 +131,9 @@ class PersonForUpload(ParentForUpload):
         model.Measurement: MeasurementForUpload,
         model.MeasurementRelation: MeasurementRelationForUpload,
     }
-    CHILD_PARENT_ID_FIELD_NAME_MAP: ClassVar = {
-        x: "person_id" for x in CHILD_FOR_UPLOAD_CLASS_MAP.keys()
-    }
+    CHILD_PARENT_ID_FIELD_NAME_MAP: ClassVar = dict.fromkeys(
+        CHILD_FOR_UPLOAD_CLASS_MAP, "person_id"
+    )
 
     # Parent
     person: model.Person | None = Field(

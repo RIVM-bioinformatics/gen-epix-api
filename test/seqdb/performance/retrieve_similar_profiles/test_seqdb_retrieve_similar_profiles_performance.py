@@ -92,10 +92,10 @@ class TestRepositoryPerformance(BaseModel):
 
 def ensure_datasets_exist_and_valid() -> None:
     for _, pkl_path, sqlite_path in DATASETS:
-        assert pkl_path.exists() and pkl_path.stat().st_size > 0, (
-            f"Pickle file {pkl_path} missing or empty"
-        )
-        assert sqlite_path.exists() and sqlite_path.stat().st_size > 0, (
+        assert pkl_path.exists(), f"Pickle file {pkl_path} missing or empty"
+        assert pkl_path.stat().st_size > 0, f"Pickle file {pkl_path} missing or empty"
+        assert sqlite_path.exists(), f"SQLite file {sqlite_path} missing or empty"
+        assert sqlite_path.stat().st_size > 0, (
             f"SQLite file {sqlite_path} missing or empty"
         )
 

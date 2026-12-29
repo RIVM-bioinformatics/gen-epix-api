@@ -132,10 +132,6 @@ class User(BaseModel):
         """
         return str(self.id)
 
-    # @field_serializer("id", mode="plain")
-    # def _serialize_id(self, value: Hashable) -> str:
-    #     return str(value)
-
 
 class Permission(BaseModel, frozen=True):
     """
@@ -258,10 +254,6 @@ class Command(BaseModel):
     )
     user: User | None = None
     _policies: list[Policy] = PrivateAttr(default_factory=list)
-
-    # @field_serializer("id", mode="plain")
-    # def _serialize_id(self, value: Hashable) -> str | None:
-    #     return serialize_id(value)
 
     def get_user_id(self, raise_on_missing: bool = False) -> Hashable | None:
         """Get the ID of the user associated with this command."""

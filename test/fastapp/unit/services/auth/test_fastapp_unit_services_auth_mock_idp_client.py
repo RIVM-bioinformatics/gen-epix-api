@@ -119,8 +119,9 @@ class TestPublicInterface:
         client: MockIDPClient = create_client(logger=logger)
 
         # 2. Execute & Verify
+        coroutine = client.get_claims_from_jwt("jwt-token")
         with pytest.raises(NotImplementedError):
-            asyncio.run(client.get_claims_from_jwt("jwt-token"))
+            asyncio.run(coroutine)
 
 
 @pytest.mark.scenario_ids("TC-SEC-28-05")

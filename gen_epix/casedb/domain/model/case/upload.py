@@ -164,9 +164,9 @@ class CaseForUpload(ParentForUpload, IdentifiersMixin):
         ReadSetForUpload: ReadSetForUpload,
         SeqForUpload: SeqForUpload,
     }
-    CHILD_PARENT_ID_FIELD_NAME_MAP: ClassVar = {
-        x: "case_id" for x in CHILD_FOR_UPLOAD_CLASS_MAP.keys()
-    }
+    CHILD_PARENT_ID_FIELD_NAME_MAP: ClassVar = dict.fromkeys(
+        CHILD_FOR_UPLOAD_CLASS_MAP, "case_id"
+    )
 
     # Parent
     case: Case | None = Field(

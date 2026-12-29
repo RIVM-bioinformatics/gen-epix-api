@@ -193,10 +193,9 @@ class TestContent:
             for user in users
             if app_impl.role_map[CommonRole.ORG_USER] in user.roles
         )
+        update_as_org_user = update_command.model_copy(update={"user": org_user})
         with pytest.raises(exc.UnauthorizedAuthError):
-            env.handle(
-                update_command.model_copy(update={"user": org_user}),
-            )
+            env.handle(update_as_org_user)
 
         with pytest.raises(exc.InvalidIdsError):
             env.handle(

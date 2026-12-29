@@ -297,8 +297,9 @@ class TestJwkFetching(BaseOauthIdpClientTestCase):
             get_hdr.side_effect = jwt.PyJWTError()
 
             # 3. Execute / 4. Verify
+            coroutine = client.get_jwk_from_jwt(jwt_token)
             with pytest.raises(exc.UnauthorizedAuthError):
-                asyncio.run(client.get_jwk_from_jwt(jwt_token))
+                asyncio.run(coroutine)
         warning = json.loads(self.logger.warning.call_args.args[0])
         assert warning["code"] == "4cff1367"
         assert warning["scheme_name"] == client.scheme_name
@@ -317,8 +318,9 @@ class TestJwkFetching(BaseOauthIdpClientTestCase):
             get_hdr.return_value = {}
 
             # 3. Execute / 4. Verify
+            coroutine = client.get_jwk_from_jwt(jwt_token)
             with pytest.raises(exc.UnauthorizedAuthError):
-                asyncio.run(client.get_jwk_from_jwt(jwt_token))
+                asyncio.run(coroutine)
         warning = json.loads(self.logger.warning.call_args.args[0])
         assert warning["code"] == "0184bc35"
         assert warning["scheme_name"] == client.scheme_name
@@ -391,8 +393,9 @@ class TestJwkFetching(BaseOauthIdpClientTestCase):
             http_client.get.return_value = response_mock
 
             # 3. Execute / 4. Verify
+            coroutine = client.get_jwk_from_jwt("token")
             with pytest.raises(exc.UnauthorizedAuthError):
-                asyncio.run(client.get_jwk_from_jwt("token"))
+                asyncio.run(coroutine)
 
     def test_get_jwk_from_jwt_load_keys_http_error_propagates(self) -> None:
         # 1. Input
@@ -415,8 +418,9 @@ class TestJwkFetching(BaseOauthIdpClientTestCase):
             http_client.get.side_effect = RuntimeError("boom")
 
             # 3. Execute / 4. Verify
+            coroutine = client.get_jwk_from_jwt("token")
             with pytest.raises(exc.ServiceUnavailableError):
-                asyncio.run(client.get_jwk_from_jwt("token"))
+                asyncio.run(coroutine)
 
 
 @pytest.mark.scenario_ids("TC-SEC-28-05")
@@ -481,14 +485,16 @@ class TestClaimsFromJwt(BaseOauthIdpClientTestCase):
             algorithm="RS256",
             headers={"kid": signicat_token.public_jwk_dict["kid"]},
         )
+        coroutine = signicat_client.get_claims_from_jwt(forged_token)
         with pytest.raises(exc.CredentialsAuthError):
-            asyncio.run(signicat_client.get_claims_from_jwt(forged_token))
+            asyncio.run(coroutine)
 
     def test_get_claims_from_malformed_jwt_raises_credentials(self) -> None:
         client: OauthIdpClient = self.create_client()
+        coroutine = client.get_claims_from_jwt("invalid-token")
 
         with pytest.raises(exc.CredentialsAuthError):
-            asyncio.run(client.get_claims_from_jwt("invalid-token"))
+            asyncio.run(coroutine)
 
     def test_get_claims_from_jwt_issuer_mismatch_returns_none(self) -> None:
         # 1. Input
@@ -532,8 +538,9 @@ class TestClaimsFromJwt(BaseOauthIdpClientTestCase):
                 OauthIdpClient, "get_jwk_from_jwt", return_value=Mock()
             ) as get_key,
         ):
+            coroutine = client.get_claims_from_jwt(VALID_JWT_TOKEN)
             with pytest.raises(exc.CredentialsAuthError):
-                asyncio.run(client.get_claims_from_jwt(VALID_JWT_TOKEN))
+                asyncio.run(coroutine)
             assert get_key.called is True
 
     def test_get_claims_from_jwt_decode_pyjwt_error_raises_credentials(
@@ -554,8 +561,9 @@ class TestClaimsFromJwt(BaseOauthIdpClientTestCase):
                 OauthIdpClient, "get_jwk_from_jwt", return_value=Mock()
             ) as get_key,
         ):
+            coroutine = client.get_claims_from_jwt(VALID_JWT_TOKEN)
             with pytest.raises(exc.CredentialsAuthError):
-                asyncio.run(client.get_claims_from_jwt(VALID_JWT_TOKEN))
+                asyncio.run(coroutine)
             assert get_key.called is True
 
     def test_get_claims_from_jwt_decode_runtime_error_raises_credentials(
@@ -576,8 +584,9 @@ class TestClaimsFromJwt(BaseOauthIdpClientTestCase):
                 OauthIdpClient, "get_jwk_from_jwt", return_value=Mock()
             ) as get_key,
         ):
+            coroutine = client.get_claims_from_jwt(VALID_JWT_TOKEN)
             with pytest.raises(exc.CredentialsAuthError):
-                asyncio.run(client.get_claims_from_jwt(VALID_JWT_TOKEN))
+                asyncio.run(coroutine)
             assert get_key.called is True
 
     def test_get_claims_from_jwt_missing_required_claims_raise(self) -> None:
@@ -598,8 +607,9 @@ class TestClaimsFromJwt(BaseOauthIdpClientTestCase):
             patch.object(OauthIdpClient, "get_jwk_from_jwt", return_value=Mock()),
         ):
             # 3. Execute / 4. Verify
+            coroutine = client.get_claims_from_jwt(VALID_JWT_TOKEN)
             with pytest.raises(exc.CredentialsAuthError):
-                asyncio.run(client.get_claims_from_jwt(VALID_JWT_TOKEN))
+                asyncio.run(coroutine)
 
     def test_get_claims_from_jwt_success_with_claim_map_and_introspection(
         self,
@@ -805,8 +815,9 @@ class TestOauthIdpClientIntrospection:
             "exp": now + 600,
         }
 
+        coroutine = self.CLIENT.get_claims_from_jwt(self.TOKEN)
         with pytest.raises(exc.CredentialsAuthError):
-            asyncio.run(self.CLIENT.get_claims_from_jwt(self.TOKEN))
+            asyncio.run(coroutine)
 
     def test_recheck_to_inactive_then_denies(self) -> None:
         now = self._now()
@@ -825,8 +836,9 @@ class TestOauthIdpClientIntrospection:
             lambda _: False,
         )
 
+        coroutine = self.CLIENT.get_claims_from_jwt(self.TOKEN)
         with pytest.raises(exc.CredentialsAuthError):
-            asyncio.run(self.CLIENT.get_claims_from_jwt(self.TOKEN))
+            asyncio.run(coroutine)
 
     def test_introspection_failure(self) -> None:
         self._cache().pop(self.TOKEN, None)
@@ -842,8 +854,9 @@ class TestOauthIdpClientIntrospection:
             fake_introspect,
         )
 
+        coroutine = self.CLIENT.get_claims_from_jwt(self.TOKEN)
         with pytest.raises(exc.CredentialsAuthError):
-            asyncio.run(self.CLIENT.get_claims_from_jwt(self.TOKEN))
+            asyncio.run(coroutine)
         assert counter["n"] == 1
 
     def test_cache_expiry_prunes_and_triggers_recheck(self) -> None:

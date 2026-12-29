@@ -50,25 +50,25 @@ class BaseCaseService(DomainBaseCaseService):
         enum.ColType.ID_GENETIC_SEQUENCE: lambda x: None if not x else f"{x}",
         enum.ColType.OTHER: lambda x: None if not x else f"{x}",
         enum.ColType.DECIMAL_0: lambda x: (
-            None if x is None else (x if isinstance(x, str) else f"{x:.0f}")
+            x if x is None or isinstance(x, str) else f"{x:.0f}"
         ),
         enum.ColType.DECIMAL_1: lambda x: (
-            None if x is None else (x if isinstance(x, str) else f"{x:.1f}")
+            x if x is None or isinstance(x, str) else f"{x:.1f}"
         ),
         enum.ColType.DECIMAL_2: lambda x: (
-            None if x is None else (x if isinstance(x, str) else f"{x:.2f}")
+            x if x is None or isinstance(x, str) else f"{x:.2f}"
         ),
         enum.ColType.DECIMAL_3: lambda x: (
-            None if x is None else (x if isinstance(x, str) else f"{x:.3f}")
+            x if x is None or isinstance(x, str) else f"{x:.3f}"
         ),
         enum.ColType.DECIMAL_4: lambda x: (
-            None if x is None else (x if isinstance(x, str) else f"{x:.4f}")
+            x if x is None or isinstance(x, str) else f"{x:.4f}"
         ),
         enum.ColType.DECIMAL_5: lambda x: (
-            None if x is None else (x if isinstance(x, str) else f"{x:.5f}")
+            x if x is None or isinstance(x, str) else f"{x:.5f}"
         ),
         enum.ColType.DECIMAL_6: lambda x: (
-            None if x is None else (x if isinstance(x, str) else f"{x:.6f}")
+            x if x is None or isinstance(x, str) else f"{x:.6f}"
         ),
     }
 

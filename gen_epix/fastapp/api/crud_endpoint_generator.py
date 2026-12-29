@@ -33,23 +33,6 @@ from gen_epix.fastapp.enum import (
 from gen_epix.fastapp.model import Permission
 from gen_epix.filter import CompositeFilter, Filter, FilterUnion
 
-_USER_DEPENDENCY_REQUIRED = "User dependency must be provided"
-_READ_API_MODEL_REQUIRED = "Read API model class must be provided"
-_CREATE_API_MODEL_REQUIRED = "Create API model class must be provided"
-_EXCEPTION_HANDLER_MUST_RAISE = "Exception handler expected to raise exception"
-_OBJECT_ID_PATH_SUFFIX = "/{object_id}"
-
-
-def _default_validate_query_filter(
-    query_filter: Filter,
-) -> bool:
-    """Allow query filters with at most one level of composite filters."""
-    if isinstance(query_filter, CompositeFilter):
-        for subfilter in query_filter.filters:
-            if isinstance(subfilter, CompositeFilter):
-                return False
-    return True
-
 
 class CrudEndpointGenerator:
     """Encapsulates generating command-backed CRUD routes for a configured domain resource.
@@ -63,6 +46,16 @@ class CrudEndpointGenerator:
     Route construction is transport-only: authorization and domain behavior are
     enforced by the command policies and handlers invoked through ``App.handle``.
     """
+
+    _USER_DEPENDENCY_REQUIRED: ClassVar[str] = "User dependency must be provided"
+    _READ_API_MODEL_REQUIRED: ClassVar[str] = "Read API model class must be provided"
+    _CREATE_API_MODEL_REQUIRED: ClassVar[str] = (
+        "Create API model class must be provided"
+    )
+    _EXCEPTION_HANDLER_MUST_RAISE: ClassVar[str] = (
+        "Exception handler expected to raise exception"
+    )
+    _OBJECT_ID_PATH_SUFFIX: ClassVar[str] = "/{object_id}"
 
     DEFAULT_BATCH_ROUTE_SUFFIX: ClassVar[str] = literal.DEFAULT_BATCH_ROUTE_SUFFIX
     DEFAULT_QUERY_ROUTE_SUFFIX: ClassVar[str] = literal.DEFAULT_QUERY_ROUTE_SUFFIX
@@ -101,6 +94,31 @@ class CrudEndpointGenerator:
     ]
 
     @staticmethod
+    def _default_validate_query_filter(
+        query_filter: Filter,
+    ) -> bool:
+        """Allow query filters with at most one level of composite filters."""
+        if isinstance(query_filter, CompositeFilter):
+            for subfilter in query_filter.filters:
+                if isinstance(subfilter, CompositeFilter):
+                    return False
+        return True
+
+    @staticmethod
+    def _convert_create_objs(
+        route: CrudEndpointSet,
+        create_api_model_class: type,
+        create_objs: list[Any],
+    ) -> list[Any]:
+        """Convert create API objects to domain models when their classes differ."""
+        if route.model_class is create_api_model_class:
+            return create_objs
+        return [
+            create_api_model_class.to_model(obj)  # type: ignore[attr-defined]
+            for obj in create_objs
+        ]
+
+    @staticmethod
     def convert_ids_string_to_list(
         id_class: type, ids_str: str
     ) -> tuple[list | None, list[str]]:
@@ -131,8 +149,9 @@ class CrudEndpointGenerator:
                 ids = None
         return ids, invalid_ids
 
-    @staticmethod
+    @classmethod
     def generate_get_all(
+        cls: type[CrudEndpointGenerator],
         fast_api: FastAPI | APIRouter,
         route: CrudEndpointSet,
         handle_exception_fn: Callable,
@@ -140,10 +159,10 @@ class CrudEndpointGenerator:
         """Generate get all."""
         user_dependency = route.user_dependency
         if user_dependency is None:
-            raise ValueError(_USER_DEPENDENCY_REQUIRED)
+            raise ValueError(cls._USER_DEPENDENCY_REQUIRED)
         read_api_model_class = route.read_api_model_class
         if read_api_model_class is None:
-            raise ValueError(_READ_API_MODEL_REQUIRED)
+            raise ValueError(cls._READ_API_MODEL_REQUIRED)
 
         def endpoint_function(
             user: user_dependency,  # type: ignore[valid-type]
@@ -179,9 +198,11 @@ class CrudEndpointGenerator:
                     exception,
                     request_ids=obj_ids,
                 )
-                raise NotImplementedError(_EXCEPTION_HANDLER_MUST_RAISE) from exception
+                raise NotImplementedError(
+                    cls._EXCEPTION_HANDLER_MUST_RAISE
+                ) from exception
 
-        CrudEndpointGenerator._add_route(
+        cls._add_route(
             fast_api,
             route.endpoint_basename,
             endpoint_function,
@@ -192,8 +213,9 @@ class CrudEndpointGenerator:
             + "__get_all",
         )
 
-    @staticmethod
+    @classmethod
     def generate_get_some(
+        cls: type[CrudEndpointGenerator],
         fast_api: FastAPI | APIRouter,
         route: CrudEndpointSet,
         handle_exception_fn: Callable,
@@ -201,20 +223,18 @@ class CrudEndpointGenerator:
     ) -> None:
         """Generate get some."""
         if not batch_route_suffix:
-            batch_route_suffix = CrudEndpointGenerator.DEFAULT_BATCH_ROUTE_SUFFIX
+            batch_route_suffix = cls.DEFAULT_BATCH_ROUTE_SUFFIX
         user_dependency = route.user_dependency
         if user_dependency is None:
-            raise ValueError(_USER_DEPENDENCY_REQUIRED)
+            raise ValueError(cls._USER_DEPENDENCY_REQUIRED)
         id_class = route.id_class
         read_api_model_class = route.read_api_model_class
         if read_api_model_class is None:
-            raise ValueError(_READ_API_MODEL_REQUIRED)
+            raise ValueError(cls._READ_API_MODEL_REQUIRED)
 
         def endpoint_function(user: user_dependency, ids: str) -> Any:  # type: ignore[valid-type]
             """Endpoint function."""
-            obj_ids, invalid_obj_ids = CrudEndpointGenerator.convert_ids_string_to_list(
-                id_class, ids
-            )
+            obj_ids, invalid_obj_ids = cls.convert_ids_string_to_list(id_class, ids)
             if invalid_obj_ids:
                 # f-string parsing fails if this is not first passed to a variable
                 error_code = "a8abf0e3"
@@ -229,7 +249,7 @@ class CrudEndpointGenerator:
                     ),
                     request_ids=invalid_obj_ids,
                 )
-                raise NotImplementedError(_EXCEPTION_HANDLER_MUST_RAISE)
+                raise NotImplementedError(cls._EXCEPTION_HANDLER_MUST_RAISE)
             cmd = route.crud_command_class(
                 user=user,
                 obj_ids=obj_ids,
@@ -249,9 +269,11 @@ class CrudEndpointGenerator:
                     exception,
                     request_ids=obj_ids,
                 )
-                raise NotImplementedError(_EXCEPTION_HANDLER_MUST_RAISE) from exception
+                raise NotImplementedError(
+                    cls._EXCEPTION_HANDLER_MUST_RAISE
+                ) from exception
 
-        CrudEndpointGenerator._add_route(
+        cls._add_route(
             fast_api,
             route.endpoint_basename + batch_route_suffix,
             endpoint_function,
@@ -262,8 +284,9 @@ class CrudEndpointGenerator:
             + "__get_some",
         )
 
-    @staticmethod
+    @classmethod
     def generate_get_exists_some(
+        cls: type[CrudEndpointGenerator],
         fast_api: FastAPI | APIRouter,
         route: CrudEndpointSet,
         handle_exception_fn: Callable,
@@ -271,17 +294,15 @@ class CrudEndpointGenerator:
     ) -> None:
         """Generate get exists some."""
         if not exists_route_suffix:
-            exists_route_suffix = CrudEndpointGenerator.DEFAULT_EXISTS_ROUTE_SUFFIX
+            exists_route_suffix = cls.DEFAULT_EXISTS_ROUTE_SUFFIX
         user_dependency = route.user_dependency
         if user_dependency is None:
-            raise ValueError(_USER_DEPENDENCY_REQUIRED)
+            raise ValueError(cls._USER_DEPENDENCY_REQUIRED)
         id_class = route.id_class
 
         def endpoint_function(user: user_dependency, ids: str) -> Any:  # type: ignore[valid-type]
             """Endpoint function."""
-            obj_ids, invalid_obj_ids = CrudEndpointGenerator.convert_ids_string_to_list(
-                id_class, ids
-            )
+            obj_ids, invalid_obj_ids = cls.convert_ids_string_to_list(id_class, ids)
             if invalid_obj_ids:
                 # f-string parsing fails if this is not first passed to a variable
                 error_code = "d1a5f9c7"
@@ -296,7 +317,7 @@ class CrudEndpointGenerator:
                     ),
                     request_ids=invalid_obj_ids,
                 )
-                raise NotImplementedError(_EXCEPTION_HANDLER_MUST_RAISE)
+                raise NotImplementedError(cls._EXCEPTION_HANDLER_MUST_RAISE)
             cmd = route.crud_command_class(
                 user=user,
                 obj_ids=obj_ids,
@@ -313,9 +334,11 @@ class CrudEndpointGenerator:
                     exception,
                     request_ids=obj_ids,
                 )
-                raise NotImplementedError(_EXCEPTION_HANDLER_MUST_RAISE) from exception
+                raise NotImplementedError(
+                    cls._EXCEPTION_HANDLER_MUST_RAISE
+                ) from exception
 
-        CrudEndpointGenerator._add_route(
+        cls._add_route(
             fast_api,
             route.endpoint_basename + exists_route_suffix,
             endpoint_function,
@@ -326,8 +349,9 @@ class CrudEndpointGenerator:
             + "__get_exists_some",
         )
 
-    @staticmethod
+    @classmethod
     def generate_post_query(
+        cls: type[CrudEndpointGenerator],
         fast_api: FastAPI | APIRouter,
         route: CrudEndpointSet,
         handle_exception_fn: Callable,
@@ -340,9 +364,9 @@ class CrudEndpointGenerator:
     ) -> None:
         """Generate post query."""
         if not query_route_suffix:
-            query_route_suffix = CrudEndpointGenerator.DEFAULT_QUERY_ROUTE_SUFFIX
+            query_route_suffix = cls.DEFAULT_QUERY_ROUTE_SUFFIX
         if not ids_route_suffix:
-            ids_route_suffix = CrudEndpointGenerator.DEFAULT_IDS_ROUTE_SUFFIX
+            ids_route_suffix = cls.DEFAULT_IDS_ROUTE_SUFFIX
         route_suffix = query_route_suffix
         if return_id:
             route_suffix = route_suffix + ids_route_suffix
@@ -352,10 +376,10 @@ class CrudEndpointGenerator:
             operation_id += "__ids"
         user_dependency = route.user_dependency
         if user_dependency is None:
-            raise ValueError(_USER_DEPENDENCY_REQUIRED)
+            raise ValueError(cls._USER_DEPENDENCY_REQUIRED)
         read_api_model_class = route.read_api_model_class
         if read_api_model_class is None:
-            raise ValueError(_READ_API_MODEL_REQUIRED)
+            raise ValueError(cls._READ_API_MODEL_REQUIRED)
         id_class = route.id_class
 
         def endpoint_function(
@@ -372,7 +396,7 @@ class CrudEndpointGenerator:
                     user,
                     exc.InvalidArgumentsError(error_code, "Invalid filter"),
                 )
-                raise NotImplementedError(_EXCEPTION_HANDLER_MUST_RAISE)
+                raise NotImplementedError(cls._EXCEPTION_HANDLER_MUST_RAISE)
             try:
                 cmd = route.crud_command_class(
                     user=user,
@@ -401,9 +425,11 @@ class CrudEndpointGenerator:
                 handle_exception_fn(
                     "ca2591fa" + route.endpoint_basename, user, exception
                 )
-                raise NotImplementedError(_EXCEPTION_HANDLER_MUST_RAISE) from exception
+                raise NotImplementedError(
+                    cls._EXCEPTION_HANDLER_MUST_RAISE
+                ) from exception
 
-        CrudEndpointGenerator._add_route(
+        cls._add_route(
             fast_api,
             route.endpoint_basename + route_suffix,
             endpoint_function,
@@ -413,8 +439,9 @@ class CrudEndpointGenerator:
             operation_id=operation_id,
         )
 
-    @staticmethod
+    @classmethod
     def generate_get_one(
+        cls: type[CrudEndpointGenerator],
         fast_api: FastAPI | APIRouter,
         route: CrudEndpointSet,
         handle_exception_fn: Callable,
@@ -422,11 +449,11 @@ class CrudEndpointGenerator:
         """Generate get one."""
         user_dependency = route.user_dependency
         if user_dependency is None:
-            raise ValueError(_USER_DEPENDENCY_REQUIRED)
+            raise ValueError(cls._USER_DEPENDENCY_REQUIRED)
         id_class = route.id_class
         read_api_model_class = route.read_api_model_class
         if read_api_model_class is None:
-            raise ValueError(_READ_API_MODEL_REQUIRED)
+            raise ValueError(cls._READ_API_MODEL_REQUIRED)
 
         def endpoint_function(
             user: user_dependency,  # type: ignore[valid-type]
@@ -449,16 +476,18 @@ class CrudEndpointGenerator:
                 handle_exception_fn(
                     "3680417c"
                     + route.endpoint_basename
-                    + _OBJECT_ID_PATH_SUFFIX.format(object_id=object_id),
+                    + cls._OBJECT_ID_PATH_SUFFIX.format(object_id=object_id),
                     user,
                     exception,
                     request_ids=[object_id],
                 )
-                raise NotImplementedError(_EXCEPTION_HANDLER_MUST_RAISE) from exception
+                raise NotImplementedError(
+                    cls._EXCEPTION_HANDLER_MUST_RAISE
+                ) from exception
 
-        CrudEndpointGenerator._add_route(
+        cls._add_route(
             fast_api,
-            route.endpoint_basename + _OBJECT_ID_PATH_SUFFIX,
+            route.endpoint_basename + cls._OBJECT_ID_PATH_SUFFIX,
             endpoint_function,
             HttpMethod.GET,
             read_api_model_class,
@@ -467,8 +496,9 @@ class CrudEndpointGenerator:
             + "__get_one",
         )
 
-    @staticmethod
+    @classmethod
     def generate_get_exists_one(
+        cls: type[CrudEndpointGenerator],
         fast_api: FastAPI | APIRouter,
         route: CrudEndpointSet,
         handle_exception_fn: Callable,
@@ -476,10 +506,10 @@ class CrudEndpointGenerator:
     ) -> None:
         """Generate get exists one."""
         if not exists_route_suffix:
-            exists_route_suffix = CrudEndpointGenerator.DEFAULT_EXISTS_ROUTE_SUFFIX
+            exists_route_suffix = cls.DEFAULT_EXISTS_ROUTE_SUFFIX
         user_dependency = route.user_dependency
         if user_dependency is None:
-            raise ValueError(_USER_DEPENDENCY_REQUIRED)
+            raise ValueError(cls._USER_DEPENDENCY_REQUIRED)
         id_class = route.id_class
 
         def endpoint_function(
@@ -500,16 +530,18 @@ class CrudEndpointGenerator:
                 handle_exception_fn(
                     "f2c9e1b6"
                     + route.endpoint_basename
-                    + _OBJECT_ID_PATH_SUFFIX.format(object_id=object_id),
+                    + cls._OBJECT_ID_PATH_SUFFIX.format(object_id=object_id),
                     user,
                     exception,
                     request_ids=[object_id],
                 )
-                raise NotImplementedError(_EXCEPTION_HANDLER_MUST_RAISE) from exception
+                raise NotImplementedError(
+                    cls._EXCEPTION_HANDLER_MUST_RAISE
+                ) from exception
 
-        CrudEndpointGenerator._add_route(
+        cls._add_route(
             fast_api,
-            route.endpoint_basename + _OBJECT_ID_PATH_SUFFIX + exists_route_suffix,
+            route.endpoint_basename + cls._OBJECT_ID_PATH_SUFFIX + exists_route_suffix,
             endpoint_function,
             HttpMethod.GET,
             bool,
@@ -518,8 +550,9 @@ class CrudEndpointGenerator:
             + "__get_exists_one",
         )
 
-    @staticmethod
+    @classmethod
     def generate_post_one(
+        cls: type[CrudEndpointGenerator],
         fast_api: FastAPI | APIRouter,
         route: CrudEndpointSet,
         handle_exception_fn: Callable,
@@ -527,13 +560,13 @@ class CrudEndpointGenerator:
         """Generate post one."""
         user_dependency = route.user_dependency
         if user_dependency is None:
-            raise ValueError(_USER_DEPENDENCY_REQUIRED)
+            raise ValueError(cls._USER_DEPENDENCY_REQUIRED)
         create_api_model_class = route.create_api_model_class
         if create_api_model_class is None:
-            raise ValueError(_CREATE_API_MODEL_REQUIRED)
+            raise ValueError(cls._CREATE_API_MODEL_REQUIRED)
         read_api_model_class = route.read_api_model_class
         if read_api_model_class is None:
-            raise ValueError(_READ_API_MODEL_REQUIRED)
+            raise ValueError(cls._READ_API_MODEL_REQUIRED)
         id_class = route.id_class
 
         def endpoint_function(
@@ -571,9 +604,11 @@ class CrudEndpointGenerator:
                     exception,
                     request_ids=request_ids,
                 )
-                raise NotImplementedError(_EXCEPTION_HANDLER_MUST_RAISE) from exception
+                raise NotImplementedError(
+                    cls._EXCEPTION_HANDLER_MUST_RAISE
+                ) from exception
 
-        CrudEndpointGenerator._add_route(
+        cls._add_route(
             fast_api,
             route.endpoint_basename,
             endpoint_function,
@@ -585,8 +620,9 @@ class CrudEndpointGenerator:
             status_code=status.HTTP_201_CREATED,
         )
 
-    @staticmethod
+    @classmethod
     def generate_post_some(
+        cls: type[CrudEndpointGenerator],
         fast_api: FastAPI | APIRouter,
         route: CrudEndpointSet,
         handle_exception_fn: Callable,
@@ -594,16 +630,16 @@ class CrudEndpointGenerator:
     ) -> None:
         """Generate post some."""
         if not batch_route_suffix:
-            batch_route_suffix = CrudEndpointGenerator.DEFAULT_BATCH_ROUTE_SUFFIX
+            batch_route_suffix = cls.DEFAULT_BATCH_ROUTE_SUFFIX
         user_dependency = route.user_dependency
         if user_dependency is None:
-            raise ValueError(_USER_DEPENDENCY_REQUIRED)
+            raise ValueError(cls._USER_DEPENDENCY_REQUIRED)
         create_api_model_class = route.create_api_model_class
         if create_api_model_class is None:
-            raise ValueError(_CREATE_API_MODEL_REQUIRED)
+            raise ValueError(cls._CREATE_API_MODEL_REQUIRED)
         read_api_model_class = route.read_api_model_class
         if read_api_model_class is None:
-            raise ValueError(_READ_API_MODEL_REQUIRED)
+            raise ValueError(cls._READ_API_MODEL_REQUIRED)
         id_class = route.id_class
 
         def endpoint_function(
@@ -615,13 +651,8 @@ class CrudEndpointGenerator:
                 cmd = route.crud_command_class(
                     user=user,
                     operation=CrudOperation.CREATE_SOME,
-                    objs=(
-                        create_objs
-                        if route.model_class is create_api_model_class
-                        else [
-                            create_api_model_class.to_model(x)  # type: ignore[attr-defined]
-                            for x in create_objs
-                        ]
+                    objs=cls._convert_create_objs(
+                        route, create_api_model_class, create_objs
                     ),
                     return_id=route.post_returns_id,
                 )
@@ -644,9 +675,11 @@ class CrudEndpointGenerator:
                     exception,
                     request_ids=request_ids,
                 )
-                raise NotImplementedError(_EXCEPTION_HANDLER_MUST_RAISE) from exception
+                raise NotImplementedError(
+                    cls._EXCEPTION_HANDLER_MUST_RAISE
+                ) from exception
 
-        CrudEndpointGenerator._add_route(
+        cls._add_route(
             fast_api,
             route.endpoint_basename + batch_route_suffix,
             endpoint_function,
@@ -658,8 +691,9 @@ class CrudEndpointGenerator:
             status_code=status.HTTP_201_CREATED,
         )
 
-    @staticmethod
+    @classmethod
     def generate_put_one(
+        cls: type[CrudEndpointGenerator],
         fast_api: FastAPI | APIRouter,
         route: CrudEndpointSet,
         handle_exception_fn: Callable,
@@ -676,14 +710,14 @@ class CrudEndpointGenerator:
         """
         user_dependency = route.user_dependency
         if user_dependency is None:
-            raise ValueError(_USER_DEPENDENCY_REQUIRED)
+            raise ValueError(cls._USER_DEPENDENCY_REQUIRED)
         id_class = route.id_class
         create_api_model_class = route.create_api_model_class
         if create_api_model_class is None:
-            raise ValueError(_CREATE_API_MODEL_REQUIRED)
+            raise ValueError(cls._CREATE_API_MODEL_REQUIRED)
         read_api_model_class = route.read_api_model_class
         if read_api_model_class is None:
-            raise ValueError(_READ_API_MODEL_REQUIRED)
+            raise ValueError(cls._READ_API_MODEL_REQUIRED)
 
         def endpoint_function(
             user: user_dependency,  # type: ignore[valid-type]
@@ -720,16 +754,18 @@ class CrudEndpointGenerator:
                 handle_exception_fn(
                     "1459d302"
                     + route.endpoint_basename
-                    + _OBJECT_ID_PATH_SUFFIX.format(object_id=object_id),
+                    + cls._OBJECT_ID_PATH_SUFFIX.format(object_id=object_id),
                     user,
                     exception,
                     request_ids=[object_id],
                 )
-                raise NotImplementedError(_EXCEPTION_HANDLER_MUST_RAISE) from exception
+                raise NotImplementedError(
+                    cls._EXCEPTION_HANDLER_MUST_RAISE
+                ) from exception
 
-        CrudEndpointGenerator._add_route(
+        cls._add_route(
             fast_api,
-            route.endpoint_basename + _OBJECT_ID_PATH_SUFFIX,
+            route.endpoint_basename + cls._OBJECT_ID_PATH_SUFFIX,
             endpoint_function,
             HttpMethod.PUT,
             id_class if route.put_returns_id else read_api_model_class,
@@ -738,8 +774,9 @@ class CrudEndpointGenerator:
             + "__put_one",
         )
 
-    @staticmethod
+    @classmethod
     def generate_put_some(
+        cls: type[CrudEndpointGenerator],
         fast_api: FastAPI | APIRouter,
         route: CrudEndpointSet,
         handle_exception_fn: Callable,
@@ -747,16 +784,16 @@ class CrudEndpointGenerator:
     ) -> None:
         """Generate put some."""
         if not batch_route_suffix:
-            batch_route_suffix = CrudEndpointGenerator.DEFAULT_BATCH_ROUTE_SUFFIX
+            batch_route_suffix = cls.DEFAULT_BATCH_ROUTE_SUFFIX
         user_dependency = route.user_dependency
         if user_dependency is None:
-            raise ValueError(_USER_DEPENDENCY_REQUIRED)
+            raise ValueError(cls._USER_DEPENDENCY_REQUIRED)
         create_api_model_class = route.create_api_model_class
         if create_api_model_class is None:
-            raise ValueError(_CREATE_API_MODEL_REQUIRED)
+            raise ValueError(cls._CREATE_API_MODEL_REQUIRED)
         read_api_model_class = route.read_api_model_class
         if read_api_model_class is None:
-            raise ValueError(_READ_API_MODEL_REQUIRED)
+            raise ValueError(cls._READ_API_MODEL_REQUIRED)
         id_class = route.id_class
 
         def endpoint_function(
@@ -788,9 +825,11 @@ class CrudEndpointGenerator:
                     user,
                     exception,
                 )
-                raise NotImplementedError(_EXCEPTION_HANDLER_MUST_RAISE) from exception
+                raise NotImplementedError(
+                    cls._EXCEPTION_HANDLER_MUST_RAISE
+                ) from exception
 
-        CrudEndpointGenerator._add_route(
+        cls._add_route(
             fast_api,
             route.endpoint_basename + batch_route_suffix,
             endpoint_function,
@@ -801,8 +840,9 @@ class CrudEndpointGenerator:
             + "__put_some",
         )
 
-    @staticmethod
+    @classmethod
     def generate_delete_one(
+        cls: type[CrudEndpointGenerator],
         fast_api: FastAPI | APIRouter,
         route: CrudEndpointSet,
         handle_exception_fn: Callable,
@@ -810,7 +850,7 @@ class CrudEndpointGenerator:
         """Generate delete one."""
         user_dependency = route.user_dependency
         if user_dependency is None:
-            raise ValueError(_USER_DEPENDENCY_REQUIRED)
+            raise ValueError(cls._USER_DEPENDENCY_REQUIRED)
         id_class = route.id_class
 
         def endpoint_function(user: user_dependency, object_id: id_class) -> Any:  # type: ignore[valid-type]
@@ -829,16 +869,18 @@ class CrudEndpointGenerator:
                 handle_exception_fn(
                     "ab4df15f"
                     + route.endpoint_basename
-                    + _OBJECT_ID_PATH_SUFFIX.format(object_id=object_id),
+                    + cls._OBJECT_ID_PATH_SUFFIX.format(object_id=object_id),
                     user,
                     exception,
                     request_ids=[object_id],
                 )
-                raise NotImplementedError(_EXCEPTION_HANDLER_MUST_RAISE) from exception
+                raise NotImplementedError(
+                    cls._EXCEPTION_HANDLER_MUST_RAISE
+                ) from exception
 
-        CrudEndpointGenerator._add_route(
+        cls._add_route(
             fast_api,
-            route.endpoint_basename + _OBJECT_ID_PATH_SUFFIX,
+            route.endpoint_basename + cls._OBJECT_ID_PATH_SUFFIX,
             endpoint_function,
             HttpMethod.DELETE,
             id_class,
@@ -847,8 +889,9 @@ class CrudEndpointGenerator:
             + "__delete_one",
         )
 
-    @staticmethod
+    @classmethod
     def generate_delete_all(
+        cls: type[CrudEndpointGenerator],
         fast_api: FastAPI | APIRouter,
         route: CrudEndpointSet,
         handle_exception_fn: Callable,
@@ -856,7 +899,7 @@ class CrudEndpointGenerator:
         """Generate delete all."""
         user_dependency = route.user_dependency
         if user_dependency is None:
-            raise ValueError(_USER_DEPENDENCY_REQUIRED)
+            raise ValueError(cls._USER_DEPENDENCY_REQUIRED)
         id_class = route.id_class
 
         def endpoint_function(user: user_dependency) -> Any:  # type: ignore[valid-type]
@@ -878,9 +921,11 @@ class CrudEndpointGenerator:
                     exception,
                     request_ids=obj_ids,
                 )
-                raise NotImplementedError(_EXCEPTION_HANDLER_MUST_RAISE) from exception
+                raise NotImplementedError(
+                    cls._EXCEPTION_HANDLER_MUST_RAISE
+                ) from exception
 
-        CrudEndpointGenerator._add_route(
+        cls._add_route(
             fast_api,
             route.endpoint_basename,
             endpoint_function,
@@ -891,8 +936,9 @@ class CrudEndpointGenerator:
             + "__delete_all",
         )
 
-    @staticmethod
+    @classmethod
     def generate_delete_some(
+        cls: type[CrudEndpointGenerator],
         fast_api: FastAPI | APIRouter,
         route: CrudEndpointSet,
         handle_exception_fn: Callable,
@@ -900,10 +946,10 @@ class CrudEndpointGenerator:
     ) -> None:
         """Generate delete some."""
         if not batch_route_suffix:
-            batch_route_suffix = CrudEndpointGenerator.DEFAULT_BATCH_ROUTE_SUFFIX
+            batch_route_suffix = cls.DEFAULT_BATCH_ROUTE_SUFFIX
         user_dependency = route.user_dependency
         if user_dependency is None:
-            raise ValueError(_USER_DEPENDENCY_REQUIRED)
+            raise ValueError(cls._USER_DEPENDENCY_REQUIRED)
         id_class = route.id_class
 
         def endpoint_function(
@@ -911,9 +957,7 @@ class CrudEndpointGenerator:
             ids: str,
         ) -> Any:
             """Endpoint function."""
-            obj_ids, invalid_obj_ids = CrudEndpointGenerator.convert_ids_string_to_list(
-                id_class, ids
-            )
+            obj_ids, invalid_obj_ids = cls.convert_ids_string_to_list(id_class, ids)
             if invalid_obj_ids:
                 # f-string parsing fails if this is not first passed to a variable
                 error_code = "e73f930b"
@@ -928,7 +972,7 @@ class CrudEndpointGenerator:
                     ),
                     request_ids=invalid_obj_ids,
                 )
-                raise NotImplementedError(_EXCEPTION_HANDLER_MUST_RAISE)
+                raise NotImplementedError(cls._EXCEPTION_HANDLER_MUST_RAISE)
             try:
                 cmd = route.crud_command_class(
                     user=user,
@@ -946,9 +990,11 @@ class CrudEndpointGenerator:
                     exception,
                     request_ids=obj_ids,
                 )
-                raise NotImplementedError(_EXCEPTION_HANDLER_MUST_RAISE) from exception
+                raise NotImplementedError(
+                    cls._EXCEPTION_HANDLER_MUST_RAISE
+                ) from exception
 
-        CrudEndpointGenerator._add_route(
+        cls._add_route(
             fast_api,
             route.endpoint_basename + batch_route_suffix,
             endpoint_function,
@@ -1001,8 +1047,9 @@ class CrudEndpointGenerator:
             status_code=status_code,
         )
 
-    @staticmethod
+    @classmethod
     def generate_endpoints(
+        cls: type[CrudEndpointGenerator],
         fast_api: FastAPI | APIRouter,
         routes: list[CrudEndpointSet],
         handle_exception_fn: Callable,
@@ -1016,29 +1063,29 @@ class CrudEndpointGenerator:
     ) -> None:
         """Generate endpoints."""
         function_map: dict[CrudEndpointType, Callable] = {
-            CrudEndpointType.GET_ALL: CrudEndpointGenerator.generate_get_all,
-            CrudEndpointType.GET_SOME: CrudEndpointGenerator.generate_get_some,
-            CrudEndpointType.POST_QUERY: CrudEndpointGenerator.generate_post_query,
-            CrudEndpointType.POST_QUERY_IDS: CrudEndpointGenerator.generate_post_query,
-            CrudEndpointType.GET_ONE: CrudEndpointGenerator.generate_get_one,
-            CrudEndpointType.GET_EXISTS_ONE: CrudEndpointGenerator.generate_get_exists_one,
-            CrudEndpointType.GET_EXISTS_SOME: CrudEndpointGenerator.generate_get_exists_some,
-            CrudEndpointType.POST_ONE: CrudEndpointGenerator.generate_post_one,
-            CrudEndpointType.POST_SOME: CrudEndpointGenerator.generate_post_some,
-            CrudEndpointType.PUT_ONE: CrudEndpointGenerator.generate_put_one,
-            CrudEndpointType.PUT_SOME: CrudEndpointGenerator.generate_put_some,
-            CrudEndpointType.DELETE_ALL: CrudEndpointGenerator.generate_delete_all,
-            CrudEndpointType.DELETE_SOME: CrudEndpointGenerator.generate_delete_some,
-            CrudEndpointType.DELETE_ONE: CrudEndpointGenerator.generate_delete_one,
+            CrudEndpointType.GET_ALL: cls.generate_get_all,
+            CrudEndpointType.GET_SOME: cls.generate_get_some,
+            CrudEndpointType.POST_QUERY: cls.generate_post_query,
+            CrudEndpointType.POST_QUERY_IDS: cls.generate_post_query,
+            CrudEndpointType.GET_ONE: cls.generate_get_one,
+            CrudEndpointType.GET_EXISTS_ONE: cls.generate_get_exists_one,
+            CrudEndpointType.GET_EXISTS_SOME: cls.generate_get_exists_some,
+            CrudEndpointType.POST_ONE: cls.generate_post_one,
+            CrudEndpointType.POST_SOME: cls.generate_post_some,
+            CrudEndpointType.PUT_ONE: cls.generate_put_one,
+            CrudEndpointType.PUT_SOME: cls.generate_put_some,
+            CrudEndpointType.DELETE_ALL: cls.generate_delete_all,
+            CrudEndpointType.DELETE_SOME: cls.generate_delete_some,
+            CrudEndpointType.DELETE_ONE: cls.generate_delete_one,
         }
         # Go over each route and create the endpoints
         for route in routes:
             # Create each endpoint type in order to avoid path conflicts, e.g. if
             # /batch overlaps with /{object_id} then /batch should be created first
-            for endpoint_type in CrudEndpointGenerator.CRUD_ENDPOINT_TYPE_ORDER:
+            for endpoint_type in cls.CRUD_ENDPOINT_TYPE_ORDER:
                 if endpoint_type not in route.endpoint_types:
                     continue
-                extra_args = CrudEndpointGenerator._get_endpoint_extra_args(
+                extra_args = cls._get_endpoint_extra_args(
                     endpoint_type,
                     batch_route_suffix,
                     query_route_suffix,
@@ -1084,8 +1131,9 @@ class CrudEndpointGenerator:
             return {"exists_route_suffix": exists_route_suffix}
         return {}
 
-    @staticmethod
+    @classmethod
     def create_crud_endpoint_set_for_domain(
+        cls: type[CrudEndpointGenerator],
         app: App,
         service_type: Hashable | set[Hashable] | None = None,
         user_dependency: Callable | None = None,
@@ -1168,7 +1216,7 @@ class CrudEndpointGenerator:
                 continue
             assert issubclass(entity.model_class, model.Model)
             crud_endpoint_sets.append(
-                CrudEndpointGenerator.get_crud_endpoint_set_for_entity(
+                cls.get_crud_endpoint_set_for_entity(
                     entity,
                     app,
                     user_dependency=user_dependency,
@@ -1186,8 +1234,9 @@ class CrudEndpointGenerator:
             )
         return crud_endpoint_sets
 
-    @staticmethod
+    @classmethod
     def get_crud_endpoint_set_for_entity(
+        cls: type[CrudEndpointGenerator],
         entity: Entity,
         app: App,
         user_dependency: Callable | None = None,
@@ -1247,16 +1296,16 @@ class CrudEndpointGenerator:
             app.domain.get_permissions_for_model(model_class) - excluded_permissions
         )
         crud_operations = (
-            CrudEndpointGenerator.get_crud_operations_for_permissions(permissions)
+            cls.get_crud_operations_for_permissions(permissions)
             - excluded_crud_operations
         )
         crud_endpoint_types = (
-            CrudEndpointGenerator.get_crud_endpoint_types_for_operations(
+            cls.get_crud_endpoint_types_for_operations(
                 crud_operations, add_query_route=add_query_route
             )
         ) - excluded_crud_endpoint_types
         # Create CRUD endpoint set
-        endpoint_basename = CrudEndpointGenerator.get_endpoint_basename(
+        endpoint_basename = cls.get_endpoint_basename(
             entity, endpoint_string_casing, endpoint_string_is_plural
         )
         crud_endpoint_set = CrudEndpointSet(
@@ -1352,16 +1401,16 @@ class CrudEndpointGenerator:
             )
         return name
 
-    @staticmethod
+    @classmethod
     def get_crud_endpoint_types_for_operations(
-        crud_operations: set[CrudOperation], add_query_route: bool = True
+        cls: type[CrudEndpointGenerator],
+        crud_operations: set[CrudOperation],
+        add_query_route: bool = True,
     ) -> set[CrudEndpointType]:
         """Return crud endpoint types for operations."""
         crud_endpoint_types = set()
         for crud_operation in crud_operations:
-            crud_endpoint_types.add(
-                CrudEndpointGenerator.CRUD_OPERATION_TO_ENDPOINT_TYPE[crud_operation]
-            )
+            crud_endpoint_types.add(cls.CRUD_OPERATION_TO_ENDPOINT_TYPE[crud_operation])
             if crud_operation == CrudOperation.READ_ALL and add_query_route:
                 crud_endpoint_types.update(
                     {

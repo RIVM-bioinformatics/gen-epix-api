@@ -3192,8 +3192,9 @@ class TestUploadEdgeCases(BaseUploadTestCase):
         assert (
             self.batch_uploader._get_obj_id_field_name(child_for_upload) == "child1_id"
         )
+        ref_for_upload = self.create_ref1(self.ref1_id)
         with pytest.raises(KeyError, match="Could not determine ID field"):
-            self.batch_uploader._get_obj_id_field_name(self.create_ref1(self.ref1_id))
+            self.batch_uploader._get_obj_id_field_name(ref_for_upload)
 
     @pytest.mark.parametrize(
         "content,updates,expected,expected_updated",

@@ -1,3 +1,6 @@
+# These tests inspect internal registries and dispatch state to verify App lifecycle
+# guarantees without adding public inspection APIs.
+# pylint: disable=protected-access
 """
 TDD tests for _summarise_command_object(), the helper that prevents large list
 
@@ -366,8 +369,9 @@ def test_invalidate_cache_uses_exact_command_type_and_propagates_errors() -> Non
     invalidator.assert_called_once()
     failing_invalidator = Mock(side_effect=RuntimeError("cache failure"))
     app.register_cache_invalidator(_OtherCacheCommand, failing_invalidator)
+    command = _OtherCacheCommand()
     with pytest.raises(RuntimeError, match="cache failure"):
-        app.invalidate_cache(_OtherCacheCommand())
+        app.invalidate_cache(command)
 
 
 def test_set_auto_invalidate_cache_toggles_without_removing_registrations() -> None:
@@ -402,8 +406,9 @@ def test_auto_invalidation_runs_after_success_only() -> None:
     )
     app.register_cache_invalidator(_OtherCacheCommand, invalidator)
     app.set_auto_invalidate_cache(_OtherCacheCommand, True)
+    command = _OtherCacheCommand()
     with pytest.raises(RuntimeError):
-        app.handle(_OtherCacheCommand())
+        app.handle(command)
     invalidator.assert_not_called()
 
 
@@ -543,8 +548,9 @@ def test_feature_flags_property_returns_a_copy() -> None:
 
 def test_set_feature_flag_rejects_non_boolean_values() -> None:
     """Reject feature-flag values that are not boolean."""
+    app = App(logger=None)
     with pytest.raises(ValueError, match="must be a boolean"):
-        App(logger=None).set_feature_flag("enabled", 1)
+        app.set_feature_flag("enabled", 1)
 
 
 def test_optional_dependency_properties_raise_when_unconfigured() -> None:
@@ -675,8 +681,9 @@ def test_handle_unwinds_stack_after_policy_handler_and_resolution_errors() -> No
     pdp = Mock()
     app = App(logger=None, pdp=pdp)
     pdp.apply.side_effect = RuntimeError("policy failed")
+    first_command = _CacheCommand()
     with pytest.raises(RuntimeError, match="policy failed"):
-        app.handle(_CacheCommand())
+        app.handle(first_command)
     assert app._command_stack == []
 
     pdp.apply.side_effect = None
@@ -685,12 +692,14 @@ def test_handle_unwinds_stack_after_policy_handler_and_resolution_errors() -> No
         _CacheCommand,
         lambda _cmd: (_ for _ in ()).throw(RuntimeError("handler failed")),
     )
+    second_command = _CacheCommand()
     with pytest.raises(RuntimeError, match="handler failed"):
-        app.handle(_CacheCommand())
+        app.handle(second_command)
     assert app._command_stack == []
 
+    missing_handler_command = _OtherCacheCommand()
     with pytest.raises(exc.InitializationServiceError, match="No handler set"):
-        app.handle(_OtherCacheCommand())
+        app.handle(missing_handler_command)
     assert app._command_stack == []
 
 
@@ -803,8 +812,10 @@ def test_handle_logs_outer_and_nested_command_at_configured_level(
 
 def test_register_handler_rejects_non_command_model() -> None:
     """Reject handler registration for classes that are not commands."""
+    app = App(logger=None)
+    handler = Mock()
     with pytest.raises(exc.InitializationServiceError, match="Handler can only"):
-        App(logger=None).register_handler(User, Mock())
+        app.register_handler(User, handler)
 
 
 @pytest.mark.parametrize(
@@ -824,9 +835,10 @@ def test_handle_logs_and_unwinds_categorized_failures(
     app = App(logger=logger)
     app.register_handler(_CacheCommand, lambda _cmd: (_ for _ in ()).throw(failure))
     logger.reset_mock()
+    command = _CacheCommand()
 
     with pytest.raises(type(failure)):
-        app.handle(_CacheCommand())
+        app.handle(command)
 
     log_method_mock = getattr(logger, log_method)
     log_method_mock.assert_called_once()
@@ -846,9 +858,10 @@ def test_handle_logs_exempt_service_exception_without_stack_trace() -> None:
         lambda _cmd: (_ for _ in ()).throw(ValueError("remote failure")),
     )
     logger.reset_mock()
+    command = _CacheCommand()
 
     with pytest.raises(ValueError, match="remote failure"):
-        app.handle(_CacheCommand())
+        app.handle(command)
 
     assert logger.error.call_args.kwargs["exc_info"] is False
     assert logger.error.call_args.kwargs["stack_info"] is False
@@ -863,9 +876,10 @@ def test_handle_cleans_stack_when_before_policy_rejects_command() -> None:
     app = App(logger=logger, pdp=pdp)
     app.register_handler(_CacheCommand, lambda _cmd: None)
     logger.reset_mock()
+    command = _CacheCommand()
 
     with pytest.raises(exc.UnauthorizedAuthError):
-        app.handle(_CacheCommand())
+        app.handle(command)
 
     assert logger.info.call_count == 2
     assert "NOT_AUTHORIZED" in logger.info.call_args_list[-1].args[0]
@@ -880,9 +894,10 @@ def test_handle_logs_unexpected_before_policy_failure_and_cleans_stack() -> None
     pdp.apply.side_effect = RuntimeError("policy failure")
     app = App(logger=logger, pdp=pdp)
     logger.reset_mock()
+    command = _CacheCommand()
 
     with pytest.raises(RuntimeError, match="policy failure"):
-        app.handle(_CacheCommand())
+        app.handle(command)
 
     logger.error.assert_called_once()
     assert logger.error.call_args.kwargs["exc_info"] is True
@@ -895,9 +910,10 @@ def test_handle_logs_missing_handler_and_cleans_stack() -> None:
     logger.level = logging.INFO
     app = App(logger=logger)
     logger.reset_mock()
+    command = _OtherCacheCommand()
 
     with pytest.raises(exc.InitializationServiceError, match="No handler set"):
-        app.handle(_OtherCacheCommand())
+        app.handle(command)
 
     logger.error.assert_called_once()
     assert app._command_stack == []

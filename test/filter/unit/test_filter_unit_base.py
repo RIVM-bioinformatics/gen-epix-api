@@ -631,5 +631,7 @@ def test_row_methods_handle_na_values_for_models() -> None:
 
 
 def test_base_filter_match_is_abstract() -> None:
+    equals_filter = EqualsFilter()
+
     with pytest.raises(NotImplementedError):
-        Filter._match(EqualsFilter(), "value")
+        Filter._match(equals_filter, "value")

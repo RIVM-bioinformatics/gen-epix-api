@@ -853,9 +853,10 @@ class TestCreateNewUserFromToken:
     def test_missing_invitation_is_rejected(self) -> None:
         """Verify expected behavior for missing invitation is rejected."""
         env, creator = self.make_invitation_env()
+        user = self.make_pending_user()
         with pytest.raises(exc.UnauthorizedAuthError):
             env.user_manager.create_new_user_from_token(
-                self.make_pending_user(),
+                user,
                 "missing-token",
                 created_by_user_id=creator.id,
             )
@@ -866,11 +867,13 @@ class TestCreateNewUserFromToken:
         env.repo.add_organization(
             make_cdb_organization(ROOT_ORG_ID, "Root Organization", "ROOT")
         )
+        user = self.make_pending_user()
+        creator_id = uuid4()
         with pytest.raises(exc.UnauthorizedAuthError):
             env.user_manager.create_new_user_from_token(
-                self.make_pending_user(),
+                user,
                 self.INVITATION_TOKEN,
-                created_by_user_id=uuid4(),
+                created_by_user_id=creator_id,
             )
 
     def test_creating_user_does_not_affect_other_users(self) -> None:

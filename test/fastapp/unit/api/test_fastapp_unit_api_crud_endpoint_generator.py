@@ -1,3 +1,6 @@
+# pylint: disable=too-many-lines,duplicate-code
+# This comprehensive unit module keeps related route-generation fixtures together.
+# Expected operation sets remain local to the endpoint behavior under test.
 """Unit tests for CRUD endpoint generation."""
 
 from __future__ import annotations
@@ -12,10 +15,7 @@ from pydantic import BaseModel
 
 from gen_epix.fastapp import exc as fastapp_exc
 from gen_epix.fastapp.api import exc as api_exc
-from gen_epix.fastapp.api.crud_endpoint_generator import (
-    CrudEndpointGenerator,
-    _default_validate_query_filter,
-)
+from gen_epix.fastapp.api.crud_endpoint_generator import CrudEndpointGenerator
 from gen_epix.fastapp.api.crud_endpoint_set import CrudEndpointSet
 from gen_epix.fastapp.app import App
 from gen_epix.fastapp.domain.domain import Domain
@@ -928,8 +928,9 @@ class TestGeneratedEndpointExecution:
             lambda *args, **kwargs: errors.append(args),
         )
 
+        user = User(id="test-user")
         with pytest.raises(NotImplementedError, match="handler expected to raise"):
-            endpoint(User(id="test-user"), "not-a-uuid")
+            endpoint(user, "not-a-uuid")
 
         app.handle.assert_not_called()
         assert errors[0][2].ids == ["not-a-uuid"]
@@ -1112,12 +1113,9 @@ class TestGeneratedEndpointExecution:
             route_factory(app=app),
         )
 
+        request = ItemCreateRequest(id=UUID(int=9), name="wrong id")
         with pytest.raises(api_exc.BadRequest400HTTPException):
-            endpoint(
-                test_user,
-                item_id,
-                ItemCreateRequest(id=UUID(int=9), name="wrong id"),
-            )
+            endpoint(test_user, item_id, request)
         app.handle.assert_not_called()
 
         assert endpoint(
@@ -1201,8 +1199,9 @@ class TestGeneratedEndpointExecution:
         assert command.operation == CrudOperation.DELETE_SOME
         assert command.obj_ids == [item_id]
 
+        user = User(id="test-user")
         with pytest.raises(NotImplementedError, match="handler expected to raise"):
-            endpoint(User(id="test-user"), "invalid-id")
+            endpoint(user, "invalid-id")
         app.handle.assert_called_once()
         assert errors[-1][2].ids == ["invalid-id"]
 
@@ -1223,8 +1222,9 @@ class TestGeneratedEndpointExecution:
         )
         item_id = UUID("00000000-0000-0000-0000-000000000012")
 
+        user = User(id="test-user")
         with pytest.raises(NotImplementedError, match="handler expected to raise"):
-            endpoint(User(id="test-user"), item_id)
+            endpoint(user, item_id)
 
         assert len(errors) == 1
         assert errors[0][2].args == ("storage failure",)
@@ -1320,8 +1320,9 @@ class TestGeneratedEndpointExecution:
             lambda *args, **kwargs: errors.append(args),
         )
 
+        user = User(id="test-user")
         with pytest.raises(NotImplementedError, match="handler expected to raise"):
-            endpoint(User(id="test-user"), "invalid-id")
+            endpoint(user, "invalid-id")
 
         app.handle.assert_not_called()
         assert errors[0][2].ids == ["invalid-id"]
@@ -1352,9 +1353,15 @@ class TestCrudEndpointGeneratorHelpers:
             ],
         )
 
-        assert _default_validate_query_filter(EqualsNumberFilter(key="id", value=1))
-        assert _default_validate_query_filter(flat_filter)
-        assert not _default_validate_query_filter(nested_filter)
+        assert CrudEndpointGenerator._default_validate_query_filter(  # pylint: disable=protected-access
+            EqualsNumberFilter(key="id", value=1)
+        )
+        assert CrudEndpointGenerator._default_validate_query_filter(  # pylint: disable=protected-access
+            flat_filter
+        )
+        assert not CrudEndpointGenerator._default_validate_query_filter(  # pylint: disable=protected-access
+            nested_filter
+        )
 
     def test_permission_types_map_to_supported_crud_operations(self) -> None:
         """Map supported permissions to CRUD operations and reject EXECUTE."""
@@ -1384,14 +1391,11 @@ class TestCrudEndpointGeneratorHelpers:
             CrudOperation.DELETE_SOME,
             CrudOperation.DELETE_ONE,
         }
+        permissions = {
+            Permission(command_name="ItemCrud", permission_type=PermissionType.EXECUTE)
+        }
         with pytest.raises(NotImplementedError, match="EXECUTE not implemented"):
-            CrudEndpointGenerator.get_crud_operations_for_permissions(
-                {
-                    Permission(
-                        command_name="ItemCrud", permission_type=PermissionType.EXECUTE
-                    )
-                }
-            )
+            CrudEndpointGenerator.get_crud_operations_for_permissions(permissions)
 
     def test_operation_mapping_adds_query_routes_only_when_requested(self) -> None:
         """Add query endpoint types only when requested."""
@@ -1416,6 +1420,21 @@ class TestCrudEndpointGeneratorHelpers:
             CrudEndpointType.GET_ALL,
             CrudEndpointType.DELETE_ONE,
         }
+
+    def test_endpoint_type_mapping_uses_subclass_mapping(self) -> None:
+        """Use the class mapping of the generator invoked."""
+
+        class CustomCrudEndpointGenerator(CrudEndpointGenerator):
+            """Override the endpoint type assigned to READ_ALL."""
+
+            CRUD_OPERATION_TO_ENDPOINT_TYPE = {
+                **CrudEndpointGenerator.CRUD_OPERATION_TO_ENDPOINT_TYPE,
+                CrudOperation.READ_ALL: CrudEndpointType.GET_ONE,
+            }
+
+        assert CustomCrudEndpointGenerator.get_crud_endpoint_types_for_operations(
+            {CrudOperation.READ_ALL}, add_query_route=False
+        ) == {CrudEndpointType.GET_ONE}
 
     @pytest.mark.parametrize(
         ("endpoint_type", "expected_keys"),
@@ -1464,6 +1483,7 @@ class TestCrudEndpointGeneratorHelpers:
         expected_keys: set[str],
     ) -> None:
         """Return only the extra configuration required by each endpoint."""
+        # pylint: disable-next=protected-access
         kwargs = CrudEndpointGenerator._get_endpoint_extra_args(
             endpoint_type,
             "/bulk",
@@ -1645,7 +1665,7 @@ class TestCrudEndpointGeneratorHelpers:
             """Represent an endpoint signature for route metadata checks."""
             _ = user, object_id
 
-        CrudEndpointGenerator._add_route(
+        CrudEndpointGenerator._add_route(  # pylint: disable=protected-access
             fastapi_app,
             "records/{object_id}",
             endpoint,

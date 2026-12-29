@@ -28,6 +28,7 @@ from gen_epix.seqdb.services.seq.calculate_seq_distance import (
     _hamming_allele_int32_batch,
     _hamming_allele_numpy,
     _hamming_allele_numpy_batch,
+    _NewProfileDistanceInputs,
     _nextclade_position_state,
     _parse_nextclade_profile,
     _parse_nextclade_profile_content,
@@ -2367,13 +2368,14 @@ class TestSequenceDistanceCoverageEdges(BaseCalculateSeqDistanceTestCase):
                 enum.SeqProfileType.ALLELE,
                 [],
                 [],
-                None,
-                None,
-                False,
+                _NewProfileDistanceInputs(
+                    new_matrix=None,
+                    null_new=None,
+                    use_int32_vocab=False,
+                ),
                 100.0,
                 {},
                 None,
-                0.0,
             )
             == []
         )

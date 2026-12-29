@@ -12,8 +12,6 @@ import jwt
 from fastapi import Request
 from fastapi.openapi.models import OAuthFlowAuthorizationCode, OAuthFlows, SecurityBase
 from fastapi.security import OAuth2
-
-# from fastapi.openapi.models import OAuth2, OAuthFlowAuthorizationCode, OAuthFlows
 from fastapi.security.open_id_connect_url import OpenIdConnect
 from fastapi.security.utils import get_authorization_scheme_param
 

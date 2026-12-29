@@ -37,25 +37,20 @@ def test_case_upload_rejects_sample_identifier_mapped_to_different_ids_across_ch
     other_sample_identifier = IdentifierForUpload(
         identifier_issuer_code="LAB", external_id="sample-1"
     )
+    read_set = ReadSetForUpload(
+        col_id=uuid4(),
+        sample_id=uuid4(),
+        other_sample_identifier=other_sample_identifier,
+        protocol_id=uuid4(),
+    )
+    seq = SeqForUpload(
+        col_id=uuid4(),
+        sample_id=uuid4(),
+        other_sample_identifier=other_sample_identifier,
+        protocol_id=uuid4(),
+    )
 
     with pytest.raises(
         ValueError, match="Inconsistent mapping of other_sample_identifier"
     ):
-        CaseForUpload(
-            read_sets=[
-                ReadSetForUpload(
-                    col_id=uuid4(),
-                    sample_id=uuid4(),
-                    other_sample_identifier=other_sample_identifier,
-                    protocol_id=uuid4(),
-                )
-            ],
-            seqs=[
-                SeqForUpload(
-                    col_id=uuid4(),
-                    sample_id=uuid4(),
-                    other_sample_identifier=other_sample_identifier,
-                    protocol_id=uuid4(),
-                )
-            ],
-        )
+        CaseForUpload(read_sets=[read_set], seqs=[seq])

@@ -1,6 +1,7 @@
-"""Unit tests for the omopdb application composers."""
-
 # pylint: disable=duplicate-code
+# Pylint reports cross-module test duplicates against this module's line one.
+# Keep the independent FastApp expectations in their owning tests.
+"""Unit tests for the omopdb application composers."""
 
 from gen_epix.omopdb import env
 

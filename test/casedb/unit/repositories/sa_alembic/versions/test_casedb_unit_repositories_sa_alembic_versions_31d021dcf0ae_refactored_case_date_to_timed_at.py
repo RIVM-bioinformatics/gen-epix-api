@@ -16,7 +16,8 @@ _MODULE_PATH = (
 _MODULE_SPEC = importlib.util.spec_from_file_location(
     "case_date_migration", _MODULE_PATH
 )
-assert _MODULE_SPEC is not None and _MODULE_SPEC.loader is not None
+assert _MODULE_SPEC is not None
+assert _MODULE_SPEC.loader is not None
 migration = importlib.util.module_from_spec(_MODULE_SPEC)
 _MODULE_SPEC.loader.exec_module(migration)
 

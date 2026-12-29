@@ -93,7 +93,7 @@ class SAUnitOfWork(BaseUnitOfWork):
                     "eba3198a",
                     f"Foreign key constraint violation: {orig_msg}",
                 ) from None
-            raise NotImplementedError() from None
+            raise exception_value.with_traceback(traceback)
         if issubclass(exception_class, sa_exc.StatementError):
             orig_msg = str(getattr(exception_value, "orig", exception_value))
             # Suppress context — the original SA exception includes [SQL:] and

@@ -363,8 +363,6 @@ class BaseService[Repository: BaseRepository = BaseRepository](abc.ABC):
                 obj_ids = cmd.get_obj_ids()
                 assert obj_ids is not None
                 obj_id_list: list[Hashable]
-                if not isinstance(obj_ids, list):
-                    obj_id_list = [obj_ids]  # type: ignore[assignment]
                 if cmd.is_create():
                     # For CREATE operations, filter out None object IDs i.e. where ID is assigned during creation
                     obj_id_list = [x for x in obj_ids if x is not None]
@@ -565,11 +563,11 @@ class BaseService[Repository: BaseRepository = BaseRepository](abc.ABC):
             return
         for link in other_service_links.values():
             link_obj_ids = list(
-                set(
+                {
                     getattr(x, link.link_field_name)
                     for x in objs
                     if getattr(x, link.link_field_name) is not None
-                )
+                }
             )
             if link_obj_ids:
                 link_cmd = self._app.domain.get_crud_command_for_model(

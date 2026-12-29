@@ -183,11 +183,10 @@ def test_retrieve_organization_admin_name_emails_rejects_missing_user() -> None:
     """Verify expected behavior for retrieve organization admin name emails rejects
     missing user."""
     service = make_service()
+    cmd = command.RetrieveOrganizationAdminNameEmailsCommand(user=None)
 
     with pytest.raises(exc.ServiceException):
-        service.retrieve_organization_admin_name_emails(
-            command.RetrieveOrganizationAdminNameEmailsCommand(user=None)
-        )
+        service.retrieve_organization_admin_name_emails(cmd)
 
 
 def test_update_user_own_organization_deletes_previous_admin_policy() -> None:

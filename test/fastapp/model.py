@@ -20,7 +20,7 @@ DOMAIN = Domain("service.test")
 
 
 @declarative_mixin
-class RowMetadataMixin:
+class RowMetadataMixin:  # pylint: disable=too-few-public-methods
     """Provide audit columns shared by SQLAlchemy test models."""
 
     _created_at = sa.Column(
@@ -37,7 +37,8 @@ class RowMetadataMixin:
     _deleted = sa.Column(sa.Boolean, nullable=False, default=False)
 
 
-class Model1_1(Model):
+# Numbered names encode the test model graph shared by many FastApp tests.
+class Model1_1(Model):  # pylint: disable=invalid-name
     """First test model in service 1."""
 
     ENTITY: ClassVar = Entity(
@@ -53,7 +54,7 @@ class Model1_1(Model):
     var2: str
 
 
-class Model1_2(Model):
+class Model1_2(Model):  # pylint: disable=invalid-name
     """Second test model in service 1, linked to Model1_1."""
 
     ENTITY: ClassVar = Entity(
@@ -76,7 +77,7 @@ class Model1_2(Model):
     model1_1: Model1_1 | None = Field(default=None)
 
 
-class Model2_1(Model):
+class Model2_1(Model):  # pylint: disable=invalid-name
     """First test model in service 2, linked to Model1_2."""
 
     ENTITY: ClassVar = Entity(
@@ -99,7 +100,7 @@ class Model2_1(Model):
     model1_2: Model1_2 | None = Field(default=None)
 
 
-class Model2_2(Model):
+class Model2_2(Model):  # pylint: disable=invalid-name
     """Second test model in service 2, linked to Model2_1."""
 
     ENTITY: ClassVar = Entity(
@@ -126,7 +127,7 @@ class Model2_2(Model):
 Base1: type = orm.declarative_base(name="SERVICE1")
 
 
-class SAModel1_1(Base1, RowMetadataMixin):
+class SAModel1_1(Base1, RowMetadataMixin):  # pylint: disable=invalid-name
     """SQLAlchemy table mapping for Model1_1."""
 
     __tablename__ = "model1_1"
@@ -136,7 +137,7 @@ class SAModel1_1(Base1, RowMetadataMixin):
     var2 = sa.Column(sa.String, nullable=False)
 
 
-class SAModel1_2(Base1, RowMetadataMixin):
+class SAModel1_2(Base1, RowMetadataMixin):  # pylint: disable=invalid-name
     """SQLAlchemy table mapping for Model1_2."""
 
     __tablename__ = "model1_2"
@@ -153,7 +154,7 @@ class SAModel1_2(Base1, RowMetadataMixin):
 Base2: type = orm.declarative_base(name="SERVICE2")
 
 
-class SAModel2_1(Base2, RowMetadataMixin):
+class SAModel2_1(Base2, RowMetadataMixin):  # pylint: disable=invalid-name
     """SQLAlchemy table mapping for Model2_1."""
 
     __tablename__ = "model2_1"
@@ -164,7 +165,7 @@ class SAModel2_1(Base2, RowMetadataMixin):
     model1_2_id = sa.Column(UUIDType(), nullable=False)
 
 
-class SAModel2_2(Base2, RowMetadataMixin):
+class SAModel2_2(Base2, RowMetadataMixin):  # pylint: disable=invalid-name
     """SQLAlchemy table mapping for Model2_2."""
 
     __tablename__ = "model2_2"

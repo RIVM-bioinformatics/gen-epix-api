@@ -50,7 +50,7 @@ def test_excluded_parameter_does_not_change_the_key() -> None:
     """A parameter listed in exclude is kept out of the key."""
     generate = KeySpec(exclude=("unit_of_work",)).build(sample)
 
-    assert generate(1, False, object()) == generate(1, False, object())
+    assert generate(1, False, object()) == generate(1, False, None)
     assert generate(1, True, None) != generate(1, False, None)
 
 
@@ -63,16 +63,19 @@ def test_included_parameters_are_the_only_ones_that_matter() -> None:
 
 def test_include_and_exclude_together_are_rejected() -> None:
     """Combining include and exclude is ambiguous and refused."""
+    spec = KeySpec(include=("case_id",), exclude=("verbose",))
     with pytest.raises(CacheConfigurationError):
-        KeySpec(include=("case_id",), exclude=("verbose",)).build(sample)
+        spec.build(sample)
 
 
 def test_unknown_parameter_names_are_rejected() -> None:
     """Naming a parameter that does not exist would silently widen the key."""
+    exclude_spec = KeySpec(exclude=("missing",))
+    template_spec = KeySpec(template="x:{missing}")
     with pytest.raises(CacheConfigurationError):
-        KeySpec(exclude=("missing",)).build(sample)
+        exclude_spec.build(sample)
     with pytest.raises(CacheConfigurationError):
-        KeySpec(template="x:{missing}").build(sample)
+        template_spec.build(sample)
 
 
 def test_template_keys_use_only_the_named_parameters() -> None:
@@ -85,15 +88,18 @@ def test_template_keys_use_only_the_named_parameters() -> None:
 
 def test_positional_templates_are_rejected() -> None:
     """Positional template fields cannot be mapped back to parameters."""
+    spec = KeySpec(template="case:{0}")
     with pytest.raises(CacheConfigurationError):
-        KeySpec(template="case:{0}").build(sample)
+        spec.build(sample)
 
 
 def test_receiver_is_excluded_from_method_keys() -> None:
     """Two instances of the same class produce the same method key."""
     generate = KeySpec().build(Holder.method)
+    first = Holder()
+    second = Holder()
 
-    assert generate(Holder(), 1) == generate(Holder(), 1)
+    assert generate(first, 1) == generate(second, 1)
 
 
 def test_bind_arguments_applies_defaults_and_drops_the_receiver() -> None:

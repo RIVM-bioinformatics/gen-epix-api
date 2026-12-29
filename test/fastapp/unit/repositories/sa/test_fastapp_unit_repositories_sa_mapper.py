@@ -400,7 +400,9 @@ class TestSAMapper(BaseMapperTestCase):
         assert "relation" not in row_obj.__dict__
         assert getattr(row_obj, "extra") == 3
         assert isinstance(loaded_obj, _Model)
-        assert loaded_obj.id == 1 and loaded_obj.link == 2 and loaded_obj.value == "v"
+        assert loaded_obj.id == 1
+        assert loaded_obj.link == 2
+        assert loaded_obj.value == "v"
 
     def test_dump_includes_computed_fields_with_matching_row_columns(self) -> None:
         entity = Entity(
@@ -497,15 +499,13 @@ class TestSAMapper(BaseMapperTestCase):
         assert mapper.get_mapped_field_name("link") == "link_col"
         assert mapper.get_mapped_field_name("link_col", reverse=True) == "link"
         # None link should be excluded from dump; others present
-        assert hasattr(row_obj, "id_col") and getattr(row_obj, "id_col") == 10
+        assert getattr(row_obj, "id_col") == 10
         assert "link_col" not in row_obj.__dict__
         assert getattr(row_obj, "value_col") == "keep"
-        assert (
-            isinstance(loaded_obj, _Model)
-            and loaded_obj.value == "keep"
-            and loaded_obj.id == 10
-            and loaded_obj.link is None
-        )
+        assert isinstance(loaded_obj, _Model)
+        assert loaded_obj.value == "keep"
+        assert loaded_obj.id == 10
+        assert loaded_obj.link is None
 
     def test_invalid_row_field_names_raise(self) -> None:
         # 1. Input

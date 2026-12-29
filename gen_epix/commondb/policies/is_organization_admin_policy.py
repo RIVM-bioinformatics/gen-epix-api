@@ -131,7 +131,7 @@ class IsOrganizationAdminPolicy(BaseIsOrganizationAdminPolicy):
             command.SiteCrudCommand(
                 user=cmd.user,
                 objs=None,
-                obj_ids=list(set(x.site_id for x in contacts if x.site_id)),
+                obj_ids=list({x.site_id for x in contacts if x.site_id}),
                 operation=CrudOperation.READ_SOME,
             )
         )

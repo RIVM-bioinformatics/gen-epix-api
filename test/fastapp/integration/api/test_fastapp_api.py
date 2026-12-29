@@ -1,3 +1,5 @@
+# pylint: disable=duplicate-code
+# The same expected endpoint matrix is repeated for independent test models.
 """Integration tests for FastAPI CRUD endpoints.
 
 Tests the full lifecycle of CRUD endpoint generation and invocation,
@@ -39,7 +41,7 @@ from gen_epix.fastapp.service import BaseService
 pytestmark = pytest.mark.integration
 
 
-class Base(DeclarativeBase):
+class Base(DeclarativeBase):  # pylint: disable=too-few-public-methods
     """SQLAlchemy declarative base for test row models."""
 
 
@@ -93,7 +95,7 @@ Model2.ENTITY.set_model_class(Model2)
 # ============================================================================
 
 
-class SAModel1(Base):
+class SAModel1(Base):  # pylint: disable=too-few-public-methods
     """SQLAlchemy row model for Model1."""
 
     __tablename__ = "model1"
@@ -104,7 +106,7 @@ class SAModel1(Base):
     description = sa.Column(sa.String, nullable=True)
 
 
-class SAModel2(Base):
+class SAModel2(Base):  # pylint: disable=too-few-public-methods
     """SQLAlchemy row model for Model2."""
 
     __tablename__ = "model2"
@@ -280,7 +282,7 @@ def create_repository(domain: Domain) -> SARepository:
     )
 
     # Now create all tables using the same engine the repository will use
-    Base.metadata.create_all(repo._engine)
+    Base.metadata.create_all(repo._engine)  # pylint: disable=protected-access
 
     return repo
 

@@ -1,3 +1,6 @@
+# Service unit tests exercise protected orchestration and state without expanding
+# BaseService's public API.
+# pylint: disable=protected-access
 """Unit tests for FastApp service behavior."""
 
 import logging
@@ -130,7 +133,7 @@ class ExistsRepository(BaseRepository):
         raise NotImplementedError()
 
 
-class ConcreteService(BaseService):
+class ConcreteService(BaseService):  # pylint: disable=too-many-instance-attributes
     """Provides a concrete BaseService type for direct delegation tests."""
 
     def register_handlers(self) -> None:
@@ -374,10 +377,9 @@ def test_get_repository_filters_create_ignores_unassigned_ids() -> None:
 def test_get_user_and_repository_requires_user_and_repository() -> None:
     """Reject absent command users and uninitialized repositories."""
     service, _ = _service_with_mock_repository()
+    cmd_without_user = ServiceCrudCommand(operation=CrudOperation.READ_ALL)
     with pytest.raises(exc.UnauthorizedAuthError, match="No user provided"):
-        service._get_user_and_repository(
-            ServiceCrudCommand(operation=CrudOperation.READ_ALL)
-        )
+        service._get_user_and_repository(cmd_without_user)
 
     user = User(id=uuid4())
     cmd = ServiceCrudCommand(operation=CrudOperation.READ_ALL, user=user)

@@ -299,10 +299,12 @@ def test_entity_field_helpers_handle_models_without_ids_or_keys() -> None:
         entity.get_id_field_name()
 
 
-def test_link_helpers_return_link_entity_properties_and_identifier_callable() -> None:
+def test_link_helpers_return_link_entity_properties_and_identifier_callable(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
     """Link helpers expose linked entities and resolve the linked ID field."""
     parent = Entity(persistable=True).set_model_class(ParentModel)
-    ParentModel.ENTITY = parent
+    monkeypatch.setattr(ParentModel, "ENTITY", parent)
     child = Entity(
         persistable=True,
         links={1: ("parent_id", ParentModel, "parent_records")},
@@ -428,12 +430,14 @@ def test_camel_to_snake_case_handles_word_boundaries_and_acronyms() -> None:
     assert Entity.camel_to_snake_case("already_snake") == "already_snake"
 
 
-def test_topological_sort_returns_empty_and_ignores_external_dependencies() -> None:
+def test_topological_sort_returns_empty_and_ignores_external_dependencies(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
     """Sorting handles empty inputs and excludes dependencies outside its input."""
     assert Entity.topological_sort([], OnException.RAISE) == []
 
     parent = Entity(persistable=True).set_model_class(ParentModel)
-    ParentModel.ENTITY = parent
+    monkeypatch.setattr(ParentModel, "ENTITY", parent)
     child = Entity(
         persistable=True,
         links={1: ("parent_id", ParentModel, None)},
@@ -442,10 +446,12 @@ def test_topological_sort_returns_empty_and_ignores_external_dependencies() -> N
     assert Entity.topological_sort([child], OnException.RAISE) == [child]
 
 
-def test_topological_sort_includes_multilink_dependencies() -> None:
+def test_topological_sort_includes_multilink_dependencies(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
     """Multi-links order their linked entities before the dependent entity."""
     parent = Entity(persistable=True).set_model_class(ParentModel)
-    ParentModel.ENTITY = parent
+    monkeypatch.setattr(ParentModel, "ENTITY", parent)
     child = Entity(
         persistable=True,
         multi_links=[
@@ -484,15 +490,17 @@ def test_topological_sort_cycle_raises_or_returns_partial_result() -> None:
     assert Entity.topological_sort([left, right], OnException.IGNORE) == []
 
 
-def test_topological_sort_places_linked_entities_before_dependents() -> None:
+def test_topological_sort_places_linked_entities_before_dependents(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
     """Order linked entities before entities that depend on them."""
     parent = Entity(persistable=True).set_model_class(ParentModel)
-    ParentModel.ENTITY = parent
+    monkeypatch.setattr(ParentModel, "ENTITY", parent)
     child = Entity(
         persistable=True,
         links={1: ("parent_id", ParentModel, None)},
     ).set_model_class(ChildModel)
-    ChildModel.ENTITY = child
+    monkeypatch.setattr(ChildModel, "ENTITY", child)
 
     assert Entity.topological_sort([child, parent], OnException.RAISE) == [
         parent,

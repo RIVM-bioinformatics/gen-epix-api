@@ -82,7 +82,7 @@ def case_service_retrieve_similar_cases(
         )
 
         # @ABAC: Get all cases
-        all_cases, _is_max_results_exceeded = self._retrieve_cases_with_content_right(
+        all_cases, _ = self._retrieve_cases_with_content_right(
             uow,
             user.id,
             case_abac,

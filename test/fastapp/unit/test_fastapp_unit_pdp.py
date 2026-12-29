@@ -139,8 +139,9 @@ def test_apply_before_raises_when_a_policy_denies() -> None:
     for policy in (allowed_policy, denied_policy, later_policy):
         pdp.register_policy(_Command, policy, EventTiming.BEFORE)
 
+    command = _Command()
     with pytest.raises(exc.UnauthorizedAuthError):
-        pdp.apply(_Command(), EventTiming.BEFORE)
+        pdp.apply(command, EventTiming.BEFORE)
 
     assert allowed_policy.authorization_calls == 1
     assert denied_policy.authorization_calls == 1

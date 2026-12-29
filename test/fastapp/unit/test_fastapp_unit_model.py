@@ -1,3 +1,5 @@
+# pylint: disable=duplicate-code
+# Keep the expected CRUD operation set local to this model-contract test.
 """Validate default FastApp model and policy contracts."""
 
 from typing import Any, ClassVar
@@ -114,7 +116,10 @@ def test_permission_name_sort_repr_equality_and_serialization(
     assert permission != object()
     assert repr(permission) == f"(sample,{permission_type.value})"
     assert (
-        permission._serialize_permission_type(permission_type) == permission_type.value
+        permission._serialize_permission_type(  # pylint: disable=protected-access
+            permission_type
+        )
+        == permission_type.value
     )
 
 

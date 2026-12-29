@@ -128,8 +128,9 @@ class TestIdpClientAbstractMethods:
         # 2. Set up mocks - none
 
         # 3. Execute & 4. Verify
+        coroutine = self.client.get_claims_from_jwt(token)
         with pytest.raises(NotImplementedError):
-            asyncio.run(self.client.get_claims_from_jwt(token))
+            asyncio.run(coroutine)
 
     def test_get_claims_from_userinfo_raises_not_implemented(self) -> None:
         # 1. Create input data
@@ -148,5 +149,6 @@ class TestIdpClientAbstractMethods:
         # 2. Set up mocks - none
 
         # 3. Execute & 4. Verify
+        coroutine = self.client(request)
         with pytest.raises(NotImplementedError):
-            asyncio.run(self.client(request))
+            asyncio.run(coroutine)

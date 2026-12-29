@@ -109,10 +109,6 @@ class RoleGenerator:
             (command.RetrieveOrganizationAdminNameEmailsCommand, PermissionTypeSet.E),
             (command.RetrieveOrganizationContactsCommand, PermissionTypeSet.E),
             (command.UpdateUserOwnOrganizationCommand, PermissionTypeSet.E),
-            (
-                command.OrganizationIdentifierIssuerLinkCrudCommand,
-                PermissionTypeSet.R,
-            ),
             # abac
             (command.OrganizationAdminPolicyCrudCommand, PermissionTypeSet.R),
         },

@@ -168,22 +168,7 @@ class SARepository(BaseRepository):
                             quoted_constraint_name = identifier_preparer.quote(
                                 constraint_name
                             )
-                            # NOTE: Only tested with MS SQL Server
-                            if dialect_name == "mssql":
-                                sql = (
-                                    f"ALTER TABLE {qualified_table_name} "
-                                    f"DROP CONSTRAINT {quoted_constraint_name}"
-                                )
-                            elif dialect_name in (
-                                "postgresql",
-                                "postgres",
-                                "redshift",
-                            ):
-                                sql = (
-                                    f"ALTER TABLE {qualified_table_name} "
-                                    f"DROP CONSTRAINT {quoted_constraint_name}"
-                                )
-                            elif dialect_name in ("mysql", "mariadb"):
+                            if dialect_name in ("mysql", "mariadb"):
                                 sql = (
                                     f"ALTER TABLE {qualified_table_name} "
                                     f"DROP FOREIGN KEY {quoted_constraint_name}"

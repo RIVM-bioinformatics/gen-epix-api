@@ -50,10 +50,8 @@ def create_table_args(
             )
         )
     if entity.schema_name:
-        return entity.table_name, tuple(
-            [*uq_constraints, {"schema": entity.schema_name}]
-        )
-    return entity.table_name, tuple([*uq_constraints])
+        return entity.table_name, (*uq_constraints, {"schema": entity.schema_name})
+    return entity.table_name, tuple(uq_constraints)
 
 
 def create_mapped_column(

@@ -137,9 +137,11 @@ def test_admin_names_route_delegates_dispatch_errors() -> None:
     app.handle.side_effect = ValueError("dispatch failed")
     translated_error = RuntimeError("translated")
     handle_exception.side_effect = translated_error
+    route = _get_admin_names_route(router).endpoint
+    request = Mock()
 
     with pytest.raises(RuntimeError, match="translated"):
-        _get_admin_names_route(router).endpoint(Mock())
+        route(request)
 
     handle_exception.assert_called_once()
     assert handle_exception.call_args.args[0] == "fd6a9c3e"

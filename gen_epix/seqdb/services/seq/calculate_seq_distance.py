@@ -2,6 +2,7 @@
 
 import json
 import time
+from dataclasses import dataclass
 from datetime import datetime
 from functools import lru_cache
 from typing import Any, cast
@@ -39,6 +40,15 @@ class _ParsedNextcladeProfile(BaseModel):
     variant_states: dict[int, tuple[str, str | None]]
     alignment_start: int
     alignment_end: int
+
+
+@dataclass(frozen=True, slots=True)
+class _NewProfileDistanceInputs:
+    """Hold shared arrays and encoding mode for existing-profile distance batches."""
+
+    new_matrix: np.ndarray | None
+    null_new: np.ndarray | None
+    use_int32_vocab: bool
 
 
 # Numpy has no uint128 type; allele UUIDs are stored as S16 (16-byte byte
@@ -655,13 +665,10 @@ def _process_existing_profile_chunk(
     seq_profile_type: enum.SeqProfileType,
     new_seq_profiles: list[model.SeqProfile],
     decoded_new_profiles: list[Any],
-    new_matrix: np.ndarray | None,
-    null_new: np.ndarray | None,
-    use_int32_vocab: bool,
+    distance_inputs: _NewProfileDistanceInputs,
     max_stored_distance: float,
     new_profile_distance_maps: dict[UUID, dict[str, float]],
     logger: Any,
-    t_fn: float,
 ) -> list[model.SeqDistance]:
     """Read one profile chunk and collect existing distances that need updates."""
     t_chunk = time.perf_counter()
@@ -678,9 +685,9 @@ def _process_existing_profile_chunk(
         n_chunks,
         t_chunk,
         seq_profile_type,
-        use_int32_vocab,
-        new_matrix,
-        null_new,
+        distance_inputs.use_int32_vocab,
+        distance_inputs.new_matrix,
+        distance_inputs.null_new,
         logger,
     )
 
@@ -706,8 +713,8 @@ def _process_existing_profile_chunk(
                 existing_profile,
                 new_seq_profiles,
                 decoded_new_profiles,
-                new_matrix,
-                null_new,
+                distance_inputs.new_matrix,
+                distance_inputs.null_new,
                 new_int32,
                 profile_int32_map.get(existing_seq_distance.seq_profile_id),
                 max_stored_distance,
@@ -741,13 +748,10 @@ def _process_existing_profile_chunks(
     seq_profile_type: enum.SeqProfileType,
     new_seq_profiles: list[model.SeqProfile],
     decoded_new_profiles: list[Any],
-    new_matrix: np.ndarray | None,
-    null_new: np.ndarray | None,
-    use_int32_vocab: bool,
+    distance_inputs: _NewProfileDistanceInputs,
     max_stored_distance: float,
     new_profile_distance_maps: dict[UUID, dict[str, float]],
     logger: Any,
-    t_fn: float,
 ) -> list[model.SeqDistance]:
     """Process existing profiles in bounded-memory chunks."""
     all_modified_existing: list[model.SeqDistance] = []
@@ -764,13 +768,10 @@ def _process_existing_profile_chunks(
                 seq_profile_type,
                 new_seq_profiles,
                 decoded_new_profiles,
-                new_matrix,
-                null_new,
-                use_int32_vocab,
+                distance_inputs,
                 max_stored_distance,
                 new_profile_distance_maps,
                 logger,
-                t_fn,
             )
         )
     return all_modified_existing
@@ -974,6 +975,12 @@ def _calculate_and_store_distances(
         # null_new derived from S16 bytes before encoding — stable across chunks.
         null_new = new_matrix == _NULL_ALLELE
 
+    distance_inputs = _NewProfileDistanceInputs(
+        new_matrix=new_matrix,
+        null_new=null_new,
+        use_int32_vocab=use_int32_vocab,
+    )
+
     # Steps 4a-4d process existing profiles in bounded-memory chunks. Chunk reads
     # use short-lived read-only units of work; writes remain atomic in step 6.
     all_modified_existing = _process_existing_profile_chunks(
@@ -984,13 +991,10 @@ def _calculate_and_store_distances(
         seq_profile_type,
         new_seq_profiles,
         decoded_new_profiles,
-        new_matrix,
-        null_new,
-        use_int32_vocab,
+        distance_inputs,
         max_stored_distance,
         new_profile_distance_maps,
         logger,
-        t_fn,
     )
 
     # Step 5: intra-batch distances (new-new pairs).

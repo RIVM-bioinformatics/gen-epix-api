@@ -1013,19 +1013,19 @@ class AppCfg(BaseAppCfg):
         if not curr_path.exists():
             raise FileNotFoundError(f"Source file not found: {curr_path}")
         if new_path.exists():
-            if on_exist == "overwrite":
-                pass
-            elif on_exist == "skip":
+            if on_exist == "skip":
                 return
             elif on_exist == "raise":
                 raise FileExistsError(f"Destination file already exists: {new_path}")
-            else:
+            elif on_exist != "overwrite":
                 raise NotImplementedError(
                     f"on_exist value '{on_exist}' not implemented"
                 )
-        with open(curr_path, "rb") as src_handle:
-            with open(new_path, "wb") as dst_handle:
-                dst_handle.write(src_handle.read())
+        with (
+            open(curr_path, "rb") as src_handle,
+            open(new_path, "wb") as dst_handle,
+        ):
+            dst_handle.write(src_handle.read())
 
     def _resolve_log_level(
         self, log_level: str | int | None

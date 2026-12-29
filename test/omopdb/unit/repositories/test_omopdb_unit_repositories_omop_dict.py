@@ -56,7 +56,7 @@ def test_specimen_ids_include_both_cohort_date_boundaries() -> None:
             specimen_date=date(2023, 2, 1),
         ),
     }
-    repo._db = {model.Cohort: {_COHORT_ID: cohort}, model.Specimen: specimens}
+    repo._db = {model.Cohort: {_COHORT_ID: cohort}, model.Specimen: specimens}  # pylint: disable=protected-access
 
     assert repo.get_specimen_ids_by_cohort_ids(_DEFINITION_ID, [_COHORT_ID]) == {
         _COHORT_ID: [_SPECIMEN_START_ID, _SPECIMEN_END_ID]
@@ -95,7 +95,7 @@ def test_specimen_ids_are_grouped_into_distinct_cohort_date_windows() -> None:
             (_SPECIMEN_WINDOW2_INSIDE_ID, date(2023, 3, 4)),
         ]
     }
-    repo._db = {
+    repo._db = {  # pylint: disable=protected-access
         model.Cohort: {_COHORT_ID: first_cohort, _COHORT2_ID: second_cohort},
         model.Specimen: specimens,
     }
@@ -129,7 +129,7 @@ def test_specimen_ids_skip_null_specimen_dates() -> None:
         specimen_type_concept_id=_CONCEPT_ID,
         specimen_date=None,
     )
-    repo._db = {
+    repo._db = {  # pylint: disable=protected-access
         model.Cohort: {_COHORT_ID: cohort},
         model.Specimen: {_SPECIMEN_NULL_DATE_ID: specimen},
     }
@@ -169,7 +169,7 @@ def _make_full_person_repo(with_specimen: bool) -> OmopDictRepository:
     if with_specimen:
         db[model.Specimen] = {_FULL_SPECIMEN_ID: specimen}
         db[model.SpecimenIdentifier] = {specimen_identifier.id: specimen_identifier}
-    repo._db = db
+    repo._db = db  # pylint: disable=protected-access
     return repo
 
 

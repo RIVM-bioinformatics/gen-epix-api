@@ -100,7 +100,7 @@ def case_service_retrieve_cases_by_query(
             ref_cols = []
 
         # @ABAC: Retrieve all cases with read access, and content filtered on Col read access
-        cases, _is_max_results_exceeded = self._retrieve_cases_with_content_right(
+        cases, _ = self._retrieve_cases_with_content_right(
             uow,
             user.id,
             case_abac,

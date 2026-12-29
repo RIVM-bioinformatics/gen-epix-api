@@ -48,7 +48,9 @@ class OmopdbEndpointTestClient(EndpointTestClient):
         """Update the user's organization through the API endpoint."""
         # Import the request body model here so that the APP_COMPOSER is not created
         # before the cfg is updated, since the APP_COMPOSER is imported in the routers
-        from gen_epix.casedb.api import UpdateUserOwnOrganizationRequestBody
+        from gen_epix.casedb.api import (  # pylint: disable=import-outside-toplevel
+            UpdateUserOwnOrganizationRequestBody,
+        )
 
         request_body = UpdateUserOwnOrganizationRequestBody(
             organization_id=cmd.organization_id,

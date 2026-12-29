@@ -1,3 +1,5 @@
+# pylint: disable=too-many-lines,duplicate-code
+# The client tests keep independent payload fixtures alongside behavior assertions.
 """Unit tests for FastApp's remote client."""
 
 from __future__ import annotations
@@ -32,7 +34,7 @@ from ...util.mock_compat import Mock, patch
 # Helpers and dummies for testing
 
 
-class DummyEntity:
+class DummyEntity:  # pylint: disable=too-few-public-methods
     """Provide the entity naming behavior expected by route generation."""
 
     @staticmethod
@@ -81,7 +83,7 @@ class DummyCmd(Command):
     NAME = "DummyCmd"
 
 
-class UnsupportedModel:
+class UnsupportedModel:  # pylint: disable=too-few-public-methods
     """Non-Pydantic model used to validate route-generation errors."""
 
     # Not a Pydantic model, but needs ENTITY for route generation
@@ -299,7 +301,7 @@ class TestInitAndProperties(BaseClientTestCase):
         # Execute
         host: str = self.app.host
         port: int | None = self.app.port
-        protocol: HttpProtocol | str = self.app._protocol
+        protocol: HttpProtocol | str = self.app._protocol  # pylint: disable=protected-access
         host_url: str = self.app.host_url
         ssl_context: Any = self.app.ssl_context
 
@@ -400,8 +402,9 @@ class TestRouteRegistration(BaseClientTestCase):
         self.app.unregister_route(DummyCmd)
 
         # Verify removed
+        command = DummyCmd()
         with pytest.raises(NotImplementedError):
-            self.app.get_route(DummyCmd())
+            self.app.get_route(command)
 
     def test_get_route_not_registered_raises(self) -> None:
         """Raise when a command has no registered route."""
@@ -592,11 +595,13 @@ class TestRequestAndStream(BaseClientTestCase):
 
     def test_request_rejects_two_body_sources(self) -> None:
         """Reject requests that provide both model and JSON bodies."""
+        command = DummyCmd()
+        body = DummyModel(name="model")
         with pytest.raises(ValueError, match="both a Pydantic model and a JSON body"):
             self.app.request(
-                DummyCmd(),
+                command,
                 HttpMethod.POST,
-                model=DummyModel(name="model"),
+                model=body,
                 json_body={"name": "json"},
             )
 
@@ -664,15 +669,16 @@ class TestRequestAndStream(BaseClientTestCase):
 
     def test_stream_rejects_two_body_sources(self) -> None:
         """Reject streams that provide both model and JSON bodies."""
+        command = DummyCmd()
+        body = DummyModel(name="model")
+        stream = self.app.stream(
+            command,
+            HttpMethod.POST,
+            model=body,
+            json_body={"name": "json"},
+        )
         with pytest.raises(ValueError, match="both a Pydantic model and a JSON body"):
-            list(
-                self.app.stream(
-                    DummyCmd(),
-                    HttpMethod.POST,
-                    model=DummyModel(name="model"),
-                    json_body={"name": "json"},
-                )
-            )
+            list(stream)
 
 
 @pytest.mark.scenario_ids("TC-SEC-28-06")
@@ -690,15 +696,12 @@ class TestGeneratedCrudRoutes(BaseClientTestCase):
         # Verify
         assert route == "http://example.org:8000/dummy_models"
 
-    def test_create_generated_crud_handler_all_operations(self) -> None:
-        """Map CRUD operations to request methods, paths, and payloads."""
-        # Create input
+    def test_create_generated_crud_handler_read_all_operations(self) -> None:
+        """Map READ_ALL requests to collection and query routes."""
         base_route = "http://example.org:8000/dummy_models"
         handler = self.app.create_generated_crud_route_handler(DummyCrud, base_route)
 
-        # Set up mocks: patch httpx.Client with FakeClient
         with patch("gen_epix.fastapp.client.httpx.Client", FakeClient):
-            # Ensure ssl verify is passed
             set_fake_response(payload=[], status_code=200)
             cmd = DummyCrud(operation=CrudOperation.READ_ALL)
             retval = handler(cmd)
@@ -711,34 +714,39 @@ class TestGeneratedCrudRoutes(BaseClientTestCase):
             }
             assert FakeClient.last_verify == self.app.ssl_context
 
-            # READ_ALL with query filter (without ids)
-            qf = DummyQueryFilter(q="x")
+            query_filter = DummyQueryFilter(q="x")
             payload = [{"id": str(uuid4()), "name": "a"}]
             set_fake_response(payload=payload, status_code=200)
             cmd = DummyCrud(
                 operation=CrudOperation.READ_ALL,
-                query_filter=qf,
+                query_filter=query_filter,
                 return_id=False,
             )
             retval = handler(cmd)
-            assert [DummyModel(**payload[0])] == retval  # type: ignore[arg-type]
+            assert retval == [DummyModel(**payload[0])]  # type: ignore[arg-type]
             assert FakeClient.last_request["method"] == "POST"  # type: ignore[index]
             assert FakeClient.last_request["url"].endswith("/query")  # type: ignore[index]
             assert FakeClient.last_request["headers"] == self.app.get_headers(cmd)
 
-            # READ_ALL with query filter and ids suffix
             expected_ids = [uuid4()]
             set_fake_response(payload=[str(expected_ids[0])], status_code=200)
             cmd = DummyCrud(
                 operation=CrudOperation.READ_ALL,
-                query_filter=qf,
+                query_filter=query_filter,
                 return_id=True,
             )
             retval = handler(cmd)
             assert retval == expected_ids
-            assert FakeClient.last_request["url"].endswith("/query/ids")  # type: ignore[index]
+            assert FakeClient.last_request["url"].endswith(  # type: ignore[index]
+                "/query/ids"
+            )
 
-            # READ_SOME
+    def test_create_generated_crud_handler_read_some_and_one_operations(self) -> None:
+        """Map READ_SOME and READ_ONE requests to identifier routes."""
+        base_route = "http://example.org:8000/dummy_models"
+        handler = self.app.create_generated_crud_route_handler(DummyCrud, base_route)
+
+        with patch("gen_epix.fastapp.client.httpx.Client", FakeClient):
             ids = [uuid4(), uuid4()]
             payload = [
                 {"id": str(ids[0]), "name": "x"},
@@ -747,15 +755,14 @@ class TestGeneratedCrudRoutes(BaseClientTestCase):
             set_fake_response(payload=payload, status_code=200)
             cmd = DummyCrud(operation=CrudOperation.READ_SOME, obj_ids=ids)
             retval = handler(cmd)
-            assert [DummyModel(**payload[0]), DummyModel(**payload[1])] == retval
+            assert retval == [DummyModel(**payload[0]), DummyModel(**payload[1])]
             assert FakeClient.last_request["method"] == "GET"  # type: ignore[index]
             assert FakeClient.last_request["url"].endswith("/batch")  # type: ignore[index]
             assert "ids" in FakeClient.last_request["params"]  # type: ignore[index]
             assert json_module.loads(FakeClient.last_request["params"]["ids"]) == [
-                str(x) for x in ids
+                str(item_id) for item_id in ids
             ]  # type: ignore[index]
 
-            # READ_ONE
             one_id = uuid4()
             payload = {"id": str(one_id), "name": "z"}  # type: ignore[assignment]
             set_fake_response(payload=payload, status_code=200)
@@ -763,9 +770,16 @@ class TestGeneratedCrudRoutes(BaseClientTestCase):
             retval = handler(cmd)
             assert DummyModel(**payload) == retval  # type: ignore[arg-type]
             assert FakeClient.last_request["method"] == "GET"  # type: ignore[index]
-            assert FakeClient.last_request["url"].endswith(f"/{one_id}")  # type: ignore[index]
+            assert FakeClient.last_request["url"].endswith(  # type: ignore[index]
+                f"/{one_id}"
+            )
 
-            # CREATE_ONE
+    def test_create_generated_crud_handler_create_and_update_operations(self) -> None:
+        """Map CREATE and UPDATE requests to collection and batch routes."""
+        base_route = "http://example.org:8000/dummy_models"
+        handler = self.app.create_generated_crud_route_handler(DummyCrud, base_route)
+
+        with patch("gen_epix.fastapp.client.httpx.Client", FakeClient):
             new_obj = DummyModel(id=uuid4(), name="n1")
             set_fake_response(
                 payload=json_module.loads(new_obj.model_dump_json()), status_code=201
@@ -779,74 +793,95 @@ class TestGeneratedCrudRoutes(BaseClientTestCase):
                 new_obj.model_dump_json()
             )
 
-            # CREATE_SOME
             new_objs = [
                 DummyModel(id=uuid4(), name="n2"),
                 DummyModel(id=uuid4(), name="n3"),
             ]
             set_fake_response(
-                payload=[json_module.loads(o.model_dump_json()) for o in new_objs],
+                payload=[
+                    json_module.loads(item.model_dump_json()) for item in new_objs
+                ],
                 status_code=201,
             )
             cmd = DummyCrud(operation=CrudOperation.CREATE_SOME, objs=new_objs)
             retval = handler(cmd)
             assert new_objs == retval
             assert FakeClient.last_request["method"] == "POST"  # type: ignore[index]
-            assert FakeClient.last_request["url"].endswith("/batch")  # type: ignore[index]
-
-            # UPDATE_ONE
-            upd = DummyModel(id=uuid4(), name="u1")
-            set_fake_response(
-                payload=json_module.loads(upd.model_dump_json()), status_code=200
+            assert FakeClient.last_request["url"].endswith(  # type: ignore[index]
+                "/batch"
             )
-            cmd = DummyCrud(operation=CrudOperation.UPDATE_ONE, objs=upd)
-            retval = handler(cmd)
-            assert upd == retval
-            assert FakeClient.last_request["method"] == "PUT"  # type: ignore[index]
-            assert FakeClient.last_request["url"].endswith(f"/{upd.id}")  # type: ignore[index]
 
-            # UPDATE_SOME
-            upds = [
+            updated_obj = DummyModel(id=uuid4(), name="u1")
+            set_fake_response(
+                payload=json_module.loads(updated_obj.model_dump_json()),
+                status_code=200,
+            )
+            cmd = DummyCrud(operation=CrudOperation.UPDATE_ONE, objs=updated_obj)
+            retval = handler(cmd)
+            assert updated_obj == retval
+            assert FakeClient.last_request["method"] == "PUT"  # type: ignore[index]
+            assert FakeClient.last_request["url"].endswith(  # type: ignore[index]
+                f"/{updated_obj.id}"
+            )
+
+            updated_objs = [
                 DummyModel(id=uuid4(), name="u2"),
                 DummyModel(id=uuid4(), name="u3"),
             ]
             set_fake_response(
-                payload=[json_module.loads(o.model_dump_json()) for o in upds],
+                payload=[
+                    json_module.loads(item.model_dump_json()) for item in updated_objs
+                ],
                 status_code=200,
             )
-            cmd = DummyCrud(operation=CrudOperation.UPDATE_SOME, objs=upds)
+            cmd = DummyCrud(operation=CrudOperation.UPDATE_SOME, objs=updated_objs)
             retval = handler(cmd)
-            assert upds == retval
+            assert updated_objs == retval
             assert FakeClient.last_request["method"] == "PUT"  # type: ignore[index]
             assert FakeClient.last_request["url"] == f"{base_route}/batch"  # type: ignore[index]
 
-            # DELETE_ONE
-            del_id = uuid4()
-            set_fake_response(payload=str(del_id), status_code=200)
-            cmd = DummyCrud(operation=CrudOperation.DELETE_ONE, obj_ids=del_id)
-            retval = handler(cmd)
-            assert del_id == retval
-            assert FakeClient.last_request["method"] == "DELETE"  # type: ignore[index]
-            assert FakeClient.last_request["url"].endswith(f"/{del_id}")  # type: ignore[index]
+    def test_create_generated_crud_handler_delete_operations(self) -> None:
+        """Map DELETE requests to item and batch routes."""
+        base_route = "http://example.org:8000/dummy_models"
+        handler = self.app.create_generated_crud_route_handler(DummyCrud, base_route)
 
-            # DELETE_SOME
-            del_ids = [uuid4(), uuid4()]
-            set_fake_response(payload=[str(x) for x in del_ids], status_code=200)
-            cmd = DummyCrud(operation=CrudOperation.DELETE_SOME, obj_ids=del_ids)
+        with patch("gen_epix.fastapp.client.httpx.Client", FakeClient):
+            deleted_id = uuid4()
+            set_fake_response(payload=str(deleted_id), status_code=200)
+            cmd = DummyCrud(operation=CrudOperation.DELETE_ONE, obj_ids=deleted_id)
             retval = handler(cmd)
-            assert del_ids == retval
+            assert deleted_id == retval
             assert FakeClient.last_request["method"] == "DELETE"  # type: ignore[index]
-            assert FakeClient.last_request["url"].endswith("/batch")  # type: ignore[index]
+            assert FakeClient.last_request["url"].endswith(  # type: ignore[index]
+                f"/{deleted_id}"
+            )
+
+            deleted_ids = [uuid4(), uuid4()]
+            set_fake_response(
+                payload=[str(item_id) for item_id in deleted_ids], status_code=200
+            )
+            cmd = DummyCrud(operation=CrudOperation.DELETE_SOME, obj_ids=deleted_ids)
+            retval = handler(cmd)
+            assert deleted_ids == retval
+            assert FakeClient.last_request["method"] == "DELETE"  # type: ignore[index]
+            assert FakeClient.last_request["url"].endswith(  # type: ignore[index]
+                "/batch"
+            )
             assert "ids" in FakeClient.last_request["params"]  # type: ignore[index]
             assert json_module.loads(FakeClient.last_request["params"]["ids"]) == [
-                str(x) for x in del_ids
+                str(item_id) for item_id in deleted_ids
             ]  # type: ignore[index]
 
-            # Non-200/201 status returns None
+    def test_create_generated_crud_handler_returns_none_for_no_content(self) -> None:
+        """Return no object when a generated request receives HTTP 204."""
+        base_route = "http://example.org:8000/dummy_models"
+        handler = self.app.create_generated_crud_route_handler(DummyCrud, base_route)
+
+        with patch("gen_epix.fastapp.client.httpx.Client", FakeClient):
             set_fake_response(payload={"ignored": True}, status_code=204)
             cmd = DummyCrud(operation=CrudOperation.READ_ONE, obj_ids=uuid4())
-            retval = handler(cmd)
-            assert retval is None
+
+            assert handler(cmd) is None
 
     def test_create_generated_crud_handler_exists_operations(self) -> None:
         """Handle single and batch existence checks."""
@@ -1012,7 +1047,7 @@ def _make_retry_client(
     return client
 
 
-class Flaky:
+class Flaky:  # pylint: disable=too-few-public-methods
     """Handler raising configured errors in order before succeeding."""
 
     def __init__(self, *errors: BaseException) -> None:
@@ -1040,8 +1075,9 @@ class TestRetryPolicy:
     @pytest.mark.parametrize("status", [401, 403])
     def test_rejects_auth_status_codes(self, status: int) -> None:
         """Disallow authentication statuses in the retry set."""
+        retryable_status_codes = frozenset({500, status})
         with pytest.raises(ValueError):
-            RetryPolicy(frozenset({500, status}), (1,))
+            RetryPolicy(retryable_status_codes, (1,))
 
     def test_classifies_network_and_listed_status(self) -> None:
         """Retry network failures and configured HTTP statuses only."""
@@ -1109,9 +1145,10 @@ class TestClientRetry:
         """Avoid retries and delays when no policy is configured."""
         handler = Flaky(_status_error(503), _status_error(503))
         client = _make_retry_client(handler, None)
+        command = RetryCommand()
 
         with pytest.raises(ServiceException):
-            client.handle(RetryCommand())
+            client.handle(command)
 
         assert handler.calls == 1
         assert retry_sleeps == []
@@ -1134,9 +1171,10 @@ class TestClientRetry:
         """Reraise the final failure after exhausting scheduled attempts."""
         handler = Flaky(*[_status_error(502) for _ in range(10)])
         client = _make_retry_client(handler, RETRY_POLICY)
+        command = RetryCommand()
 
         with pytest.raises(ServiceException, match="HTTP status 502"):
-            client.handle(RetryCommand())
+            client.handle(command)
 
         assert handler.calls == len(RETRY_POLICY.wait_schedule) + 1
         assert retry_sleeps == [1, 2, 3]
@@ -1145,9 +1183,10 @@ class TestClientRetry:
         """Propagate HTTP statuses that are absent from the retry policy."""
         handler = Flaky(_status_error(400))
         client = _make_retry_client(handler, RETRY_POLICY)
+        command = RetryCommand()
 
         with pytest.raises(ServiceException):
-            client.handle(RetryCommand())
+            client.handle(command)
 
         assert handler.calls == 1
         assert retry_sleeps == []
@@ -1169,9 +1208,10 @@ class TestClientRetry:
         """Do not retry authentication statuses even when configured."""
         handler = Flaky(_status_error(status))
         client = _make_retry_client(handler, RETRY_POLICY)
+        command = RetryCommand()
 
         with pytest.raises(ServiceException):
-            client.handle(RetryCommand())
+            client.handle(command)
 
         assert handler.calls == 1
         assert retry_sleeps == []
@@ -1206,9 +1246,10 @@ class TestStackTraceExemption:
         client.register_handler(RetryCommand, Flaky(error))
         for exempt_class in exempt:
             client.register_stack_trace_exemption(exempt_class)
+        command = RetryCommand()
         with caplog.at_level(logging.ERROR, logger="trace-test"):
             with pytest.raises(ServiceException) as raised:
-                client.handle(RetryCommand())
+                client.handle(command)
         return TestStackTraceExemption._the_error_record(caplog), raised.value
 
     @staticmethod
@@ -1222,9 +1263,10 @@ class TestStackTraceExemption:
         app.register_handler(RetryCommand, Flaky(error))
         for exempt_class in exempt:
             app.register_stack_trace_exemption(exempt_class)
+        command = RetryCommand()
         with caplog.at_level(logging.ERROR, logger="trace-test"):
             with pytest.raises(Exception) as raised:
-                app.handle(RetryCommand())
+                app.handle(command)
         return TestStackTraceExemption._the_error_record(caplog), raised.value
 
     @staticmethod
@@ -1320,7 +1362,7 @@ class TestStackTraceExemption:
         first, second = RuntimeError("first"), RuntimeError("second")
         first.__cause__, second.__cause__ = second, first
 
-        assert not app._is_exempted_from_stack_trace(first)
+        assert not app._is_exempted_from_stack_trace(first)  # pylint: disable=protected-access
 
     def test_an_unexpected_error_with_a_registered_cause_has_no_trace(
         self, caplog: pytest.LogCaptureFixture

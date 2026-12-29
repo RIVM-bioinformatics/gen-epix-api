@@ -56,5 +56,6 @@ def test_retrieve_user_by_key_raises_when_key_is_missing(
     repository: OrganizationDictRepository,
 ) -> None:
     """Verify expected behavior for retrieve user by key raises when key is missing."""
+    unit_of_work = repository.uow()
     with pytest.raises(exc.NoResultsError):
-        repository.retrieve_user_by_key(repository.uow(), "missing@example.org")
+        repository.retrieve_user_by_key(unit_of_work, "missing@example.org")

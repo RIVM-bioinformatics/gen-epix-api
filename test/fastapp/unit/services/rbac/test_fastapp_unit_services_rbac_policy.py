@@ -8,6 +8,7 @@ from typing import Any
 
 import pytest
 
+from gen_epix.fastapp import exc
 from gen_epix.fastapp.enum import CrudOperation, PermissionTypeSet
 from gen_epix.fastapp.model import CrudCommand, Model, Permission
 from gen_epix.fastapp.model import User as ServiceUser
@@ -252,8 +253,8 @@ class TestRBAC:
             env.update_one(obj, user=user)
             for model_class in [Model1_2, Model2_1, Model2_2]:
                 if role in {Role.READER, Role.TEST}:
-                    with pytest.raises(Exception):
-                        obj = list(env.df[model_class].values())[0]
+                    obj = list(env.df[model_class].values())[0]
+                    with pytest.raises(exc.UnauthorizedAuthError):
                         env.update_one(obj, user=user)
                 else:
                     obj = env.create_one(model_class, user=user)
@@ -268,8 +269,8 @@ class TestRBAC:
             env.delete_one(obj, user=user)
             for model_class in [Model1_2, Model2_1, Model2_2]:
                 if role in {Role.WRITER, Role.READER, Role.TEST}:
-                    with pytest.raises(Exception):
-                        obj = list(env.df[model_class].values())[0]
+                    obj = list(env.df[model_class].values())[0]
+                    with pytest.raises(exc.UnauthorizedAuthError):
                         env.delete_one(obj, user=user)
                 else:
                     obj = env.create_one(model_class, user=user)

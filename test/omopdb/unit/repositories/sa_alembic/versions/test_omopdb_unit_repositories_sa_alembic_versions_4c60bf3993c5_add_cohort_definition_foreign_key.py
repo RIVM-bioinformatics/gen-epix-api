@@ -14,7 +14,8 @@ SOURCE_PATH = (
     / "4c60bf3993c5_add_cohort_definition_foreign_key.py"
 )
 SPEC = spec_from_file_location("cohort_definition_foreign_key_migration", SOURCE_PATH)
-assert SPEC is not None and SPEC.loader is not None
+assert SPEC is not None
+assert SPEC.loader is not None
 MIGRATION = module_from_spec(SPEC)
 SPEC.loader.exec_module(MIGRATION)
 

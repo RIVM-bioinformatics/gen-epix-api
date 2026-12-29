@@ -45,8 +45,9 @@ def test_a_rolled_back_unit_of_work_leaves_the_cache_untouched() -> None:
         region.invalidate_tags("case:1")
         raise RuntimeError("unit of work failed")
 
+    transaction = manager.transaction()
     with pytest.raises(RuntimeError):
-        with manager.transaction():
+        with transaction:
             failing_unit_of_work()
 
     assert region.get("k") == "value"

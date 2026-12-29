@@ -170,8 +170,11 @@ def _case_set_command() -> Mock:
 def test_filter_case_set_ids_rejects_invalid_right(
     pdp: PolicyDecisionPoint,
 ) -> None:
+    case_set_command = _case_set_command()
+    ids = pdp.filter_case_set_ids(case_set_command, [], enum.CaseRight.READ_CASE)
+
     with pytest.raises(ValueError, match="Invalid case right for case set"):
-        list(pdp.filter_case_set_ids(_case_set_command(), [], enum.CaseRight.READ_CASE))
+        list(ids)
 
 
 def test_filter_case_set_ids_yields_every_id_with_full_access(
@@ -217,13 +220,11 @@ def test_filter_case_set_ids_raises_for_case_type_without_access(
     case_abac.is_full_access = False
     case_abac.case_type_access_abacs = {}
     row = _case_set_row(uuid4(), uuid4(), frozenset())
+    case_set_command = _case_set_command()
+    ids = pdp.filter_case_set_ids(case_set_command, [row], enum.CaseRight.READ_CASE_SET)
 
     with pytest.raises(exc.UnauthorizedAuthError):
-        list(
-            pdp.filter_case_set_ids(
-                _case_set_command(), [row], enum.CaseRight.READ_CASE_SET
-            )
-        )
+        list(ids)
 
 
 def test_filter_case_set_ids_allows_any_accessible_collection_and_caches(

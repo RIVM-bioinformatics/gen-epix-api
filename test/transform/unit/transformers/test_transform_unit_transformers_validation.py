@@ -38,9 +38,10 @@ def test_transform_returns_the_same_adapter_when_validator_accepts() -> None:
 def test_transform_raises_value_error_when_validator_rejects() -> None:
     """Reject an adapted object when the validator returns false."""
     adapter = ObjectAdapter({"value": 1})
+    transformer = ValidationTransformer(lambda obj: False)
 
     with pytest.raises(ValueError, match="Validation failed for object"):
-        ValidationTransformer(lambda obj: False).transform(adapter)
+        transformer.transform(adapter)
 
 
 def test_transform_propagates_validator_exception() -> None:
@@ -49,5 +50,8 @@ def test_transform_propagates_validator_exception() -> None:
     def validator(obj: ObjectAdapter) -> bool:
         raise RuntimeError("validator unavailable")
 
+    adapter = ObjectAdapter({"value": 1})
+    transformer = ValidationTransformer(validator)
+
     with pytest.raises(RuntimeError, match="validator unavailable"):
-        ValidationTransformer(validator).transform(ObjectAdapter({"value": 1}))
+        transformer.transform(adapter)

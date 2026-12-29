@@ -324,9 +324,10 @@ class TestGetHeaders(BaseCommondbClientTestCase):
             auth_protocol=AuthProtocol.NONE,
         )
         app._auth_protocol = AuthProtocol.OIDC
+        cmd = DummyCommand()
 
         with pytest.raises(exc.InitializationServiceError, match="not supported"):
-            app.get_headers(DummyCommand())
+            app.get_headers(cmd)
 
     def test_get_headers_caches_token(self) -> None:
         """get_headers caches token when not expired."""
@@ -1344,6 +1345,7 @@ class TestTokenProviderValidation:
 
     def test_conflicts_with_oauth2(self) -> None:
         """Verify expected behavior for conflicts with oauth2."""
+        token_provider = TokenProvider("x")
         with pytest.raises(exc.InitializationServiceError, match="OAUTH2"):
             CommondbClient(
                 DOMAIN,
@@ -1353,14 +1355,15 @@ class TestTokenProviderValidation:
                 oauth_discovery_url="https://idp/.well-known",
                 oauth_client_id="id",
                 oauth_scope="s",
-                token_provider=TokenProvider("x"),
+                token_provider=token_provider,
             )
 
     def test_conflicts_with_authorization_default_header(self) -> None:
         """Verify expected behavior for conflicts with authorization default header."""
+        token_provider = TokenProvider("x")
         with pytest.raises(exc.InitializationServiceError, match="Authorization"):
             _make_token_provider_client(
-                TokenProvider("x"), default_headers={"authorization": "Bearer abc"}
+                token_provider, default_headers={"authorization": "Bearer abc"}
             )
 
 
@@ -1416,8 +1419,9 @@ class TestTokenProviderHandle:
             raise _token_provider_status_error(401)
 
         self._register(client, handler)
+        cmd = ProviderCommand()
         with pytest.raises(exc.ServiceException, match="HTTP status 401"):
-            client.handle(ProviderCommand())
+            client.handle(cmd)
         assert calls == 2
 
     def test_other_errors_do_not_refresh(self) -> None:
@@ -1430,8 +1434,9 @@ class TestTokenProviderHandle:
             raise _token_provider_status_error(403)
 
         self._register(client, handler)
+        cmd = ProviderCommand()
         with pytest.raises(exc.ServiceException):
-            client.handle(ProviderCommand())
+            client.handle(cmd)
         assert provider.calls == 1
 
     def test_local_401_does_not_refresh(self) -> None:
@@ -1446,8 +1451,9 @@ class TestTokenProviderHandle:
             )
 
         self._register(client, handler)
+        cmd = ProviderCommand()
         with pytest.raises(exc.ServiceException):
-            client.handle(ProviderCommand())
+            client.handle(cmd)
         assert provider.calls == 1
 
     def test_provider_failure_is_auth_error_and_not_transient_retried(
@@ -1467,8 +1473,9 @@ class TestTokenProviderHandle:
             return "ok"
 
         self._register(client, handler)
+        cmd = ProviderCommand()
         with pytest.raises(exc.ServiceException) as info:
-            client.handle(ProviderCommand())
+            client.handle(cmd)
         assert isinstance(info.value.__cause__, exc.AuthException)
         assert provider.calls == 1
         assert not sleeps

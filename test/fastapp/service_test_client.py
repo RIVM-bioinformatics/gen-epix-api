@@ -29,7 +29,8 @@ from .service import Service1, Service2
 from .user_manager import UserManager
 
 
-class ServiceTestClient:
+# This fixture intentionally exposes its composed services and repositories.
+class ServiceTestClient:  # pylint: disable=too-many-instance-attributes
     """Create services, repositories, and fixtures for test cases."""
 
     TEST_CLIENTS: ClassVar[

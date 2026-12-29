@@ -430,9 +430,9 @@ class Client(App):
                 "b7b0a22c",
                 f"HTTP status {status_code if status_code is not None else 'unknown'} "
                 f"error when handling remote command {command_class.NAME}: {e}",
-                http_props=(
-                    {"status_code": status_code} if status_code is not None else None
-                ),
+                http_props={"status_code": status_code}
+                if status_code is not None
+                else None,
             ) from e
         except Exception as e:
             raise exc.ServiceException(

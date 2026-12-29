@@ -8,8 +8,6 @@ from typing import Any
 from uuid import UUID
 
 import jwt
-
-# import libraries
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 from httpx import Response
