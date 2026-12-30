@@ -2399,3 +2399,167 @@ class TestSampleBatchForUploadProtocolHandling:
         )
 
         assert result.protocols == [protocol]
+
+
+@pytest.mark.scenario_ids("TC-SEC-31-01")
+class TestSeqCategoryForUpload:
+    """Covers SeqCategory.derive_id and SeqCategoryForUpload: the set reference and the
+    derived id.
+    """
+
+    def test_derive_id_is_reproducible_and_depends_on_set_code_and_code(self) -> None:
+        assert model.SeqCategory.derive_id("SET", "X") == model.SeqCategory.derive_id(
+            "SET", "X"
+        )
+        assert model.SeqCategory.derive_id("SET", "X") != model.SeqCategory.derive_id(
+            "SET", "Y"
+        )
+        assert model.SeqCategory.derive_id("SET", "X") != model.SeqCategory.derive_id(
+            "OTHER", "X"
+        )
+
+    def test_derive_id_keeps_the_case_of_the_code(self) -> None:
+        assert model.SeqCategory.derive_id(
+            "SET", "Enteritidis"
+        ) != model.SeqCategory.derive_id("SET", "ENTERITIDIS")
+
+    def test_derive_id_is_pinned(self) -> None:
+        # Reference data and stored categories depend on these ids: they must not change.
+        assert model.SeqCategory.derive_id("SALM.SEROTYPE", "Enteritidis") == UUID(
+            "d30b4c8f-ac47-5951-b1b4-a42c9df5dd88"
+        )
+
+    def test_id_is_derived_from_set_code(self) -> None:
+        category = model.SeqCategoryForUpload(
+            code="X", name="x", seq_category_set_code="SET"
+        )
+
+        assert category.id == model.SeqCategory.derive_id("SET", "X")
+
+    def test_id_waits_for_set_id_resolution(self) -> None:
+        category = model.SeqCategoryForUpload(
+            code="X", name="x", seq_category_set_id=uuid4()
+        )
+
+        assert category.id == NULL_ID
+        with pytest.raises(ValueError, match="must be resolved"):
+            category.to_seq_category()
+
+    def test_set_reference_is_required(self) -> None:
+        with pytest.raises(ValidationError, match="seq_category_set_code"):
+            model.SeqCategoryForUpload(code="X", name="x")
+
+    def test_given_id_must_be_the_derived_one(self) -> None:
+        with pytest.raises(ValidationError, match="must equal"):
+            model.SeqCategoryForUpload(
+                id=uuid4(), code="X", name="x", seq_category_set_code="SET"
+            )
+
+    def test_to_seq_category_drops_the_set_code(self) -> None:
+        set_id = uuid4()
+        category = model.SeqCategoryForUpload(
+            code="X", name="x", seq_category_set_id=set_id, seq_category_set_code="SET"
+        )
+
+        result = category.to_seq_category()
+
+        assert type(result) is model.SeqCategory
+        assert result.id == model.SeqCategory.derive_id("SET", "X")
+        assert (result.code, result.name, result.seq_category_set_id) == (
+            "X",
+            "x",
+            set_id,
+        )
+
+
+@pytest.mark.scenario_ids("TC-SEC-31-01")
+class TestSampleBatchForUploadSeqCategoryHandling:
+    """Covers SampleBatchForUpload.seq_categories: unique codes, trimming and merging."""
+
+    @staticmethod
+    def _make_category(code: str) -> model.SeqCategoryForUpload:
+        return model.SeqCategoryForUpload(
+            code=code, name=code.lower(), seq_category_set_code="SET"
+        )
+
+    @staticmethod
+    def _make_sample(
+        category_code: str | None = None, category_id: UUID = NULL_ID
+    ) -> model.SampleForUpload:
+        classification = model.SeqClassificationForUpload(  # type: ignore[call-arg]
+            protocol_code="CLASSIFIER",
+            primary_category_id=category_id,
+            primary_category_code=category_code,
+            format=model.enum.SeqClassificationFormat.PRIMARY_CATEGORY_ONLY,
+            content_hash=NULL_ID,
+            content="",
+        )
+        return model.SampleForUpload(
+            id=uuid4(),
+            sample=model.Sample(created_in_data_collection_id=uuid4()),
+            seq_classifications=[classification],
+        )
+
+    def test_duplicate_code_rejected(self) -> None:
+        category = self._make_category("X")
+
+        with pytest.raises(ValidationError, match="unique codes"):
+            model.SampleBatchForUpload(samples=[], seq_categories=[category, category])
+
+    def test_trim_keeps_categories_referenced_by_code_or_id(self) -> None:
+        by_code = self._make_category("A")
+        by_id = self._make_category("B")
+        unreferenced = self._make_category("C")
+        batch = model.SampleBatchForUpload(
+            samples=[
+                self._make_sample(category_code="A"),
+                self._make_sample(category_id=by_id.id),
+            ],
+            seq_categories=[by_code, by_id, unreferenced],
+        )
+
+        assert batch.get_unreferenced_seq_categories() == [unreferenced]
+        batch.trim_seq_categories()
+
+        assert batch.seq_categories == [by_code, by_id]
+
+    def test_trim_to_empty_yields_none(self) -> None:
+        batch = model.SampleBatchForUpload(
+            samples=[], seq_categories=[self._make_category("A")]
+        )
+
+        batch.trim_seq_categories()
+
+        assert batch.seq_categories is None
+
+    def test_subset_trims_categories_of_dropped_samples(self) -> None:
+        sample_a = self._make_sample(category_code="A")
+        sample_b = self._make_sample(category_code="B")
+        category_a, category_b = self._make_category("A"), self._make_category("B")
+        batch = model.SampleBatchForUpload(
+            samples=[sample_a, sample_b], seq_categories=[category_a, category_b]
+        )
+
+        result = batch.subset(lambda x: x is sample_a)
+
+        assert result.seq_categories == [category_a]
+
+    def test_merge_unions_categories_by_code_first_occurrence_wins(self) -> None:
+        category_a = self._make_category("A")
+        category_a_other_name = category_a.model_copy(update={"name": "other"})
+        category_b = self._make_category("B")
+        batch1 = model.SampleBatchForUpload(
+            samples=[self._make_sample(category_code="A")],
+            seq_categories=[category_a],
+        )
+        batch2 = model.SampleBatchForUpload(
+            samples=[
+                self._make_sample(category_code="A"),
+                self._make_sample(category_code="B"),
+            ],
+            seq_categories=[category_a_other_name, category_b],
+        )
+
+        result = model.SampleBatchForUpload.merge([batch1, batch2])
+
+        assert result.seq_categories == [category_a, category_b]
