@@ -19,88 +19,7 @@ from dynaconf import Dynaconf, Validator  # type: ignore[import-untyped]
 from gen_epix.commondb.config import cfg_types
 from gen_epix.commondb.config.settings_manager import SettingsManager
 from gen_epix.fastapp import App, exc
-
-# Third-party loggers that keep their configured level during global log-level updates.
-_THIRD_PARTY_LOGGER_NAMES = {
-    "sqlalchemy.engine",
-    "sqlalchemy.pool",
-    "httpx",
-    "asyncio",
-}
-# Local logger suffixes that keep their configured level during global log-level updates.
-_OWN_LOGGER_SUFFIXES = {
-    "setup",
-    "service",
-    "app",
-    "api",
-    "external",
-}
-_LOG_LEVEL_DIAGNOSTIC_CODE = "8d4f29a1"
-
-# Repeated response-header values shared across the api.http_header.* blocks below.
-_HTTP_HEADER_NO_CACHE = "no-cache, no-store"
-_HTTP_HEADER_HSTS = "max-age=63072000; includeSubDomains"
-_HTTP_HEADER_XSS_PROTECTION = "1; mode=block"
-
-# Module paths for commondb's own services/repositories, shared across the
-# service.* / repository.* entries below.
-_SERVICES_MODULE = "gen_epix.commondb.services"
-_REPOSITORIES_MODULE = "gen_epix.commondb.repositories"
-
-
-def convert_to_bool(value: Any) -> tuple[bool, bool]:
-    """Convert a value to boolean when possible.
-
-    Config values often arrive as strings (e.g. "0" from envsubst-rendered
-    TOML), so bool-like strings are accepted alongside real booleans.
-
-    Returns a tuple of ``(success, converted_value)``.
-    Accepts boolean values and strings "true", "1", "false", "0" (case
-    insensitive). If conversion is not possible, returns (False, False).
-    """
-    if isinstance(value, bool):
-        return True, value
-    if isinstance(value, str):
-        if value.lower() in {"true", "1"}:
-            return True, True
-        elif value.lower() in {"false", "0"}:
-            return True, False
-    return False, False
-
-
-_NULL_LOGGER = logging.getLogger("null")
-_NULL_LOGGER.addHandler(logging.NullHandler())
-_NULL_LOGGER.setLevel(logging.CRITICAL + 1)  # above all standard levels
-_NULL_LOGGER.propagate = False
-
-_STANDARD_LOG_LEVELS: tuple[str, ...] = (
-    "DEBUG",
-    "INFO",
-    "WARNING",
-    "ERROR",
-    "CRITICAL",
-)
-
-# Every repository entry's connection_string under the SA_SQL default has this
-# same value, built by interpolating repository.defaults.props at read time;
-# defined once here and referenced by every repo entry in DEFAULT_SETTINGS
-# below, rather than repeated per repo.
-_SA_SQL_CONNECTION_STRING = (
-    "@format mssql+pyodbc:///?odbc_connect="
-    "DRIVER={this.repository.defaults.props.driver};"
-    "SERVER={this.repository.defaults.props.server};"
-    "DATABASE={this.repository.defaults.props.database};"
-    "UID={this.repository.defaults.props.uid};"
-    "PWD={this.repository.defaults.props.pwd}{this.repository.defaults.props.other}"
-)
-
-# Matches a blank PWD segment in a resolved SA_SQL connection string.
-_BLANK_PWD_IN_CONNECTION_STRING = re.compile(r"PWD=(;|$)")
-
-
-def _is_descendant_logger(logger_name: str, parent_logger_name: str) -> bool:
-    """Return True when logger_name is a child logger of parent_logger_name."""
-    return logger_name.startswith(f"{parent_logger_name}.")
+from gen_epix.util import convert_to_bool
 
 
 class BaseAppCfg(abc.ABC):
@@ -108,6 +27,63 @@ class BaseAppCfg(abc.ABC):
 
     This is a base class intended to be subclassed for specific applications.
     """
+
+    # Third-party loggers that keep their configured level during global updates.
+    _THIRD_PARTY_LOGGER_NAMES: ClassVar[set[str]] = {
+        "sqlalchemy.engine",
+        "sqlalchemy.pool",
+        "httpx",
+        "asyncio",
+    }
+    # Local logger suffixes that keep their configured level during global updates.
+    _OWN_LOGGER_SUFFIXES: ClassVar[set[str]] = {
+        "setup",
+        "service",
+        "app",
+        "api",
+        "external",
+    }
+    _LOG_LEVEL_DIAGNOSTIC_CODE: ClassVar[str] = "8d4f29a1"
+
+    # Repeated response-header values shared across the API header defaults.
+    _HTTP_HEADER_NO_CACHE: ClassVar[str] = "no-cache, no-store"
+    _HTTP_HEADER_HSTS: ClassVar[str] = "max-age=63072000; includeSubDomains"
+    _HTTP_HEADER_XSS_PROTECTION: ClassVar[str] = "1; mode=block"
+
+    # Module paths for commondb's own services and repositories.
+    _SERVICES_MODULE: ClassVar[str] = "gen_epix.commondb.services"
+    _REPOSITORIES_MODULE: ClassVar[str] = "gen_epix.commondb.repositories"
+
+    _NULL_LOGGER: ClassVar[logging.Logger] = logging.getLogger("null")
+    _NULL_LOGGER.addHandler(logging.NullHandler())
+    _NULL_LOGGER.setLevel(logging.CRITICAL + 1)
+    _NULL_LOGGER.propagate = False
+
+    _STANDARD_LOG_LEVELS: ClassVar[tuple[str, ...]] = (
+        "DEBUG",
+        "INFO",
+        "WARNING",
+        "ERROR",
+        "CRITICAL",
+    )
+
+    # Shared SA_SQL connection string template and blank-password check.
+    _SA_SQL_CONNECTION_STRING: ClassVar[str] = (
+        "@format mssql+pyodbc:///?odbc_connect="
+        "DRIVER={this.repository.defaults.props.driver};"
+        "SERVER={this.repository.defaults.props.server};"
+        "DATABASE={this.repository.defaults.props.database};"
+        "UID={this.repository.defaults.props.uid};"
+        "PWD={this.repository.defaults.props.pwd}{this.repository.defaults.props.other}"
+    )
+    _BLANK_PWD_IN_CONNECTION_STRING: ClassVar[re.Pattern[str]] = re.compile(
+        r"PWD=(;|$)"
+    )
+
+    @staticmethod
+    def _is_descendant_logger(logger_name: str, parent_logger_name: str) -> bool:
+        """Return True when logger_name is a child logger of parent_logger_name."""
+        return logger_name.startswith(f"{parent_logger_name}.")
 
     def __init__(self) -> None:
         """Declare instance attributes; subclasses must assign them in their own __init__."""
@@ -121,6 +97,7 @@ class BaseAppCfg(abc.ABC):
         self._api_logger: logging.Logger
         self._app_logger: logging.Logger
         self._service_logger: logging.Logger
+        self._repository_logger: logging.Logger
 
     @property
     def name(self) -> str:
@@ -181,6 +158,11 @@ class BaseAppCfg(abc.ABC):
         """Logger for service layer messages."""
         return self._service_logger
 
+    @property
+    def repository_logger(self) -> logging.Logger:
+        """Logger for repository layer messages."""
+        return self._repository_logger
+
     @abc.abstractmethod
     def copy_repository_files(
         self,
@@ -228,36 +210,36 @@ class AppCfg(BaseAppCfg):
             "gzip_response_minimum_size": 1024,
             "http_header": {
                 "general": {
-                    "Cache-Control": _HTTP_HEADER_NO_CACHE,
+                    "Cache-Control": BaseAppCfg._HTTP_HEADER_NO_CACHE,
                     "Content-Security-Policy": "default-src 'none'; frame-ancestors 'none'; sandbox",
                     "Content-Security-Policy-Report-Only": "default-src 'none'; frame-ancestors 'none'; sandbox",
                     "Cross-Origin-Opener-Policy": "same-origin",
                     "Expires": "0",
                     "Pragma": "no-cache",
                     "Referrer-Policy": "strict-origin-when-cross-origin",
-                    "Strict-Transport-Security": _HTTP_HEADER_HSTS,
+                    "Strict-Transport-Security": BaseAppCfg._HTTP_HEADER_HSTS,
                     "X-Content-Type-Options": "nosniff",
                     "X-Frame-Options": "DENY",
-                    "X-XSS-Protection": _HTTP_HEADER_XSS_PROTECTION,
+                    "X-XSS-Protection": BaseAppCfg._HTTP_HEADER_XSS_PROTECTION,
                 },
                 "openapi": {
-                    "Cache-Control": _HTTP_HEADER_NO_CACHE,
+                    "Cache-Control": BaseAppCfg._HTTP_HEADER_NO_CACHE,
                     "Expires": "0",
                     "Pragma": "no-cache",
                     "Referrer-Policy": "strict-origin-when-cross-origin",
-                    "Strict-Transport-Security": _HTTP_HEADER_HSTS,
+                    "Strict-Transport-Security": BaseAppCfg._HTTP_HEADER_HSTS,
                     "X-Content-Type-Options": "nosniff",
                     "X-Frame-Options": "DENY",
-                    "X-XSS-Protection": _HTTP_HEADER_XSS_PROTECTION,
+                    "X-XSS-Protection": BaseAppCfg._HTTP_HEADER_XSS_PROTECTION,
                 },
                 "auth": {
-                    "Cache-Control": _HTTP_HEADER_NO_CACHE,
+                    "Cache-Control": BaseAppCfg._HTTP_HEADER_NO_CACHE,
                     "Expires": "0",
                     "Pragma": "no-cache",
-                    "Strict-Transport-Security": _HTTP_HEADER_HSTS,
+                    "Strict-Transport-Security": BaseAppCfg._HTTP_HEADER_HSTS,
                     "X-Content-Type-Options": "nosniff",
                     "X-Frame-Options": "DENY",
-                    "X-XSS-Protection": _HTTP_HEADER_XSS_PROTECTION,
+                    "X-XSS-Protection": BaseAppCfg._HTTP_HEADER_XSS_PROTECTION,
                 },
             },
             "route": {"v1": "/v1"},
@@ -276,11 +258,11 @@ class AppCfg(BaseAppCfg):
                 "props": {"timestamp_factory": "DATETIME_NOW", "id_factory": "UUID4"},
             },
             "abac": {
-                "module": _SERVICES_MODULE,
+                "module": BaseAppCfg._SERVICES_MODULE,
                 "class_name": "AbacService",
             },
             "auth": {
-                "module": _SERVICES_MODULE,
+                "module": BaseAppCfg._SERVICES_MODULE,
                 "class_name": "AuthService",
                 "props": {
                     "auto_create_new_users": False,
@@ -301,7 +283,7 @@ class AppCfg(BaseAppCfg):
                 },
             },
             "organization": {
-                "module": _SERVICES_MODULE,
+                "module": BaseAppCfg._SERVICES_MODULE,
                 "class_name": "OrganizationService",
                 "props": {
                     # Invitation lifetimes in seconds: keyed (key set) and
@@ -311,11 +293,11 @@ class AppCfg(BaseAppCfg):
                 },
             },
             "rbac": {
-                "module": _SERVICES_MODULE,
+                "module": BaseAppCfg._SERVICES_MODULE,
                 "class_name": "RbacService",
             },
             "system": {
-                "module": _SERVICES_MODULE,
+                "module": BaseAppCfg._SERVICES_MODULE,
                 "class_name": "SystemService",
             },
         },
@@ -347,7 +329,7 @@ class AppCfg(BaseAppCfg):
                     "uid": "",
                     "pwd": "",
                     "other": ";TrustServerCertificate=yes",
-                    "connection_string": _SA_SQL_CONNECTION_STRING,
+                    "connection_string": BaseAppCfg._SA_SQL_CONNECTION_STRING,
                 },
             },
             # Deliberately no per-repo "props" here: _init_validate_settings's
@@ -359,15 +341,15 @@ class AppCfg(BaseAppCfg):
             # for the DICT/SA_SQLITE backends) replaces it entirely, rather
             # than the stale connection_string coexisting alongside `file`.
             "abac": {
-                "module": _REPOSITORIES_MODULE,
+                "module": BaseAppCfg._REPOSITORIES_MODULE,
                 "class_name": "AbacSARepository",
             },
             "organization": {
-                "module": _REPOSITORIES_MODULE,
+                "module": BaseAppCfg._REPOSITORIES_MODULE,
                 "class_name": "OrganizationSARepository",
             },
             "system": {
-                "module": _REPOSITORIES_MODULE,
+                "module": BaseAppCfg._REPOSITORIES_MODULE,
                 "class_name": "SystemSARepository",
             },
         },
@@ -447,9 +429,7 @@ class AppCfg(BaseAppCfg):
         Returns:
             Deep copy of `type(self).DEFAULT_SETTINGS`, with `feature_flags` added.
         """
-        from gen_epix.commondb.domain.enum import (  # noqa: PLC0415
-            FEATURE_FLAG_TOML_KEYS,
-        )
+        from gen_epix.commondb.domain.enum import FEATURE_FLAG_TOML_KEYS
 
         settings = copy.deepcopy(self.DEFAULT_SETTINGS)
         settings["feature_flags"] = {
@@ -463,9 +443,7 @@ class AppCfg(BaseAppCfg):
         Bool-like strings ("0", "1", "true", "false") are accepted, since
         envsubst-rendered TOML yields strings; AppComposer converts them.
         """
-        from gen_epix.commondb.domain.enum import (  # noqa: PLC0415
-            FEATURE_FLAG_TOML_KEYS,
-        )
+        from gen_epix.commondb.domain.enum import FEATURE_FLAG_TOML_KEYS
 
         return [
             Validator(
@@ -509,14 +487,11 @@ class AppCfg(BaseAppCfg):
         environment variable is rejected with a specific message at load
         time rather than surfacing later as an unrelated AttributeError.
         """
-        from gen_epix.commondb.domain.enum import (  # noqa: PLC0415
-            IdFactory,
-            TimestampFactory,
-        )
+        from gen_epix.commondb.domain.enum import IdFactory, TimestampFactory
 
         validators = [
             Validator("app.port", is_type_of=int),
-            Validator("log.level", is_in=list(_STANDARD_LOG_LEVELS)),
+            Validator("log.level", is_in=list(self._STANDARD_LOG_LEVELS)),
             Validator(
                 "service.defaults.props.timestamp_factory",
                 is_in=self._factory_names(TimestampFactory),
@@ -546,7 +521,7 @@ class AppCfg(BaseAppCfg):
                 & Validator(
                     "repository.defaults.props.connection_string",
                     condition=lambda v: (
-                        _BLANK_PWD_IN_CONNECTION_STRING.search(v) is not None
+                        self._BLANK_PWD_IN_CONNECTION_STRING.search(v) is not None
                     ),
                 ),
                 messages={
@@ -661,10 +636,11 @@ class AppCfg(BaseAppCfg):
     ) -> None:
         """Configure loggers from logging configuration file."""
         if not self._log_any:
-            self._setup_logger = _NULL_LOGGER
-            self._api_logger = _NULL_LOGGER
-            self._app_logger = _NULL_LOGGER
-            self._service_logger = _NULL_LOGGER
+            self._setup_logger = self._NULL_LOGGER
+            self._api_logger = self._NULL_LOGGER
+            self._app_logger = self._NULL_LOGGER
+            self._service_logger = self._NULL_LOGGER
+            self._repository_logger = self._NULL_LOGGER
             return
         logging_config_file = os.environ[
             f"{self._envvar_prefix}{self._log_config_file_envvar}"
@@ -686,6 +662,18 @@ class AppCfg(BaseAppCfg):
         self._service_logger = logging.getLogger(
             AppCfg._prefix_logger(self._logger_prefix, "service")
         )
+        # Check if a repository logger exists. If it does, use that. Otherwise, use the service logger.
+        # Check if a logger with name "X" exists
+        repository_logger_name = AppCfg._prefix_logger(
+            self._logger_prefix, "repository"
+        )
+        if repository_logger_name not in logging.root.manager.loggerDict:
+            self._repository_logger = self._service_logger
+        else:
+            self._repository_logger = logging.getLogger(repository_logger_name)
+        if not self._repository_logger.handlers:
+            self._repository_logger = self._service_logger
+
         self._logging_config_yaml = logging_config_yaml
 
     def _init_load_settings(self) -> None:
@@ -774,10 +762,7 @@ class AppCfg(BaseAppCfg):
 
     def _init_validate_settings(self) -> None:
         """Validate settings and apply defaults to all services and repositories."""
-        from gen_epix.commondb.domain.enum import (  # noqa: PLC0415
-            IdFactory,
-            TimestampFactory,
-        )
+        from gen_epix.commondb.domain.enum import IdFactory, TimestampFactory
 
         # Map timestamp and id factory strings to factory objects
         defaults_cfg = self._cfg["service"]["defaults"]["props"]
@@ -901,9 +886,7 @@ class AppCfg(BaseAppCfg):
                 dict[str, Any], AppCfg._stringify_non_serializable(copy.deepcopy(raw))
             )
         if redact:
-            from gen_epix.commondb.config.json_logging import (  # noqa: PLC0415
-                redact_nested,
-            )
+            from gen_epix.commondb.config.json_logging import redact_nested
 
             result = redact_nested(result, self._EXPORT_SENSITIVE_KEYS)
         return result
@@ -935,7 +918,7 @@ class AppCfg(BaseAppCfg):
         Returns:
             The TOML text.
         """
-        import tomli_w  # noqa: PLC0415  # local import: keeps tomli_w off AppCfg's hot import path
+        import tomli_w  # local import: keeps tomli_w off AppCfg's hot import path
 
         text = tomli_w.dumps(self.to_dict(resolved=resolved, redact=redact))
         if path is not None:
@@ -1097,7 +1080,7 @@ class AppCfg(BaseAppCfg):
             return
         self.setup_logger.info(
             App.create_static_log_message(
-                _LOG_LEVEL_DIAGNOSTIC_CODE,
+                self._LOG_LEVEL_DIAGNOSTIC_CODE,
                 "APPLIED_LOG_LEVEL",
                 resolved_level=resolved_level,
                 source=source,
@@ -1109,10 +1092,10 @@ class AppCfg(BaseAppCfg):
 
     def _set_configured_logger_levels(self, resolved_level: str | int) -> None:
         """Apply the resolved level to configured and owned logger names."""
-        logger_names = set(_THIRD_PARTY_LOGGER_NAMES)
+        logger_names = set(self._THIRD_PARTY_LOGGER_NAMES)
         logger_names.update(
             AppCfg._prefix_logger(self._logger_prefix, name)
-            for name in _OWN_LOGGER_SUFFIXES
+            for name in self._OWN_LOGGER_SUFFIXES
         )
         for logger_name, logger_cfg in self._logging_config_yaml["loggers"].items():
             assert isinstance(logger_cfg, dict)
@@ -1135,8 +1118,10 @@ class AppCfg(BaseAppCfg):
         # Keep runtime child loggers of pinned third-party namespaces pinned as well.
         runtime_logger_names = sorted(logging.root.manager.loggerDict.keys())
         for runtime_logger_name in runtime_logger_names:
-            for pinned_logger_name in _THIRD_PARTY_LOGGER_NAMES:
-                if not _is_descendant_logger(runtime_logger_name, pinned_logger_name):
+            for pinned_logger_name in self._THIRD_PARTY_LOGGER_NAMES:
+                if not self._is_descendant_logger(
+                    runtime_logger_name, pinned_logger_name
+                ):
                     continue
                 pinned_level = (
                     self._logging_config_yaml["loggers"]

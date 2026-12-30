@@ -7,7 +7,7 @@ cohorts and specimens.
 
 from abc import abstractmethod
 
-from gen_epix.commondb.services.trace import TracebackHandler
+from gen_epix.commondb.services.traceback import TracebackHandler
 from gen_epix.fastapp import BaseService
 from gen_epix.omopdb.domain import command, model
 from gen_epix.omopdb.domain.enum import ServiceType

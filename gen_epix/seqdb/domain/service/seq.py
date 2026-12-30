@@ -7,7 +7,7 @@ from typing import Any
 from uuid import UUID
 
 from gen_epix.commondb.app_impl_details import AppImplDetails
-from gen_epix.commondb.services.trace import TracebackHandler
+from gen_epix.commondb.services.traceback import TracebackHandler
 from gen_epix.fastapp import BaseService
 from gen_epix.seqdb.domain import command, model
 from gen_epix.seqdb.domain.enum import ServiceType

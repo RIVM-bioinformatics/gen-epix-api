@@ -103,7 +103,7 @@ from gen_epix.casedb.services.case.update_case_created_in_data_collection import
     case_service_update_case_created_in_data_collection,
 )
 from gen_epix.casedb.services.case.upload import case_service_upload_cases
-from gen_epix.commondb.services.trace import TracebackHandler
+from gen_epix.commondb.services.traceback import TracebackHandler
 from gen_epix.fastapp import BaseUnitOfWork, CrudCommand, CrudOperation
 from gen_epix.fastapp.domain import Link
 from gen_epix.filter import Filter, LogicalOperator, UuidSetFilter

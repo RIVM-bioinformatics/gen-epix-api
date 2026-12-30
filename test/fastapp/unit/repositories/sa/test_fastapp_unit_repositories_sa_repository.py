@@ -17,8 +17,8 @@ from sqlalchemy.dialects.mssql.pyodbc import MSDialect_pyodbc
 from sqlalchemy.orm import Session, declarative_base
 from sqlalchemy_utils.types.uuid import UUIDType
 
-import gen_epix.fastapp.exc as exc
 import gen_epix.fastapp.repositories.sa.repository as repository_module
+from gen_epix.fastapp import exc
 from gen_epix.fastapp.domain.entity import Entity
 from gen_epix.fastapp.enum import CrudOperation, IsolationLevel
 from gen_epix.fastapp.model import Model
@@ -467,7 +467,8 @@ def test_get_in_clause_uses_temp_table_on_sql_server_above_threshold(
     clause = repo.get_in_clause(session, SARepoModel.value, [1, 2, 3, 4, 5, 1])
 
     connection_info = session.connection.return_value.info
-    (table_name,) = connection_info[repository_module.IN_TEMP_TABLES_KEY]
+    key = repository_module.SARepository.DEFAULT_IN_CLAUSE_TEMP_TABLES_KEY
+    (table_name,) = connection_info[key]
     assert re.fullmatch(r"#in_[0-9a-f]{32}", table_name)
     # One INSERT ... SELECT FROM OPENJSON with all values as one JSON parameter
     (insert,) = [x.args[0] for x in session.execute.call_args_list]
@@ -508,12 +509,12 @@ def test_create_in_temp_table_uses_database_collation_for_strings(
     session = _mock_sql_server_session()
     column_type = sa.String(50)
 
-    table = repo._create_in_temp_table(session, column_type, ["a"])
+    table = repo._create_in_clause_temp_table(session, column_type, ["a"])
 
     assert cast(sa.String, table.c.v.type).collation == "DATABASE_DEFAULT"
     assert column_type.collation is None
     assert table.metadata is not SARepoModel.metadata
-    own_collation = repo._create_in_temp_table(
+    own_collation = repo._create_in_clause_temp_table(
         session, sa.String(50, collation="Latin1_General_BIN2"), ["a"]
     )
     assert cast(sa.String, own_collation.c.v.type).collation == "Latin1_General_BIN2"
@@ -532,8 +533,8 @@ def test_create_in_temp_table_serializes_values_with_bind_processor(
     session = _mock_sql_server_session()
     value = uuid.UUID(int=1)
 
-    repo._create_in_temp_table(session, UUIDType(), [value])
-    repo._create_in_temp_table(session, sa.Enum(Status), [Status.ACTIVE])
+    repo._create_in_clause_temp_table(session, UUIDType(), [value])
+    repo._create_in_clause_temp_table(session, sa.Enum(Status), [Status.ACTIVE])
 
     params = [
         x.args[0].compile(dialect=MSSQLDialect()).params["in_values_json"]
@@ -595,7 +596,7 @@ def test_get_in_clause_leaves_out_values_an_integer_column_cannot_equal(
 ) -> None:
     session = _use_sql_server_dialect(repo, monkeypatch)
     repo._max_parameters_in_clause = 1  # pylint: disable=protected-access
-    values = [1, 2.0, Decimal("3"), 4.5, Decimal("5.5"), math.inf, math.nan]
+    values = [1, 2.0, Decimal(3), 4.5, Decimal("5.5"), math.inf, math.nan]
 
     clause = repo.get_in_clause(session, SARepoModel.value, values)
     only_fractional = repo.get_in_clause(session, SARepoModel.value, [1.5, 2.5])
@@ -611,7 +612,7 @@ def test_create_in_temp_table_does_not_truncate_strings(repo: SARepository) -> N
     session = _mock_sql_server_session()
     column_type = sa.Unicode(5)
 
-    table = repo._create_in_temp_table(session, column_type, ["abcdefgh"])
+    table = repo._create_in_clause_temp_table(session, column_type, ["abcdefgh"])
 
     assert cast(sa.Unicode, table.c.v.type).length is None
     assert column_type.length == 5
@@ -624,7 +625,7 @@ def test_connection_checkin_drops_in_temp_tables(
     repo: SARepository, engine: sa.Engine, end_transaction: Callable[[Session], None]
 ) -> None:
     # pysqlite runs DDL outside the transaction: a rollback leaves the table
-    key = repository_module.IN_TEMP_TABLES_KEY
+    key = repository_module.SARepository.DEFAULT_IN_CLAUSE_TEMP_TABLES_KEY
     with repo.get_session() as session:
         session.execute(sa.text("CREATE TEMPORARY TABLE in_a (v INTEGER)"))
         session.connection().info[key] = ["in_a", "in_gone"]
@@ -637,16 +638,19 @@ def test_connection_checkin_drops_in_temp_tables(
         )
 
 
-def test_connection_checkin_keeps_connection_when_drop_fails() -> None:
+def test_connection_checkin_keeps_connection_when_drop_fails(
+    repo: SARepository,
+) -> None:
     dbapi_connection = Mock()
     dbapi_connection.cursor.return_value.execute.side_effect = RuntimeError("gone")
-    connection_record = Mock(info={repository_module.IN_TEMP_TABLES_KEY: ["#in_a"]})
+    key = repository_module.SARepository.DEFAULT_IN_CLAUSE_TEMP_TABLES_KEY
+    connection_record = Mock(info={key: ["#in_a"]})
 
-    repository_module._drop_in_temp_tables(dbapi_connection, connection_record)
+    repo._drop_in_clause_temp_tables(dbapi_connection, connection_record)
 
     assert not connection_record.info
     connection_record.invalidate.assert_not_called()
-    repository_module._drop_in_temp_tables(None, connection_record)
+    repo._drop_in_clause_temp_tables(None, connection_record)
 
 
 def test_read_some_reports_missing_ids(repo: SARepository) -> None:

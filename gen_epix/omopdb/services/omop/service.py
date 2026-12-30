@@ -2,7 +2,7 @@
 
 from typing import Any
 
-from gen_epix.commondb.services.trace import TracebackHandler
+from gen_epix.commondb.services.traceback import TracebackHandler
 from gen_epix.fastapp import BaseUnitOfWork, CrudCommand
 from gen_epix.fastapp.domain import Link
 from gen_epix.omopdb.domain import command, model

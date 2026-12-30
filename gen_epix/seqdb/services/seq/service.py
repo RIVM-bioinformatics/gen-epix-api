@@ -5,7 +5,7 @@ from collections.abc import Iterable
 from typing import Any
 from uuid import UUID
 
-from gen_epix.commondb.services.trace import TracebackHandler
+from gen_epix.commondb.services.traceback import TracebackHandler
 from gen_epix.fastapp import BaseUnitOfWork, CrudCommand
 from gen_epix.fastapp.domain import Link
 from gen_epix.seqdb.domain import command, model

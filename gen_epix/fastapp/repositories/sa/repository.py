@@ -1,7 +1,6 @@
 """SQLAlchemy repository implementation."""
 
 import json
-import logging
 import math
 import re
 import uuid
@@ -53,33 +52,8 @@ from gen_epix.filter import (
     UuidSetFilter,
 )
 
-logger = logging.getLogger(__name__)
-
 # Key in the info of a pooled connection of the names of the temporary tables that
 # get_in_clause created on it.
-IN_TEMP_TABLES_KEY = "in_temp_tables"
-
-
-def _drop_in_temp_tables(dbapi_connection: Any, connection_record: Any) -> None:
-    """Drop the temporary tables of get_in_clause when a connection returns to the pool.
-
-    A temporary table lives as long as its connection, and a pooled connection is
-    not reset when it is returned. A rollback does not always remove the tables
-    either: on SQLite a table created before the transaction's first data change
-    survives it, hence ``IF EXISTS``. A table that cannot be dropped is left to its
-    connection: its name is unique.
-    """
-    table_names = connection_record.info.pop(IN_TEMP_TABLES_KEY, None)
-    if not table_names or dbapi_connection is None:
-        return
-    try:
-        cursor = dbapi_connection.cursor()
-        for table_name in table_names:
-            cursor.execute(f"DROP TABLE IF EXISTS {table_name}")
-        cursor.close()
-        dbapi_connection.commit()
-    except Exception:  # pylint: disable=broad-exception-caught
-        logger.warning("Could not drop temporary tables %s", table_names, exc_info=True)
 
 
 class SARepository(BaseRepository):
@@ -92,6 +66,8 @@ class SARepository(BaseRepository):
     # statement's other parameters.
     DEFAULT_MAX_PARAMETERS_IN_CLAUSE = 2000
     DEFAULT_ISOLATION_LEVEL = IsolationLevel.SERIALIZABLE
+
+    DEFAULT_IN_CLAUSE_TEMP_TABLES_KEY = "IN_CLAUSE_TEMP_TABLES"
 
     @classmethod
     def _process_repository_params(
@@ -207,12 +183,7 @@ class SARepository(BaseRepository):
                                 constraint_name
                             )
                             # NOTE: Only tested with MS SQL Server
-                            if dialect_name == "mssql":
-                                sql = (
-                                    f"ALTER TABLE {qualified_table_name} "
-                                    f"DROP CONSTRAINT {quoted_constraint_name}"
-                                )
-                            elif dialect_name in (
+                            if dialect_name == "mssql" or dialect_name in (
                                 "postgresql",
                                 "postgres",
                                 "redshift",
@@ -393,8 +364,7 @@ class SARepository(BaseRepository):
             "sa_mapper_factory", None
         )
         # Add properties
-        self._id: str = kwargs.get("id", str(uuid.uuid4()))
-        self._name: str = kwargs.get("name", self._id)
+        BaseRepository.__init__(self, **kwargs)
         self._engine = engine
         self._max_insert_batch_size: int = int(
             kwargs.get("max_insert_batch_size", self.DEFAULT_MAX_INSERT_BATCH_SIZE)
@@ -403,6 +373,9 @@ class SARepository(BaseRepository):
             kwargs.get(
                 "max_parameter_batch_size", self.DEFAULT_MAX_PARAMETERS_IN_CLAUSE
             )
+        )
+        self._in_clause_temp_table_keys: str = kwargs.get(
+            "in_clause_temp_table_key", self.DEFAULT_IN_CLAUSE_TEMP_TABLES_KEY
         )
 
         # These dialects report their supported levels without opening a connection.
@@ -434,8 +407,8 @@ class SARepository(BaseRepository):
             )
         # The pool's own listeners: event.contains looks up the pool by id(), which
         # a new pool can share with a disposed one
-        if _drop_in_temp_tables not in engine.pool.dispatch.checkin:
-            event.listen(engine.pool, "checkin", _drop_in_temp_tables)
+        if self._drop_in_clause_temp_tables not in engine.pool.dispatch.checkin:
+            event.listen(engine.pool, "checkin", self._drop_in_clause_temp_tables)
 
         # Initialize remaining properties
         self._mapper_by_model: dict[type[Any], BaseSAMapper] = {}
@@ -1831,7 +1804,7 @@ class SARepository(BaseRepository):
         values = self._get_comparable_values(column.type, values)
         if not values:
             return column.in_(values)
-        temp_table = self._create_in_temp_table(session, column.type, values)
+        temp_table = self._create_in_clause_temp_table(session, column.type, values)
         return column.in_(select(temp_table.c.v))
 
     @staticmethod
@@ -1865,9 +1838,8 @@ class SARepository(BaseRepository):
             comparable_values.append(value)
         return comparable_values
 
-    @staticmethod
-    def _create_in_temp_table(
-        session: Session, type_: sa.types.TypeEngine, values: list[Any]
+    def _create_in_clause_temp_table(
+        self, session: Session, type_: sa.types.TypeEngine, values: list[Any]
     ) -> sa.Table:
         """Create and fill a temporary table with one column ``v`` of the given type.
 
@@ -1908,7 +1880,9 @@ class SARepository(BaseRepository):
                 prefixes=["TEMPORARY"],
             )
             temp_table.create(connection)
-            connection.info.setdefault(IN_TEMP_TABLES_KEY, []).append(table_name)
+            connection.info.setdefault(self._in_clause_temp_table_keys, []).append(
+                table_name
+            )
             session.execute(sa.insert(temp_table), [{"v": x} for x in values])
             return temp_table
         cast_type = type_
@@ -1921,7 +1895,9 @@ class SARepository(BaseRepository):
         table_name = f"#in_{uuid.uuid4().hex}"
         temp_table = sa.Table(table_name, sa.MetaData(), sa.Column("v", type_))
         temp_table.create(connection)
-        connection.info.setdefault(IN_TEMP_TABLES_KEY, []).append(table_name)
+        connection.info.setdefault(self._in_clause_temp_table_keys, []).append(
+            table_name
+        )
         bind_processor = type_.dialect_impl(dialect).bind_processor(dialect)
         if bind_processor is not None:
             values = [bind_processor(x) for x in values]
@@ -1932,7 +1908,7 @@ class SARepository(BaseRepository):
         ).table_valued("value")
         session.execute(
             sa.insert(temp_table).from_select(
-                ["v"], select(sa.cast(values_json.c.value, cast_type))
+                ["v"], sa.select(sa.cast(values_json.c.value, cast_type))
             )
         )
         return temp_table
@@ -2207,7 +2183,7 @@ class SARepository(BaseRepository):
                 raise ValueError(
                     f"Entity {entity.name} is persistable but does not have a db_model_class"
                 )
-            metadata_set.add(cast(sa.MetaData, getattr(db_model_class, "metadata")))
+            metadata_set.add(cast(sa.MetaData, db_model_class.metadata))
         return metadata_set
 
     @classmethod
@@ -2243,3 +2219,29 @@ class SARepository(BaseRepository):
         finally:
             if engine is not None:
                 engine.dispose()
+
+    def _drop_in_clause_temp_tables(
+        self, dbapi_connection: Any, connection_record: Any
+    ) -> None:
+        """Drop the temporary tables of get_in_clause when a connection returns to the pool.
+
+        A temporary table lives as long as its connection, and a pooled connection is
+        not reset when it is returned. A rollback does not always remove the tables
+        either: on SQLite a table created before the transaction's first data change
+        survives it, hence ``IF EXISTS``. A table that cannot be dropped is left to its
+        connection: its name is unique.
+        """
+        table_names = connection_record.info.pop(self._in_clause_temp_table_keys, None)
+        if not table_names or dbapi_connection is None:
+            return
+        try:
+            cursor = dbapi_connection.cursor()
+            for table_name in table_names:
+                cursor.execute(f"DROP TABLE IF EXISTS {table_name}")
+            cursor.close()
+            dbapi_connection.commit()
+        except Exception:  # pylint: disable=broad-exception-caught
+            if self.logger is not None:
+                self.logger.warning(
+                    "Could not drop temporary tables %s", table_names, exc_info=True
+                )

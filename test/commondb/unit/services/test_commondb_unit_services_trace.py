@@ -7,7 +7,7 @@ import pytest
 
 from gen_epix.commondb.domain.command.trace import AddTracesCommand
 from gen_epix.commondb.domain.literal import NULL_ID
-from gen_epix.commondb.services import trace
+from gen_epix.commondb.services import traceback
 from gen_epix.fastapp.enum import CrudOperation
 from gen_epix.omopdb.domain import model as omopdb_model
 from gen_epix.omopdb.domain.command import AddCohortTracesCommand, CohortCrudCommand
@@ -42,7 +42,7 @@ def test_read_by_ids_reads_once_and_leaves_out_missing_ids() -> None:
     ids = [uuid4() for _ in range(5)]
     service = _make_service(set(ids[:4]))
 
-    objs = trace.TracebackHandler.read_by_ids(
+    objs = traceback.TracebackHandler._read_by_ids(
         service, Mock(), None, omopdb_model.Cohort, ids + ids[:1]
     )
 
@@ -53,7 +53,7 @@ def test_read_by_ids_reads_once_and_leaves_out_missing_ids() -> None:
 def test_read_by_ids_without_ids_does_not_read() -> None:
     service = _make_service(set())
 
-    assert not trace.TracebackHandler.read_by_ids(
+    assert not traceback.TracebackHandler._read_by_ids(
         service, Mock(), None, omopdb_model.Cohort, []
     )
     assert not _read_filters(service)
@@ -69,7 +69,7 @@ def test_add_traces_reads_once() -> None:
     )
     assert isinstance(cmd, AddTracesCommand)
 
-    result = trace.TracebackHandler.add_traces(service, cmd)
+    result = traceback.TracebackHandler.add_traces(service, cmd)
 
     assert len(_read_filters(service)) == 1
     assert result.updated_ids == ids[:2]
@@ -82,7 +82,7 @@ def test_add_traces_in_uow_uses_given_uow_and_writes_only_changed_objects() -> N
     case_id = uuid4()
     uow = Mock()
 
-    result = trace.TracebackHandler.add_traces_in_uow(
+    result = traceback.TracebackHandler.add_traces_in_uow(
         service,
         uow,
         None,
@@ -142,7 +142,9 @@ def test_keep_stored_traces_adds_incoming_entries_to_stored_ones(
         user=None, operation=operation, objs=[stored_cohort, new_cohort]
     )
 
-    trace.TracebackHandler.keep_stored_traces(service, uow, cmd, ["casedb_case_trace"])
+    traceback.TracebackHandler.keep_stored_traces(
+        service, uow, cmd, ["casedb_case_trace"]
+    )
 
     assert stored_cohort.casedb_case_trace == {
         case_id1: case_type_id1,
@@ -168,7 +170,7 @@ def test_keep_stored_traces_leaves_other_operations_alone(
         obj_ids=[cohort_id] if is_delete else None,
     )
 
-    trace.TracebackHandler.keep_stored_traces(
+    traceback.TracebackHandler.keep_stored_traces(
         service, Mock(), cmd, ["casedb_case_trace"]
     )
 
