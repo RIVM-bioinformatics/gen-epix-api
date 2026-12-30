@@ -27,6 +27,9 @@ from gen_epix.fastapp.enum import CrudOperation, IsolationLevel
 from gen_epix.fastapp.model import Model
 from gen_epix.fastapp.repositories.sa.mapper import SAMapper
 from gen_epix.fastapp.repositories.sa.repository import SARepository
+from gen_epix.fastapp.repositories.sa.sa_where_clause_helper import (
+    SAWhereClauseHelper,
+)
 from gen_epix.fastapp.repositories.sa.unit_of_work import SAUnitOfWork
 from gen_epix.filter import (
     ComparisonOperator,
@@ -440,6 +443,21 @@ def _sqlite_parameter_limit(session: Session, limit: int) -> Iterator[Any]:
         dbapi_connection.setlimit(sqlite3.SQLITE_LIMIT_VARIABLE_NUMBER, previous_limit)
 
 
+def _prepare_in_clause_parameters(
+    repo: SARepository, connection: Any, statement: Any
+) -> Any:
+    return SAWhereClauseHelper._prepare_in_clause_parameters(
+        connection,
+        statement,
+        max_parameters=repo._max_parameters_in_clause,  # pylint: disable=protected-access
+        bind_key_prefix=(
+            f"{SAWhereClauseHelper._IN_CLAUSE_PARAMETER_PREFIX}{id(repo):x}_"
+        ),
+        create_temp_table=repo._create_in_clause_temp_table,  # pylint: disable=protected-access
+        raise_parameter_budget_error=repo._raise_parameter_budget_error,  # pylint: disable=protected-access
+    )
+
+
 def test_get_in_clause_deduplicates_values(repo: SARepository) -> None:
     clause = repo.get_in_clause(None, SARepoModel.id, ["a", "b", "a"])
 
@@ -481,7 +499,7 @@ def test_get_in_clause_uses_temp_table_on_sql_server_above_threshold(
 
     connection = session.connection.return_value
     statement = sa.select(SARepoModel.value).where(clause)
-    planned_statement = repo._prepare_in_clause_parameters(connection, statement)
+    planned_statement = _prepare_in_clause_parameters(repo, connection, statement)
     connection_info = connection.info
     key = repository_module.SARepository.DEFAULT_IN_CLAUSE_TEMP_TABLES_KEY
     (table_name,) = connection_info[key]
@@ -510,8 +528,8 @@ def test_get_in_clause_keeps_plain_in_on_sql_server_up_to_threshold(
 
     clause = repo.get_in_clause(session, SARepoModel.value, [1, 2])
     connection = session.connection.return_value
-    statement = repo._prepare_in_clause_parameters(
-        connection, sa.select(SARepoModel.value).where(clause)
+    statement = _prepare_in_clause_parameters(
+        repo, connection, sa.select(SARepoModel.value).where(clause)
     )
 
     assert (
@@ -585,7 +603,7 @@ def test_statement_budget_replaces_largest_in_clause_first(
         SARepoModel.value == 99,
     )
 
-    planned_statement = repo._prepare_in_clause_parameters(connection, statement)
+    planned_statement = _prepare_in_clause_parameters(repo, connection, statement)
     compiled = planned_statement.compile(
         dialect=MSSQLDialect(), compile_kwargs={"render_postcompile": True}
     )
@@ -611,7 +629,7 @@ def test_statement_budget_respects_sql_server_parameter_ceiling(
         repo.get_in_clause(session, SARepoModel.id, [f"id{i}" for i in range(2101)])
     )
 
-    planned_statement = repo._prepare_in_clause_parameters(connection, statement)
+    planned_statement = _prepare_in_clause_parameters(repo, connection, statement)
 
     compiled = planned_statement.compile(
         dialect=MSSQLDialect(), compile_kwargs={"render_postcompile": True}
@@ -714,7 +732,7 @@ def test_statement_budget_errors_for_unsupported_dialect(
     )
 
     with pytest.raises(exc.RepositoryServiceError, match="a07d7217"):
-        repo._prepare_in_clause_parameters(connection, statement)
+        _prepare_in_clause_parameters(repo, connection, statement)
 
 
 def test_set_filter_in_inverted_or_composite_uses_temp_table_on_sql_server(
@@ -735,7 +753,8 @@ def test_set_filter_in_inverted_or_composite_uses_temp_table_on_sql_server(
     clause = repo.get_where_clause_from_filter(
         mapper.row_class, mapper, filter_, session=session
     )
-    statement = repo._prepare_in_clause_parameters(
+    statement = _prepare_in_clause_parameters(
+        repo,
         session.connection.return_value,
         sa.select(mapper.row_class).where(clause),
     )
@@ -754,12 +773,12 @@ def test_get_in_clause_leaves_out_values_an_integer_column_cannot_equal(
 
     connection = session.connection.return_value
     clause = repo.get_in_clause(session, SARepoModel.value, values)
-    planned_clause = repo._prepare_in_clause_parameters(
-        connection, sa.select(SARepoModel.value).where(clause)
+    planned_clause = _prepare_in_clause_parameters(
+        repo, connection, sa.select(SARepoModel.value).where(clause)
     )
     only_fractional = repo.get_in_clause(session, SARepoModel.value, [1.5, 2.5])
-    planned_fractional = repo._prepare_in_clause_parameters(
-        connection, sa.select(SARepoModel.value).where(only_fractional)
+    planned_fractional = _prepare_in_clause_parameters(
+        repo, connection, sa.select(SARepoModel.value).where(only_fractional)
     )
 
     (insert,) = [
@@ -2114,11 +2133,12 @@ def test_get_where_clause_converts_enum_set_members(repo: SARepository) -> None:
         id = sa.Column(sa.Integer, primary_key=True)
         status = sa.Column(sa.Enum(Status))
 
-    where_clause = repo._get_set_where_clause(
+    where_clause = SAWhereClauseHelper._get_set_where_clause(
         StringSetFilter(key="status", members=frozenset({"active"})),
         EnumRow.status,
         invert=False,
         session=None,
+        get_in_clause=repo.get_in_clause,
     )
 
     assert "enum_row.status IN" in str(where_clause)

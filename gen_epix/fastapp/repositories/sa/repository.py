@@ -1,14 +1,10 @@
 """SQLAlchemy repository implementation."""
 
 import json
-import math
 import re
-import sqlite3
 import uuid
 import warnings
-from collections.abc import Callable, Hashable, Iterable, Mapping, Sequence
-from dataclasses import dataclass
-from decimal import Decimal
+from collections.abc import Callable, Hashable, Iterable, Sequence
 from pathlib import Path
 from typing import Any, NoReturn, Self, cast
 
@@ -17,9 +13,6 @@ from sqlalchemy import Connection, Engine, delete, event, inspect, select
 from sqlalchemy.engine import make_url
 from sqlalchemy.exc import ArgumentError, SAWarning
 from sqlalchemy.orm import Session, sessionmaker
-from sqlalchemy.sql import operators, visitors
-from sqlalchemy.sql.elements import BinaryExpression, BindParameter
-from sqlalchemy.sql.visitors import ExternallyTraversible
 
 from gen_epix.fastapp import exc
 from gen_epix.fastapp._thread_state import ThreadStack
@@ -32,17 +25,18 @@ from gen_epix.fastapp.repositories.sa.mapper import (
     BaseSAMapperFactory,
     SAMapper,
 )
+from gen_epix.fastapp.repositories.sa.sa_where_clause_helper import (
+    SAWhereClauseHelper,
+)
 from gen_epix.fastapp.repositories.sa.unit_of_work import SAUnitOfWork
 from gen_epix.fastapp.repository import BaseRepository
 from gen_epix.fastapp.unit_of_work import BaseUnitOfWork
 from gen_epix.filter import (
-    ComparisonOperator,
     CompositeFilter,
     ContainsStringFilter,
     DateRangeFilter,
     DatetimeRangeFilter,
     EqualsBooleanFilter,
-    EqualsFilter,
     EqualsNumberFilter,
     EqualsStringFilter,
     EqualsUuidFilter,
@@ -52,26 +46,9 @@ from gen_epix.filter import (
     NoFilter,
     NumberRangeFilter,
     NumberSetFilter,
-    RangeFilter,
     StringSetFilter,
     UuidSetFilter,
 )
-
-# Key in the info of a pooled connection of the names of the temporary tables that
-# get_in_clause created on it.
-
-
-@dataclass
-class _InClauseCandidate:
-    """Describe a parameterized IN predicate that may use a temporary table."""
-
-    bind_key: str
-    column: Any
-    values: list[Any]
-    occurrences: int = 1
-    table_name: str | None = None
-    temp_values: list[Any] | None = None
-    temp_table: Any | None = None
 
 
 class SARepository(BaseRepository):
@@ -84,8 +61,6 @@ class SARepository(BaseRepository):
     DEFAULT_ISOLATION_LEVEL = IsolationLevel.SERIALIZABLE
 
     DEFAULT_IN_CLAUSE_TEMP_TABLES_KEY = "IN_CLAUSE_TEMP_TABLES"
-    _IN_CLAUSE_PARAMETER_PREFIX = "_gen_epix_in_clause_"
-    _SQL_SERVER_MAX_PARAMETERS = 2100
 
     @classmethod
     def _process_repository_params(
@@ -1376,165 +1351,15 @@ class SARepository(BaseRepository):
         column_function_map: dict[str, Callable] | None = None,
         session: Session | None = None,
     ) -> Any:
-        """Recursively convert a Filter tree to a SQLAlchemy where-clause.
-
-        Args:
-            row_class: The row class the filter applies to.
-            mapper: The mapper of the row class, or None if the filter keys are
-                row field names.
-            filter: The filter to convert.
-            column_function_map: Functions to apply to a column, by row field name.
-            session: The existing repository call context. Temporary-table
-                planning runs on the complete statement at execution time.
-
-        Returns:
-            The where-clause.
-
-        Raises:
-            InvalidArgumentsError: The filter is not supported.
-        """
-        return self._get_where_clause(
+        """Build a SQLAlchemy where clause from a domain filter."""
+        return SAWhereClauseHelper.get_where_clause_from_filter(
             row_class,
             mapper,
             filter,
-            column_function_map or {},
-            session,
+            get_in_clause=self.get_in_clause,
+            column_function_map=column_function_map,
+            session=session,
         )
-
-    def _get_where_clause(
-        self,
-        row_class: type,
-        mapper: BaseSAMapper | None,
-        filter: Filter,
-        column_function_map: dict[str, Callable],
-        session: Session | None,
-    ) -> Any:
-        """Convert a Filter tree to a where-clause; see get_where_clause_from_filter."""
-        if isinstance(filter, CompositeFilter):
-            return self._get_composite_where_clause(
-                row_class,
-                mapper,
-                filter,
-                column_function_map,
-                session,
-            )
-        result_column = self._get_filter_column(
-            row_class, mapper, filter, column_function_map
-        )
-        invert = filter.invert
-        if isinstance(filter, (StringSetFilter, NumberSetFilter, UuidSetFilter)):
-            return self._get_set_where_clause(
-                filter,
-                result_column,
-                invert,
-                session,
-            )
-        if isinstance(filter, ExistsFilter):
-            return result_column != None if not invert else result_column == None
-        if isinstance(filter, EqualsFilter):
-            return (
-                result_column == filter.value
-                if not invert
-                else result_column != filter.value
-            )
-        if isinstance(filter, ContainsStringFilter):
-            return (
-                result_column.contains(filter.value)
-                if not invert
-                else ~result_column.contains(filter.value)
-            )
-        if isinstance(filter, RangeFilter):
-            return self._get_range_where_clause(filter, result_column, invert)
-        raise exc.InvalidArgumentsError(
-            "880a6446", f"Unsupported filter type: {filter.__class__.__name__}"
-        )
-
-    def _get_composite_where_clause(
-        self,
-        row_class: type,
-        mapper: BaseSAMapper | None,
-        filter: CompositeFilter,
-        column_function_map: dict[str, Callable],
-        session: Session | None,
-    ) -> Any:
-        """Convert a composite filter and apply its inversion."""
-        args = [
-            self._get_where_clause(
-                row_class,
-                mapper,
-                sub_filter,
-                column_function_map,
-                session,
-            )
-            for sub_filter in filter.filters
-        ]
-        if filter.operator == LogicalOperator.AND:
-            clause = sa.and_(*args)
-        elif filter.operator == LogicalOperator.OR:
-            clause = sa.or_(*args)
-        else:
-            raise exc.InvalidArgumentsError(
-                "8f411a53", f"Unsupported filter operator: {filter.operator.value}"
-            )
-        return sa.not_(clause) if filter.invert else clause
-
-    @staticmethod
-    def _get_filter_column(
-        row_class: type,
-        mapper: BaseSAMapper | None,
-        filter: Filter,
-        column_function_map: dict[str, Callable],
-    ) -> Any:
-        """Resolve a domain filter key to its SQLAlchemy column or expression."""
-        filter_key = str(filter.get_key())
-        if mapper is None:
-            # Row field name assumed as filter key
-            row_field_name = filter_key
-        else:
-            row_field_name = mapper.get_mapped_field_name(filter_key)
-        if row_field_name is None:
-            raise exc.InvalidArgumentsError(
-                "320f2bf7",
-                f"Filter key '{filter.get_key()}' cannot be mapped to a row field name",
-            )
-        column = getattr(row_class, row_field_name)
-        column_function = column_function_map.get(row_field_name)
-        return column_function(column) if column_function else column
-
-    def _get_set_where_clause(
-        self,
-        filter: StringSetFilter | NumberSetFilter | UuidSetFilter,
-        column: Any,
-        invert: bool,
-        session: Session | None,
-    ) -> Any:
-        """Build an IN predicate, converting Enum members when needed."""
-        members = filter.members
-        # Handle Enum types by converting the members to the corresponding Enum values
-        enum_class = getattr(column.type, "enum_class", None)
-        if enum_class is not None:
-            members = frozenset(enum_class(value) for value in members)
-        clause = self.get_in_clause(session, column, list(members))
-        return sa.not_(clause) if invert else clause
-
-    @staticmethod
-    def _get_range_where_clause(filter: RangeFilter, column: Any, invert: bool) -> Any:
-        """Build lower and upper range predicates, including inversion."""
-        args = []
-        if filter.lower_bound is not None:
-            if filter.lower_bound_censor == ComparisonOperator.GT:
-                args.append(column > filter.lower_bound)
-            elif filter.lower_bound_censor == ComparisonOperator.GTE:
-                args.append(column >= filter.lower_bound)
-        if filter.upper_bound is not None:
-            if filter.upper_bound_censor == ComparisonOperator.ST:
-                args.append(column < filter.upper_bound)
-            elif filter.upper_bound_censor == ComparisonOperator.STE:
-                args.append(column <= filter.upper_bound)
-        if len(args) == 1:
-            return sa.not_(args[0]) if invert else args[0]
-        clause = sa.and_(*args)
-        return sa.not_(clause) if invert else clause
 
     def _split_filter_recursion(
         self, field_name_map: dict[str, str], filter: Filter
@@ -1729,7 +1554,10 @@ class SARepository(BaseRepository):
         """
         del session
         unique_values = list(dict.fromkeys(values))
-        bind_key = f"{self._IN_CLAUSE_PARAMETER_PREFIX}{id(self):x}_{uuid.uuid4().hex}"
+        bind_key = (
+            f"{SAWhereClauseHelper._IN_CLAUSE_PARAMETER_PREFIX}"
+            f"{id(self):x}_{uuid.uuid4().hex}"
+        )
         values_bind = sa.bindparam(
             bind_key, unique_values, type_=column.type, expanding=True
         )
@@ -1745,7 +1573,16 @@ class SARepository(BaseRepository):
     ) -> tuple[Any, Any, Any]:
         """Plan marked IN predicates against the complete statement's limit."""
         del execution_options
-        clause_element = self._prepare_in_clause_parameters(connection, clause_element)
+        clause_element = SAWhereClauseHelper._prepare_in_clause_parameters(
+            connection,
+            clause_element,
+            max_parameters=self._max_parameters_in_clause,
+            bind_key_prefix=(
+                f"{SAWhereClauseHelper._IN_CLAUSE_PARAMETER_PREFIX}{id(self):x}_"
+            ),
+            create_temp_table=self._create_in_clause_temp_table,
+            raise_parameter_budget_error=self._raise_parameter_budget_error,
+        )
         return clause_element, multiparams, params
 
     def _raise_parameter_budget_error(self, message: str) -> NoReturn:
@@ -1753,207 +1590,6 @@ class SARepository(BaseRepository):
         if self.logger is not None:
             self.logger.error(message)
         raise exc.RepositoryServiceError("a07d7217", message)
-
-    def _prepare_in_clause_parameters(
-        self, connection: Connection, statement: Any
-    ) -> Any:
-        """Replace the largest eligible IN predicates until the statement fits."""
-        dialect = connection.dialect
-        dialect_limit = self._get_dialect_parameter_limit(connection)
-        parameter_limit = min(self._max_parameters_in_clause, dialect_limit)
-        # Count expanded DBAPI slots, including binds from pagination and other filters.
-        parameter_count = self._count_statement_parameters(statement, dialect)
-        if parameter_count <= parameter_limit:
-            return statement
-
-        # Only these dialects have a supported temporary-table rewrite path.
-        if dialect.name not in {"mssql", "sqlite"}:
-            self._raise_parameter_budget_error(
-                f"Statement has {parameter_count} parameters, exceeding the "
-                f"configured limit of {parameter_limit} for {dialect.name}; "
-                "temporary IN tables are not supported for this dialect",
-            )
-
-        candidates = self._get_in_clause_candidates(statement)
-        if not candidates:
-            # Keep unreducible statements when they remain under the hard DB limit.
-            if parameter_count > dialect_limit:
-                self._raise_parameter_budget_error(
-                    f"Statement has {parameter_count} parameters, exceeding the "
-                    f"dialect limit of {dialect_limit} for {dialect.name}; "
-                    "no eligible IN predicates can be converted",
-                )
-            return statement
-
-        selected: dict[str, _InClauseCandidate] = {}
-        planned_statement = statement
-        # Replacing the largest sets first reduces the bind count with fewer tables.
-        candidates.sort(
-            key=lambda candidate: len(candidate.values) * candidate.occurrences,
-            reverse=True,
-        )
-        for candidate in candidates:
-            if not candidate.values:
-                continue
-            candidate.temp_values = self._get_comparable_values(
-                candidate.column.type, candidate.values
-            )
-            if candidate.temp_values:
-                table_prefix = "in_" if dialect.name == "sqlite" else "#in_"
-                candidate.table_name = f"{table_prefix}{uuid.uuid4().hex}"
-                candidate.temp_table = sa.table(
-                    candidate.table_name,
-                    sa.column("v", candidate.column.type),
-                )
-            selected[candidate.bind_key] = candidate
-            planned_statement = self._replace_in_clause_candidates(statement, selected)
-            # Recount the full statement because each replacement changes its binds.
-            parameter_count = self._count_statement_parameters(
-                planned_statement, dialect
-            )
-            if parameter_count <= parameter_limit:
-                break
-
-        # The rewrite threshold is conservative; fail only above the backend ceiling.
-        if parameter_count > dialect_limit:
-            self._raise_parameter_budget_error(
-                f"Statement still has {parameter_count} parameters after "
-                f"replacing eligible IN predicates; {dialect.name} limit is "
-                f"{dialect_limit}",
-            )
-
-        # Defer temp-table DDL and inserts until the final plan has been checked.
-        for candidate in selected.values():
-            if candidate.temp_values:
-                self._create_in_clause_temp_table(
-                    connection,
-                    candidate.column.type,
-                    candidate.temp_values,
-                    candidate.table_name,
-                )
-        return planned_statement
-
-    def _get_in_clause_candidates(
-        self, statement: ExternallyTraversible
-    ) -> list[_InClauseCandidate]:
-        """Collect this repository's expanding IN binds from a statement."""
-        prefix = f"{self._IN_CLAUSE_PARAMETER_PREFIX}{id(self):x}_"
-        candidates: dict[str, _InClauseCandidate] = {}
-        for element in visitors.iterate(statement):
-            if not isinstance(element, BinaryExpression):
-                continue
-            if element.operator not in (operators.in_op, operators.not_in_op):
-                continue
-            bind = element.right
-            if not isinstance(bind, BindParameter) or not bind.expanding:
-                continue
-            if not isinstance(bind.value, list):
-                continue
-            if not bind.key.startswith(prefix):
-                continue
-            if bind.key in candidates:
-                candidates[bind.key].occurrences += 1
-            else:
-                candidates[bind.key] = _InClauseCandidate(
-                    bind.key, element.left, list(bind.value)
-                )
-        return list(candidates.values())
-
-    @staticmethod
-    def _replace_in_clause_candidates(
-        statement: ExternallyTraversible, selected: dict[str, _InClauseCandidate]
-    ) -> ExternallyTraversible:
-        """Build a statement with selected IN predicates using table subqueries."""
-
-        def replace(element: Any, **_kwargs: Any) -> Any | None:
-            if not isinstance(element, BinaryExpression):
-                return None
-            if element.operator not in (operators.in_op, operators.not_in_op):
-                return None
-            bind = element.right
-            if not isinstance(bind, BindParameter):
-                return None
-            candidate = selected.get(bind.key)
-            if candidate is None:
-                return None
-            if candidate.temp_table is None:
-                predicate = element.left.in_([])
-            else:
-                predicate = element.left.in_(select(candidate.temp_table.c.v))
-            if element.operator is operators.not_in_op:
-                return ~predicate
-            return predicate
-
-        options: dict[str, Any] = {}
-        return visitors.replacement_traverse(statement, options, replace)
-
-    def _get_dialect_parameter_limit(self, connection: Connection) -> int:
-        """Return the backend parameter limit, or the configured fallback."""
-        dialect = connection.dialect
-        if dialect.name == "mssql":
-            return self._SQL_SERVER_MAX_PARAMETERS
-        if dialect.name == "sqlite":
-            dbapi_connection = connection.connection.driver_connection
-            try:
-                if dbapi_connection is None:
-                    raise AttributeError("SQLite DBAPI connection is unavailable")
-                sqlite_limit = int(
-                    dbapi_connection.getlimit(sqlite3.SQLITE_LIMIT_VARIABLE_NUMBER)
-                )
-            except (AttributeError, sqlite3.Error) as error:
-                raise exc.RepositoryServiceError(
-                    "78fedb06",
-                    "Unable to determine SQLite's active variable-number limit",
-                ) from error
-            return sqlite_limit
-        return self._max_parameters_in_clause
-
-    @staticmethod
-    def _count_statement_parameters(statement: Any, dialect: Any) -> int:
-        """Count rendered DBAPI parameter slots, including expanded IN values."""
-        compiled = statement.compile(
-            dialect=dialect, compile_kwargs={"render_postcompile": True}
-        )
-        positiontup = getattr(compiled, "positiontup", None)
-        if positiontup is not None:
-            return len(positiontup)
-        params = getattr(compiled, "params", None)
-        if params is None:
-            return 0
-        if not isinstance(params, Mapping):
-            raise TypeError("Compiled statement parameters must be a mapping")
-        return len(params)
-
-    @staticmethod
-    def _get_comparable_values(
-        type_: sa.types.TypeEngine, values: list[Any]
-    ) -> list[Any]:
-        """Return the values that a column of the given type can equal.
-
-        A temporary table stores the values in a column of the compared column's
-        type. For an integer column a fractional number cannot be stored, and
-        cannot equal any row either, so it is left out; a whole one becomes an
-        int. The result of IN and NOT IN is then that of a plain IN.
-
-        Args:
-            type_: The type of the compared column.
-            values: The values to compare with, without duplicates.
-
-        Returns:
-            The values to put in the temporary table.
-        """
-        if isinstance(type_, sa.TypeDecorator):
-            type_ = type_.impl_instance
-        if not isinstance(type_, sa.Integer):
-            return values
-        comparable_values = []
-        for value in values:
-            if isinstance(value, float | Decimal):
-                if not math.isfinite(value) or value % 1:
-                    continue
-                value = int(value)
-            comparable_values.append(value)
-        return comparable_values
 
     def _create_in_clause_temp_table(
         self,
