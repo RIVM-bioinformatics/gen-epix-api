@@ -3,18 +3,23 @@
 import json
 import math
 import re
+import sqlite3
 import uuid
 import warnings
-from collections.abc import Callable, Hashable, Iterable, Sequence
+from collections.abc import Callable, Hashable, Iterable, Mapping, Sequence
+from dataclasses import dataclass
 from decimal import Decimal
 from pathlib import Path
-from typing import Any, Self, cast
+from typing import Any, NoReturn, Self, cast
 
 import sqlalchemy as sa
-from sqlalchemy import Engine, delete, event, inspect, select
+from sqlalchemy import Connection, Engine, delete, event, inspect, select
 from sqlalchemy.engine import make_url
 from sqlalchemy.exc import ArgumentError, SAWarning
 from sqlalchemy.orm import Session, sessionmaker
+from sqlalchemy.sql import operators, visitors
+from sqlalchemy.sql.elements import BinaryExpression, BindParameter
+from sqlalchemy.sql.visitors import ExternallyTraversible
 
 from gen_epix.fastapp import exc
 from gen_epix.fastapp._thread_state import ThreadStack
@@ -56,18 +61,31 @@ from gen_epix.filter import (
 # get_in_clause created on it.
 
 
+@dataclass
+class _InClauseCandidate:
+    """Describe a parameterized IN predicate that may use a temporary table."""
+
+    bind_key: str
+    column: Any
+    values: list[Any]
+    occurrences: int = 1
+    table_name: str | None = None
+    temp_values: list[Any] | None = None
+    temp_table: Any | None = None
+
+
 class SARepository(BaseRepository):
     """Encapsulates a SQLAlchemy-backed repository."""
 
     DEFAULT_MAX_INSERT_BATCH_SIZE = 2000
-    # The most values of IN clauses that one statement binds as parameters; more
-    # values compare with a temporary table (see get_in_clause). SQL Server refuses
-    # a statement with more than 2100 parameters: the rest is left for the
-    # statement's other parameters.
+    # Application cap for all parameters in a statement. SQL Server's hard limit
+    # is 2100, so this default leaves room for any driver-added parameters.
     DEFAULT_MAX_PARAMETERS_IN_CLAUSE = 2000
     DEFAULT_ISOLATION_LEVEL = IsolationLevel.SERIALIZABLE
 
     DEFAULT_IN_CLAUSE_TEMP_TABLES_KEY = "IN_CLAUSE_TEMP_TABLES"
+    _IN_CLAUSE_PARAMETER_PREFIX = "_gen_epix_in_clause_"
+    _SQL_SERVER_MAX_PARAMETERS = 2100
 
     @classmethod
     def _process_repository_params(
@@ -409,6 +427,8 @@ class SARepository(BaseRepository):
         # a new pool can share with a disposed one
         if self._drop_in_clause_temp_tables not in engine.pool.dispatch.checkin:
             event.listen(engine.pool, "checkin", self._drop_in_clause_temp_tables)
+        if not event.contains(engine, "before_execute", self._before_execute):
+            event.listen(engine, "before_execute", self._before_execute, retval=True)
 
         # Initialize remaining properties
         self._mapper_by_model: dict[type[Any], BaseSAMapper] = {}
@@ -1364,9 +1384,8 @@ class SARepository(BaseRepository):
                 row field names.
             filter: The filter to convert.
             column_function_map: Functions to apply to a column, by row field name.
-            session: The session that executes the statement. Needed for a set
-                filter that compares with a temporary table, see
-                ``_get_temp_table_set_filter_ids`` and ``get_in_clause``.
+            session: The existing repository call context. Temporary-table
+                planning runs on the complete statement at execution time.
 
         Returns:
             The where-clause.
@@ -1380,43 +1399,7 @@ class SARepository(BaseRepository):
             filter,
             column_function_map or {},
             session,
-            self._get_temp_table_set_filter_ids(filter),
         )
-
-    def _get_temp_table_set_filter_ids(self, filter: Filter) -> set[int]:
-        """Choose the set filters of a filter that compare with a temporary table.
-
-        The IN clauses of one statement bind at most ``max_parameter_batch_size``
-        values as parameters. Every other leaf filter takes up to two parameters of
-        that budget. The rest goes to the set filters, smallest first: the ones that
-        fit stay a plain IN, the others compare with a temporary table (see
-        ``get_in_clause``).
-
-        Args:
-            filter: The filter whose where-clause is built.
-
-        Returns:
-            The ``id()`` of each set filter that compares with a temporary table.
-        """
-        set_filters: list[StringSetFilter | NumberSetFilter | UuidSetFilter] = []
-        n_other_leaves = 0
-        pending = [filter]
-        while pending:
-            current = pending.pop()
-            if isinstance(current, CompositeFilter):
-                pending.extend(current.filters)
-            elif isinstance(current, (StringSetFilter, NumberSetFilter, UuidSetFilter)):
-                set_filters.append(current)
-            else:
-                n_other_leaves += 1
-        budget = self._max_parameters_in_clause - 2 * n_other_leaves
-        temp_table_ids: set[int] = set()
-        for set_filter in sorted(set_filters, key=lambda x: len(x.members)):
-            if len(set_filter.members) <= budget:
-                budget -= len(set_filter.members)
-            else:
-                temp_table_ids.add(id(set_filter))
-        return temp_table_ids
 
     def _get_where_clause(
         self,
@@ -1425,7 +1408,6 @@ class SARepository(BaseRepository):
         filter: Filter,
         column_function_map: dict[str, Callable],
         session: Session | None,
-        temp_table_set_filter_ids: set[int],
     ) -> Any:
         """Convert a Filter tree to a where-clause; see get_where_clause_from_filter."""
         if isinstance(filter, CompositeFilter):
@@ -1435,7 +1417,6 @@ class SARepository(BaseRepository):
                 filter,
                 column_function_map,
                 session,
-                temp_table_set_filter_ids,
             )
         result_column = self._get_filter_column(
             row_class, mapper, filter, column_function_map
@@ -1447,7 +1428,6 @@ class SARepository(BaseRepository):
                 result_column,
                 invert,
                 session,
-                use_temp_table=id(filter) in temp_table_set_filter_ids,
             )
         if isinstance(filter, ExistsFilter):
             return result_column != None if not invert else result_column == None
@@ -1476,7 +1456,6 @@ class SARepository(BaseRepository):
         filter: CompositeFilter,
         column_function_map: dict[str, Callable],
         session: Session | None,
-        temp_table_set_filter_ids: set[int],
     ) -> Any:
         """Convert a composite filter and apply its inversion."""
         args = [
@@ -1486,7 +1465,6 @@ class SARepository(BaseRepository):
                 sub_filter,
                 column_function_map,
                 session,
-                temp_table_set_filter_ids,
             )
             for sub_filter in filter.filters
         ]
@@ -1529,7 +1507,6 @@ class SARepository(BaseRepository):
         column: Any,
         invert: bool,
         session: Session | None,
-        use_temp_table: bool = False,
     ) -> Any:
         """Build an IN predicate, converting Enum members when needed."""
         members = filter.members
@@ -1537,7 +1514,7 @@ class SARepository(BaseRepository):
         enum_class = getattr(column.type, "enum_class", None)
         if enum_class is not None:
             members = frozenset(enum_class(value) for value in members)
-        clause = self._get_in_clause(session, column, list(members), use_temp_table)
+        clause = self.get_in_clause(session, column, list(members))
         return sa.not_(clause) if invert else clause
 
     @staticmethod
@@ -1735,77 +1712,217 @@ class SARepository(BaseRepository):
     def get_in_clause(
         self, session: Session | None, column: Any, values: Iterable[Any]
     ) -> Any:
-        """Return ``column IN values``, binding a bounded number of parameters.
+        """Return a parameterized ``column IN values`` predicate.
 
-        SQL Server refuses a statement with more than 2100 parameters, SQLite one
-        with more than 32766, and a plain IN binds one parameter per value. More
-        values than ``max_parameter_batch_size`` (the budget of a statement with a
-        single IN over a caller's values) are therefore put in a temporary table on
-        the session's connection, and the clause becomes ``column IN (SELECT v FROM
-        <table>)``. Unlike running a statement per chunk of values, that clause is
-        valid in any position: in an AND or OR, under NOT, with LIMIT and OFFSET,
-        and in a DELETE. The table is dropped when the connection returns to the
-        pool. With fewer values the clause is a plain IN.
+        Temporary-table planning happens just before the complete statement is
+        executed, so parameters from every predicate and pagination clause count
+        toward the same limit. The ``session`` argument is retained for callers;
+        the engine execution hook uses the statement's active connection.
 
         Args:
-            session: The session that executes the statement. Needed only when a
-                temporary table is used.
+            session: Retained for compatibility with existing repository callers.
             column: The column, or column expression, to compare.
             values: The values to compare with. Duplicates are ignored.
 
         Returns:
-            The IN clause.
-
-        Raises:
-            RepositoryServiceError: A temporary table is needed but no session
-                is given.
+            An expanding-bind IN clause marked for statement-level planning.
         """
+        del session
         unique_values = list(dict.fromkeys(values))
-        use_temp_table = len(unique_values) > self._max_parameters_in_clause
-        return self._get_in_clause(session, column, unique_values, use_temp_table)
+        bind_key = f"{self._IN_CLAUSE_PARAMETER_PREFIX}{id(self):x}_{uuid.uuid4().hex}"
+        values_bind = sa.bindparam(
+            bind_key, unique_values, type_=column.type, expanding=True
+        )
+        return column.in_(values_bind)
 
-    def _get_in_clause(
+    def _before_execute(
         self,
-        session: Session | None,
-        column: Any,
-        values: list[Any],
-        use_temp_table: bool,
+        connection: Connection,
+        clause_element: Any,
+        multiparams: Any,
+        params: Any,
+        execution_options: Any,
+    ) -> tuple[Any, Any, Any]:
+        """Plan marked IN predicates against the complete statement's limit."""
+        del execution_options
+        clause_element = self._prepare_in_clause_parameters(connection, clause_element)
+        return clause_element, multiparams, params
+
+    def _raise_parameter_budget_error(self, message: str) -> NoReturn:
+        """Log and raise when a statement cannot fit the parameter budget."""
+        if self.logger is not None:
+            self.logger.error(message)
+        raise exc.RepositoryServiceError("a07d7217", message)
+
+    def _prepare_in_clause_parameters(
+        self, connection: Connection, statement: Any
     ) -> Any:
-        """Return ``column IN values``, through a temporary table if asked.
+        """Replace the largest eligible IN predicates until the statement fits."""
+        dialect = connection.dialect
+        dialect_limit = self._get_dialect_parameter_limit(connection)
+        parameter_limit = min(self._max_parameters_in_clause, dialect_limit)
+        # Count expanded DBAPI slots, including binds from pagination and other filters.
+        parameter_count = self._count_statement_parameters(statement, dialect)
+        if parameter_count <= parameter_limit:
+            return statement
 
-        A temporary table is only used on SQL Server and SQLite, and not for an
-        empty list.
-
-        Args:
-            session: The session that executes the statement.
-            column: The column, or column expression, to compare.
-            values: The values to compare with, without duplicates.
-            use_temp_table: Compare with a temporary table instead of binding the
-                values as parameters.
-
-        Returns:
-            The IN clause.
-
-        Raises:
-            RepositoryServiceError: A temporary table is needed but no session
-                is given.
-        """
-        if (
-            not use_temp_table
-            or not values
-            or self._engine.dialect.name not in {"mssql", "sqlite"}
-        ):
-            return column.in_(values)
-        if session is None:
-            raise exc.RepositoryServiceError(
-                "25fc6173",
-                f"An IN clause over {len(values)} values needs a session",
+        # Only these dialects have a supported temporary-table rewrite path.
+        if dialect.name not in {"mssql", "sqlite"}:
+            self._raise_parameter_budget_error(
+                f"Statement has {parameter_count} parameters, exceeding the "
+                f"configured limit of {parameter_limit} for {dialect.name}; "
+                "temporary IN tables are not supported for this dialect",
             )
-        values = self._get_comparable_values(column.type, values)
-        if not values:
-            return column.in_(values)
-        temp_table = self._create_in_clause_temp_table(session, column.type, values)
-        return column.in_(select(temp_table.c.v))
+
+        candidates = self._get_in_clause_candidates(statement)
+        if not candidates:
+            # Keep unreducible statements when they remain under the hard DB limit.
+            if parameter_count > dialect_limit:
+                self._raise_parameter_budget_error(
+                    f"Statement has {parameter_count} parameters, exceeding the "
+                    f"dialect limit of {dialect_limit} for {dialect.name}; "
+                    "no eligible IN predicates can be converted",
+                )
+            return statement
+
+        selected: dict[str, _InClauseCandidate] = {}
+        planned_statement = statement
+        # Replacing the largest sets first reduces the bind count with fewer tables.
+        candidates.sort(
+            key=lambda candidate: len(candidate.values) * candidate.occurrences,
+            reverse=True,
+        )
+        for candidate in candidates:
+            if not candidate.values:
+                continue
+            candidate.temp_values = self._get_comparable_values(
+                candidate.column.type, candidate.values
+            )
+            if candidate.temp_values:
+                table_prefix = "in_" if dialect.name == "sqlite" else "#in_"
+                candidate.table_name = f"{table_prefix}{uuid.uuid4().hex}"
+                candidate.temp_table = sa.table(
+                    candidate.table_name,
+                    sa.column("v", candidate.column.type),
+                )
+            selected[candidate.bind_key] = candidate
+            planned_statement = self._replace_in_clause_candidates(statement, selected)
+            # Recount the full statement because each replacement changes its binds.
+            parameter_count = self._count_statement_parameters(
+                planned_statement, dialect
+            )
+            if parameter_count <= parameter_limit:
+                break
+
+        # The rewrite threshold is conservative; fail only above the backend ceiling.
+        if parameter_count > dialect_limit:
+            self._raise_parameter_budget_error(
+                f"Statement still has {parameter_count} parameters after "
+                f"replacing eligible IN predicates; {dialect.name} limit is "
+                f"{dialect_limit}",
+            )
+
+        # Defer temp-table DDL and inserts until the final plan has been checked.
+        for candidate in selected.values():
+            if candidate.temp_values:
+                self._create_in_clause_temp_table(
+                    connection,
+                    candidate.column.type,
+                    candidate.temp_values,
+                    candidate.table_name,
+                )
+        return planned_statement
+
+    def _get_in_clause_candidates(
+        self, statement: ExternallyTraversible
+    ) -> list[_InClauseCandidate]:
+        """Collect this repository's expanding IN binds from a statement."""
+        prefix = f"{self._IN_CLAUSE_PARAMETER_PREFIX}{id(self):x}_"
+        candidates: dict[str, _InClauseCandidate] = {}
+        for element in visitors.iterate(statement):
+            if not isinstance(element, BinaryExpression):
+                continue
+            if element.operator not in (operators.in_op, operators.not_in_op):
+                continue
+            bind = element.right
+            if not isinstance(bind, BindParameter) or not bind.expanding:
+                continue
+            if not isinstance(bind.value, list):
+                continue
+            if not bind.key.startswith(prefix):
+                continue
+            if bind.key in candidates:
+                candidates[bind.key].occurrences += 1
+            else:
+                candidates[bind.key] = _InClauseCandidate(
+                    bind.key, element.left, list(bind.value)
+                )
+        return list(candidates.values())
+
+    @staticmethod
+    def _replace_in_clause_candidates(
+        statement: ExternallyTraversible, selected: dict[str, _InClauseCandidate]
+    ) -> ExternallyTraversible:
+        """Build a statement with selected IN predicates using table subqueries."""
+
+        def replace(element: Any, **_kwargs: Any) -> Any | None:
+            if not isinstance(element, BinaryExpression):
+                return None
+            if element.operator not in (operators.in_op, operators.not_in_op):
+                return None
+            bind = element.right
+            if not isinstance(bind, BindParameter):
+                return None
+            candidate = selected.get(bind.key)
+            if candidate is None:
+                return None
+            if candidate.temp_table is None:
+                predicate = element.left.in_([])
+            else:
+                predicate = element.left.in_(select(candidate.temp_table.c.v))
+            if element.operator is operators.not_in_op:
+                return ~predicate
+            return predicate
+
+        options: dict[str, Any] = {}
+        return visitors.replacement_traverse(statement, options, replace)
+
+    def _get_dialect_parameter_limit(self, connection: Connection) -> int:
+        """Return the backend parameter limit, or the configured fallback."""
+        dialect = connection.dialect
+        if dialect.name == "mssql":
+            return self._SQL_SERVER_MAX_PARAMETERS
+        if dialect.name == "sqlite":
+            dbapi_connection = connection.connection.driver_connection
+            try:
+                if dbapi_connection is None:
+                    raise AttributeError("SQLite DBAPI connection is unavailable")
+                sqlite_limit = int(
+                    dbapi_connection.getlimit(sqlite3.SQLITE_LIMIT_VARIABLE_NUMBER)
+                )
+            except (AttributeError, sqlite3.Error) as error:
+                raise exc.RepositoryServiceError(
+                    "78fedb06",
+                    "Unable to determine SQLite's active variable-number limit",
+                ) from error
+            return sqlite_limit
+        return self._max_parameters_in_clause
+
+    @staticmethod
+    def _count_statement_parameters(statement: Any, dialect: Any) -> int:
+        """Count rendered DBAPI parameter slots, including expanded IN values."""
+        compiled = statement.compile(
+            dialect=dialect, compile_kwargs={"render_postcompile": True}
+        )
+        positiontup = getattr(compiled, "positiontup", None)
+        if positiontup is not None:
+            return len(positiontup)
+        params = getattr(compiled, "params", None)
+        if params is None:
+            return 0
+        if not isinstance(params, Mapping):
+            raise TypeError("Compiled statement parameters must be a mapping")
+        return len(params)
 
     @staticmethod
     def _get_comparable_values(
@@ -1839,7 +1956,11 @@ class SARepository(BaseRepository):
         return comparable_values
 
     def _create_in_clause_temp_table(
-        self, session: Session, type_: sa.types.TypeEngine, values: list[Any]
+        self,
+        connection: Connection,
+        type_: sa.types.TypeEngine,
+        values: list[Any],
+        table_name: str | None = None,
     ) -> sa.Table:
         """Create and fill a temporary table with one column ``v`` of the given type.
 
@@ -1858,21 +1979,21 @@ class SARepository(BaseRepository):
         with one executemany.
 
         Args:
-            session: The session whose connection holds the table.
+            connection: The connection that holds the table.
             type_: The type of the compared column.
             values: The values to insert, without duplicates.
+            table_name: A name selected while planning the target statement.
 
         Returns:
             The table, registered on the connection for dropping when it returns
             to the pool.
         """
-        connection = session.connection()
         dialect = connection.dialect
         if isinstance(type_, sa.String) and not isinstance(type_, sa.Enum):
             type_ = type_.copy()
             type_.length = None
         if dialect.name == "sqlite":
-            table_name = f"in_{uuid.uuid4().hex}"
+            table_name = table_name or f"in_{uuid.uuid4().hex}"
             temp_table = sa.Table(
                 table_name,
                 sa.MetaData(),
@@ -1883,7 +2004,7 @@ class SARepository(BaseRepository):
             connection.info.setdefault(self._in_clause_temp_table_keys, []).append(
                 table_name
             )
-            session.execute(sa.insert(temp_table), [{"v": x} for x in values])
+            connection.execute(sa.insert(temp_table), [{"v": x} for x in values])
             return temp_table
         cast_type = type_
         if isinstance(type_, sa.String):
@@ -1892,7 +2013,7 @@ class SARepository(BaseRepository):
             cast_type.collation = None
             type_ = type_.copy()
             type_.collation = type_.collation or "DATABASE_DEFAULT"
-        table_name = f"#in_{uuid.uuid4().hex}"
+        table_name = table_name or f"#in_{uuid.uuid4().hex}"
         temp_table = sa.Table(table_name, sa.MetaData(), sa.Column("v", type_))
         temp_table.create(connection)
         connection.info.setdefault(self._in_clause_temp_table_keys, []).append(
@@ -1906,7 +2027,7 @@ class SARepository(BaseRepository):
                 "in_values_json", json.dumps(values, default=str), type_=sa.UnicodeText
             )
         ).table_valued("value")
-        session.execute(
+        connection.execute(
             sa.insert(temp_table).from_select(
                 ["v"], sa.select(sa.cast(values_json.c.value, cast_type))
             )

@@ -576,6 +576,69 @@ def test_crud_over_more_ids_than_sql_server_parameter_limit(
         assert _count_in_temp_tables(repository) == 0
 
 
+def test_statement_wide_parameter_budget_uses_largest_sets_and_pagination(
+    create_delete_all_repository: DeleteAllRepositoryFactory,
+) -> None:
+    """Budget all set filters, scalar filters, and pagination as one statement."""
+    repository = create_delete_all_repository(12, max_parameter_batch_size=10)
+    backend = create_delete_all_repository.backend  # type: ignore[attr-defined]
+    filter_ = CompositeFilter(
+        filters=[
+            StringSetFilter(key="id", members=frozenset(f"id{i}" for i in range(8))),
+            NumberSetFilter(key="value", members=frozenset(range(6))),
+            StringSetFilter(key="id", members=frozenset(f"id{i}" for i in range(6))),
+            RangeFilter(key="value", lower_bound=1),
+        ],
+        operator=LogicalOperator.AND,
+    )
+    parameter_counts: list[int] = []
+
+    def count_select_parameters(
+        conn: Any,
+        cursor: Any,
+        statement: str,
+        parameters: Any,
+        context: Any,
+        executemany: bool,
+    ) -> None:
+        del conn, cursor, context, executemany
+        if statement.lstrip().upper().startswith("SELECT"):
+            parameter_counts.append(len(parameters))
+
+    engine = getattr(repository, "_engine", None)
+    if engine is not None:
+        sa.event.listen(engine, "before_cursor_execute", count_select_parameters)
+
+    try:
+        with repository.uow() as uow:
+            matching = repository.crud(
+                uow, "user", LifecycleModel, CrudOperation.READ_ALL, filter=filter_
+            )
+            paginated = repository.crud(
+                uow,
+                "user",
+                LifecycleModel,
+                CrudOperation.READ_ALL,
+                filter=filter_,
+                limit=2,
+                # SQL Server requires ORDER BY for OFFSET, which read_all does not expose.
+                offset=0 if backend == "mssql" else 1,
+            )
+    finally:
+        if engine is not None:
+            sa.event.remove(engine, "before_cursor_execute", count_select_parameters)
+
+    matching_ids = {row.id for row in matching}
+    expected_ids = {f"id{i}" for i in range(1, 6)}
+    assert matching_ids == expected_ids
+    assert len(paginated) == 2
+    assert {row.id for row in paginated} <= expected_ids
+    if backend != "dict":
+        expected_parameter_counts = [7, 7] if backend == "mssql" else [7, 9]
+        assert sorted(parameter_counts) == expected_parameter_counts
+        assert _count_in_temp_tables(repository) == 0
+
+
 def test_set_filter_over_parameter_limit_matches_as_plain_in(
     create_delete_all_repository: DeleteAllRepositoryFactory,
 ) -> None:
