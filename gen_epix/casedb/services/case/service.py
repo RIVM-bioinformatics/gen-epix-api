@@ -103,7 +103,7 @@ from gen_epix.casedb.services.case.update_case_created_in_data_collection import
     case_service_update_case_created_in_data_collection,
 )
 from gen_epix.casedb.services.case.upload import case_service_upload_cases
-from gen_epix.commondb.services.trace import keep_stored_traces
+from gen_epix.commondb.services.traceback import TracebackHandler
 from gen_epix.fastapp import BaseUnitOfWork, CrudCommand, CrudOperation
 from gen_epix.fastapp.domain import Link
 from gen_epix.filter import Filter, LogicalOperator, UuidSetFilter
@@ -145,10 +145,10 @@ class CaseService(BaseCaseService):
     ) -> Any:
         """Keep the stored traces on a CRUD update of cases, then run the CRUD.
 
-        See `keep_stored_traces`.
+        See `TracebackHandler.keep_stored_traces`.
         """
         if isinstance(cmd, command.CaseCrudCommand):
-            keep_stored_traces(
+            TracebackHandler.keep_stored_traces(
                 self, uow, cmd, ["omopdb_cohort_trace", "seqdb_sample_trace"]
             )
         return super().crud_repository(uow, cmd, links=links)

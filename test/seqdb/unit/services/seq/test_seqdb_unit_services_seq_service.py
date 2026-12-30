@@ -109,7 +109,11 @@ def test_crud_repository_keeps_the_stored_traces_of_samples(
     service = object.__new__(SeqService)
     keep_stored_traces = Mock()
     base_crud_repository = Mock(return_value="result")
-    monkeypatch.setattr(seq_service_module, "keep_stored_traces", keep_stored_traces)
+    monkeypatch.setattr(
+        seq_service_module.TracebackHandler,
+        "keep_stored_traces",
+        keep_stored_traces,
+    )
     monkeypatch.setattr(BaseSeqService, "crud_repository", base_crud_repository)
     uow = Mock()
 

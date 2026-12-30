@@ -2,6 +2,7 @@
 
 from gen_epix.util.general import add_parent_class_docs as add_parent_class_docs
 from gen_epix.util.general import chunk_list as chunk_list
+from gen_epix.util.general import convert_to_bool as convert_to_bool
 from gen_epix.util.general import copy_model_field as copy_model_field
 from gen_epix.util.general import (
     decode_ascii_from_gzip_base64 as decode_ascii_from_gzip_base64,

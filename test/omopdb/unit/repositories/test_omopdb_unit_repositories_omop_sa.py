@@ -1,6 +1,7 @@
 """Tests for SQLAlchemy OMOP repository result assembly."""
 
 from datetime import date
+from typing import cast
 from uuid import UUID
 
 import pytest
@@ -153,10 +154,12 @@ def _omop_session() -> Session:  # type: ignore[misc]
 
 def _make_query_repo(session: Session) -> OmopSARepository:
     repo = OmopSARepository.__new__(OmopSARepository)
-    repo._uow_context_stack = []  # type: ignore[attr-defined]  # pylint: disable=protected-access
+    repo._engine = cast(sa.Engine, session.get_bind())
+    repo._max_parameters_in_clause = OmopSARepository.DEFAULT_MAX_PARAMETERS_IN_CLAUSE
+    repo._uow_context_stack = []  # type: ignore[attr-defined]
     repo.uow = lambda **kwargs: SAUnitOfWork(  # type: ignore[method-assign]
         session,
-        context_stack=repo._uow_context_stack,  # pylint: disable=protected-access
+        context_stack=repo._uow_context_stack,  # type: ignore[attr-defined]  # pylint: disable=protected-access
     )
     repo._mapper_by_model = {  # type: ignore[attr-defined]  # pylint: disable=protected-access
         model_class: _column_mapper(model_class)

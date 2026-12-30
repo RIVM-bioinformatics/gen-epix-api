@@ -26,7 +26,7 @@ requires-python = ">=3.14"
 # Running an application additionally needs the `server` extra below.
 dependencies = [
     "httpx==0.29.0",
-    "httpx2==2.18.1",
+    "httpx2==2.18.4",
     "pyjwt==2.15.1",
     "urllib3==2.8.1",
     "pydantic==2.14.4",
@@ -48,7 +48,7 @@ biocodec = "gen_epix.biocodec.cli:main"
 server = [
     # For compatibility with apache-airflow-core 3.3.0 used in other repositories, fastapi must be pinned to <0.137.0
     # "fastapi[standard]==0.141.1",
-    "fastapi[standard]==0.168.3",
+    "fastapi[standard]==0.170.1",
     "gunicorn==27.0.*",
     "starlette==1.11.*",
     "sqlalchemy==2.0.54",
@@ -59,7 +59,7 @@ server = [
     "oauthlib==4.0.1",
     "python-multipart==0.0.37",
     "scipy==1.18.1",
-    "numpy==2.5.5",
+    "numpy==2.6.0",
     "biopython==1.89",
     "cachetools==8.0.5",
     "tomli-w==1.2.0",
@@ -74,14 +74,14 @@ dev = [
     "xlsxwriter==3.3.7",
     "pytest",
     "pytest-asyncio",
-    "pytest-gremlins==1.16.1",
+    "pytest-gremlins==1.19.0",
     "pytest-xdist",
     "pytest-mock==3.17.*",
     "pytest-dependency==0.6.*",
     "ruff==0.17.*",
     "pylint==4.2.*",
     "mypy==2.5.*",
-    "coverage==7.18.0",
+    "coverage==7.18.1",
     "pyinstrument==5.1.*",
     "Jinja2>=3.1.6,<4",
     "plotly>=6,<8",

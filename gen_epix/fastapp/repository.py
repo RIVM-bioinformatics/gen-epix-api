@@ -1,6 +1,7 @@
 """Repository interfaces shared by persistence implementations."""
 
 import abc
+import logging
 import uuid
 from collections.abc import Callable, Hashable, Iterable
 from itertools import chain
@@ -16,10 +17,17 @@ from gen_epix.filter import Filter
 class BaseRepository(abc.ABC):
     """Encapsulates defining the persistence contract used by application services."""
 
-    def __init__(self, **kwargs: Any):
+    def __init__(
+        self,
+        id: str | None = None,
+        name: str | None = None,
+        logger: logging.Logger | None = None,
+        **_kwargs: Any,
+    ):
         """Initialize repository identity from optional keyword arguments."""
-        self._id: str = kwargs.get("id", str(uuid.uuid4()))
-        self._name: str = kwargs.get("name", self._id)
+        self._id: str = str(uuid.uuid4()) if id is None else id
+        self._name: str = name if name is not None else self._id
+        self._logger = logger
 
     @property
     def id(self) -> str:
@@ -30,6 +38,11 @@ class BaseRepository(abc.ABC):
     def name(self) -> str:
         """Return the repository's display name."""
         return self._name
+
+    @property
+    def logger(self) -> logging.Logger | None:
+        """Return the repository's logger."""
+        return self._logger
 
     @classmethod
     @abc.abstractmethod
