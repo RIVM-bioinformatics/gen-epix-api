@@ -217,7 +217,7 @@ class AuthService(BaseAuthService):
         late_claims = await self._get_claims_from_late_idp_clients(request)
         if late_claims:
             return await claim_handler(late_claims)
-        self._warn_too_many_idps(request)
+        self._warn_unverified_user(request)
         raise exc.UnauthorizedAuthError(unauthorized_error_code)
 
     async def _get_claims_from_late_idp_clients(
@@ -227,7 +227,7 @@ class AuthService(BaseAuthService):
 
         A provider that could not be initialized at startup is kept pending and is
         not bound to the endpoint dependencies. Pending providers are retried here
-        first, at most once per ``PENDING_IDP_RETRY_INTERVAL_SECONDS``.
+        first, at most once per the configured retry interval.
 
         Args:
             request: Incoming request carrying the credentials to verify.
@@ -264,14 +264,20 @@ class AuthService(BaseAuthService):
         try:
             await asyncio.to_thread(self._retry_pending_idp_clients)
         except Exception as exception:
-            if self._logger:
-                self._logger.warning(
-                    self.create_log_message(
-                        "8fb7844d",
-                        "Unexpected error while retrying pending IDPs for a request",
-                        exception=exception,
-                    )
-                )
+            self._log_idp_retry_error(
+                "8fb7844d",
+                "Unexpected error while retrying pending IDPs for a request",
+                exception,
+            )
+
+    def _log_idp_retry_error(
+        self, log_code: str, message: str, exception: Exception
+    ) -> None:
+        """Log an unexpected error from a pending-provider retry."""
+        if self._logger:
+            self._logger.warning(
+                self.create_log_message(log_code, message, exception=exception)
+            )
 
     def create_user_dependencies(
         self,
@@ -279,10 +285,12 @@ class AuthService(BaseAuthService):
         """Create FastAPI dependencies for existing, new, and provider users.
 
         When no providers are configured, dependencies follow the root-user fallback
-        path. Provider-backed dependencies support at most five configured clients.
-        They bind the providers initialized at this point; a provider initialized
-        later, after a retry, is tried when none of the bound providers verifies a
-        request.
+        path. If providers are configured but none initialized, requests still use
+        provider-backed authentication and cannot fall back to the root user. Provider-
+        backed dependencies support at most five configured clients. They bind the
+        providers initialized at this point; pending providers are retried on the
+        request path, at the configured interval, when no bound provider supplies
+        claims. ``get_identity_providers`` retries pending providers separately.
 
         Returns:
             Dependencies for existing users, newly provisioned users, and provider
@@ -292,9 +300,24 @@ class AuthService(BaseAuthService):
             InitializationServiceError: If more than five identity providers are
                 configured.
         """
-        if not self._idp_clients:
-            # No authentication -> create/retrieve root user
+        with self._pending_idp_clients_lock:
+            n_pending_idp_clients = len(self._pending_idp_client_cfgs)
+        if not self._idp_clients and not n_pending_idp_clients:
             return self._create_no_auth_dependencies()
+
+        n_configured_idp_clients = len(self._idp_clients) + n_pending_idp_clients
+        if n_configured_idp_clients > self._MAX_N_IDP_CLIENTS:
+            msg = (
+                f"Number of configured IDP clients ({n_configured_idp_clients}) exceeds "
+                f"maximum supported number ({self._MAX_N_IDP_CLIENTS})"
+            )
+            if self._logger:
+                self._logger.error(self.create_log_message("ba1e6d14", msg))
+            raise exc.InitializationServiceError("194759ad", msg)
+
+        self._dependency_idp_client_ids = frozenset(x.id for x in self._idp_clients)
+        if not self._idp_clients:
+            return self._create_pending_idp_dependencies()
 
         # Init get_current_user function definition and environment
         # TODO: generate get_current_user and get_new_user functions
@@ -308,18 +331,9 @@ class AuthService(BaseAuthService):
                 )
             )
 
-        if n_idp_clients > self._MAX_N_IDP_CLIENTS:
-            msg = (
-                f"Number of configured IDP clients ({n_idp_clients}) exceeds "
-                f"maximum supported number ({self._MAX_N_IDP_CLIENTS})"
-            )
-            if self._logger:
-                self._logger.error(self.create_log_message("ba1e6d14", msg))
-            raise exc.InitializationServiceError("194759ad", msg)
         # Providers initialized later are tried by _get_claims_from_late_idp_clients
-        self._dependency_idp_client_ids = frozenset(x.id for x in self._idp_clients)
         idp_client_list = self._idp_clients + (
-            [None] * (self._MAX_N_IDP_CLIENTS - n_idp_clients)
+            [None] * (self._MAX_N_IDP_CLIENTS - len(self._idp_clients))
         )
 
         async def get_current_user1(
@@ -568,6 +582,59 @@ class AuthService(BaseAuthService):
             get_new_user_functions,
         )
 
+    def _create_pending_idp_dependencies(
+        self,
+    ) -> tuple[model.User, model.User, IDPUser]:
+        """Create provider-backed dependencies while all configured providers are pending.
+
+        Requests retry pending providers before they are rejected. No request in this
+        state can fall back to the root user.
+
+        Returns:
+            Dependencies for existing users, newly provisioned users, and provider
+            identities, respectively.
+        """
+
+        async def get_current_user(
+            request: Request, _security_scopes: SecurityScopes
+        ) -> model.User:
+            """Resolve an existing user after retrying pending providers."""
+            return await self._resolve_claims_from_dependencies(
+                request,
+                (),
+                self.get_existing_user_from_claims,
+                "93e20d00",
+            )
+
+        async def get_new_user(
+            request: Request, _security_scopes: SecurityScopes
+        ) -> model.User:
+            """Resolve a new user after retrying pending providers."""
+            return await self._resolve_claims_from_dependencies(
+                request,
+                (),
+                self.get_new_user_from_claims,
+                "0bc81b09",
+            )
+
+        async def get_idp_user(
+            request: Request, _security_scopes: SecurityScopes
+        ) -> IDPUser:
+            """Resolve a provider identity after retrying pending providers."""
+            return await self._resolve_claims_from_dependencies(
+                request,
+                (),
+                self.get_idp_user_from_claims,
+                "94254114",
+            )
+
+        return self._create_user_dependencies_from_callables(
+            1,
+            [get_idp_user],
+            [get_current_user],
+            [get_new_user],
+        )
+
     def _create_no_auth_dependencies(self) -> tuple[model.User, model.User, IDPUser]:
         """Create FastAPI dependencies for the no-identity-provider fallback.
 
@@ -633,7 +700,7 @@ class AuthService(BaseAuthService):
 
         return registered_user_dependency, new_user_dependency, idp_user_dependency
 
-    def _warn_too_many_idps(self, request: Request) -> None:
+    def _warn_unverified_user(self, request: Request) -> None:
         """Warn that no identity provider verified the request.
 
         Logs the method and path with the names of the initialized and the
@@ -717,16 +784,13 @@ class AuthService(BaseAuthService):
         """Return identity providers."""
         try:
             self._retry_pending_idp_clients()
-        except Exception as e:
+        except Exception as exception:
             # ensure this call never raises because of IDP initialization attempts
-            if self._logger:
-                self._logger.warning(
-                    self.create_log_message(
-                        "b2c6a1d4",
-                        "Unexpected error while retrying pending IDPs",
-                        exception=e,
-                    )
-                )
+            self._log_idp_retry_error(
+                "b2c6a1d4",
+                "Unexpected error while retrying pending IDPs",
+                exception,
+            )
         identity_providers = [x.get_identity_provider() for x in self._idp_clients]
         if cmd.public:
             return [x for x in identity_providers if x.public]
