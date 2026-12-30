@@ -61,6 +61,8 @@ class DeleteAllRefDataCommand(CommonDeleteAllRefDataCommand):
     """Request deletion of all persisted OMOP reference data."""
 
     SORTED_REF_DATA_MODEL_CLASSES: ClassVar = [
+        model.OrganizationIdentifierIssuerLink,
+        model.IdentifierIssuer,
         model.Provider,
         model.ConceptRelationship,
         model.Metadata,
