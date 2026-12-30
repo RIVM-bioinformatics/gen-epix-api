@@ -13,7 +13,6 @@ from typing import Any, Iterator, cast
 import pytest
 from dynaconf.validator import ValidationError
 
-from gen_epix.commondb.config import cfg as cfg_module
 from gen_epix.commondb.config.cfg import AppCfg, BaseAppCfg
 from gen_epix.commondb.domain import command as commondb_command
 from gen_epix.commondb.domain import model as commondb_model
@@ -983,11 +982,9 @@ def test_read_config_accepts_bool_like_string_feature_flag(
 
 
 def _capture_setup_warnings(monkeypatch: pytest.MonkeyPatch) -> list[str]:
-    from gen_epix.commondb.config import cfg as cfg_module
-
     messages: list[str] = []
     monkeypatch.setattr(
-        cfg_module._NULL_LOGGER,
+        BaseAppCfg._NULL_LOGGER,
         "warning",
         lambda msg, *args, **kwargs: (
             messages.append(str(msg)) if '"5be0d7a2"' in str(msg) else None
@@ -1135,6 +1132,7 @@ def test_base_app_cfg_properties_and_abstract_copy_contract() -> None:
     app_cfg._api_logger = logger
     app_cfg._app_logger = logger
     app_cfg._service_logger = logger
+    app_cfg._repository_logger = logger
 
     with pytest.raises(ValueError, match="name is not set"):
         _ = app_cfg.name
@@ -1149,8 +1147,25 @@ def test_base_app_cfg_properties_and_abstract_copy_contract() -> None:
     assert app_cfg.api_logger is logger
     assert app_cfg.app_logger is logger
     assert app_cfg.service_logger is logger
+    assert app_cfg.repository_logger is logger
     with pytest.raises(NotImplementedError):
         BaseAppCfg.copy_repository_files(app_cfg, Path("."))
+
+
+@pytest.mark.parametrize(
+    ("logger_name", "parent_logger_name", "expected"),
+    [
+        ("sqlalchemy.engine.Engine", "sqlalchemy.engine", True),
+        ("sqlalchemy.engine.pool.QueuePool", "sqlalchemy.engine", True),
+        ("sqlalchemy.engine", "sqlalchemy.engine", False),
+        ("sqlalchemy.engineer", "sqlalchemy.engine", False),
+    ],
+    ids=["direct-child", "nested-child", "same-name", "similar-prefix"],
+)
+def test_base_app_cfg_is_descendant_logger(
+    logger_name: str, parent_logger_name: str, expected: bool
+) -> None:
+    assert BaseAppCfg._is_descendant_logger(logger_name, parent_logger_name) is expected
 
 
 def test_prefix_helpers_support_prefixed_and_unprefixed_names() -> None:
@@ -1166,7 +1181,7 @@ def test_constructor_applies_explicit_setup_logger_level(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     applied_levels: list[str | int] = []
-    monkeypatch.setattr(cfg_module._NULL_LOGGER, "setLevel", applied_levels.append)
+    monkeypatch.setattr(BaseAppCfg._NULL_LOGGER, "setLevel", applied_levels.append)
 
     _build_app_cfg(setup_logger_level=logging.ERROR)
 

@@ -1,25 +1,35 @@
 from __future__ import annotations
 
+import logging
+import math
+import re
+import sqlite3
 import uuid
-from collections.abc import Iterable, Iterator
-from contextlib import nullcontext
+from collections.abc import Callable, Iterable, Iterator
+from contextlib import contextmanager, nullcontext
+from decimal import Decimal
 from enum import Enum
 from pathlib import Path
 from typing import Any, ClassVar, cast
 
 import pytest
 import sqlalchemy as sa
+from sqlalchemy.dialects import postgresql
 from sqlalchemy.dialects.mssql import dialect as MSSQLDialect
 from sqlalchemy.dialects.mssql.pyodbc import MSDialect_pyodbc
 from sqlalchemy.orm import Session, declarative_base
+from sqlalchemy_utils.types.uuid import UUIDType
 
-import gen_epix.fastapp.exc as exc
 import gen_epix.fastapp.repositories.sa.repository as repository_module
+from gen_epix.fastapp import exc
 from gen_epix.fastapp.domain.entity import Entity
 from gen_epix.fastapp.enum import CrudOperation, IsolationLevel
 from gen_epix.fastapp.model import Model
 from gen_epix.fastapp.repositories.sa.mapper import SAMapper
 from gen_epix.fastapp.repositories.sa.repository import SARepository
+from gen_epix.fastapp.repositories.sa.sa_where_clause_helper import (
+    SAWhereClauseHelper,
+)
 from gen_epix.fastapp.repositories.sa.unit_of_work import SAUnitOfWork
 from gen_epix.filter import (
     ComparisonOperator,
@@ -354,19 +364,6 @@ def test_read_some_raises_invalid_ids(repo: SARepository) -> None:
         repo.read_some(RepoModel, ["missing-id"])
 
 
-def test_in_session_read_some_optimized_sqlite_path(repo: SARepository) -> None:
-    repo.create_some(RepoModel, "user", [_make_obj(1), _make_obj(2)])
-    mapper = repo.get_mapper(RepoModel)
-
-    with repo.get_session() as session:
-        rows, row_ids = SARepository._in_session_read_some(
-            mapper, session, ["id-2", "id-1"], optimize_parameter_handling=True
-        )
-
-    assert row_ids == ["id-1", "id-2"]
-    assert {row.id for row in rows} == {"id-1", "id-2"}
-
-
 def _capture_select_parameter_counts(engine: sa.Engine) -> list[int]:
     """Record the number of bound parameters of each SELECT run on the engine."""
     counts: list[int] = []
@@ -379,11 +376,11 @@ def _capture_select_parameter_counts(engine: sa.Engine) -> list[int]:
     return counts
 
 
-def test_read_some_and_update_some_read_ids_in_chunks(
+def test_read_some_and_update_some_read_ids_in_one_statement(
     repo: SARepository, engine: sa.Engine
 ) -> None:
-    # SQL Server refuses more than 2100 parameters in one statement, so the IDs
-    # are read in chunks of max_parameter_batch_size, within one session
+    # Above max_parameter_batch_size the IDs are in a temporary table: no
+    # parameters
     repo._max_parameters_in_clause = 2  # pylint: disable=protected-access
     repo.create_some(RepoModel, "user", [_make_obj(i) for i in range(5)])
     ids = [f"id-{i}" for i in range(5)]
@@ -400,9 +397,9 @@ def test_read_some_and_update_some_read_ids_in_chunks(
     )
 
     assert [x.id for x in read_some] == ids
-    assert read_counts == [2, 2, 1]
+    assert read_counts == [0]
     assert sorted(x.value for x in updated) == [10, 11, 12, 13, 14]
-    assert counts == [2, 2, 1]
+    assert counts == [0]
     assert [cast(RepoModel, repo.read_one(RepoModel, x)).value for x in ids] == [
         10,
         11,
@@ -412,8 +409,437 @@ def test_read_some_and_update_some_read_ids_in_chunks(
     ]
 
 
-def test_read_some_reports_missing_ids_across_chunks(repo: SARepository) -> None:
+def _use_sql_server_dialect(
+    repo: SARepository, monkeypatch: pytest.MonkeyPatch
+) -> Mock:
+    """Make get_in_clause act as on SQL Server; return a mock session."""
+    monkeypatch.setattr(repo, "_engine", Mock(dialect=MSSQLDialect()))
+    return _mock_sql_server_session()
+
+
+def _mock_sql_server_session() -> Mock:
+    session = Mock()
+    session.connection.return_value.dialect = MSSQLDialect()
+    session.connection.return_value.info = {}
+    return session
+
+
+def _temp_table_names(session: Session) -> list[str]:
+    return list(
+        session.scalars(
+            sa.text("SELECT name FROM sqlite_temp_master WHERE type = 'table'")
+        )
+    )
+
+
+@contextmanager
+def _sqlite_parameter_limit(session: Session, limit: int) -> Iterator[Any]:
+    dbapi_connection = session.connection().connection.driver_connection
+    previous_limit = dbapi_connection.getlimit(sqlite3.SQLITE_LIMIT_VARIABLE_NUMBER)
+    dbapi_connection.setlimit(sqlite3.SQLITE_LIMIT_VARIABLE_NUMBER, limit)
+    try:
+        yield dbapi_connection
+    finally:
+        dbapi_connection.setlimit(sqlite3.SQLITE_LIMIT_VARIABLE_NUMBER, previous_limit)
+
+
+def _prepare_in_clause_parameters(
+    repo: SARepository, connection: Any, statement: Any
+) -> Any:
+    return SAWhereClauseHelper._prepare_in_clause_parameters(
+        connection,
+        statement,
+        max_parameters=repo._max_parameters_in_clause,  # pylint: disable=protected-access
+        bind_key_prefix=(
+            f"{SAWhereClauseHelper._IN_CLAUSE_PARAMETER_PREFIX}{id(repo):x}_"
+        ),
+        create_temp_table=repo._create_in_clause_temp_table,  # pylint: disable=protected-access
+        raise_parameter_budget_error=repo._raise_parameter_budget_error,  # pylint: disable=protected-access
+    )
+
+
+def test_get_in_clause_deduplicates_values(repo: SARepository) -> None:
+    clause = repo.get_in_clause(None, SARepoModel.id, ["a", "b", "a"])
+
+    assert list(clause.compile().params.values()) == [["a", "b"]]
+
+
+def test_get_in_clause_uses_temp_table_on_sqlite_above_threshold(
+    repo: SARepository, engine: sa.Engine
+) -> None:
+    repo.create_some(RepoModel, "user", [_make_obj(i) for i in range(6)])
     repo._max_parameters_in_clause = 2  # pylint: disable=protected-access
+    column = SARepoModel.value
+
+    with repo.get_session() as session:
+        clause = repo.get_in_clause(session, column, [1, 2, 3, 3.0, 4.5, 99])
+        in_values = session.scalars(sa.select(column).where(clause)).all()
+        not_in_clause = repo.get_in_clause(session, column, [1, 2, 3, 3.0, 4.5, 99])
+        not_in_values = session.scalars(sa.select(column).where(~not_in_clause)).all()
+        table_names = _temp_table_names(session)
+        session.commit()
+
+    assert sorted(in_values) == [1, 2, 3]
+    assert sorted(not_in_values) == [0, 4, 5]
+    assert len(table_names) == 2
+    assert all(re.fullmatch(r"in_[0-9a-f]{32}", name) for name in table_names)
+    with engine.connect() as connection:
+        assert not list(
+            connection.scalars(sa.text("SELECT name FROM sqlite_temp_master"))
+        )
+
+
+def test_get_in_clause_uses_temp_table_on_sql_server_above_threshold(
+    repo: SARepository, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    session = _use_sql_server_dialect(repo, monkeypatch)
+    repo._max_parameters_in_clause = 2  # pylint: disable=protected-access
+
+    clause = repo.get_in_clause(session, SARepoModel.value, [1, 2, 3, 4, 5, 1])
+
+    connection = session.connection.return_value
+    statement = sa.select(SARepoModel.value).where(clause)
+    planned_statement = _prepare_in_clause_parameters(repo, connection, statement)
+    connection_info = connection.info
+    key = repository_module.SARepository.DEFAULT_IN_CLAUSE_TEMP_TABLES_KEY
+    (table_name,) = connection_info[key]
+    assert re.fullmatch(r"#in_[0-9a-f]{32}", table_name)
+    # One INSERT ... SELECT FROM OPENJSON with all values as one JSON parameter
+    (insert,) = [
+        call.args[0]
+        for call in connection.execute.call_args_list
+        if "in_values_json" in call.args[0].compile(dialect=MSSQLDialect()).params
+    ]
+    compiled_insert = insert.compile(dialect=MSSQLDialect())
+    assert "FROM openjson(" in str(compiled_insert)
+    assert compiled_insert.params == {"in_values_json": "[1, 2, 3, 4, 5]"}
+    compiled = str(planned_statement.compile(dialect=MSSQLDialect()))
+    assert f"IN (SELECT [{table_name}].v" in compiled
+    assert not planned_statement.compile(
+        dialect=MSSQLDialect(), compile_kwargs={"render_postcompile": True}
+    ).params
+
+
+def test_get_in_clause_keeps_plain_in_on_sql_server_up_to_threshold(
+    repo: SARepository, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    session = _use_sql_server_dialect(repo, monkeypatch)
+    repo._max_parameters_in_clause = 2  # pylint: disable=protected-access
+
+    clause = repo.get_in_clause(session, SARepoModel.value, [1, 2])
+    connection = session.connection.return_value
+    statement = _prepare_in_clause_parameters(
+        repo, connection, sa.select(SARepoModel.value).where(clause)
+    )
+
+    assert (
+        len(
+            statement.compile(
+                dialect=MSSQLDialect(), compile_kwargs={"render_postcompile": True}
+            ).params
+        )
+        == 2
+    )
+    assert connection.execute.call_args_list == []
+
+
+def test_get_in_clause_can_be_built_without_a_session(repo: SARepository) -> None:
+    clause = repo.get_in_clause(None, SARepoModel.value, [1, 2, 3])
+
+    assert list(clause.compile().params.values()) == [[1, 2, 3]]
+
+
+def test_create_in_temp_table_uses_database_collation_for_strings(
+    repo: SARepository,
+) -> None:
+    connection = _mock_sql_server_session().connection.return_value
+    column_type = sa.String(50)
+
+    table = repo._create_in_clause_temp_table(connection, column_type, ["a"])
+
+    assert cast(sa.String, table.c.v.type).collation == "DATABASE_DEFAULT"
+    assert column_type.collation is None
+    assert table.metadata is not SARepoModel.metadata
+    own_collation = repo._create_in_clause_temp_table(
+        connection, sa.String(50, collation="Latin1_General_BIN2"), ["a"]
+    )
+    assert cast(sa.String, own_collation.c.v.type).collation == "Latin1_General_BIN2"
+    # CAST takes no collation: the column of the table gets it
+    insert = connection.execute.call_args_list[-1].args[0]
+    compiled_insert = str(insert.compile(dialect=MSSQLDialect()))
+    assert "CAST(anon_1.value AS VARCHAR(max))" in compiled_insert
+
+
+def test_create_in_temp_table_serializes_values_with_bind_processor(
+    repo: SARepository,
+) -> None:
+    class Status(Enum):
+        ACTIVE = "active"
+
+    connection = _mock_sql_server_session().connection.return_value
+    value = uuid.UUID(int=1)
+
+    repo._create_in_clause_temp_table(connection, UUIDType(), [value])
+    repo._create_in_clause_temp_table(connection, sa.Enum(Status), [Status.ACTIVE])
+
+    params = [
+        call.args[0].compile(dialect=MSSQLDialect()).params["in_values_json"]
+        for call in connection.execute.call_args_list
+        if "in_values_json" in call.args[0].compile(dialect=MSSQLDialect()).params
+    ]
+    assert params == [f'["{value}"]', '["ACTIVE"]']
+
+
+def test_statement_budget_replaces_largest_in_clause_first(
+    repo: SARepository, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    repo._max_parameters_in_clause = 10  # pylint: disable=protected-access
+    session = _use_sql_server_dialect(repo, monkeypatch)
+    connection = session.connection.return_value
+    statement = sa.select(SARepoModel.id).where(
+        repo.get_in_clause(session, SARepoModel.id, [f"id{i}" for i in range(8)]),
+        repo.get_in_clause(session, SARepoModel.value, list(range(5))),
+        repo.get_in_clause(session, SARepoModel.label, [f"label{i}" for i in range(3)]),
+        SARepoModel.value == 99,
+    )
+
+    planned_statement = _prepare_in_clause_parameters(repo, connection, statement)
+    compiled = planned_statement.compile(
+        dialect=MSSQLDialect(), compile_kwargs={"render_postcompile": True}
+    )
+
+    assert len(compiled.params) == 9
+    assert (
+        len(
+            connection.info[
+                repository_module.SARepository.DEFAULT_IN_CLAUSE_TEMP_TABLES_KEY
+            ]
+        )
+        == 1
+    )
+
+
+def test_statement_budget_respects_sql_server_parameter_ceiling(
+    repo: SARepository, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    repo._max_parameters_in_clause = 3000  # pylint: disable=protected-access
+    session = _use_sql_server_dialect(repo, monkeypatch)
+    connection = session.connection.return_value
+    statement = sa.select(SARepoModel.id).where(
+        repo.get_in_clause(session, SARepoModel.id, [f"id{i}" for i in range(2101)])
+    )
+
+    planned_statement = _prepare_in_clause_parameters(repo, connection, statement)
+
+    compiled = planned_statement.compile(
+        dialect=MSSQLDialect(), compile_kwargs={"render_postcompile": True}
+    )
+    assert compiled.params == {}
+    assert (
+        len(
+            connection.info[
+                repository_module.SARepository.DEFAULT_IN_CLAUSE_TEMP_TABLES_KEY
+            ]
+        )
+        == 1
+    )
+
+
+def test_statement_budget_uses_sqlite_connection_variable_limit(
+    repo: SARepository,
+) -> None:
+    repo._max_parameters_in_clause = 100  # pylint: disable=protected-access
+
+    with repo.get_session() as session:
+        with _sqlite_parameter_limit(session, 2):
+            statement = sa.select(SARepoModel.id).where(
+                repo.get_in_clause(session, SARepoModel.id, ["a", "b", "c"])
+            )
+            assert session.execute(statement).all() == []
+            table_names = _temp_table_names(session)
+
+    assert len(table_names) == 1
+
+
+def test_statement_budget_errors_when_non_in_parameters_still_exceed_limit(
+    repo: SARepository,
+    monkeypatch: pytest.MonkeyPatch,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    repo._max_parameters_in_clause = 100  # pylint: disable=protected-access
+    logger = logging.getLogger(f"{__name__}.parameter_budget")
+    monkeypatch.setattr(repo, "_logger", logger)
+
+    with repo.get_session() as session:
+        with _sqlite_parameter_limit(session, 2):
+            statement = sa.select(SARepoModel.id).where(
+                repo.get_in_clause(session, SARepoModel.id, ["a"]),
+                SARepoModel.value == 1,
+                SARepoModel.label == "label",
+                SARepoModel.id == "id",
+            )
+            with caplog.at_level(logging.ERROR, logger=logger.name):
+                with pytest.raises(exc.RepositoryServiceError, match="a07d7217"):
+                    session.execute(statement)
+
+    assert "Statement still has 3 parameters" in caplog.text
+
+
+def test_statement_budget_errors_and_logs_when_no_in_clause_can_be_reduced(
+    repo: SARepository,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    repo._max_parameters_in_clause = 100  # pylint: disable=protected-access
+    logger = logging.getLogger(f"{__name__}.parameter_budget")
+    repo._logger = logger  # pylint: disable=protected-access
+
+    with repo.get_session() as session:
+        with _sqlite_parameter_limit(session, 2):
+            statement = sa.select(SARepoModel.id).where(
+                SARepoModel.value == 1,
+                SARepoModel.label == "label",
+                SARepoModel.id == "id",
+            )
+            with caplog.at_level(logging.ERROR, logger=logger.name):
+                with pytest.raises(exc.RepositoryServiceError, match="a07d7217"):
+                    session.execute(statement)
+
+    assert "no eligible IN predicates can be converted" in caplog.text
+
+
+def test_statement_budget_allows_unreducible_binds_below_sqlite_limit(
+    repo: SARepository,
+) -> None:
+    repo._max_parameters_in_clause = 2  # pylint: disable=protected-access
+    statement = sa.select(SARepoModel.id).where(
+        SARepoModel.value == 1,
+        SARepoModel.label == "label",
+        SARepoModel.id == "id",
+    )
+
+    with repo.get_session() as session:
+        assert session.execute(statement).all() == []
+
+
+def test_statement_budget_errors_for_unsupported_dialect(
+    repo: SARepository,
+) -> None:
+    repo._max_parameters_in_clause = 2  # pylint: disable=protected-access
+    connection = Mock()
+    connection.dialect = postgresql.dialect()
+    statement = sa.select(SARepoModel.id).where(
+        repo.get_in_clause(None, SARepoModel.id, ["a", "b", "c"])
+    )
+
+    with pytest.raises(exc.RepositoryServiceError, match="a07d7217"):
+        _prepare_in_clause_parameters(repo, connection, statement)
+
+
+def test_set_filter_in_inverted_or_composite_uses_temp_table_on_sql_server(
+    repo: SARepository, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    session = _use_sql_server_dialect(repo, monkeypatch)
+    repo._max_parameters_in_clause = 2  # pylint: disable=protected-access
+    mapper = repo.get_mapper(RepoModel)
+    filter_ = CompositeFilter(
+        filters=[
+            NumberSetFilter(key="value", members=frozenset({1, 2, 3})),
+            EqualsNumberFilter(key="value", value=7),
+        ],
+        operator=LogicalOperator.OR,
+        invert=True,
+    )
+
+    clause = repo.get_where_clause_from_filter(
+        mapper.row_class, mapper, filter_, session=session
+    )
+    statement = _prepare_in_clause_parameters(
+        repo,
+        session.connection.return_value,
+        sa.select(mapper.row_class).where(clause),
+    )
+
+    compiled = str(statement.compile(dialect=MSSQLDialect()))
+    assert "NOT (repo_model.value IN (SELECT [#in_" in compiled
+    assert "OR repo_model.value = " in compiled
+
+
+def test_get_in_clause_leaves_out_values_an_integer_column_cannot_equal(
+    repo: SARepository, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    session = _use_sql_server_dialect(repo, monkeypatch)
+    repo._max_parameters_in_clause = 1  # pylint: disable=protected-access
+    values = [1, 2.0, Decimal(3), 4.5, Decimal("5.5"), math.inf, math.nan]
+
+    connection = session.connection.return_value
+    clause = repo.get_in_clause(session, SARepoModel.value, values)
+    planned_clause = _prepare_in_clause_parameters(
+        repo, connection, sa.select(SARepoModel.value).where(clause)
+    )
+    only_fractional = repo.get_in_clause(session, SARepoModel.value, [1.5, 2.5])
+    planned_fractional = _prepare_in_clause_parameters(
+        repo, connection, sa.select(SARepoModel.value).where(only_fractional)
+    )
+
+    (insert,) = [
+        call.args[0]
+        for call in connection.execute.call_args_list
+        if "in_values_json" in call.args[0].compile(dialect=MSSQLDialect()).params
+    ]
+    params = insert.compile(dialect=MSSQLDialect()).params
+    assert params == {"in_values_json": "[1, 2, 3]"}
+    assert "IN (SELECT" in str(planned_clause.compile(dialect=MSSQLDialect()))
+    assert not planned_fractional.compile(
+        dialect=MSSQLDialect(), compile_kwargs={"render_postcompile": True}
+    ).params
+
+
+def test_create_in_temp_table_does_not_truncate_strings(repo: SARepository) -> None:
+    connection = _mock_sql_server_session().connection.return_value
+    column_type = sa.Unicode(5)
+
+    table = repo._create_in_clause_temp_table(connection, column_type, ["abcdefgh"])
+
+    assert cast(sa.Unicode, table.c.v.type).length is None
+    assert column_type.length == 5
+    insert = connection.execute.call_args_list[-1].args[0]
+    assert "AS NVARCHAR(max))" in str(insert.compile(dialect=MSSQLDialect()))
+
+
+@pytest.mark.parametrize("end_transaction", [Session.commit, Session.rollback])
+def test_connection_checkin_drops_in_temp_tables(
+    repo: SARepository, engine: sa.Engine, end_transaction: Callable[[Session], None]
+) -> None:
+    # pysqlite runs DDL outside the transaction: a rollback leaves the table
+    key = repository_module.SARepository.DEFAULT_IN_CLAUSE_TEMP_TABLES_KEY
+    with repo.get_session() as session:
+        session.execute(sa.text("CREATE TEMPORARY TABLE in_a (v INTEGER)"))
+        session.connection().info[key] = ["in_a", "in_gone"]
+        end_transaction(session)
+
+    with engine.connect() as connection:
+        assert key not in connection.info
+        assert not list(
+            connection.scalars(sa.text("SELECT name FROM sqlite_temp_master"))
+        )
+
+
+def test_connection_checkin_keeps_connection_when_drop_fails(
+    repo: SARepository,
+) -> None:
+    dbapi_connection = Mock()
+    dbapi_connection.cursor.return_value.execute.side_effect = RuntimeError("gone")
+    key = repository_module.SARepository.DEFAULT_IN_CLAUSE_TEMP_TABLES_KEY
+    connection_record = Mock(info={key: ["#in_a"]})
+
+    repo._drop_in_clause_temp_tables(dbapi_connection, connection_record)
+
+    assert not connection_record.info
+    connection_record.invalidate.assert_not_called()
+    repo._drop_in_clause_temp_tables(None, connection_record)
+
+
+def test_read_some_reports_missing_ids(repo: SARepository) -> None:
     repo.create_some(RepoModel, "user", [_make_obj(i) for i in range(3)])
 
     with pytest.raises(exc.InvalidIdsError, match="missing-id"):
@@ -1415,57 +1841,6 @@ def test_check_schema_matches_reports_missing_column(tmp_path: Path) -> None:
     assert problems == ["table repo_model is missing column(s): label, value"]
 
 
-def test_create_unique_values_temp_table_batches_values() -> None:
-    session = Mock()
-    bind = Mock()
-    bind.dialect = MSSQLDialect()
-    session.get_bind.return_value = bind
-    metadata = sa.MetaData()
-    values = [uuid.UUID(int=1), uuid.UUID(int=2)]
-
-    table = SARepository.create_unique_values_temp_table(
-        session,
-        metadata,
-        "value",
-        sa.Uuid(),
-        values,
-        max_insert_batch_size=1,
-        table_name="values",
-    )
-
-    assert table.name == "#values"
-    assert session.execute.call_count == 3
-    assert session.flush.call_count == 2
-    with pytest.raises(ValueError, match="must not contain a '#' prefix"):
-        SARepository.create_unique_values_temp_table(
-            session, metadata, "value", sa.Uuid(), values, table_name="#values"
-        )
-
-
-def test_select_with_id_join_uses_sql_server_temp_table() -> None:
-    model_base = declarative_base()
-
-    class TempJoinRow(model_base):
-        __tablename__ = "temp_join_row"
-        id = sa.Column(sa.String, primary_key=True)
-
-    mapper = Mock()
-    mapper.row_class = TempJoinRow
-    mapper.get_row_id_column.return_value = TempJoinRow.id
-    session = Mock()
-    bind = Mock()
-    bind.dialect = MSSQLDialect()
-    session.get_bind.return_value = bind
-
-    statement = SARepository._select_with_id_join(
-        mapper, session, ["id-1", "id-2"], max_ids_in_clause=1
-    )
-
-    assert "JOIN [#temp_" in str(statement.compile(dialect=bind.dialect))
-    assert session.execute.call_count == 3
-    assert session.flush.call_count == 2
-
-
 def test_create_repository_accepts_sqlite_file(tmp_path: Path) -> None:
     database_file = tmp_path / "repository.sqlite"
     database_file.touch()
@@ -1566,21 +1941,6 @@ def test_clear_repository_content_continues_when_schema_inspection_fails(
     SARepository._clear_repository_content(engine, [RepoModel.ENTITY], None)
 
     connection.commit.assert_called_once_with()
-
-
-def test_in_session_read_some_optimized_path_accepts_empty_ids(
-    repo: SARepository,
-) -> None:
-    with repo.get_session() as session:
-        rows, row_ids = SARepository._in_session_read_some(
-            repo.get_mapper(RepoModel),
-            session,
-            [],
-            optimize_parameter_handling=True,
-        )
-
-    assert rows == []
-    assert row_ids == []
 
 
 def test_filter_where_clause_supports_column_functions_and_full_ranges(
@@ -1761,7 +2121,7 @@ def test_get_where_clause_rejects_unmapped_filter_key(repo: SARepository) -> Non
         )
 
 
-def test_get_where_clause_converts_enum_set_members() -> None:
+def test_get_where_clause_converts_enum_set_members(repo: SARepository) -> None:
     class Status(Enum):
         ACTIVE = "active"
         INACTIVE = "inactive"
@@ -1773,10 +2133,12 @@ def test_get_where_clause_converts_enum_set_members() -> None:
         id = sa.Column(sa.Integer, primary_key=True)
         status = sa.Column(sa.Enum(Status))
 
-    where_clause = SARepository._get_set_where_clause(
+    where_clause = SAWhereClauseHelper._get_set_where_clause(
         StringSetFilter(key="status", members=frozenset({"active"})),
         EnumRow.status,
         invert=False,
+        session=None,
+        get_in_clause=repo.get_in_clause,
     )
 
     assert "enum_row.status IN" in str(where_clause)
@@ -1877,20 +2239,6 @@ def test_register_mapper_rejects_duplicate_table_name(repo: SARepository) -> Non
 
     with pytest.raises(exc.RepositoryInitializationServiceError, match="90c9edd0"):
         repo.register_mapper(SAMapper(RepoModel, DuplicateTableRow))
-
-
-def test_create_unique_values_temp_table_generates_name() -> None:
-    session = Mock()
-    session.get_bind.return_value.dialect = MSSQLDialect()
-
-    table = SARepository.create_unique_values_temp_table(
-        session, sa.MetaData(), "value", sa.Uuid(), []
-    )
-
-    assert table.name.startswith("#")
-    assert len(table.name) == 33
-    session.execute.assert_called_once()
-    session.flush.assert_not_called()
 
 
 def test_clear_repository_content_rolls_back_failed_constraint_transaction(
