@@ -42,7 +42,9 @@ def test_read_by_ids_reads_once_and_leaves_out_missing_ids() -> None:
     ids = [uuid4() for _ in range(5)]
     service = _make_service(set(ids[:4]))
 
-    objs = trace.read_by_ids(service, Mock(), None, omopdb_model.Cohort, ids + ids[:1])
+    objs = trace.TracebackHandler.read_by_ids(
+        service, Mock(), None, omopdb_model.Cohort, ids + ids[:1]
+    )
 
     assert {x.cohort_id for x in objs} == set(ids[:4])
     assert _read_filters(service) == [frozenset(ids)]
@@ -51,7 +53,9 @@ def test_read_by_ids_reads_once_and_leaves_out_missing_ids() -> None:
 def test_read_by_ids_without_ids_does_not_read() -> None:
     service = _make_service(set())
 
-    assert not trace.read_by_ids(service, Mock(), None, omopdb_model.Cohort, [])
+    assert not trace.TracebackHandler.read_by_ids(
+        service, Mock(), None, omopdb_model.Cohort, []
+    )
     assert not _read_filters(service)
 
 
@@ -65,7 +69,7 @@ def test_add_traces_reads_once() -> None:
     )
     assert isinstance(cmd, AddTracesCommand)
 
-    result = trace.add_traces(service, cmd)
+    result = trace.TracebackHandler.add_traces(service, cmd)
 
     assert len(_read_filters(service)) == 1
     assert result.updated_ids == ids[:2]
@@ -78,7 +82,7 @@ def test_add_traces_in_uow_uses_given_uow_and_writes_only_changed_objects() -> N
     case_id = uuid4()
     uow = Mock()
 
-    result = trace.add_traces_in_uow(
+    result = trace.TracebackHandler.add_traces_in_uow(
         service,
         uow,
         None,
@@ -138,7 +142,7 @@ def test_keep_stored_traces_adds_incoming_entries_to_stored_ones(
         user=None, operation=operation, objs=[stored_cohort, new_cohort]
     )
 
-    trace.keep_stored_traces(service, uow, cmd, ["casedb_case_trace"])
+    trace.TracebackHandler.keep_stored_traces(service, uow, cmd, ["casedb_case_trace"])
 
     assert stored_cohort.casedb_case_trace == {
         case_id1: case_type_id1,
@@ -164,6 +168,8 @@ def test_keep_stored_traces_leaves_other_operations_alone(
         obj_ids=[cohort_id] if is_delete else None,
     )
 
-    trace.keep_stored_traces(service, Mock(), cmd, ["casedb_case_trace"])
+    trace.TracebackHandler.keep_stored_traces(
+        service, Mock(), cmd, ["casedb_case_trace"]
+    )
 
     service.repository.crud.assert_not_called()

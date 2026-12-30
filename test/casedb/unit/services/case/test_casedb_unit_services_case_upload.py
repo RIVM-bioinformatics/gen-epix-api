@@ -1223,7 +1223,11 @@ def test_add_traces_to_skipped_cases_adds_samples_to_existing_skipped_case(
     uploader = _make_uploader(monkeypatch)
     uploader.service = Mock()
     add_traces_in_uow = Mock(return_value=TraceUpdateResult())
-    monkeypatch.setattr(case_upload, "add_traces_in_uow", add_traces_in_uow)
+    monkeypatch.setattr(
+        case_upload.TracebackHandler,
+        "add_traces_in_uow",
+        add_traces_in_uow,
+    )
     cmd, batch_result, case_id = _make_skipped_case()
     sample_ids = {uuid4(), uuid4()}
     uow = Mock()
@@ -1263,7 +1267,11 @@ def test_add_traces_to_skipped_cases_leaves_other_cases(
     uploader = _make_uploader(monkeypatch)
     uploader.service = Mock()
     add_traces_in_uow = Mock()
-    monkeypatch.setattr(case_upload, "add_traces_in_uow", add_traces_in_uow)
+    monkeypatch.setattr(
+        case_upload.TracebackHandler,
+        "add_traces_in_uow",
+        add_traces_in_uow,
+    )
     cmd, batch_result, _ = _make_skipped_case(status, is_new)
 
     uploader._add_traces_to_skipped_cases(
@@ -1280,7 +1288,7 @@ def test_add_traces_to_skipped_cases_warns_about_missing_cases(
     uploader.service = Mock()
     cmd, batch_result, case_id = _make_skipped_case()
     monkeypatch.setattr(
-        case_upload,
+        case_upload.TracebackHandler,
         "add_traces_in_uow",
         Mock(return_value=TraceUpdateResult(missing_ids=[case_id])),
     )

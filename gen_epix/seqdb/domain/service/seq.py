@@ -7,7 +7,7 @@ from typing import Any
 from uuid import UUID
 
 from gen_epix.commondb.app_impl_details import AppImplDetails
-from gen_epix.commondb.services.trace import add_traces
+from gen_epix.commondb.services.trace import TracebackHandler
 from gen_epix.fastapp import BaseService
 from gen_epix.seqdb.domain import command, model
 from gen_epix.seqdb.domain.enum import ServiceType
@@ -35,7 +35,7 @@ class BaseSeqService(BaseService):
         Returns:
             The requested IDs, split into updated, unchanged and missing.
         """
-        return add_traces(self, cmd)
+        return TracebackHandler.add_traces(self, cmd)
 
     def register_handlers(self) -> None:
         """Register default CRUD and seqdb-specific sequence command handlers."""

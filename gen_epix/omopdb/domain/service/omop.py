@@ -7,7 +7,7 @@ cohorts and specimens.
 
 from abc import abstractmethod
 
-from gen_epix.commondb.services.trace import add_traces
+from gen_epix.commondb.services.trace import TracebackHandler
 from gen_epix.fastapp import BaseService
 from gen_epix.omopdb.domain import command, model
 from gen_epix.omopdb.domain.enum import ServiceType
@@ -115,4 +115,4 @@ class BaseOmopService(BaseService[BaseOmopRepository]):
         Returns:
             The requested IDs, split into updated, unchanged and missing.
         """
-        return add_traces(self, cmd)
+        return TracebackHandler.add_traces(self, cmd)

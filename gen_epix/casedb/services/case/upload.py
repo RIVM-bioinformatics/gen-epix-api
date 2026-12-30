@@ -20,7 +20,7 @@ from gen_epix.commondb.domain.enum import DataIssueType
 from gen_epix.commondb.domain.literal import NULL_ID
 from gen_epix.commondb.domain.model.organization import IdentifierForUpload
 from gen_epix.commondb.domain.model.upload import BaseBatchUploadResult
-from gen_epix.commondb.services.trace import add_traces_in_uow
+from gen_epix.commondb.services.trace import TracebackHandler
 from gen_epix.commondb.services.upload import BatchUploader
 from gen_epix.etl.enum import EtlStatus
 from gen_epix.fastapp.enum import CrudOperation
@@ -366,7 +366,7 @@ class CaseBatchUploader(BatchUploader):
             }
         if not traces:
             return
-        trace_result = add_traces_in_uow(
+        trace_result = TracebackHandler.add_traces_in_uow(
             self.service,
             uow,
             None if cmd.user is None else cmd.user.id,
