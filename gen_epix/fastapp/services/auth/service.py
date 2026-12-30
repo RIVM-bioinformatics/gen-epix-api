@@ -10,8 +10,8 @@ import logging
 import ssl
 import threading
 import time
-from collections.abc import Callable
-from typing import Annotated, Any
+from collections.abc import Awaitable, Callable
+from typing import Annotated, Any, TypeVar
 from uuid import UUID
 
 from fastapi import Depends, Request, Security
@@ -30,6 +30,8 @@ from gen_epix.fastapp.services.auth.model import (
 )
 from gen_epix.fastapp.services.auth.oauth_idp_client import OauthIdpClient
 from gen_epix.fastapp.user_manager import BaseUserManager
+
+_T = TypeVar("_T", bound=model.User | IDPUser)
 
 
 class AuthService(BaseAuthService):
@@ -50,12 +52,12 @@ class AuthService(BaseAuthService):
         15 * 60
     )  # 15 minutes, to mitigate risk of leaked root tokens being used by attackers
 
-    _MAX_N_IDP_CLIENTS = 5  # Maximum currently supported number of IDP clients, can be increased if needed but requires code changes
-
     # Minimum time between retries of pending IDP clients from the request path,
     # so that requests with unverifiable tokens cannot trigger discovery calls on
     # every request.
-    PENDING_IDP_RETRY_INTERVAL_SECONDS = 30.0
+    DEFAULT_PENDING_IDP_RETRY_INTERVAL_SECONDS = 30.0
+
+    _MAX_N_IDP_CLIENTS = 5  # Maximum currently supported number of IDP clients, can be increased if needed but requires code changes
 
     def __init__(
         self,
@@ -64,6 +66,7 @@ class AuthService(BaseAuthService):
         root_token_time_to_live: (
             int | None
         ) = None,  # None will set the default, negative value or zero will disable root token expiration
+        pending_idp_retry_interval_seconds: float | None = None,
         logger: logging.Logger | None = None,
         setup_logger: logging.Logger | None = None,
         idps_cfg: list[dict[str, str | list]] | None = None,
@@ -118,6 +121,11 @@ class AuthService(BaseAuthService):
 
         # Parse and set auto_create_new_users, and expose as feature flag
         self._auto_create_new_users = auto_create_new_users
+        self._pending_idp_retry_interval_seconds = (
+            pending_idp_retry_interval_seconds
+            if pending_idp_retry_interval_seconds is not None
+            else self.DEFAULT_PENDING_IDP_RETRY_INTERVAL_SECONDS
+        )
         self.app.set_feature_flag(
             enum.FeatureFlag.AUTO_CREATE_NEW_USERS, auto_create_new_users
         )
@@ -194,9 +202,9 @@ class AuthService(BaseAuthService):
         self,
         request: Request,
         claims_by_provider: tuple[Claims | None, ...],
-        claim_handler: Callable[[Claims], Any],
+        claim_handler: Callable[[Claims], Awaitable[_T]],
         unauthorized_error_code: str,
-    ) -> Any:
+    ) -> _T:
         """Resolve the first provider claim or raise the dependency's auth error.
 
         The dependencies supply claims only from the providers that were initialized
@@ -249,7 +257,7 @@ class AuthService(BaseAuthService):
         last_retry = self._last_pending_retry_monotonic
         if (
             last_retry is not None
-            and now - last_retry < self.PENDING_IDP_RETRY_INTERVAL_SECONDS
+            and now - last_retry < self._pending_idp_retry_interval_seconds
         ):
             return
         self._last_pending_retry_monotonic = now
