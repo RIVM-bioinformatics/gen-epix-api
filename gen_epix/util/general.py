@@ -27,6 +27,28 @@ import ulid
 from pydantic import BaseModel, Field
 
 
+def convert_to_bool(value: Any) -> tuple[bool, bool]:
+    """Convert bool-like values to booleans when possible.
+
+    Accepts booleans and strings "true", "1", "false", and "0" regardless of
+    string case. Other values return ``(False, False)``.
+
+    Args:
+        value: Value to convert.
+
+    Returns:
+        A tuple of ``(success, converted_value)``.
+    """
+    if isinstance(value, bool):
+        return True, value
+    if isinstance(value, str):
+        if value.lower() in {"true", "1"}:
+            return True, True
+        if value.lower() in {"false", "0"}:
+            return True, False
+    return False, False
+
+
 def generate_ulid() -> uuid.UUID:
     """Generate a new UUID backed by a ULID.
 

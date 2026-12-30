@@ -5,7 +5,7 @@ from collections.abc import Iterable
 from typing import Any
 from uuid import UUID
 
-from gen_epix.commondb.services.trace import keep_stored_traces
+from gen_epix.commondb.services.traceback import TracebackHandler
 from gen_epix.fastapp import BaseUnitOfWork, CrudCommand
 from gen_epix.fastapp.domain import Link
 from gen_epix.seqdb.domain import command, enum, model
@@ -116,10 +116,11 @@ class SeqService(BaseSeqService):
         """Validate sequence references and keep stored sample traces before CRUD.
 
         Reference-based sequence content is decoded and validated in the same
-        transaction before it is stored. See `keep_stored_traces` for samples.
+        transaction before it is stored. Sample trace preservation is handled by
+        `TracebackHandler.keep_stored_traces`.
         """
         if isinstance(cmd, command.SampleCrudCommand):
-            keep_stored_traces(
+            TracebackHandler.keep_stored_traces(
                 self, uow, cmd, ["omopdb_specimen_trace", "casedb_case_trace"]
             )
         if cmd.is_write() and isinstance(

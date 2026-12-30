@@ -62,7 +62,9 @@ class OmopSARepository(SARepository, BaseOmopRepository):
                 )
                 .where(
                     sa_model.Cohort.cohort_definition_id == cohort_definition_id,
-                    sa_model.Cohort.cohort_id.in_(cohort_ids),
+                    self.get_in_clause(
+                        uow.session, sa_model.Cohort.cohort_id, cohort_ids
+                    ),
                 )
             )
             result: dict[UUID, list[UUID]] = {}
@@ -119,7 +121,7 @@ class OmopSARepository(SARepository, BaseOmopRepository):
             )
             id_field = getattr(sa_model_class, id_field_name)
             stmt: sa.Select = sa.select(sa_model_class).where(
-                id_field.in_(person_id_set)
+                self.get_in_clause(uow.session, id_field, person_id_set)
             )
             mapper = self.get_mapper(model_class)
             objs_by_person = db[model_class]
@@ -158,7 +160,9 @@ class OmopSARepository(SARepository, BaseOmopRepository):
                 enum.ServiceType.OMOP
             ][id_class]
             stmt = sa.select(sa_id_class).where(
-                sa_id_class.internal_id.in_(entity_id_to_person_id.keys())
+                self.get_in_clause(
+                    uow.session, sa_id_class.internal_id, entity_id_to_person_id
+                )
             )
             mapper = self.get_mapper(id_class)  # type: ignore[arg-type]
             objs_by_person = db[id_class]  # type: ignore[index]

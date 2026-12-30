@@ -73,6 +73,42 @@ def test_generate_ulid_returns_distinct_uuids():
     assert first != second
 
 
+@pytest.mark.parametrize(
+    ("value", "expected"),
+    [
+        (True, (True, True)),
+        (False, (True, False)),
+        ("true", (True, True)),
+        ("TRUE", (True, True)),
+        ("1", (True, True)),
+        ("false", (True, False)),
+        ("FALSE", (True, False)),
+        ("0", (True, False)),
+    ],
+    ids=[
+        "true-bool",
+        "false-bool",
+        "lowercase-true",
+        "uppercase-true",
+        "one-string",
+        "lowercase-false",
+        "uppercase-false",
+        "zero-string",
+    ],
+)
+def test_convert_to_bool_accepts_supported_values(value, expected):
+    assert util.convert_to_bool(value) == expected
+
+
+@pytest.mark.parametrize(
+    "value",
+    [None, 0, 1, "", " true ", "yes", []],
+    ids=["none", "zero-int", "one-int", "empty", "padded", "unknown", "list"],
+)
+def test_convert_to_bool_rejects_unsupported_values(value):
+    assert util.convert_to_bool(value) == (False, False)
+
+
 def test_get_package_root_finds_repository_root():
     assert (util.get_package_root() / "pyproject.toml").is_file()
 

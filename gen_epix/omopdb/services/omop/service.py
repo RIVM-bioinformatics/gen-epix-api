@@ -2,7 +2,7 @@
 
 from typing import Any
 
-from gen_epix.commondb.services.trace import keep_stored_traces
+from gen_epix.commondb.services.traceback import TracebackHandler
 from gen_epix.fastapp import BaseUnitOfWork, CrudCommand
 from gen_epix.fastapp.domain import Link
 from gen_epix.omopdb.domain import command, model
@@ -28,12 +28,12 @@ class OmopService(BaseOmopService):
     ) -> Any:
         """Keep the stored traces on a CRUD update of cohorts and specimens, then run the CRUD.
 
-        See `keep_stored_traces`.
+        See `TracebackHandler.keep_stored_traces`.
         """
         if isinstance(cmd, command.CohortCrudCommand):
-            keep_stored_traces(self, uow, cmd, ["casedb_case_trace"])
+            TracebackHandler.keep_stored_traces(self, uow, cmd, ["casedb_case_trace"])
         elif isinstance(cmd, command.SpecimenCrudCommand):
-            keep_stored_traces(self, uow, cmd, ["seqdb_sample_trace"])
+            TracebackHandler.keep_stored_traces(self, uow, cmd, ["seqdb_sample_trace"])
         return super().crud_repository(uow, cmd, links=links)
 
     def upload_persons(
