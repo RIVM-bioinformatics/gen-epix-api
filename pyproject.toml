@@ -48,7 +48,7 @@ biocodec = "gen_epix.biocodec.cli:main"
 server = [
     # For compatibility with apache-airflow-core 3.3.0 used in other repositories, fastapi must be pinned to <0.137.0
     # "fastapi[standard]==0.141.1",
-    "fastapi[standard]==0.170.1",
+    "fastapi[standard]==0.170.8",
     "gunicorn==27.0.*",
     "starlette==1.11.*",
     "sqlalchemy==2.0.54",
