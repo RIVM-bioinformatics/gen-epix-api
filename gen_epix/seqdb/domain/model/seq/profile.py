@@ -102,7 +102,7 @@ class SeqProfile(
     @field_validator("seq_profile_type", mode="before")
     @classmethod
     def _validate_seq_profile_type(
-        cls, value: str | int | float | enum.SeqProfileType
+        cls, value: str | float | enum.SeqProfileType
     ) -> enum.SeqProfileType:
         """Normalize the profile type from its accepted enum representation."""
         return validate_int_enum_value(enum.SeqProfileType, value)  # type: ignore[return-value]
@@ -254,12 +254,12 @@ class SeqProfile(
         return value.value
 
     def get_aligned_nucleotide_seq(
-        self, ref_seq_str: str | None = None, **kwargs: Any
+        self, ref_seq: str | None = None, **kwargs: Any
     ) -> str:
         """Return the lower-case aligned nucleotide sequence for an SNP profile.
 
         Args:
-            ref_seq_str: Reserved reference sequence input.
+            ref_seq: Reserved reference sequence input.
             **kwargs: Reserved compatibility arguments.
 
         Returns:

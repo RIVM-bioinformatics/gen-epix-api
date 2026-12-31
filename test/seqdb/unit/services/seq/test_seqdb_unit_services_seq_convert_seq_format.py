@@ -10,10 +10,11 @@ import pytest
 from gen_epix.fastapp.enum import CrudOperation
 from gen_epix.fastapp.unit_of_work import BaseUnitOfWork
 from gen_epix.seqdb.domain import command, enum, model
-from gen_epix.seqdb.domain.model.seq.base import encode_ascii_as_gzip_base64
 from gen_epix.seqdb.services.seq.convert_seq_format import (
     seq_service_convert_seq_format,
 )
+from gen_epix.util import encode_ascii_as_gzip_base64
+from test.seqdb.seq_codec_test_support import encode_dna_compact
 
 
 class TrackingUnitOfWork(BaseUnitOfWork):
@@ -56,7 +57,7 @@ class SequenceRepository:
         assert model_class is model.Seq
         if operation == CrudOperation.READ_SOME:
             assert obj_ids is not None
-            return [self.seqs[seq_id].model_copy(deep=True) for seq_id in obj_ids]
+            return [self.seqs[seq_id].model_copy() for seq_id in obj_ids]
         if operation == CrudOperation.UPDATE_SOME:
             assert objs is not None
             self.update_called = True
@@ -70,21 +71,19 @@ class SequenceRepository:
 
 def create_seq(sequence: str, seq_format: enum.SeqFormat) -> model.Seq:
     """Create a sequence aggregate containing one contig."""
+    if seq_format == enum.SeqFormat.DNA_COMPACT_B64:
+        content = encode_dna_compact([sequence])[0]
+    elif seq_format in enum.SeqFormatSet.GZIP_BASE64.value:
+        content = encode_ascii_as_gzip_base64(sequence)
+    else:
+        content = sequence
     return model.Seq(  # type: ignore[call-arg]
         id=uuid4(),
         sample_id=uuid4(),
         code=f"seq-{uuid4()}",
         contigs=[
             model.Contig(
-                seq=(
-                    encode_ascii_as_gzip_base64(sequence)
-                    if seq_format
-                    in {
-                        enum.SeqFormat.STR_DNA_GZB64,
-                        enum.SeqFormat.STR_DNA_INCL_GAP_GZB64,
-                    }
-                    else sequence
-                ),
+                seq=content,
                 seq_format=seq_format,
             )
         ],
@@ -98,13 +97,18 @@ def create_seq(sequence: str, seq_format: enum.SeqFormat) -> model.Seq:
         (enum.SeqFormat.STR_DNA_GZB64, enum.SeqFormat.STR_DNA),
         (enum.SeqFormat.STR_DNA_INCL_GAP, enum.SeqFormat.STR_DNA_INCL_GAP_GZB64),
         (enum.SeqFormat.STR_DNA_INCL_GAP_GZB64, enum.SeqFormat.STR_DNA_INCL_GAP),
+        (enum.SeqFormat.STR_DNA_INCL_GAP, enum.SeqFormat.DNA_COMPACT_B64),
+        (enum.SeqFormat.STR_DNA, enum.SeqFormat.DNA_COMPACT_B64),
+        (enum.SeqFormat.STR_DNA_GZB64, enum.SeqFormat.DNA_COMPACT_B64),
+        (enum.SeqFormat.DNA_COMPACT_B64, enum.SeqFormat.STR_DNA),
+        (enum.SeqFormat.DNA_COMPACT_B64, enum.SeqFormat.STR_DNA_GZB64),
     ],
 )
 def test_convert_seq_format_all_supported_directions(
     from_format: enum.SeqFormat, to_format: enum.SeqFormat
 ) -> None:
     """Convert each supported direction without changing sequence identity."""
-    sequence = "ATCGATCG"
+    sequence = "ACGTRYSWKMBDHVN"
     if from_format in {
         enum.SeqFormat.STR_DNA_INCL_GAP,
         enum.SeqFormat.STR_DNA_INCL_GAP_GZB64,
@@ -125,7 +129,9 @@ def test_convert_seq_format_all_supported_directions(
     assert result == [seq.id]
     converted = repository.seqs[seq.id]
     assert converted.contigs[0].seq_format == to_format
-    assert converted.contigs[0].get_nucleotide_seq() == sequence.lower()
+    assert converted.contigs[0].get_nucleotide_seq() == sequence.lower().replace(
+        "-", ""
+    )
     assert converted.contigs[0].id == seq.contigs[0].id
     assert repository.uow_instance.commits == 1
     assert repository.uow_instance.rollbacks == 0
@@ -172,6 +178,42 @@ def test_convert_seq_format_empty_ids_no_op() -> None:
     assert repository.uow_instance.commits == 0
 
 
+@pytest.mark.parametrize(
+    "ref_format",
+    [enum.SeqFormat.DNA_COMPACT_REF_BASED_B64, enum.SeqFormat.JDNA_REF_BASED_B64],
+)
+def test_convert_seq_format_references_and_reencoding(
+    ref_format: enum.SeqFormat,
+) -> None:
+    seq = create_seq("ACGTRYN", enum.SeqFormat.STR_DNA)
+    assert seq.id is not None
+    repository = SequenceRepository([seq])
+    first_ref, second_ref = "acgtrys", "ttttryn"
+    first_id = model.BaseSeq.get_seq_hash(first_ref)
+    second_id = model.BaseSeq.get_seq_hash(second_ref)
+    references = {first_id: first_ref, second_id: second_ref}
+    service = SimpleNamespace(
+        repository=repository,
+        retrieve_ref_seqs=lambda _uow, ids: {key: references[key] for key in ids},
+    )
+
+    for source, target, target_ref in [
+        (enum.SeqFormat.STR_DNA, ref_format, first_id),
+        (ref_format, ref_format, second_id),
+        (ref_format, enum.SeqFormat.STR_DNA, None),
+    ]:
+        cmd = command.ConvertSeqFormatCommand(
+            seq_ids=[seq.id],
+            from_format=source,
+            to_format=target,
+            to_ref_seq_id=target_ref,
+        )
+        assert seq_service_convert_seq_format(service, cmd) == [seq.id]
+        contig = repository.seqs[seq.id].contigs[0]
+        assert contig.get_ref_seq_id() == target_ref
+        assert contig.get_nucleotide_seq(references.get(target_ref)) == "acgtryn"
+
+
 def test_convert_seq_format_validates_batch_before_updating() -> None:
     """Leave all records unchanged when one requested contig has the wrong format."""
     first = create_seq("ATCG", enum.SeqFormat.STR_DNA)
@@ -197,6 +239,30 @@ def test_convert_seq_format_validates_batch_before_updating() -> None:
         repository.seqs[second.id].contigs[0].seq_format == enum.SeqFormat.STR_DNA_GZB64
     )
     assert repository.uow_instance.commits == 0
+    assert repository.uow_instance.rollbacks == 1
+
+
+def test_convert_seq_format_does_not_mutate_stored_contigs_on_decode_failure() -> None:
+    first = create_seq("ACGTN", enum.SeqFormat.DNA_COMPACT_B64)
+    second = create_seq("TGCA", enum.SeqFormat.DNA_COMPACT_B64)
+    second.contigs[0].seq = "invalid!"
+    original = first.contigs[0].seq
+    repository = SequenceRepository([first, second])
+    command_ = command.ConvertSeqFormatCommand(
+        seq_ids=[first.id, second.id],  # type: ignore[list-item]
+        from_format=enum.SeqFormat.DNA_COMPACT_B64,
+        to_format=enum.SeqFormat.STR_DNA,
+    )
+
+    with pytest.raises(ValueError):
+        seq_service_convert_seq_format(
+            SimpleNamespace(repository=repository),
+            command_,  # type: ignore[arg-type]
+        )
+
+    assert first.contigs[0].seq == original
+    assert first.contigs[0].seq_format == enum.SeqFormat.DNA_COMPACT_B64
+    assert not repository.update_called
     assert repository.uow_instance.rollbacks == 1
 
 
@@ -293,7 +359,9 @@ def test_convert_seq_format_with_gaps() -> None:
     assert result == [seq.id]
     converted = repository.seqs[seq.id]
     assert converted.contigs[0].seq_format == enum.SeqFormat.STR_DNA_INCL_GAP_GZB64
-    assert converted.contigs[0].get_nucleotide_seq() == sequence.lower()
+    assert converted.contigs[0].get_nucleotide_seq() == sequence.lower().replace(
+        "-", ""
+    )
 
 
 def test_convert_seq_format_bidirectional_gzb64_to_plain() -> None:

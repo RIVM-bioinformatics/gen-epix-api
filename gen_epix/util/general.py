@@ -3,28 +3,28 @@
 Identifier helpers generate sortable UUIDs or deterministically map strings and
 integers to UUIDs. Model helpers copy Pydantic field configuration and combine
 inherited class documentation. Collection helpers group paired values and split
-lists into batches. The profiling decorator records synchronous or asynchronous
-call executions without changing their results or exceptions.
+lists into batches. Sequence helpers encode or decode compressed content. The
+profiling decorator records calls without changing their results or exceptions.
 """
 
+import base64
+import binascii
 import datetime
+import gzip
 import hashlib
 import inspect
 import tomllib
 import uuid
+import zlib
 from collections import defaultdict
 from collections.abc import Callable, Hashable, Iterable
 from functools import lru_cache, wraps
 from pathlib import Path
-from typing import TYPE_CHECKING, Any
+from typing import Any
 from uuid import UUID
 
 import ulid
 from pydantic import BaseModel, Field
-
-if TYPE_CHECKING:
-    # A development dependency, imported at runtime only by profile_method
-    from pyinstrument import Profiler
 
 
 def convert_to_bool(value: Any) -> tuple[bool, bool]:
@@ -193,16 +193,7 @@ def copy_model_field(
         "multiple_of": "multiple_of",
         "pattern": "pattern",
     }
-    # Currently unmapped attributes
-    other_attributes = {
-        "fail_fast": "fail_fast",
-        "field_title_generator": "field_title_generator",
-        "repr": "repr",
-        "union_mode": "union_mode",
-        "validate_default": "validate_default",
-        "validation_alias": "validation_alias",
-        "strict": "strict",
-    }
+    # Other FieldInfo attributes are intentionally unmapped.
     # Add field_info attributes
     field_info = from_model.model_fields[field_name]
     field_kwargs = {
@@ -246,7 +237,7 @@ def add_parent_class_docs(
     if exclude is None:
         exclude = set()
     elif not isinstance(exclude, set):
-        exclude = set(x for x in exclude)
+        exclude = set(exclude)
     exclude.add(object)
     if isinstance(cls, set):
         class_bases_map = _collect_class_bases(cls, exclude)
@@ -445,3 +436,28 @@ def profile_method(path: str | None = None) -> Callable:
         return sync_wrapper
 
     return decorator
+
+
+def encode_ascii_as_gzip_base64(value: str) -> str:
+    """Encode a string as a gzip-compressed base64 string."""
+    return base64.b64encode(gzip.compress(value.encode("ascii"), mtime=0)).decode(
+        "ascii"
+    )
+
+
+def decode_ascii_from_gzip_base64(value: str) -> str:
+    """Decode a gzip-compressed base64 string."""
+    try:
+        compressed = base64.b64decode(value.encode("ascii"), validate=True)
+        if not compressed:
+            raise ValueError("Value is not a valid base64-encoded gzip archive")
+        return gzip.decompress(compressed).decode("ascii")
+    except (
+        UnicodeEncodeError,
+        binascii.Error,
+        EOFError,
+        OSError,
+        UnicodeDecodeError,
+        zlib.error,
+    ) as error:
+        raise ValueError("Value is not a valid base64-encoded gzip archive") from error

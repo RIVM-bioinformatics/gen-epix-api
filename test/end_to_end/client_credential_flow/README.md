@@ -80,7 +80,7 @@ python -m test.end_to_end.client_credential_flow.apps.receiver_app_cli run --hel
 
 ### 3. Enhanced Reusability
 - Components can be used independently
-- CLI provides standalone server capability
+- CLI provides standalone server spec
 - Modules can be imported separately
 
 ### 4. Better Testability

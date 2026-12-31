@@ -183,6 +183,9 @@ class ConvertSeqFormatRequestBody(PydanticBaseModel):
     to_format: enum.SeqFormat = copy_model_field(
         command.ConvertSeqFormatCommand, "to_format"
     )
+    to_ref_seq_id: UUID | None = copy_model_field(
+        command.ConvertSeqFormatCommand, "to_ref_seq_id"
+    )
 
 
 class RetrieveBestSeqPerSampleRequestBody(PydanticBaseModel):

@@ -383,15 +383,25 @@ class TestSeqdbClientHandlers:
     def client(self) -> SeqdbClient:
         return SeqdbClient(host="localhost", port=8001)
 
+    @pytest.mark.parametrize(
+        "to_format,uses_reference",
+        [
+            (seqdb_enum.SeqFormat.STR_DNA_GZB64, False),
+            (seqdb_enum.SeqFormat.DNA_COMPACT_REF_BASED_B64, True),
+            (seqdb_enum.SeqFormat.JDNA_REF_BASED_B64, True),
+        ],
+    )
     def test_convert_seq_format_posts_conversion_and_returns_ids(
-        self, client: SeqdbClient
+        self, client: SeqdbClient, to_format: seqdb_enum.SeqFormat, uses_reference: bool
     ) -> None:
         seq_id = uuid4()
         converted_id = uuid4()
+        ref_seq_id = uuid4() if uses_reference else None
         cmd = seqdb_command.ConvertSeqFormatCommand(
             seq_ids=[seq_id],
             from_format=seqdb_enum.SeqFormat.STR_DNA,
-            to_format=seqdb_enum.SeqFormat.STR_DNA_GZB64,
+            to_format=to_format,
+            to_ref_seq_id=ref_seq_id,
         )
         with patch.object(
             client, "request", return_value=[str(converted_id)]
@@ -404,7 +414,11 @@ class TestSeqdbClientHandlers:
         body = request.call_args.kwargs["model"]
         assert body.seq_ids == [seq_id]
         assert body.from_format == seqdb_enum.SeqFormat.STR_DNA
-        assert body.to_format == seqdb_enum.SeqFormat.STR_DNA_GZB64
+        assert body.to_format == to_format
+        assert body.to_ref_seq_id == ref_seq_id
+        assert json.loads(body.model_dump_json())["to_ref_seq_id"] == (
+            str(ref_seq_id) if ref_seq_id else None
+        )
 
     def test_retrieve_fasta_streams_sequences(self, client: SeqdbClient) -> None:
         seq_ids = [uuid4()]

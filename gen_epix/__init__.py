@@ -1,8 +1,8 @@
 """Expose shared APIs and the Gen-EpiX domain applications.
 
-Shared exports include FastApp, filtering, utility, ETL, configuration,
+Shared exports include codecs, FastApp, filtering, utility, ETL, configuration,
 exception, literal, and common-domain APIs: ``etl``, ``etl_model``, ``fastapp``,
-``filter``, ``util``, ``AppCfg``, ``AppComposer``, ``COMMONDB_DOMAIN``,
+``filter``, ``util``, ``biocodec``, ``AppCfg``, ``AppComposer``, ``COMMONDB_DOMAIN``,
 ``CommondbClient``, ``commondb_command``, ``commondb_enum``, ``commondb_model``,
 ``exc``, ``literal``, ``NULL_ID``, ``AppType``, and ``create_client``.
 
@@ -22,6 +22,7 @@ from gen_epix._lazy import LazyExport, exports_from, lazy_exports
 
 if TYPE_CHECKING:
     # pylint: disable=useless-import-alias
+    from gen_epix import biocodec as biocodec
     from gen_epix import etl as etl
     from gen_epix import fastapp as fastapp
     from gen_epix import filter as filter
@@ -74,6 +75,7 @@ if TYPE_CHECKING:
 
 # Runtime counterpart of the imports above: nothing is imported until accessed
 _EXPORTS: dict[str, LazyExport] = {
+    "biocodec": "gen_epix.biocodec",
     "etl": "gen_epix.etl",
     "fastapp": "gen_epix.fastapp",
     "filter": "gen_epix.filter",
@@ -135,53 +137,54 @@ if not TYPE_CHECKING:
 
 # TODO: consider removing _policy since they need not necessarily be part of the public API
 __all__ = [
-    "etl",
-    "exc",
-    "fastapp",
-    "filter",
-    "literal",
-    "NULL_ID",
-    "AppCfg",
-    "AppType",
-    "create_client",
-    "AppComposer",
-    "COMMONDB_DOMAIN",
-    "CommondbClient",
-    "commondb_command",
-    "commondb_enum",
-    "commondb_model",
-    "DevIdpConfig",
-    "DevRepositoryConfig",
-    "etl_model",
-    "get_app_cfg_class",
-    "set_env_variables",
     "CASEDB_DOMAIN",
+    "COMMONDB_DOMAIN",
+    "NULL_ID",
+    "OMOPDB_DOMAIN",
+    "SEQDB_DOMAIN",
+    "AppCfg",
+    "AppComposer",
+    "AppType",
     "CasedbAppCfg",
     "CasedbAppComposer",
     "CasedbClient",
+    "CommondbClient",
+    "DevIdpConfig",
+    "DevRepositoryConfig",
+    "OmopdbAppCfg",
+    "OmopdbAppComposer",
+    "OmopdbClient",
+    "SeqdbAppCfg",
+    "SeqdbAppComposer",
+    "SeqdbClient",
+    "biocodec",
     "casedb_command",
     "casedb_enum",
     "casedb_model",
     "casedb_policy",
     "casedb_service",
     "casedb_services",
-    "OMOPDB_DOMAIN",
-    "OmopdbAppCfg",
-    "OmopdbAppComposer",
-    "OmopdbClient",
+    "commondb_command",
+    "commondb_enum",
+    "commondb_model",
+    "create_client",
+    "etl",
+    "etl_model",
+    "exc",
+    "fastapp",
+    "filter",
+    "get_app_cfg_class",
+    "literal",
     "omopdb_command",
     "omopdb_enum",
     "omopdb_model",
     "omopdb_policy",
     "omopdb_service",
-    "SEQDB_DOMAIN",
-    "SeqdbAppCfg",
-    "SeqdbAppComposer",
-    "SeqdbClient",
     "seqdb_command",
     "seqdb_enum",
     "seqdb_model",
     "seqdb_policy",
     "seqdb_service",
+    "set_env_variables",
     "util",
 ]

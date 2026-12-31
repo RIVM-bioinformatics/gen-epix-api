@@ -289,6 +289,7 @@ def create_seq_endpoints(
                 seq_ids=request_body.seq_ids,
                 from_format=request_body.from_format,
                 to_format=request_body.to_format,
+                to_ref_seq_id=request_body.to_ref_seq_id,
             ),
             request_ids=request_body.seq_ids,
         )

@@ -135,6 +135,7 @@ def test_import_client_side_api_without_server_packages() -> None:
             commondb_command,
             commondb_enum,
             commondb_model,
+            biocodec,
             etl,
             etl_model,
             exc,
@@ -155,6 +156,7 @@ def test_import_client_side_api_without_server_packages() -> None:
         from gen_epix.seqdb import api as seqdb_api
 
         fastapp.App, fastapp.Client, fastapp.Command, fastapp.DictRepository
+        biocodec.GzipSeqCodec, biocodec.DnaCompactSeqCodec, biocodec.JdnaSeqCodec
         fastapp.services.auth.OauthTokenClient
         """)
 

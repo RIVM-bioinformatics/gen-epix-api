@@ -8,7 +8,7 @@ from uuid import UUID
 from gen_epix.commondb.services.traceback import TracebackHandler
 from gen_epix.fastapp import BaseUnitOfWork, CrudCommand
 from gen_epix.fastapp.domain import Link
-from gen_epix.seqdb.domain import command, model
+from gen_epix.seqdb.domain import command, enum, model
 from gen_epix.seqdb.domain.repository import BaseSeqRepository
 from gen_epix.seqdb.domain.service import BaseSeqService
 from gen_epix.seqdb.services.seq.calculate_phylogenetic_tree import (
@@ -113,15 +113,125 @@ class SeqService(BaseSeqService):
         cmd: CrudCommand,
         links: dict[int, Link] | None = None,
     ) -> Any:
-        """Keep the stored traces on a CRUD update of samples, then run the CRUD.
+        """Validate sequence references and keep stored sample traces before CRUD.
 
-        See `TracebackHandler.keep_stored_traces`.
+        Reference-based sequence content is decoded and validated in the same
+        transaction before it is stored. Sample trace preservation is handled by
+        `TracebackHandler.keep_stored_traces`.
         """
         if isinstance(cmd, command.SampleCrudCommand):
             TracebackHandler.keep_stored_traces(
                 self, uow, cmd, ["omopdb_specimen_trace", "casedb_case_trace"]
             )
+        if cmd.is_write() and isinstance(
+            cmd, (command.SeqCrudCommand, command.RefSeqCrudCommand)
+        ):
+            self._validate_sequence_references(uow, cmd)
         return super().crud_repository(uow, cmd, links=links)
+
+    def _validate_sequence_references(
+        self, uow: BaseUnitOfWork, cmd: CrudCommand
+    ) -> None:
+        """Validate reference-based content before a direct sequence write."""
+        objects = cmd.get_objs()
+        if objects is None:
+            raise ValueError("Sequence write requires objects")
+        local_refs = {
+            obj.id: obj
+            for obj in objects
+            if isinstance(obj, model.RefSeq) and obj.id is not None
+        }
+        contigs = [
+            contig
+            for obj in objects
+            if isinstance(obj, model.Seq)
+            for contig in obj.contigs
+            if contig.get_ref_seq_id() is not None
+        ]
+        dependent_refs = {
+            ref_id: ref
+            for ref_id, ref in local_refs.items()
+            if ref.get_ref_seq_id() is not None
+        }
+        dependencies = {
+            dependency
+            for seq in [*dependent_refs.values(), *contigs]
+            if (dependency := seq.get_ref_seq_id()) is not None
+        }
+        if not dependencies:
+            return
+
+        self._validate_reference_dependency_graph(uow, dependencies, local_refs)
+
+        external_ids = dependencies - local_refs.keys()
+        references = self.retrieve_ref_seqs(uow, sorted(external_ids))
+        for ref_id in dependencies & local_refs.keys():
+            ref = local_refs[ref_id]
+            if ref.seq_format in enum.SeqFormatSet.REF_FREE.value:
+                references[ref_id] = ref.get_nucleotide_seq()
+
+        while dependent_refs:
+            ready = {
+                ref_id: ref
+                for ref_id, ref in dependent_refs.items()
+                if ref.get_ref_seq_id() in references
+            }
+            if not ready:
+                raise ValueError("Reference sequence dependencies cannot be resolved")
+            for ref_id, ref in ready.items():
+                dependency = ref.get_ref_seq_id()
+                assert dependency is not None
+                references[ref_id] = ref.get_nucleotide_seq(references[dependency])
+                del dependent_refs[ref_id]
+
+        if dependencies - references.keys():
+            raise ValueError("Reference sequence dependencies cannot be resolved")
+        for contig in contigs:
+            dependency = contig.get_ref_seq_id()
+            assert dependency is not None
+            contig.get_nucleotide_seq(references[dependency])
+
+    def _validate_reference_dependency_graph(
+        self,
+        uow: BaseUnitOfWork,
+        dependency_ids: set[UUID],
+        local_refs: dict[UUID, model.RefSeq],
+    ) -> None:
+        """Reject cycles in the reference graph formed by the proposed write."""
+        external_ids = dependency_ids - local_refs.keys()
+        references = (
+            self.repository.read_ref_seq_dependencies(uow, sorted(external_ids))
+            if external_ids
+            else {}
+        )
+        references.update(local_refs)
+
+        reachable_references: dict[UUID, model.RefSeq] = {}
+        pending_ids = list(dependency_ids)
+        while pending_ids:
+            ref_id = pending_ids.pop()
+            if ref_id in reachable_references:
+                continue
+            ref_seq = references.get(ref_id)
+            if ref_seq is None:
+                raise ValueError("Reference sequence dependencies cannot be resolved")
+            reachable_references[ref_id] = ref_seq
+            dependency_id = ref_seq.get_ref_seq_id()
+            if dependency_id is not None:
+                pending_ids.append(dependency_id)
+
+        unresolved_ids = set(reachable_references)
+        while unresolved_ids:
+            ready_ids = {
+                ref_id
+                for ref_id in unresolved_ids
+                if (dependency_id := reachable_references[ref_id].get_ref_seq_id())
+                is None
+                or dependency_id not in unresolved_ids
+            }
+            if not ready_ids:
+                raise ValueError("Reference sequence dependencies contain a cycle")
+            unresolved_ids.difference_update(ready_ids)
 
     def upload_samples(
         self,
@@ -162,12 +272,20 @@ class SeqService(BaseSeqService):
         """Delegate sequence-distance retrieval to the distance operation."""
         return seq_service_retrieve_seq_distances_by_seq_profiles(self, cmd)
 
+    def retrieve_ref_seqs(
+        self, uow: BaseUnitOfWork, ref_seq_ids: list[UUID]
+    ) -> dict[UUID, str]:
+        """Read and decode references and their dependencies in this transaction."""
+        return self.repository.resolve_ref_seqs(uow, ref_seq_ids)
+
     def retrieve_seq_fasta(self, cmd: command.RetrieveSeqFastaCommand) -> Iterable[str]:
         """Stream repository contigs as wrapped or unwrapped FASTA records."""
         wrap = cmd.wrap
         self.repository: BaseSeqRepository
         with self.repository.uow() as uow:
-            for seq_id, contigs in self.repository.retrieve_seq_fasta(uow, cmd.seq_ids):
+            for seq_id, contigs in self.repository.retrieve_seq_fasta(
+                uow, cmd.seq_ids, self.retrieve_ref_seqs
+            ):
                 for contig_seq_hash, raw_seq in contigs:
                     header = f">{seq_id}:{contig_seq_hash}\n"
                     if wrap == 0:

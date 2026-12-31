@@ -10,7 +10,7 @@ import pytest
 import sqlalchemy as sa
 from sqlalchemy.orm import Session
 
-from gen_epix.fastapp import exc
+from gen_epix.fastapp import Model, exc
 from gen_epix.fastapp.repositories.sa import SAUnitOfWork
 from gen_epix.seqdb.domain import enum, model
 from gen_epix.seqdb.repositories.seq_sa import SeqSARepository
@@ -73,7 +73,7 @@ class FakeSeqSARepository(SeqSARepository):
         del kwargs
         return create_uow(self.session)
 
-    def get_mapper(self, model_class: type[model.Model]) -> Any:
+    def get_mapper(self, model_class: type[Model]) -> Any:
         del model_class
         return self.mapper
 
@@ -126,9 +126,18 @@ def record_in_clauses(
     return calls
 
 
-def test_retrieve_seq_fasta_decodes_compressed_contig() -> None:
-    sequence = "ATCGATCG"
-    seq = create_seq(sequence, enum.SeqFormat.STR_DNA_GZB64)
+@pytest.mark.parametrize(
+    ("seq_format", "sequence"),
+    [
+        (enum.SeqFormat.STR_DNA_GZB64, "ATCGATCG"),
+        (enum.SeqFormat.STR_DNA_GZB64, "ACGTRYSWKMBDHVN"),
+        (enum.SeqFormat.DNA_COMPACT_B64, "ACGTRYSWKMBDHVN"),
+    ],
+)
+def test_retrieve_seq_fasta_decodes_compressed_contig(
+    seq_format: enum.SeqFormat, sequence: str
+) -> None:
+    seq = create_seq(sequence, seq_format)
     repository = FakeSeqSARepository(FakeSession([[(object(),)]]), FakeMapper(seq))
     uow = create_uow(repository.session)
 
@@ -150,15 +159,16 @@ def test_retrieve_seq_fasta_rejects_duplicate_ids() -> None:
 
 
 def test_retrieve_seq_fasta_rejects_non_dna_contig() -> None:
-    seq = SimpleNamespace(
-        id=uuid4(),
-        contigs=[SimpleNamespace(seq_format=enum.SeqFormat.HASH_ONLY)],
+    seq_id = uuid4()
+    seq = model.Seq.model_construct(
+        id=seq_id,
+        contigs=[model.Contig.model_construct(seq_format=enum.SeqFormat.HASH_ONLY)],
     )
     session = FakeSession([[(object(),)]])
-    repository = FakeSeqSARepository(session, FakeMapper(cast(model.Seq, seq)))
+    repository = FakeSeqSARepository(session, FakeMapper(seq))
 
     with pytest.raises(exc.InitializationServiceError, match="6672c6dd"):
-        list(repository.retrieve_seq_fasta(create_uow(session), [seq.id]))
+        list(repository.retrieve_seq_fasta(create_uow(session), [seq_id]))
 
 
 def test_get_full_samples_by_sample_ids_returns_requested_samples() -> None:
