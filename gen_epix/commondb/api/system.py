@@ -1,6 +1,5 @@
 """Create transport-only system API endpoints and their request/response schemas."""
 
-
 import json
 import logging
 from collections.abc import Callable, Hashable
