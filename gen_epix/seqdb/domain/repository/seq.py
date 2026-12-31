@@ -35,6 +35,23 @@ class BaseSeqRepository(BaseRepository):
         """
         raise NotImplementedError()
 
+    def read_ref_seq_dependencies(
+        self, uow: BaseUnitOfWork, ref_seq_ids: list[UUID]
+    ) -> dict[UUID, model.RefSeq]:
+        """Read references and all their transitive dependencies without decoding.
+
+        Args:
+            uow: Active persistence unit of work.
+            ref_seq_ids: IDs of references whose dependency chains to read.
+
+        Returns:
+            References keyed by ID, including all dependencies.
+
+        Raises:
+            ValueError: A requested reference or dependency does not exist.
+        """
+        return self._read_ref_seq_dependencies(uow, ref_seq_ids)
+
     def resolve_ref_seqs(
         self, uow: BaseUnitOfWork, ref_seq_ids: list[UUID]
     ) -> dict[UUID, str]:

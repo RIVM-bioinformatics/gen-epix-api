@@ -333,7 +333,7 @@ class SeqFormat(IntEnumWithJsonSchemaMixin, IntEnum):
     STR_DNA_INCL_GAP = 3  # Legacy format identifier; gaps are removed
     NEXTCLADE = 4
     STR_DNA_GZB64 = 5  # Gzip+base64 string of IUPAC DNA characters without gaps
-    STR_DNA_INCL_GAP_GZB64 = 6  # Legacy gzip+base64 format identifier; gaps are removed
+    STR_DNA_INCL_GAP_GZB64 = 6  # Legacy gzip+base64; new content removes gaps
     DNA_COMPACT_B64 = 7  # Base64-encoded reference-free DNA-COMPACT encoding
     DNA_COMPACT_REF_BASED_B64 = 8  # Base64-encoded reference-based DNA-COMPACT encoding
     JDNA_REF_BASED_B64 = 9  # Base64-encoded reference-based JDNA encoding

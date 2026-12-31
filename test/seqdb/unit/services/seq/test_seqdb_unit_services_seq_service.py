@@ -143,11 +143,20 @@ def test_crud_rejects_reference_encoded_rna_before_writing(
 ) -> None:
     reference = "acgt"
     contig = model.Contig(seq=encode(["acgtu"], reference)[0], seq_format=seq_format)
-    seq = model.Seq(sample_id=uuid4(), contigs=[contig])
+    seq = model.Seq(sample_id=uuid4(), contigs=[contig])  # type: ignore[call-arg]
     cmd = command.SeqCrudCommand(
         user=None, operation=CrudOperation.CREATE_ONE, objs=seq
     )
     service = object.__new__(SeqService)
+    reference_model = model.RefSeq(
+        seq=reference, code="reference", name="reference", taxon_id=uuid4()
+    )
+    assert reference_model.id is not None
+    repository = Mock()
+    repository.read_ref_seq_dependencies.return_value = {
+        reference_model.id: reference_model
+    }
+    service.repository = repository
     monkeypatch.setattr(
         SeqService,
         "retrieve_ref_seqs",
@@ -200,6 +209,15 @@ def test_crud_rejects_reference_sequence_with_rna_content(
         user=None, operation=CrudOperation.CREATE_ONE, objs=ref_seq
     )
     service = object.__new__(SeqService)
+    reference_model = model.RefSeq(
+        seq=reference, code="reference", name="reference", taxon_id=uuid4()
+    )
+    assert reference_model.id is not None
+    repository = Mock()
+    repository.read_ref_seq_dependencies.return_value = {
+        reference_model.id: reference_model
+    }
+    service.repository = repository
     monkeypatch.setattr(
         SeqService,
         "retrieve_ref_seqs",
@@ -209,6 +227,49 @@ def test_crud_rejects_reference_sequence_with_rna_content(
     monkeypatch.setattr(BaseSeqService, "crud_repository", base_crud)
 
     with pytest.raises(ValueError, match="invalid characters.*u"):
+        service.crud_repository(Mock(), cmd)
+
+    base_crud.assert_not_called()
+
+
+def test_crud_rejects_reference_cycle_from_proposed_reference_update(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Reject an update that cycles through an already-stored reference."""
+    taxon_id = uuid4()
+    stored_root = model.RefSeq(seq="acgt", code="root", name="root", taxon_id=taxon_id)
+    stored_nested = model.RefSeq(
+        seq=encode_jdna(["acgg"], "acgt")[0],
+        seq_format=enum.SeqFormat.JDNA_REF_BASED_B64,
+        code="nested",
+        name="nested",
+        taxon_id=taxon_id,
+    )
+    proposed_root = model.RefSeq(
+        id=stored_root.id,
+        length=stored_root.length,
+        seq=encode_jdna(["acgt"], "acgg")[0],
+        seq_format=enum.SeqFormat.JDNA_REF_BASED_B64,
+        code="root",
+        name="root",
+        taxon_id=taxon_id,
+    )
+    assert stored_root.id is not None
+    assert stored_nested.id is not None
+    cmd = command.RefSeqCrudCommand(
+        user=None, operation=CrudOperation.UPDATE_ONE, objs=proposed_root
+    )
+    service = object.__new__(SeqService)
+    repository = Mock()
+    repository.read_ref_seq_dependencies.return_value = {
+        stored_root.id: stored_root,
+        stored_nested.id: stored_nested,
+    }
+    service.repository = repository
+    base_crud = Mock()
+    monkeypatch.setattr(BaseSeqService, "crud_repository", base_crud)
+
+    with pytest.raises(ValueError, match="dependencies contain a cycle"):
         service.crud_repository(Mock(), cmd)
 
     base_crud.assert_not_called()

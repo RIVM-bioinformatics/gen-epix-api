@@ -6,6 +6,7 @@ import pytest
 from pydantic import BaseModel, Field, ValidationError
 
 import gen_epix.util as util
+import gen_epix.util.general as util_general
 
 
 @pytest.fixture(autouse=True)
@@ -114,7 +115,9 @@ def test_get_package_root_finds_repository_root():
 
 
 def test_get_package_root_raises_when_no_project_metadata_exists(monkeypatch, tmp_path):
-    monkeypatch.setattr(util, "__file__", str(tmp_path / "isolated" / "util.py"))
+    monkeypatch.setattr(
+        util_general, "__file__", str(tmp_path / "isolated" / "util.py")
+    )
 
     with pytest.raises(FileNotFoundError, match="Could not find pyproject.toml"):
         util.get_package_root()
@@ -229,7 +232,7 @@ def test_order_classes_by_parent_retries_children_before_parents():
     class Child(Parent):
         pass
 
-    result = util._order_classes_by_parent({Child: {Parent}, Parent: set()})
+    result = util_general._order_classes_by_parent({Child: {Parent}, Parent: set()})
 
     assert result == [Parent, Child]
 
@@ -302,7 +305,7 @@ def test_chunk_list_rejects_non_positive_chunk_sizes(chunk_size):
 
 
 def test_profile_method_uses_package_root_when_path_is_omitted(monkeypatch, tmp_path):
-    monkeypatch.setattr(util, "get_package_root", lambda: tmp_path)
+    monkeypatch.setattr(util_general, "get_package_root", lambda: tmp_path)
 
     @util.profile_method()
     def default_path_call():

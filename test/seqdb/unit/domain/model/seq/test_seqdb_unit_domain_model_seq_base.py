@@ -14,10 +14,7 @@ from pydantic import BaseModel, ValidationError, model_validator
 from gen_epix.biocodec import DnaCompactSeqCodec, GzipSeqCodec, JdnaSeqCodec
 from gen_epix.seqdb.domain import model
 from gen_epix.seqdb.domain.literal import NEXTCLADE_REQUIRED_SEQ_KEYS
-from gen_epix.seqdb.domain.model.seq.base import (
-    ContentMixin,
-    QualityMixin,
-)
+from gen_epix.seqdb.domain.model import ContentMixin, QualityMixin
 from gen_epix.util import decode_ascii_from_gzip_base64, encode_ascii_as_gzip_base64
 from test.seqdb.seq_codec_test_support import encode_dna_compact, encode_jdna
 
@@ -66,6 +63,25 @@ def test_gzip_model_preserves_canonical_frame() -> None:
     contig = model.BaseSeq(seq=encoded, seq_format=model.enum.SeqFormat.STR_DNA_GZB64)
     assert contig.seq == encoded
     assert contig.get_nucleotide_seq() == "acgt"
+
+
+def test_legacy_gapped_gzip_model_reads_persisted_metadata() -> None:
+    """Reload a legacy gapped gzip row using its stored identity metadata."""
+    sequence = "ac-gt"
+    encoded = base64.b64encode(gzip.compress(sequence.encode("ascii"), mtime=0)).decode(
+        "ascii"
+    )
+    persisted = {
+        "id": str(model.BaseSeq.get_seq_hash(sequence)),
+        "seq": encoded,
+        "seq_format": model.enum.SeqFormat.STR_DNA_INCL_GAP_GZB64.value,
+        "length": len(sequence),
+    }
+
+    contig = model.Contig.model_validate(persisted)
+
+    assert contig.length == len(sequence)
+    assert contig.get_nucleotide_seq() == sequence
 
 
 def test_dna_compact_representation_validates_and_preserves_input() -> None:
