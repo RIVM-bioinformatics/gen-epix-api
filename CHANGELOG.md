@@ -1,5 +1,17 @@
 # CHANGELOG
 
+## [11.4.1](https://github.com/RIVM-bioinformatics/gen-epix-api/compare/v11.4.0...v11.4.1) (2026-12-31)
+
+
+### Bug Fixes
+
+* **auth:** authenticate with identity providers initialized after startup ([#980](https://github.com/RIVM-bioinformatics/gen-epix-api/issues/980)) ([7f9ee98](https://github.com/RIVM-bioinformatics/gen-epix-api/commit/7f9ee983c11bbebbd866feaf830049514338f0b0))
+
+
+### Reverts
+
+* 980 ([#1014](https://github.com/RIVM-bioinformatics/gen-epix-api/issues/1014)) ([3556d31](https://github.com/RIVM-bioinformatics/gen-epix-api/commit/3556d314945feda8b7f81c6a19132827a65feb6b))
+
 ## [11.4.0](https://github.com/RIVM-bioinformatics/gen-epix-api/compare/v11.3.0...v11.4.0) (2026-12-15)
 
 
