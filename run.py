@@ -317,15 +317,29 @@ class Run:
             ]
         )
 
+    def test_all_end_to_end(self) -> None:
+        import pytest
+
+        pytest.main(
+            Run.DEFAULT_PYTEST_ARGS
+            + [
+                "test/general/integration/startup_benchmark",
+                "test/biocodec/integration",
+                "test/fastapp/integration",
+                "test/commondb/integration",
+                "test/casedb/integration",
+                "test/seqdb/integration",
+                "test/omopdb/integration",
+            ]
+        )
+
     def test_all_performance(self) -> None:
         import pytest
 
         pytest.main(
             Run.DEFAULT_PYTEST_ARGS
             + [
-                "test/performance",
-                "test/casedb/performance",
-                # "test/seqdb/performance",
+                "test/end_to_end",
             ]
         )
 

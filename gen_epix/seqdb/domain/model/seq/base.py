@@ -199,7 +199,8 @@ class BaseSeq(Model):
     It decodes gzip+base64 and reference-free DNA-COMPACT input for validation,
     and re-encodes gzip representations for storage. It derives
     verifiable sequence hashes and lengths and rejects inconsistent or unsupported
-    representations. Reference-based encodings are inspected structurally; their
+    representations. Persisted legacy gapped gzip records retain their historical
+    identity metadata. Reference-based encodings are inspected structurally; their
     content, length, and hash must be verified once the reference is available.
     """
 
@@ -289,15 +290,33 @@ class BaseSeq(Model):
         Returns:
             tuple[int, UUID]: The length of the sequence and its computed hash.
         """
+        preserve_legacy_gapped_metadata = False
         if self.seq_format in enum.SeqFormatSet.GZIP_BASE64.value:
             try:
                 frame = base64.b64decode(orig_seq.encode("ascii"), validate=True)
             except (UnicodeEncodeError, binascii.Error):
                 frame = b""
             if frame.startswith(b"\x1f\x8b"):
-                seq, normalized_frame = GzipSeqCodec.normalize_frame(
-                    frame, self.length or None
-                )
+                if (
+                    self.seq_format == enum.SeqFormat.STR_DNA_INCL_GAP_GZB64
+                    and self.id is not None
+                ):
+                    seq = GzipSeqCodec.decode(
+                        frame, max_decoded_length=self.length or None
+                    )
+                    preserve_legacy_gapped_metadata = self.id == self.get_seq_hash(
+                        seq
+                    ) and self.length in (0, len(seq))
+                    if preserve_legacy_gapped_metadata:
+                        normalized_frame = frame
+                    else:
+                        seq, normalized_frame = GzipSeqCodec.normalize_frame(
+                            frame, self.length or None
+                        )
+                else:
+                    seq, normalized_frame = GzipSeqCodec.normalize_frame(
+                        frame, self.length or None
+                    )
             else:
                 seq = orig_seq.lower().replace("-", "")
                 normalized_frame = GzipSeqCodec.encode(seq)
@@ -309,7 +328,9 @@ class BaseSeq(Model):
             self.seq = seq
         else:
             raise ValueError(f"Unsupported sequence format: {self.seq_format.value}")
-        self._validate_dna_symbols(seq)
+        self._validate_dna_symbols(
+            seq.replace("-", "") if preserve_legacy_gapped_metadata else seq
+        )
         return len(seq), self.get_seq_hash(seq)
 
     def _validate_dna_symbols(self, seq: str) -> None:

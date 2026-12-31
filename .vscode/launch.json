@@ -539,6 +539,17 @@
         "justMyCode": true
 },
 {
+        "name": "test.all.end_to_end",
+        "type": "debugpy",
+        "request": "launch",
+        "program": "run.py",
+        "args": [
+                "test_all_end_to_end"
+        ],
+        "console": "integratedTerminal",
+        "justMyCode": true
+},
+{
         "name": "test.all.performance",
         "type": "debugpy",
         "request": "launch",
@@ -554,7 +565,7 @@
         "type": "debugpy",
         "request": "launch",
         "program": "run.py",
-        "args": ["run_test", "test${pathSeparator}biocodec"],
+        "args": ["run_test", "test/biocodec"],
         "console": "integratedTerminal",
         "justMyCode": true
 },
@@ -563,7 +574,7 @@
         "type": "debugpy",
         "request": "launch",
         "program": "run.py",
-        "args": ["run_test", "test${pathSeparator}biocodec${pathSeparator}integration"],
+        "args": ["run_test", "test/biocodec/integration"],
         "console": "integratedTerminal",
         "justMyCode": true
 },
@@ -572,7 +583,7 @@
         "type": "debugpy",
         "request": "launch",
         "program": "run.py",
-        "args": ["run_test", "test${pathSeparator}biocodec${pathSeparator}performance"],
+        "args": ["run_test", "test/biocodec/performance"],
         "console": "integratedTerminal",
         "justMyCode": true
 },
@@ -581,7 +592,7 @@
         "type": "debugpy",
         "request": "launch",
         "program": "run.py",
-        "args": ["run_test", "test${pathSeparator}biocodec${pathSeparator}unit"],
+        "args": ["run_test", "test/biocodec/unit"],
         "console": "integratedTerminal",
         "justMyCode": true
 },
@@ -590,7 +601,7 @@
         "type": "debugpy",
         "request": "launch",
         "program": "run.py",
-        "args": ["run_test", "test${pathSeparator}biocodec${pathSeparator}unit${pathSeparator}seq"],
+        "args": ["run_test", "test/biocodec/unit/seq"],
         "console": "integratedTerminal",
         "justMyCode": true
 },
@@ -2269,37 +2280,13 @@
         "justMyCode": true
 },
 {
-        "name": "test.unit",
-        "type": "debugpy",
-        "request": "launch",
-        "program": "run.py",
-        "args": [
-                "run_test",
-                "test/unit"
-        ],
-        "console": "integratedTerminal",
-        "justMyCode": true
-},
-{
         "name": "test.util",
         "type": "debugpy",
         "request": "launch",
         "program": "run.py",
         "args": [
                 "run_test",
-                "test/unit"
-        ],
-        "console": "integratedTerminal",
-        "justMyCode": true
-},
-{
-        "name": "test.util.performance",
-        "type": "debugpy",
-        "request": "launch",
-        "program": "run.py",
-        "args": [
-                "run_test",
-                "test${pathSeparator}util${pathSeparator}performance"
+                "test/util"
         ],
         "console": "integratedTerminal",
         "justMyCode": true
@@ -2311,7 +2298,7 @@
         "program": "run.py",
         "args": [
                 "run_test",
-                "test${pathSeparator}util${pathSeparator}unit"
+                "test/util/unit"
         ],
         "console": "integratedTerminal",
         "justMyCode": true

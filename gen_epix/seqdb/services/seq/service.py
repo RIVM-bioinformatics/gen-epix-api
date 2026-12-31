@@ -161,6 +161,8 @@ class SeqService(BaseSeqService):
         if not dependencies:
             return
 
+        self._validate_reference_dependency_graph(uow, dependencies, local_refs)
+
         external_ids = dependencies - local_refs.keys()
         references = self.retrieve_ref_seqs(uow, sorted(external_ids))
         for ref_id in dependencies & local_refs.keys():
@@ -188,6 +190,48 @@ class SeqService(BaseSeqService):
             dependency = contig.get_ref_seq_id()
             assert dependency is not None
             contig.get_nucleotide_seq(references[dependency])
+
+    def _validate_reference_dependency_graph(
+        self,
+        uow: BaseUnitOfWork,
+        dependency_ids: set[UUID],
+        local_refs: dict[UUID, model.RefSeq],
+    ) -> None:
+        """Reject cycles in the reference graph formed by the proposed write."""
+        external_ids = dependency_ids - local_refs.keys()
+        references = (
+            self.repository.read_ref_seq_dependencies(uow, sorted(external_ids))
+            if external_ids
+            else {}
+        )
+        references.update(local_refs)
+
+        reachable_references: dict[UUID, model.RefSeq] = {}
+        pending_ids = list(dependency_ids)
+        while pending_ids:
+            ref_id = pending_ids.pop()
+            if ref_id in reachable_references:
+                continue
+            ref_seq = references.get(ref_id)
+            if ref_seq is None:
+                raise ValueError("Reference sequence dependencies cannot be resolved")
+            reachable_references[ref_id] = ref_seq
+            dependency_id = ref_seq.get_ref_seq_id()
+            if dependency_id is not None:
+                pending_ids.append(dependency_id)
+
+        unresolved_ids = set(reachable_references)
+        while unresolved_ids:
+            ready_ids = {
+                ref_id
+                for ref_id in unresolved_ids
+                if (dependency_id := reachable_references[ref_id].get_ref_seq_id())
+                is None
+                or dependency_id not in unresolved_ids
+            }
+            if not ready_ids:
+                raise ValueError("Reference sequence dependencies contain a cycle")
+            unresolved_ids.difference_update(ready_ids)
 
     def upload_samples(
         self,
