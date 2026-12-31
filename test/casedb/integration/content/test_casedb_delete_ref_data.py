@@ -70,9 +70,9 @@ class TestDeleteRefData:
         orgs_before = self._read_all(env, command.OrganizationCrudCommand, root_user)
         assert users_before, "expected demo users to exist before deletion"
         assert orgs_before, "expected demo organizations to exist before deletion"
-        assert self._read_all(
-            env, command.CaseTypeCrudCommand, root_user
-        ), "expected demo case types (reference data) to exist before deletion"
+        assert self._read_all(env, command.CaseTypeCrudCommand, root_user), (
+            "expected demo case types (reference data) to exist before deletion"
+        )
         site = env.handle(
             command.SiteCrudCommand(
                 user=root_user,
