@@ -76,9 +76,6 @@ from gen_epix.seqdb.domain.model.seq.upload import (
     SampleUploadResult as SampleUploadResult,
 )
 from gen_epix.seqdb.domain.model.seq.upload import (
-    SeqCategoryForUpload as SeqCategoryForUpload,
-)
-from gen_epix.seqdb.domain.model.seq.upload import (
     SeqClassificationForUpload as SeqClassificationForUpload,
 )
 from gen_epix.seqdb.domain.model.seq.upload import SeqForUpload as SeqForUpload

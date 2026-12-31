@@ -1,6 +1,10 @@
 """Integration test for deleting casedb operational and reference data."""
 
 import logging
+from test.casedb.casedb_test_client import CasedbTestClient as Env
+from test.test_client.enum import (
+    EnumTestType as EnumTestType,  # to avoid PyTest warning
+)
 
 import pytest
 
@@ -10,10 +14,6 @@ from gen_epix.commondb.domain.util import get_app_cfgs
 from gen_epix.commondb.test.util import set_log_level
 from gen_epix.fastapp import CrudOperation
 from gen_epix.seqdb.domain import enum as seqdb_enum
-from test.casedb.casedb_test_client import CasedbTestClient as Env
-from test.test_client.enum import (
-    EnumTestType as EnumTestType,  # to avoid PyTest warning
-)
 
 TEST_TYPE = EnumTestType.CASEDB_INTEGRATION_CONTENT
 
