@@ -10,7 +10,12 @@ import pytest
 from gen_epix.fastapp import App, exc, model
 from gen_epix.fastapp.services.auth.command import GetIdentityProvidersCommand
 from gen_epix.fastapp.services.auth.idp_client import IdpClient
-from gen_epix.fastapp.services.auth.model import Claims, IdentityProvider, IDPUser
+from gen_epix.fastapp.services.auth.model import (
+    Claims,
+    IdentityProvider,
+    IDPUser,
+    OidcServerCfg,
+)
 from gen_epix.fastapp.services.auth.oauth_idp_client import OauthIdpClient
 from gen_epix.fastapp.services.auth.service import AuthService
 from test.commondb.unit.services.auth_test_support import (
@@ -21,6 +26,7 @@ from test.commondb.unit.services.auth_test_support import (
     ROOT_ROLE,
     AuthEnv,
     make_cdb_user,
+    make_idps_cfg,
 )
 from test.fastapp.auth_test_client import AuthTestClient
 from test.fastapp.unit.auth.mock_jwk_and_token import MockJWKAndToken
@@ -323,6 +329,16 @@ class TestCreateUserDependenciesWithIdps(BaseAuthServiceTestCase):
         assert new_user is self.other_user
         assert resolved_idp_user is idp_user
 
+    def test_dependency_limit_includes_pending_providers(self) -> None:
+        """Reject more configured providers than the dependency limit."""
+        self.service._pending_idp_client_cfgs = [
+            {"name": f"idp_{index}", "protocol": "OIDC"}
+            for index in range(AuthService._MAX_N_IDP_CLIENTS + 1)
+        ]
+
+        with pytest.raises(exc.InitializationServiceError):
+            self.service.create_user_dependencies()
+
     def test_dependencies_multiple_idps_resolution(self) -> None:
         """Resolve current user via first and second IDPs, and IDP user from claims."""
         # Create input
@@ -411,6 +427,12 @@ class TestGetIdentityProviders(BaseAuthServiceTestCase):
         # Verify
         assert public_only == [provider_public]
         assert all_ids == [provider_public, provider_private]
+        retry_warning_codes = [
+            call.args[0]
+            for call in self.app.create_log_message.call_args_list
+            if call.args and call.args[0] == "b2c6a1d4"
+        ]
+        assert retry_warning_codes == ["b2c6a1d4", "b2c6a1d4"]
 
     def test_identity_providers_retry_initializes_pending_clients(self) -> None:
         """Retry initializes a pending client and adds it to service."""
@@ -1186,3 +1208,267 @@ class TestCommonDbRootLoginFlow:
         assert user.key == DEFAULT_USER_EMAIL
         assert GUEST_ROLE not in user.roles
         assert ROOT_ROLE in user.roles
+
+
+# Providers initialized after the endpoint dependencies were created
+class TestLateIdpClients(BaseAuthServiceTestCase):
+    """Providers that initialize after create_user_dependencies still verify requests."""
+
+    PENDING_CFG: ClassVar[dict[str, Any]] = {"name": "late_idp", "protocol": "OIDC"}
+
+    def setup_method(self) -> None:
+        """Set up a bound provider and its authentication dependencies."""
+        super().setup_method()
+        self.bound_client = AsyncMock(return_value=None)
+        self.bound_client.id = self.idp1_id
+        self.service._idp_clients = [self.bound_client]
+        self.service._idp_client_by_name = {"bound_idp": self.bound_client}
+        self.service._idp_client_by_id = {self.idp1_id: self.bound_client}
+        self.service.get_existing_user_from_claims = AsyncMock(  # type: ignore[method-assign]
+            return_value=self.user
+        )
+        self.service.get_new_user_from_claims = AsyncMock(  # type: ignore[method-assign]
+            return_value=self.other_user
+        )
+        self.idp_user = IDPUser(issuer="issuer", sub="subject")
+        self.service.get_idp_user_from_claims = AsyncMock(  # type: ignore[method-assign]
+            return_value=self.idp_user
+        )
+        registered_dep, new_dep, idp_user_dep = self.service.create_user_dependencies()
+        self.registered_func: Any = self.extract_security_callable(registered_dep)
+        self.new_user_func: Any = self.extract_security_callable(new_dep)
+        self.idp_user_func: Any = self.extract_security_callable(idp_user_dep)
+        self.request: Mock = Mock()
+
+    def make_late_client(self, claims: Claims | None) -> AsyncMock:
+        """Create a mock provider that returns the supplied claims."""
+        client = AsyncMock(return_value=claims)
+        client.id = self.idp2_id
+        return client
+
+    def resolve_registered_user(self) -> Any:
+        """Resolve a registered-user request without claims from bound providers."""
+        return self.run_async(self.registered_func(self.request, Mock(), claims_0=None))
+
+    def log_calls(self, code: str) -> list[Any]:
+        """Return log-message calls with the requested diagnostic code."""
+        return [
+            call
+            for call in self.app.create_log_message.call_args_list
+            if call.args and call.args[0] == code
+        ]
+
+    def test_late_client_verifies_request(self) -> None:
+        """Authenticate through a provider added after dependency creation."""
+        claims = self.create_claims(self.idp2_id)
+        late_client = self.make_late_client(claims)
+        self.service._idp_clients.append(late_client)
+
+        assert self.resolve_registered_user() is self.user
+
+        late_client.assert_awaited_once_with(self.request)
+        self.bound_client.assert_not_awaited()
+        self.service.get_existing_user_from_claims.assert_awaited_once_with(claims)  # type: ignore[attr-defined]
+
+    def test_late_client_resolves_new_user_dependency(self) -> None:
+        """Resolve a new-user dependency through a provider added later."""
+        claims = self.create_claims(self.idp2_id)
+        late_client = self.make_late_client(claims)
+        self.service._pending_idp_client_cfgs = [dict(self.PENDING_CFG)]
+
+        with patch.object(self.service, "_init_idp_client", return_value=late_client):
+            user = self.run_async(
+                self.new_user_func(self.request, Mock(), claims_0=None)
+            )
+
+        assert user is self.other_user
+        self.service.get_new_user_from_claims.assert_awaited_once_with(claims)  # type: ignore[attr-defined]
+
+    def test_late_client_resolves_idp_user_dependency(self) -> None:
+        """Resolve a provider-identity dependency through a provider added later."""
+        claims = self.create_claims(self.idp2_id)
+        late_client = self.make_late_client(claims)
+        self.service._pending_idp_client_cfgs = [dict(self.PENDING_CFG)]
+
+        with patch.object(self.service, "_init_idp_client", return_value=late_client):
+            user = self.run_async(
+                self.idp_user_func(self.request, Mock(), claims_0=None)
+            )
+
+        assert user is self.idp_user
+        self.service.get_idp_user_from_claims.assert_awaited_once_with(claims)  # type: ignore[attr-defined]
+
+    def test_pending_client_is_initialized_from_request_path(self) -> None:
+        """Initialize a pending provider while resolving an auth request."""
+        late_client = self.make_late_client(self.create_claims(self.idp2_id))
+        self.service._pending_idp_client_cfgs = [dict(self.PENDING_CFG)]
+
+        with patch.object(
+            self.service, "_init_idp_client", return_value=late_client
+        ) as initialize:
+            assert self.resolve_registered_user() is self.user
+
+        initialize.assert_called_once()
+        assert self.service._pending_idp_client_cfgs == []
+        assert self.service._idp_client_by_name["late_idp"] is late_client
+        assert late_client.id not in self.service._dependency_idp_client_ids
+
+    def test_request_path_retry_is_throttled(self) -> None:
+        """Throttle repeated retries of providers that remain pending."""
+        self.service._pending_idp_client_cfgs = [dict(self.PENDING_CFG)]
+
+        with patch.object(
+            self.service, "_init_idp_client", return_value=None
+        ) as initialize:
+            for _ in range(2):
+                with pytest.raises(exc.UnauthorizedAuthError):
+                    self.resolve_registered_user()
+            assert initialize.call_count == 1
+
+            last_retry = self.service._last_pending_retry_monotonic
+            assert last_retry is not None
+            self.service._last_pending_retry_monotonic = (
+                last_retry - self.service._pending_idp_retry_interval_seconds
+            )
+            with pytest.raises(exc.UnauthorizedAuthError):
+                self.resolve_registered_user()
+            assert initialize.call_count == 2
+
+        assert self.service._pending_idp_client_cfgs == [self.PENDING_CFG]
+
+    def test_request_path_retry_error_is_logged_and_request_rejected(self) -> None:
+        """Reject the request and log an unexpected retry exception."""
+        self.service._pending_idp_client_cfgs = [dict(self.PENDING_CFG)]
+
+        with (
+            patch.object(
+                self.service,
+                "_retry_pending_idp_clients",
+                side_effect=RuntimeError("transient"),
+            ),
+            pytest.raises(exc.UnauthorizedAuthError),
+        ):
+            self.resolve_registered_user()
+
+        assert len(self.log_calls("8fb7844d")) == 1
+
+    def test_rejected_request_logs_provider_names(self) -> None:
+        """Log method, path, and provider names when verification fails."""
+        self.service._pending_idp_client_cfgs = [dict(self.PENDING_CFG)]
+        self.request.method = "POST"
+        self.request.url.path = "/v1/calculate/phylogenetic_tree"
+
+        with (
+            patch.object(self.service, "_init_idp_client", return_value=None),
+            pytest.raises(exc.UnauthorizedAuthError),
+        ):
+            self.resolve_registered_user()
+
+        (call,) = self.log_calls("f8853e9e")
+        assert call.kwargs["method"] == "POST"
+        assert call.kwargs["path"] == "/v1/calculate/phylogenetic_tree"
+        assert call.kwargs["idps"] == ["bound_idp"]
+        assert call.kwargs["pending_idps"] == ["late_idp"]
+        assert "request" not in call.kwargs
+
+    def test_without_late_or_pending_clients_request_is_rejected(self) -> None:
+        """Reject requests without late or pending providers."""
+        with (
+            patch.object(self.service, "_init_idp_client") as initialize,
+            pytest.raises(exc.UnauthorizedAuthError),
+        ):
+            self.resolve_registered_user()
+
+        initialize.assert_not_called()
+        self.bound_client.assert_not_awaited()
+        assert self.service._last_pending_retry_monotonic is None
+
+
+@pytest.mark.scenario_ids("TC-SEC-28-05")
+class TestIdpInitializedAfterStartupOverHttp:
+    """A provider that failed at startup authenticates requests once initialized."""
+
+    KEYCLOAK_ISSUER = "http://127.0.0.1:8080/realms/labsentinel"
+
+    def make_keycloak_client(self, env: AuthEnv) -> tuple[OauthIdpClient, str]:
+        """Create an OIDC client and token for the test provider."""
+        keycloak_token = MockJWKAndToken(token_expiration_minutes=10)
+        keycloak_token.payload.update(
+            {
+                "iss": self.KEYCLOAK_ISSUER,
+                "aud": "LabSentiNL-dev",
+                "preferred_username": DEFAULT_USER_EMAIL,
+            }
+        )
+        keycloak_token.public_jwk_dict["kid"] = "keycloak-key"
+        keycloak_cfg = OidcServerCfg(**make_idps_cfg(env.mock_jwk_token)[0]).model_copy(
+            update={
+                "name": "keycloak_local",
+                "label": "Local Keycloak",
+                "issuer": self.KEYCLOAK_ISSUER,
+                "client_id": "LabSentiNL-dev",
+                "audience": "LabSentiNL-dev",
+                "claim_map": {"__key__": ["preferred_username", "email"]},
+            }
+        )
+        keycloak_client = OauthIdpClient(keycloak_cfg, discovery_doc={})
+        keycloak_client._signing_keys = {
+            "keycloak-key": jwt.PyJWK.from_dict(keycloak_token.public_jwk_dict)
+        }
+        return keycloak_client, keycloak_token._get_token()
+
+    def test_token_of_provider_initialized_after_startup_is_accepted(self) -> None:
+        """Accept a token once its provider initializes after another provider."""
+        # The endpoint dependencies are created with the first provider only
+        env = AuthEnv(initial_users=[make_cdb_user(user_id=MOCK_USER_ID)])
+        signicat_client = env.auth_service.idp_clients[0]
+        keycloak_client, keycloak_jwt = self.make_keycloak_client(env)
+
+        with (
+            patch.object(signicat_client, "_load_keys") as signicat_keys,
+            patch.object(keycloak_client, "_load_keys") as keycloak_keys,
+        ):
+            # Not initialized yet: no provider verifies the token
+            assert env.get_secure(keycloak_jwt).status_code == 401
+
+            # Initialization failed at startup and succeeds on the next retry
+            env.auth_service._pending_idp_client_cfgs = [
+                {
+                    "name": "keycloak_local",
+                    "label": "Local Keycloak",
+                    "protocol": "OIDC",
+                }
+            ]
+            with patch.object(
+                env.auth_service, "_init_idp_client", return_value=keycloak_client
+            ):
+                assert env.get_secure(keycloak_jwt).status_code == 200
+
+            # Once initialized, later requests need no retry
+            assert env.auth_service._pending_idp_client_cfgs == []
+            assert env.get_secure(keycloak_jwt).status_code == 200
+            assert env.get_secure(env.token).status_code == 200
+
+        signicat_keys.assert_not_called()
+        keycloak_keys.assert_not_called()
+
+    def test_only_provider_pending_at_startup_authenticates_after_retry(self) -> None:
+        """Require and then accept identity when the only provider recovers."""
+        with patch.object(AuthService, "_init_idp_client", return_value=None):
+            env = AuthEnv(initial_users=[make_cdb_user(user_id=MOCK_USER_ID)])
+
+        assert env.auth_service.idp_clients == []
+        assert len(env.auth_service._pending_idp_client_cfgs) == 1
+        keycloak_client, keycloak_jwt = self.make_keycloak_client(env)
+
+        with patch.object(env.auth_service, "_init_idp_client", return_value=None):
+            assert env.get_secure(keycloak_jwt).status_code == 401
+
+        env.auth_service._last_pending_retry_monotonic = None
+        with patch.object(
+            env.auth_service, "_init_idp_client", return_value=keycloak_client
+        ):
+            assert env.get_secure(keycloak_jwt).status_code == 200
+
+        assert env.auth_service._pending_idp_client_cfgs == []
+        assert env.auth_service.idp_clients == [keycloak_client]
