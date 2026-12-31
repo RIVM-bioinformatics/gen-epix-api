@@ -13,7 +13,7 @@ from gen_epix.commondb.repositories.sa_model.util import create_mapped_column
 from gen_epix.seqdb.domain import DOMAIN, enum, model
 
 
-class ContentMixin[FormatType: IntEnum]:
+class ContentMixin[FormatType: IntEnum]:  # pylint: disable=invalid-name
     """Encapsulates a SQLAlchemy model mixin for adding content-related fields."""
 
     format: Mapped[FormatType] = get_mixin_mapped_column(

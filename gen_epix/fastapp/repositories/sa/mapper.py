@@ -13,6 +13,8 @@ from gen_epix.fastapp.model import Model
 
 
 class BaseSAMapper(abc.ABC):
+    # Pylint flags abstract mapper contracts duplicated across independent interfaces.
+    # pylint: disable=duplicate-code
     """
     Encapsulates an abstract mapper between SQLAlchemy rows and Pydantic models.
 

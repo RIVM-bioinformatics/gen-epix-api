@@ -1,5 +1,8 @@
 """Test connection between casedb, seqdb and/or omopdb"""
 
+# Same-name import aliases are kept explicit as a repository convention.
+# ruff: noqa: PLC0414
+
 import logging
 from collections.abc import Generator
 from pathlib import Path
@@ -70,7 +73,7 @@ def test_logging_config_contract_includes_uvicorn_json_loggers() -> None:
 
 
 @pytest.fixture(scope="function")
-def oauth_server(free_tcp_port: int) -> Generator[ServerManager, None, None]:
+def oauth_server(free_tcp_port: int) -> Generator[ServerManager]:
     """Start OAuth server and create CASEDB_FOR_SEQDB client."""
 
     orig_level = OAUTH_LOGGER.level
@@ -114,7 +117,7 @@ def oauth_discovery_settings_file(oauth_server: ServerManager, tmp_path: Path) -
 
 
 @pytest.fixture(scope="function", autouse=True)
-def suppress_logs_when_not_verbose() -> Generator[None, None, None]:
+def suppress_logs_when_not_verbose() -> Generator[None]:
     """Suppress log output for this module unless VERBOSE is explicitly enabled."""
     if VERBOSE:
         yield
@@ -130,7 +133,7 @@ def suppress_logs_when_not_verbose() -> Generator[None, None, None]:
 @pytest.fixture(scope="function")
 def seqdb_server(
     oauth_discovery_settings_file: Path,
-) -> Generator[ServerManager, None, None]:
+) -> Generator[ServerManager]:
     """Start seqdb server on port 8001."""
     # Set environment variables for both casedb and seqdb
     set_envvar(oauth_discovery_settings_file)

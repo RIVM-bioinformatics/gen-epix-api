@@ -4,10 +4,7 @@ from enum import Enum
 
 from gen_epix.commondb.domain import command
 from gen_epix.commondb.domain.enum import Role, RoleSet
-from gen_epix.commondb.domain.policy.permission import (
-    NO_RBAC_PERMISSIONS,
-    RoleGenerator,
-)
+from gen_epix.commondb.domain.policy.permission import PermissionManager
 from gen_epix.fastapp import PermissionType, PermissionTypeSet
 
 
@@ -29,7 +26,7 @@ def test_map_from_common_role_permission_sets_maps_roles_and_commands() -> None:
     }
     command_map = {command.OrganizationCrudCommand: command.RetrieveLicensesCommand}
 
-    mapped = RoleGenerator.map_from_common_role_permission_sets(
+    mapped = PermissionManager.map_from_common_role_permission_sets(
         common_role_enum_map, command_map
     )
 
@@ -54,7 +51,7 @@ def test_map_from_common_role_hierarchy_maps_every_role_and_subrole() -> None:
         role: _DomainRole[role.name] for role in Role if role.name != "ROLE1"
     }
 
-    mapped = RoleGenerator.map_from_common_role_hierarchy(common_role_enum_map)
+    mapped = PermissionManager.map_from_common_role_hierarchy(common_role_enum_map)
 
     assert mapped == {
         _DomainRole.ROOT: {
@@ -81,12 +78,12 @@ def test_get_role_map_includes_mapped_common_and_extra_domain_roles() -> None:
     """Verify expected behavior for get role map includes mapped common and extra
     domain roles."""
 
-    class DomainRoleGenerator(RoleGenerator):
+    class DomainPermissionManager(PermissionManager):
         """Support tests involving domain role generator."""
 
         COMMON_ROLE_ENUM_MAP = {Role.GUEST: _DomainRole.GUEST}
 
-    assert DomainRoleGenerator.get_role_map() == {
+    assert DomainPermissionManager.get_role_map() == {
         Role.GUEST: "DOMAIN_GUEST",
         _DomainRole.ROOT: "DOMAIN_ROOT",
         _DomainRole.APP_ADMIN: "DOMAIN_APP_ADMIN",
@@ -105,7 +102,7 @@ def test_get_role_set_map_maps_common_and_extra_role_sets() -> None:
 
         ANALYSTS = frozenset({_DomainRole.ANALYST})
 
-    class DomainRoleGenerator(RoleGenerator):
+    class DomainPermissionManager(PermissionManager):
         """Support tests involving domain role generator."""
 
         COMMON_ROLE_ENUM_MAP = {Role.GUEST: _DomainRole.GUEST}
@@ -113,7 +110,7 @@ def test_get_role_set_map_maps_common_and_extra_role_sets() -> None:
             DomainRoleSet.ANALYSTS: {_DomainRole.ANALYST},
         }
 
-    mapped = DomainRoleGenerator.get_role_set_map()
+    mapped = DomainPermissionManager.get_role_set_map()
 
     assert mapped[RoleSet.ALL] == frozenset(
         {
@@ -131,9 +128,9 @@ def test_get_role_set_map_maps_common_and_extra_role_sets() -> None:
 def test_get_role_permissions_map_indexes_expanded_permissions_by_role_value() -> None:
     """Verify expected behavior for get role permissions map indexes expanded
     permissions by role value."""
-    mapped = RoleGenerator.get_role_permissions_map()
+    mapped = PermissionManager.get_role_permissions_map()
 
-    assert set(mapped) == {role.value for role in RoleGenerator.ROLE_PERMISSIONS}
+    assert set(mapped) == {role.value for role in PermissionManager.ROLE_PERMISSIONS}
     assert (
         command.OrganizationCrudCommand,
         PermissionType.UPDATE,
@@ -149,4 +146,4 @@ def test_no_rbac_permissions_include_public_and_onboarding_commands() -> None:
         (command.RetrieveOutagesCommand, PermissionType.EXECUTE),
         (command.RetrieveLicensesCommand, PermissionType.EXECUTE),
         (command.RetrieveFeatureFlagsCommand, PermissionType.EXECUTE),
-    } <= NO_RBAC_PERMISSIONS
+    } <= PermissionManager.NO_RBAC_PERMISSIONS

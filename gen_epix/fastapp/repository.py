@@ -1,5 +1,8 @@
 """Repository interfaces shared by persistence implementations."""
 
+# Pylint flags the public persistence API names `id` and `filter` as builtin shadows.
+# pylint: disable=redefined-builtin
+
 import abc
 import logging
 import uuid

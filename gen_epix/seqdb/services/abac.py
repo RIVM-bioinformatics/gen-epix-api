@@ -19,4 +19,4 @@ class AbacService(BaseAbacService):
     the command classes that trigger cache invalidation.
     """
 
-    CACHE_INVALIDATION_COMMANDS: ClassVar[tuple[type[Command], ...]] = tuple()
+    CACHE_INVALIDATION_COMMANDS: ClassVar[tuple[type[Command], ...]] = ()

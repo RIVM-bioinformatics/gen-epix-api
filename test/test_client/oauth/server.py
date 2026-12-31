@@ -17,7 +17,7 @@ import os
 import time
 from collections.abc import AsyncGenerator
 from contextlib import asynccontextmanager
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 from typing import Any
 
 import jwt
@@ -52,7 +52,7 @@ authorization_code_store = AuthorizationCodeStore()
 
 
 @asynccontextmanager
-async def lifespan(app: FastAPI) -> AsyncGenerator[None, None]:
+async def lifespan(app: FastAPI) -> AsyncGenerator[None]:
     """Initialize the OAuth server."""
     LOGGER.info("Starting OAuth 2.0 Provider with OIDC support")
 
@@ -101,7 +101,7 @@ class ClientResponse(BaseModel):
 
 
 def get_client_credentials(
-    credentials: HTTPBasicCredentials = Depends(security),
+    credentials: HTTPBasicCredentials = Depends(security),  # noqa: B008
 ) -> Client:
     """Extract and validate client credentials from HTTP Basic Auth."""
     client = client_store.get_client(credentials.username)
@@ -246,7 +246,7 @@ async def token_endpoint(request: Request) -> JSONResponse:
 
         authorization_code_store.consume(code_str)
 
-        now = datetime.now(timezone.utc)
+        now = datetime.now(UTC)
         expires_in = 3600
         expires_at = now + timedelta(seconds=expires_in)
 
@@ -312,7 +312,7 @@ async def token_endpoint(request: Request) -> JSONResponse:
     allowed_scopes = client.validate_scopes(requested_scopes)
 
     # Generate tokens
-    now = datetime.now(timezone.utc)
+    now = datetime.now(UTC)
     expires_in = 3600  # 1 hour
     expires_at = now + timedelta(seconds=expires_in)
 
@@ -429,7 +429,8 @@ async def authorize_endpoint(request: Request) -> RedirectResponse:
 
 @app.post("/oauth/introspect")
 async def token_introspection(
-    request: Request, client: Client = Depends(get_client_credentials)
+    request: Request,
+    client: Client = Depends(get_client_credentials),  # noqa: B008
 ) -> JSONResponse:
     """RFC 7662 Token Introspection endpoint."""
 
@@ -531,7 +532,7 @@ async def userinfo_endpoint(request: Request) -> JSONResponse:
 @app.get("/health")
 async def health_check() -> dict[str, str]:
     """Health check endpoint."""
-    return {"status": "healthy", "timestamp": datetime.now(timezone.utc).isoformat()}
+    return {"status": "healthy", "timestamp": datetime.now(UTC).isoformat()}
 
 
 @app.post("/admin/clients", status_code=status.HTTP_201_CREATED)

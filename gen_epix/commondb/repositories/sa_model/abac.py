@@ -1,6 +1,6 @@
 """Define SQLAlchemy rows and mixins for commondb ABAC policy persistence."""
 
-import sqlalchemy.orm as orm
+from sqlalchemy import orm
 from sqlalchemy.orm import declarative_mixin
 
 from gen_epix.commondb.domain import DOMAIN, enum, model

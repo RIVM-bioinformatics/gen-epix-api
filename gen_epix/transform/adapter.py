@@ -13,6 +13,8 @@ from pydantic import BaseModel
 
 @runtime_checkable
 class RowLike(Protocol):
+    # Pylint flags structural protocol stubs duplicated by separate interfaces.
+    # pylint: disable=duplicate-code
     """Encapsulates the structural interface for row-oriented transformations."""
 
     def get(self, key: Hashable, default: Any = None) -> Any:

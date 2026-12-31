@@ -19,6 +19,8 @@ class BaseUserManager(abc.ABC):
     a JWT token.
     """
 
+    # Abstract interface stubs intentionally share the same contract skeleton.
+    # pylint: disable=duplicate-code
     STANDARD_EMAIL_CLAIM = "email"
 
     def get_user_key_from_claims(self, claims: dict[str, Any]) -> str | None:

@@ -1,5 +1,8 @@
 """Transform ISO year, quarter, month, week, and day representations."""
 
+# Same-name import aliases are kept explicit as a repository convention.
+# ruff: noqa: PLC0414
+
 import datetime
 from collections.abc import Callable
 from typing import ClassVar

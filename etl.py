@@ -530,7 +530,7 @@ def run_load_demodata(
             module_root=module_root,
         )
 
-        start_time = datetime.datetime.now(datetime.timezone.utc)
+        start_time = datetime.datetime.now(datetime.UTC)
         sa_sql_repository: SARepository = sa_repository_class.create_repository(  # type: ignore[assignment]
             entities=entities,
             connection_string=connection_string,
@@ -542,7 +542,7 @@ def run_load_demodata(
         create_demo_data_from_repository(
             user_id, entities, dict_repository, sa_sql_repository, module_root
         )
-        end_time = datetime.datetime.now(datetime.timezone.utc)
+        end_time = datetime.datetime.now(datetime.UTC)
         print(
             f"App {app_type.value}, service {service_type.value}: sa_sql repository loaded in {end_time - start_time}s"
         )

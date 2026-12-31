@@ -9,7 +9,7 @@ from gen_epix.seqdb.domain import enum
 from gen_epix.seqdb.domain.model.seq.taxon import Taxon
 
 
-def _taxon(ncbi_taxid: int | float | str | None) -> Taxon:
+def _taxon(ncbi_taxid: float | str | None) -> Taxon:
     return Taxon(
         code="test",
         name="Test taxon",
@@ -25,7 +25,7 @@ def test_optional_ncbi_taxid_accepts_none() -> None:
 
 
 @pytest.mark.parametrize("value", [123, 123.0, "NCBI:txid123"])
-def test_ncbi_taxid_normalizes_integral_values(value: int | float | str) -> None:
+def test_ncbi_taxid_normalizes_integral_values(value: float | str) -> None:
     """Normalize integer, integral float, and prefixed string identifiers."""
     assert _taxon(value).ncbi_taxid == 123
 

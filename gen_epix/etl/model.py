@@ -183,7 +183,10 @@ class Result(ResultStatusMixin, BaseModel):
     COMPLETED_CODE: ClassVar[str] = ""
     COMPLETED_MESSAGE: ClassVar[str] = ""
     SOURCE_ID_FIELD: ClassVar[str] = ""
+    # The model's `type` field shadows the builtin; this generic annotation is valid.
+    # pylint: disable=unsubscriptable-object
     _SUBCLASS_REGISTRY: ClassVar[dict[str, type["Result"]]] = _RESULT_SUBCLASS_REGISTRY
+    # pylint: enable=unsubscriptable-object
 
     type: str = Field(
         default="",

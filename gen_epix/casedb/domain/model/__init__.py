@@ -11,6 +11,9 @@ stored-model field properties. Importing it completes stored-field metadata and
 adds inherited documentation to casedb-specific model classes.
 """
 
+# Pylint flags repeated per-domain model registries; keep each domain's map explicit.
+# pylint: disable=duplicate-code
+
 # pylint: disable=useless-import-alias
 from gen_epix import fastapp
 from gen_epix.casedb.domain import enum

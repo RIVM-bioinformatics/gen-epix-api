@@ -1,5 +1,8 @@
 """Casedb-specific configuration, layered on top of the shared AppCfg spine."""
 
+# Pylint flags repeated per-app configuration structure; each app retains its own settings.
+# pylint: disable=duplicate-code
+
 from typing import Any, ClassVar, cast
 
 from dynaconf import Validator

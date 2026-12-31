@@ -27,6 +27,8 @@ class BaseCaseService(BaseService[BaseCaseRepository]):
         CASCADE_DELETE_MODEL_CLASSES: Dependent models removed with each parent.
     """
 
+    # Keep the Casedb-specific typed service contract separate from Seqdb's.
+    # pylint: disable=duplicate-code
     SERVICE_TYPE = ServiceType.CASE
 
     DEFAULT_CREATE_MAX_N_CASES = 1000

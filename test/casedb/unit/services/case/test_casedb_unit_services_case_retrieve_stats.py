@@ -1,4 +1,4 @@
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 from typing import Any
 from uuid import UUID, uuid4
 
@@ -79,7 +79,7 @@ class BaseRetrieveStatsTestCase:
             case_type_id=case_type_id,
             created_in_data_collection_id=created_in_data_collection_id,
             count=count,
-            timed_at=timed_at or datetime.now(timezone.utc),
+            timed_at=timed_at or datetime.now(UTC),
             content={},
         )
 
@@ -184,8 +184,8 @@ class TestCaseTypeStats(BaseRetrieveStatsTestCase):
     def test_no_case_type_ids_full_access_reads_all(self) -> None:
         dt_filter = DatetimeRangeFilter(
             type=FilterType.DATETIME_RANGE.value,
-            lower_bound=datetime.now(timezone.utc) - timedelta(days=7),
-            upper_bound=datetime.now(timezone.utc),
+            lower_bound=datetime.now(UTC) - timedelta(days=7),
+            upper_bound=datetime.now(UTC),
         )
         case_type_ids: list[UUID] = [self.case_type_id1, self.case_type_id2]
 

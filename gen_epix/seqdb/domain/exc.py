@@ -1,5 +1,9 @@
 """Provide seqdb functionality for domain.exc."""
 
+# Same-name aliases explicitly document the public exception re-exports.
+# ruff: noqa: PLC0414
+# Keep each app's public exception namespace independent.
+# pylint: disable=duplicate-code
 # pylint: disable=useless-import-alias
 from typing import TYPE_CHECKING
 

@@ -1,5 +1,8 @@
 """SQLAlchemy repository implementation."""
 
+# Pylint flags the repository API parameter name `filter` as shadowing a builtin.
+# pylint: disable=redefined-builtin
+
 import json
 import re
 import uuid

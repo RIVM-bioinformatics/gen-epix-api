@@ -21,6 +21,7 @@ from gen_epix.fastapp.cache.backend.base import CacheBackend
 from gen_epix.fastapp.cache.backend.layered import LayeredBackend
 from gen_epix.fastapp.cache.backend.memory import MemoryBackend
 from gen_epix.fastapp.cache.clock import Clock, SystemClock
+from gen_epix.fastapp.cache.decorator import make_cached_function
 from gen_epix.fastapp.cache.enum import (
     CacheOperation,
     InvalidationMode,
@@ -597,7 +598,6 @@ class CacheRegion:
         Returns:
             A decorator producing a `CachedFunction` or `AsyncCachedFunction`.
         """
-        from gen_epix.fastapp.cache.decorator import make_cached_function
 
         def decorate(fn: Callable[..., Any]) -> Any:
             """Wrap one function in a cached callable."""

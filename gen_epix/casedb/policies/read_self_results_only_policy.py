@@ -10,6 +10,8 @@ from gen_epix.commondb.policies import (
 
 
 class ReadSelfResultsOnlyPolicy(CommonReadSelfResultsOnlyPolicy):
+    # Policy hooks are optional; subclasses override only the hooks they need.
+    # pylint: disable=abstract-method
     """Filter casedb user case-policy reads to the current user's records."""
 
     def __init__(

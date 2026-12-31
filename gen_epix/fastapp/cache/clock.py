@@ -51,7 +51,7 @@ class ManualClock:
         start: The initial value of both readings.
     """
 
-    __slots__ = ("start", "_now")
+    __slots__ = ("_now", "start")
 
     def __init__(self, start: float = 0.0):
         """Initialize a ManualClock instance."""

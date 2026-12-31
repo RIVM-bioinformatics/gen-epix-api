@@ -75,7 +75,7 @@ Python objects:
 
 ### 3a. Role Derivation
 
-Before any services exist, the `RoleGenerator` (from `domain/policy/permission.py`) is consulted for three static maps:
+Before any services exist, the `PermissionManager` (from `domain/policy/permission.py`) is consulted for three static maps:
 
 | Map | Purpose |
 |-----|---------|

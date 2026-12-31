@@ -1,6 +1,7 @@
 import datetime
 import io
-from typing import Any, Iterable, Literal, Optional, cast
+from collections.abc import Iterable
+from typing import Any, Literal, cast
 from uuid import UUID, uuid4
 
 import pytest
@@ -24,8 +25,8 @@ class ParentModel(Model):
 class ChildModel(Model):
     id: UUID
     value: str
-    parent_id: Optional[UUID] = None
-    parent: Optional[ParentModel] = None
+    parent_id: UUID | None = None
+    parent: ParentModel | None = None
 
 
 def make_parent_entity(keys: bool = True) -> Entity:
@@ -93,7 +94,7 @@ def make_repo(
         db=db,
         extra_data=extra_data,
         missing_data=missing_data,
-        timestamp_factory=lambda: datetime.datetime.now(datetime.timezone.utc),
+        timestamp_factory=lambda: datetime.datetime.now(datetime.UTC),
     )
 
 
@@ -250,7 +251,7 @@ def test_create_repository_from_json_happy(
         def __init__(self, *_: Any, **__: Any) -> None:
             pass
 
-        def __enter__(self) -> "FakeZip":
+        def __enter__(self) -> FakeZip:
             return self
 
         def __exit__(self, exc_type: Any, exc: Any, tb: Any) -> None:

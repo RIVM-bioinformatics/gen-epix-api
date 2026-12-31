@@ -10,7 +10,7 @@ from gen_epix.fastapp.repositories import SARepository, SAUnitOfWork
 from gen_epix.fastapp.unit_of_work import BaseUnitOfWork
 from gen_epix.omopdb.domain import enum, model
 from gen_epix.omopdb.domain.repository.omop import BaseOmopRepository
-from gen_epix.omopdb.repositories import sa_model as sa_model
+from gen_epix.omopdb.repositories import sa_model
 
 
 class OmopSARepository(SARepository, BaseOmopRepository):

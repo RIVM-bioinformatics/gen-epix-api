@@ -12,7 +12,7 @@ from gen_epix.filter.equals_number import EqualsNumberFilter
     [0, -7, 1.25, Decimal("1234567890.123456789")],
     ids=["zero", "negative-integer", "fractional-float", "precise-decimal"],
 )
-def test_equals_number_preserves_numeric_value(value: int | float | Decimal) -> None:
+def test_equals_number_preserves_numeric_value(value: float | Decimal) -> None:
     """Keep supported numeric values intact and set the numeric discriminator."""
     filter_obj = EqualsNumberFilter(value=value)
 

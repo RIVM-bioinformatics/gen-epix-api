@@ -12,8 +12,8 @@ Abstract methods are exercised via a minimal concrete subclass or by
 invoking the base definitions when appropriate to ensure coverage.
 """
 
-from collections.abc import Hashable, Iterable
-from typing import Any, Callable, ClassVar, cast
+from collections.abc import Callable, Hashable, Iterable
+from typing import Any, ClassVar, cast
 from uuid import uuid4
 
 import pytest
@@ -57,7 +57,7 @@ class DummyRepository(BaseRepository):
         self._read_fields_mock: Mock = Mock()
 
     @classmethod
-    def create_repository(cls, **kwargs: Any) -> "DummyRepository":
+    def create_repository(cls, **kwargs: Any) -> DummyRepository:
         return cls(**kwargs)
 
     @classmethod

@@ -19,7 +19,7 @@ from .omopdb_endpoint_test_client import OmopdbEndpointTestClient
 class OmopdbTestClient(TestClient):
     """Compose an OMOPDB app and optional endpoint-level test client."""
 
-    TEST_CLIENTS: ClassVar[dict[str, "OmopdbTestClient"]] = {}
+    TEST_CLIENTS: ClassVar[dict[str, OmopdbTestClient]] = {}
 
     MODEL_KEY_MAP = TestClient.MODEL_KEY_MAP | {
         model.User: "name",
@@ -39,7 +39,7 @@ class OmopdbTestClient(TestClient):
         log_level: int = logging.ERROR,
         log_setup: bool = False,
         **kwargs: Any,
-    ) -> "TestClient":
+    ) -> TestClient:
         """
         Create a test environment for the given test type and repository type. A
 

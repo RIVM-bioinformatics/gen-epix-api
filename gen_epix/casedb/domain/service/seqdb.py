@@ -19,6 +19,8 @@ class BaseSeqdbService(BaseService):
     may delegate those operations to a remote Seqdb service.
     """
 
+    # Keep the Casedb-facing remote service contract distinct from Seqdb's.
+    # pylint: disable=duplicate-code
     SERVICE_TYPE = ServiceType.SEQDB
 
     def register_handlers(self) -> None:

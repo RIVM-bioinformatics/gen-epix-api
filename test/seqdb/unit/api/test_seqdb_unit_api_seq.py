@@ -8,11 +8,12 @@ from fastapi import APIRouter, Depends
 from fastapi.routing import APIRoute
 from pydantic import ValidationError
 
-from gen_epix.seqdb.api.seq import (
+from gen_epix.seqdb.api.model import (
     RetrieveBestSeqPerSampleRequestBody,
     RetrieveSeqDistancesBySeqProfilesRequestBody,
     RetrieveSeqFastaRequestBody,
-    UpdateSeqDistancesRequestBody,
+)
+from gen_epix.seqdb.api.seq import (
     create_seq_endpoints,
 )
 from test.util.mock_compat import Mock
@@ -46,35 +47,6 @@ def test_retrieve_best_seq_returns_app_result(
 
     assert result is app.handle.return_value
     handle_exception.assert_not_called()
-
-
-@pytest.mark.parametrize(
-    ("max_new_profiles", "limit", "expected_limit"),
-    [
-        (10, None, 10),
-        (10, 3, 3),
-    ],
-)
-def test_update_distances_request_normalizes_deprecated_limit(
-    max_new_profiles: int, limit: int | None, expected_limit: int
-) -> None:
-    """Use the deprecated value only when the current limit is absent."""
-    request = UpdateSeqDistancesRequestBody(
-        protocol_id=UUID("00000000-0000-0000-0000-000000000001"),
-        max_new_profiles=max_new_profiles,
-        limit=limit,
-    )
-
-    assert request.limit == expected_limit
-
-
-def test_retrieve_seq_fasta_request_defaults_wrap() -> None:
-    """Use the sequence command's default wrapping width for API requests."""
-    request = RetrieveSeqFastaRequestBody(
-        seq_ids=[uuid4()], file_name="sequences.fasta"
-    )
-
-    assert request.wrap == 80
 
 
 def test_retrieve_seq_fasta_route_forwards_wrap(
@@ -136,14 +108,6 @@ def test_retrieve_seq_distances_forwards_invalid_command_ids(
     assert handle_exception.call_args.kwargs == {
         "request_ids": [profile_id, profile_id]
     }
-
-
-def test_retrieve_seq_fasta_request_rejects_negative_wrap() -> None:
-    """Reject negative wrapping widths in FASTA request bodies."""
-    with pytest.raises(ValidationError):
-        RetrieveSeqFastaRequestBody(
-            seq_ids=[uuid4()], wrap=-1, file_name="sequences.fasta"
-        )
 
 
 @pytest.mark.parametrize("request_ids", [None, set(), {UUID(int=1)}])

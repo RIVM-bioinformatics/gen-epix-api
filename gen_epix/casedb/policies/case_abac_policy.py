@@ -5,7 +5,8 @@ from gen_epix.casedb.domain.policy import BaseCaseAbacPolicy
 from gen_epix.fastapp import Command
 
 
-class CaseAbacPolicy(BaseCaseAbacPolicy):
+# Policy hooks are optional; subclasses override only the hooks they need.
+class CaseAbacPolicy(BaseCaseAbacPolicy):  # pylint: disable=abstract-method
     """Apply command-scoped casedb case access resolution."""
 
     def get_content(self, cmd: Command) -> model.CaseAbac:

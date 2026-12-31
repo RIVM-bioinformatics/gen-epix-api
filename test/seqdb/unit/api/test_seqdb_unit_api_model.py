@@ -1,10 +1,17 @@
-"""Check seqdb command permission payload validation and serialization."""
+"""Verify SeqDB API request and permission models."""
+
+from uuid import UUID
 
 import pytest
 from pydantic import ValidationError
 
 from gen_epix.fastapp.enum import PermissionType
-from gen_epix.seqdb.api.organization import ApiPermission, CommandName
+from gen_epix.seqdb.api.model import (
+    ApiPermission,
+    CommandName,
+    RetrieveSeqFastaRequestBody,
+    UpdateSeqDistancesRequestBody,
+)
 from gen_epix.seqdb.domain import DOMAIN
 
 
@@ -26,9 +33,11 @@ def test_api_permission_coerces_and_serializes_values(
     """Validate registered command names and serialize permission values."""
     command_name = min(DOMAIN.command_names)
 
-    permission = ApiPermission(
-        command_name=command_name,
-        permission_type=permission_type.value,
+    permission = ApiPermission.model_validate(
+        {
+            "command_name": command_name,
+            "permission_type": permission_type.value,
+        }
     )
 
     assert permission.command_name is CommandName[command_name]
@@ -59,16 +68,53 @@ def test_api_permission_rejects_invalid_or_missing_fields(
 ) -> None:
     """Reject unknown enum values and omitted required permission fields."""
     with pytest.raises(ValidationError):
-        ApiPermission(**payload)
+        ApiPermission.model_validate(payload)
 
 
 def test_api_permission_is_immutable() -> None:
     """Prevent changes to a validated permission instance."""
     command_name = min(DOMAIN.command_names)
     permission = ApiPermission(
-        command_name=command_name,
+        command_name=CommandName[command_name],
         permission_type=PermissionType.READ,
     )
 
     with pytest.raises(ValidationError):
-        permission.command_name = CommandName[command_name]
+        permission.command_name = CommandName[command_name]  # type: ignore[misc]
+
+
+@pytest.mark.parametrize(
+    ("max_new_profiles", "limit", "expected_limit"),
+    [
+        pytest.param(10, None, 10, id="deprecated-value-fallback"),
+        pytest.param(10, 3, 3, id="current-value-wins"),
+        pytest.param(None, None, None, id="both-values-absent"),
+    ],
+)
+def test_update_distances_request_normalizes_deprecated_limit(
+    max_new_profiles: int | None,
+    limit: int | None,
+    expected_limit: int | None,
+) -> None:
+    request = UpdateSeqDistancesRequestBody(
+        protocol_id=UUID(int=1),
+        max_new_profiles=max_new_profiles,
+        limit=limit,
+    )
+
+    assert request.limit == expected_limit
+
+
+def test_retrieve_seq_fasta_request_defaults_wrap() -> None:
+    request = RetrieveSeqFastaRequestBody(
+        seq_ids=[UUID(int=1)], file_name="sequences.fasta"
+    )
+
+    assert request.wrap == 80
+
+
+def test_retrieve_seq_fasta_request_rejects_negative_wrap() -> None:
+    with pytest.raises(ValidationError):
+        RetrieveSeqFastaRequestBody(
+            seq_ids=[UUID(int=1)], wrap=-1, file_name="sequences.fasta"
+        )

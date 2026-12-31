@@ -1,9 +1,10 @@
 """CommonDB test support for unit services auth_test_support."""
 
 import datetime
+from collections.abc import Generator
 from contextlib import contextmanager
 from functools import partial
-from typing import Any, Generator
+from typing import Any
 from uuid import UUID, uuid4
 
 import jwt
@@ -95,7 +96,7 @@ def make_cdb_invitation(
         invited_by_user_id=invited_by_user_id,
         organization_id=organization_id,
         roles=roles or {GUEST_ROLE},
-        expires_at=datetime.datetime.now(datetime.timezone.utc)
+        expires_at=datetime.datetime.now(datetime.UTC)
         + datetime.timedelta(seconds=3600),
     )
 
@@ -157,7 +158,7 @@ class InMemoryOrganizationRepository:
         return key in self._users_by_key
 
     @contextmanager
-    def uow(self) -> Generator[object, None, None]:
+    def uow(self) -> Generator[object]:
         """Support uow in the test suite."""
         yield object()
 

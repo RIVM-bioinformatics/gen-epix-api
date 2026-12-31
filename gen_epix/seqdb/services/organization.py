@@ -7,6 +7,8 @@ from gen_epix.seqdb.domain import model
 
 
 class OrganizationService(CommonOrganizationService):
+    # Pylint flags per-domain adapters; bind shared service behavior to local model classes.
+    # pylint: disable=duplicate-code
     """Encapsulates seqdb organization service behavior."""
 
     def __init__(

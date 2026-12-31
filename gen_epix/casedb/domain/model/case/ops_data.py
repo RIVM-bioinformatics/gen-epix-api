@@ -6,7 +6,7 @@ The module provides cases, identifiers, case sets, memberships, and their links
 to data collections for use by the case domain and persistence layer.
 """
 
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from typing import Any, ClassVar
 from uuid import UUID
 
@@ -77,7 +77,7 @@ class Case(Model):
         ge=0,
     )
     timed_at: datetime = Field(
-        default_factory=lambda: datetime.now(timezone.utc),
+        default_factory=lambda: datetime.now(UTC),
         description="The datetime of the case used for sorting results, limiting results and statistics such as first and last case date. Normally re-calculated from the case content variables upon persisting. Default is the current datetime.",
     )
     content: dict[UUID, str | None] = Field(

@@ -8,6 +8,8 @@ from gen_epix.seqdb.domain import command
 
 
 class BaseAbacService(CommonAbacService):
+    # Pylint flags app-specific command adapters; each domain maps its own command types.
+    # pylint: disable=duplicate-code
     """Encapsulates seqdb handlers implemented by concrete ABAC services."""
 
     ORGANIZATION_ADMIN_WRITE_COMMANDS: ClassVar[set[type[Command]]] = {  # type: ignore[assignment]

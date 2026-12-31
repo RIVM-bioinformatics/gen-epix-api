@@ -1,5 +1,5 @@
 import asyncio
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 from math import floor
 from typing import Any, ClassVar, cast
 from uuid import UUID, uuid4
@@ -648,13 +648,13 @@ class TestRootUserTokenTimeToLive(BaseAuthServiceTestCase):
         ] = 900
         self.user_manager.is_root_user.return_value = True
         # Execute/Verify
-        with patch(
-            "gen_epix.fastapp.services.auth.service.time.time", return_value=now
+        with (
+            patch("gen_epix.fastapp.services.auth.service.time.time", return_value=now),
+            pytest.raises(exc.UnauthorizedAuthError),
         ):
-            with pytest.raises(exc.UnauthorizedAuthError):
-                self.service._verify_root_user_for_token_time_to_live(
-                    claims, self.root_user
-                )
+            self.service._verify_root_user_for_token_time_to_live(
+                claims, self.root_user
+            )
 
 
 # __init__ _validate_idp_cfgs behavior via constructor
@@ -965,7 +965,7 @@ class TestAuthHttpFlow:
     NON_SECURE_ENDPOINT = "/non_secure"
     CURRENT_USER_ENDPOINT = "/secure/current_user"
 
-    NOW = datetime.now(timezone.utc)
+    NOW = datetime.now(UTC)
     INVALID_CLAIMS: ClassVar[dict[str, Any]] = {
         "aud": "wrong_aud",
         "iss": "http://localhost:5003",

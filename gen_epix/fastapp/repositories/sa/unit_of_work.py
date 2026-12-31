@@ -66,9 +66,7 @@ class SAUnitOfWork(BaseUnitOfWork):
         if issubclass(exception_class, PydanticValidationError):
             # Suppress context — the original Pydantic error may include field
             # values (e.g. DNA sequences) in its str representation.
-            raise ValueError(
-                f"Model validation error: {str(exception_value)}"
-            ) from None
+            raise ValueError(f"Model validation error: {exception_value!s}") from None
         if issubclass(exception_class, sa_exc.IntegrityError):
             orig_msg = str(getattr(exception_value, "orig", exception_value))
             exc_upper = orig_msg.upper()

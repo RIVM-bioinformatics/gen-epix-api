@@ -248,7 +248,6 @@ class TestServiceInitialization(BaseRbacServiceTestCase):
         self.service.register_handlers()
 
         # Verify (no assertions needed, just ensuring no exceptions)
-        pass
 
 
 @pytest.mark.scenario_ids("TC-SEC-28-05")

@@ -36,13 +36,13 @@ class CircuitBreaker:
     """
 
     __slots__ = (
-        "failure_threshold",
-        "reset_timeout",
-        "clock",
-        "_lock",
         "_failures",
+        "_lock",
         "_opened_at",
         "_state",
+        "clock",
+        "failure_threshold",
+        "reset_timeout",
     )
 
     def __init__(
@@ -125,7 +125,7 @@ class TimeoutGuard:
         timeout: Seconds allowed for one call, or None to wait indefinitely.
     """
 
-    __slots__ = ("timeout", "_executor", "_lock", "_max_workers")
+    __slots__ = ("_executor", "_lock", "_max_workers", "timeout")
 
     def __init__(self, timeout: float | None = None, max_workers: int = 4):
         """Initialize a TimeoutGuard instance.
@@ -203,7 +203,7 @@ class FailurePolicy:
         on_error: Optional callback invoked with every absorbed exception.
     """
 
-    __slots__ = ("mode", "breaker", "guard", "on_error")
+    __slots__ = ("breaker", "guard", "mode", "on_error")
 
     def __init__(
         self,

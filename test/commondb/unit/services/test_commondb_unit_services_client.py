@@ -12,7 +12,7 @@ subclass and its domain-specific initialization.
 from __future__ import annotations
 
 import json
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from typing import Any, ClassVar, cast
 from uuid import uuid4
 
@@ -65,9 +65,9 @@ class BaseCommondbClientTestCase:
 
         # Patch App.__init__ to avoid side-effects and set required attributes
         def _fake_app_init(self: Any, domain: Domain, **kwargs: Any) -> None:
-            setattr(self, "_domain", domain)
-            setattr(self, "_logger", None)
-            setattr(self, "_command_handler_map", {})
+            self._domain = domain
+            self._logger = None
+            self._command_handler_map = {}
 
         self._app_init_patcher = patch(
             "gen_epix.fastapp.client.App.__init__", _fake_app_init
@@ -335,7 +335,7 @@ class TestGetHeaders(BaseCommondbClientTestCase):
         mock_idp_client = Mock()
 
         # Create JWT token that expires in the future
-        exp_time = int(datetime.now(timezone.utc).timestamp()) + 3600
+        exp_time = int(datetime.now(UTC).timestamp()) + 3600
         jwt_token = jwt.encode(
             {"exp": exp_time}, _JWT_TEST_HS256_SECRET, algorithm="HS256"
         )
@@ -782,7 +782,7 @@ class TestIntegration(BaseCommondbClientTestCase):
     def test_oauth2_app_gets_headers_with_bearer_token(self) -> None:
         """Full flow: OAuth2 app retrieves and returns bearer token in headers."""
         mock_idp_client = Mock()
-        exp_time = int(datetime.now(timezone.utc).timestamp()) + 3600
+        exp_time = int(datetime.now(UTC).timestamp()) + 3600
         jwt_token = jwt.encode(
             {"exp": exp_time}, _JWT_TEST_HS256_SECRET, algorithm="HS256"
         )
@@ -1237,7 +1237,7 @@ class ProviderCommand(Command):
 def _provider_token(exp_offset: float | None, sub: str = "u") -> str:
     claims: dict[str, Any] = {"sub": sub}
     if exp_offset is not None:
-        claims["exp"] = int(datetime.now(timezone.utc).timestamp() + exp_offset)
+        claims["exp"] = int(datetime.now(UTC).timestamp() + exp_offset)
     return jwt.encode(claims, _TOKEN_PROVIDER_SECRET, algorithm="HS256")
 
 

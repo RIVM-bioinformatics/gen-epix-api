@@ -52,7 +52,7 @@ Base: Any = declarative_base()
 
 class SARepoModel(Base):
     __tablename__ = "repo_model"
-    __table_args__: ClassVar[tuple[Any, ...]] = tuple()
+    __table_args__: ClassVar[tuple[Any, ...]] = ()
     id = sa.Column(sa.String, primary_key=True, nullable=False)
     value = sa.Column(sa.Integer, nullable=False)
     label = sa.Column(sa.String, nullable=True)
@@ -650,13 +650,12 @@ def test_statement_budget_uses_sqlite_connection_variable_limit(
 ) -> None:
     repo._max_parameters_in_clause = 100  # pylint: disable=protected-access
 
-    with repo.get_session() as session:
-        with _sqlite_parameter_limit(session, 2):
-            statement = sa.select(SARepoModel.id).where(
-                repo.get_in_clause(session, SARepoModel.id, ["a", "b", "c"])
-            )
-            assert session.execute(statement).all() == []
-            table_names = _temp_table_names(session)
+    with repo.get_session() as session, _sqlite_parameter_limit(session, 2):
+        statement = sa.select(SARepoModel.id).where(
+            repo.get_in_clause(session, SARepoModel.id, ["a", "b", "c"])
+        )
+        assert session.execute(statement).all() == []
+        table_names = _temp_table_names(session)
 
     assert len(table_names) == 1
 
@@ -670,17 +669,16 @@ def test_statement_budget_errors_when_non_in_parameters_still_exceed_limit(
     logger = logging.getLogger(f"{__name__}.parameter_budget")
     monkeypatch.setattr(repo, "_logger", logger)
 
-    with repo.get_session() as session:
-        with _sqlite_parameter_limit(session, 2):
-            statement = sa.select(SARepoModel.id).where(
-                repo.get_in_clause(session, SARepoModel.id, ["a"]),
-                SARepoModel.value == 1,
-                SARepoModel.label == "label",
-                SARepoModel.id == "id",
-            )
-            with caplog.at_level(logging.ERROR, logger=logger.name):
-                with pytest.raises(exc.RepositoryServiceError, match="a07d7217"):
-                    session.execute(statement)
+    with repo.get_session() as session, _sqlite_parameter_limit(session, 2):
+        statement = sa.select(SARepoModel.id).where(
+            repo.get_in_clause(session, SARepoModel.id, ["a"]),
+            SARepoModel.value == 1,
+            SARepoModel.label == "label",
+            SARepoModel.id == "id",
+        )
+        with caplog.at_level(logging.ERROR, logger=logger.name):
+            with pytest.raises(exc.RepositoryServiceError, match="a07d7217"):
+                session.execute(statement)
 
     assert "Statement still has 3 parameters" in caplog.text
 
@@ -693,16 +691,15 @@ def test_statement_budget_errors_and_logs_when_no_in_clause_can_be_reduced(
     logger = logging.getLogger(f"{__name__}.parameter_budget")
     repo._logger = logger  # pylint: disable=protected-access
 
-    with repo.get_session() as session:
-        with _sqlite_parameter_limit(session, 2):
-            statement = sa.select(SARepoModel.id).where(
-                SARepoModel.value == 1,
-                SARepoModel.label == "label",
-                SARepoModel.id == "id",
-            )
-            with caplog.at_level(logging.ERROR, logger=logger.name):
-                with pytest.raises(exc.RepositoryServiceError, match="a07d7217"):
-                    session.execute(statement)
+    with repo.get_session() as session, _sqlite_parameter_limit(session, 2):
+        statement = sa.select(SARepoModel.id).where(
+            SARepoModel.value == 1,
+            SARepoModel.label == "label",
+            SARepoModel.id == "id",
+        )
+        with caplog.at_level(logging.ERROR, logger=logger.name):
+            with pytest.raises(exc.RepositoryServiceError, match="a07d7217"):
+                session.execute(statement)
 
     assert "no eligible IN predicates can be converted" in caplog.text
 
@@ -2234,7 +2231,7 @@ def test_register_mapper_rejects_duplicate_table_name(repo: SARepository) -> Non
 
     class DuplicateTableRow(another_base):
         __tablename__ = "repo_model"
-        __table_args__: ClassVar[tuple[Any, ...]] = tuple()
+        __table_args__: ClassVar[tuple[Any, ...]] = ()
         id = sa.Column(sa.String, primary_key=True)
         value = sa.Column(sa.Integer, nullable=False)
         label = sa.Column(sa.String, nullable=True)

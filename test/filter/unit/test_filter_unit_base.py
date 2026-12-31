@@ -1,4 +1,5 @@
-from typing import Any, Iterable, Iterator, List, Set, Tuple
+from collections.abc import Iterable, Iterator
+from typing import Any
 
 import pytest
 from pydantic import BaseModel
@@ -55,16 +56,16 @@ class BaseFilterTestCase:
         self.base_true_filter = BaseTrueFilter()
 
     def make_rows_dict(
-        self, values: List[Tuple[str, Any | None]]
+        self, values: list[tuple[str, Any | None]]
     ) -> list[dict[str, Any | None]]:
         rows: list[dict[str, Any | None]] = [{x: y} for x, y in values]
         return rows
 
-    def make_rows_model(self, values: List[Tuple[str, Any | None]]) -> List[RowModel]:
+    def make_rows_model(self, values: list[tuple[str, Any | None]]) -> list[RowModel]:
         rows: list[RowModel] = [RowModel(**{x: y}) for x, y in values]
         return rows
 
-    def collect(self, it: Iterable[Any]) -> List[Any]:
+    def collect(self, it: Iterable[Any]) -> list[Any]:
         return list(it)
 
 
@@ -116,7 +117,7 @@ class TestValueMatching(BaseFilterTestCase):
     def test_match_value_with_na_values(self) -> None:
         # 1. Input
         value: Any = None
-        na_values: Set[Any] = {None}
+        na_values: set[Any] = {None}
 
         # 2. Mocks/config
         self.true_filter.invert = False
@@ -134,14 +135,14 @@ class TestColumnMatching(BaseFilterTestCase):
 
     def test_match_column_without_na_values_invert(self) -> None:
         # 1. Input
-        values: List[Any | None] = ["x", "y", None, "x"]
+        values: list[Any | None] = ["x", "y", None, "x"]
         invert: bool = True
 
         # 2. Mocks/config
         self.eq_filter.invert = invert
 
         # 3. Execute
-        results: List[bool] = list(self.eq_filter.match_column(values))
+        results: list[bool] = list(self.eq_filter.match_column(values))
 
         # 4. Verify
         assert results == (
@@ -150,14 +151,14 @@ class TestColumnMatching(BaseFilterTestCase):
 
     def test_match_column_without_na_values(self) -> None:
         # 1. Input
-        values: List[Any | None] = ["x", "y", None, "x"]
+        values: list[Any | None] = ["x", "y", None, "x"]
         invert: bool = False
 
         # 2. Mocks/config
         self.eq_filter.invert = invert
 
         # 3. Execute
-        results: List[bool] = list(self.eq_filter.match_column(values))
+        results: list[bool] = list(self.eq_filter.match_column(values))
 
         # 4. Verify
         assert results == (
@@ -172,14 +173,14 @@ class TestColumnMatching(BaseFilterTestCase):
         self, invert: bool, expected: list[bool]
     ) -> None:
         # 1. Input
-        values: List[Any | None] = ["x", None, "y"]
-        na_values: Set[Any] = {None}
+        values: list[Any | None] = ["x", None, "y"]
+        na_values: set[Any] = {None}
 
         # 2. Mocks/config
         self.eq_filter.invert = invert
 
         # 3. Execute
-        results: List[bool] = list(
+        results: list[bool] = list(
             self.eq_filter.match_column(values, na_values=na_values)
         )
 
@@ -188,13 +189,13 @@ class TestColumnMatching(BaseFilterTestCase):
 
     def test_filter_column_without_na_values(self) -> None:
         # 1. Input
-        values: List[Any | None] = ["x", "y", None, "x", "z"]
+        values: list[Any | None] = ["x", "y", None, "x", "z"]
 
         # 2. Mocks/config
         self.eq_filter.invert = False
 
         # 3. Execute
-        matched_values: List[Any | None] = list(self.eq_filter.filter_column(values))
+        matched_values: list[Any | None] = list(self.eq_filter.filter_column(values))
 
         # 4. Verify
         assert matched_values == ["x", "x"]
@@ -207,14 +208,14 @@ class TestColumnMatching(BaseFilterTestCase):
         self, invert: bool, expected: list[Any | None]
     ) -> None:
         # 1. Input
-        values: List[Any | None] = ["x", None, "y", None]
-        na_values: Set[Any] = {None}
+        values: list[Any | None] = ["x", None, "y", None]
+        na_values: set[Any] = {None}
 
         # 2. Mocks/config
         self.eq_filter.invert = invert
 
         # 3. Execute
-        matched_values: List[Any | None] = list(
+        matched_values: list[Any | None] = list(
             self.eq_filter.filter_column(values, na_values=na_values)
         )
 
@@ -271,7 +272,7 @@ class TestRowMatching(BaseFilterTestCase):
     def test_match_row_with_na_values_provided(self) -> None:
         # 1. Input
         row: dict[str, Any | None] = {"a": None}
-        na_values: Set[Any] = {None}
+        na_values: set[Any] = {None}
 
         # 2. Mocks/config
         self.true_filter.set_key("a")
@@ -300,7 +301,7 @@ class TestRowsMatching(BaseFilterTestCase):
 
     def test_match_rows_dict_without_na_values(self) -> None:
         # 1. Input
-        rows: List[dict[str, Any | None]] = self.make_rows_dict(
+        rows: list[dict[str, Any | None]] = self.make_rows_dict(
             [
                 ("a", "x"),
                 ("a", None),
@@ -313,27 +314,27 @@ class TestRowsMatching(BaseFilterTestCase):
         self.eq_filter.set_key("a")
 
         # 3. Execute
-        results: List[bool] = list(self.eq_filter.match_rows(rows))
+        results: list[bool] = list(self.eq_filter.match_rows(rows))
 
         # 4. Verify
         assert results == [True, False, False, True]
 
     def test_match_rows_dict_with_na_values_branch(self) -> None:
         # 1. Input
-        rows: List[dict[str, Any | None]] = self.make_rows_dict(
+        rows: list[dict[str, Any | None]] = self.make_rows_dict(
             [
                 ("a", "x"),
                 ("a", None),
                 ("a", "y"),
             ]
         )
-        na_values: Set[Any] = {None}
+        na_values: set[Any] = {None}
 
         # 2. Mocks/config
         self.true_filter.set_key("a")
 
         # 3. Execute
-        results: List[bool] = list(
+        results: list[bool] = list(
             self.true_filter.match_rows(rows, na_values=na_values)
         )
 
@@ -342,7 +343,7 @@ class TestRowsMatching(BaseFilterTestCase):
 
     def test_match_rows_model_without_na_values(self) -> None:
         # 1. Input
-        rows: List[RowModel] = self.make_rows_model(
+        rows: list[RowModel] = self.make_rows_model(
             [
                 ("a", "x"),
                 ("a", None),
@@ -354,14 +355,14 @@ class TestRowsMatching(BaseFilterTestCase):
         self.eq_filter.set_key("a")
 
         # 3. Execute
-        results: List[bool] = list(self.eq_filter.match_rows(rows, is_model=True))
+        results: list[bool] = list(self.eq_filter.match_rows(rows, is_model=True))
 
         # 4. Verify
         assert results == [True, False, False]
 
     def test_match_rows_raises_when_key_not_set(self) -> None:
         # 1. Input
-        rows: List[dict[str, Any | None]] = self.make_rows_dict([("a", "x")])
+        rows: list[dict[str, Any | None]] = self.make_rows_dict([("a", "x")])
 
         # 2. Mocks/config
         self.true_filter.key = None
@@ -377,7 +378,7 @@ class TestFilterRows(BaseFilterTestCase):
 
     def test_filter_rows_dict_without_na_values(self) -> None:
         # 1. Input
-        rows: List[dict[str, Any | None]] = self.make_rows_dict(
+        rows: list[dict[str, Any | None]] = self.make_rows_dict(
             [
                 ("a", "x"),
                 ("a", None),
@@ -390,27 +391,27 @@ class TestFilterRows(BaseFilterTestCase):
         self.eq_filter.set_key("a")
 
         # 3. Execute
-        filtered: List[dict[str, Any | None]] = list(self.eq_filter.filter_rows(rows))
+        filtered: list[dict[str, Any | None]] = list(self.eq_filter.filter_rows(rows))
 
         # 4. Verify
         assert filtered == [{"a": "x"}, {"a": "x"}]
 
     def test_filter_rows_dict_with_na_values_branch(self) -> None:
         # 1. Input
-        rows: List[dict[str, Any | None]] = self.make_rows_dict(
+        rows: list[dict[str, Any | None]] = self.make_rows_dict(
             [
                 ("a", "x"),
                 ("a", None),
                 ("a", "y"),
             ]
         )
-        na_values: Set[Any] = {None}
+        na_values: set[Any] = {None}
 
         # 2. Mocks/config
         self.true_filter.set_key("a")
 
         # 3. Execute
-        filtered: List[dict[str, Any | None]] = list(
+        filtered: list[dict[str, Any | None]] = list(
             self.true_filter.filter_rows(rows, na_values=na_values)
         )
 
@@ -419,7 +420,7 @@ class TestFilterRows(BaseFilterTestCase):
 
     def test_filter_rows_model_without_na_values(self) -> None:
         # 1. Input
-        rows: List[RowModel] = self.make_rows_model(
+        rows: list[RowModel] = self.make_rows_model(
             [
                 ("a", "x"),
                 ("a", None),
@@ -432,14 +433,14 @@ class TestFilterRows(BaseFilterTestCase):
         self.eq_filter.set_key("a")
 
         # 3. Execute
-        filtered: List[RowModel] = list(self.eq_filter.filter_rows(rows, is_model=True))
+        filtered: list[RowModel] = list(self.eq_filter.filter_rows(rows, is_model=True))
 
         # 4. Verify
         assert filtered == [RowModel(a="x"), RowModel(a="x")]
 
     def test_filter_rows_raises_when_key_not_set(self) -> None:
         # 1. Input
-        rows: List[dict[str, Any | None]] = self.make_rows_dict([("a", "x")])
+        rows: list[dict[str, Any | None]] = self.make_rows_dict([("a", "x")])
 
         # 2. Mocks/config
         self.true_filter.key = None
@@ -488,7 +489,7 @@ class TestCallMethod(BaseFilterTestCase):
 
     def test_call_axis_0_filters_rows(self) -> None:
         # 1. Input
-        rows: List[dict[str, Any | None]] = self.make_rows_dict(
+        rows: list[dict[str, Any | None]] = self.make_rows_dict(
             [
                 ("a", "x"),
                 ("a", None),
@@ -501,28 +502,28 @@ class TestCallMethod(BaseFilterTestCase):
 
         # 3. Execute
         result_iter: Iterator[Any] = self.eq_filter(rows, axis=0)
-        result: List[Any] = list(result_iter)
+        result: list[Any] = list(result_iter)
 
         # 4. Verify
         assert result == [{"a": "x"}, {"a": "x"}]
 
     def test_call_axis_1_filters_column(self) -> None:
         # 1. Input
-        values: List[Any | None] = ["x", None, "x", "y"]
+        values: list[Any | None] = ["x", None, "x", "y"]
 
         # 2. Mocks/config
         self.eq_filter.invert = False
 
         # 3. Execute
         result_iter: Iterator[Any] = self.eq_filter(values, axis=1)
-        result: List[Any] = list(result_iter)
+        result: list[Any] = list(result_iter)
 
         # 4. Verify
         assert result == ["x", "x"]
 
     def test_call_invalid_axis_raises(self) -> None:
         # 1. Input
-        values: List[Any | None] = ["x", None]
+        values: list[Any | None] = ["x", None]
 
         # 2. Mocks/config
         # none

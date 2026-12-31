@@ -19,7 +19,7 @@ from gen_epix.commondb.domain.model.base import ModelNoId
 from gen_epix.commondb.repositories.dict_modifier import CommondbDictModelModifier
 from test.commondb.unit.conftest import DEFAULT_CREATED_AT, DEFAULT_MODIFIED_AT
 
-_FIXED_NOW = datetime.datetime(2024, 6, 15, 12, 0, 0, tzinfo=datetime.timezone.utc)
+_FIXED_NOW = datetime.datetime(2024, 6, 15, 12, 0, 0, tzinfo=datetime.UTC)
 
 
 def _fixed_factory() -> datetime.datetime:
@@ -120,12 +120,8 @@ class TestCommondbDictModelModifier:
         # 1. Input
         """Verify expected behavior for on update preserves created at from stored
         obj."""
-        original_created_at = datetime.datetime(
-            2020, 1, 1, tzinfo=datetime.timezone.utc
-        )
-        obj = _make_obj(
-            created_at=datetime.datetime(2099, 1, 1, tzinfo=datetime.timezone.utc)
-        )
+        original_created_at = datetime.datetime(2020, 1, 1, tzinfo=datetime.UTC)
+        obj = _make_obj(created_at=datetime.datetime(2099, 1, 1, tzinfo=datetime.UTC))
         stored_obj = _make_obj(created_at=original_created_at)
 
         # 2. Mocks (none)
@@ -209,4 +205,4 @@ class TestCommondbDictModelModifier:
 
         # 4. Verify
         assert obj.created_at is not None
-        assert obj.created_at.tzinfo == datetime.timezone.utc
+        assert obj.created_at.tzinfo == datetime.UTC

@@ -184,7 +184,7 @@ def create_fast_api(
             fix_schema=update_openapi_kwargs.get("fix_schema", False),
             auth_service=update_openapi_kwargs.get("auth_service"),
         )
-        setattr(fast_api, "openapi", custom_openapi_fn)
+        fast_api.openapi = custom_openapi_fn
 
     return fast_api
 

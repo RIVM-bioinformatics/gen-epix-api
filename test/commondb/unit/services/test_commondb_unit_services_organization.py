@@ -6,7 +6,7 @@ preserving a deterministic, organization-scoped user key.
 """
 
 import re
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 from typing import cast
 from uuid import UUID, uuid4
 
@@ -50,7 +50,7 @@ def _make_invitation(
         key=key,
         description="Invitation description",
         token=token,
-        expires_at=expires_at or datetime.now(timezone.utc) + timedelta(days=1),
+        expires_at=expires_at or datetime.now(UTC) + timedelta(days=1),
         roles={"COMMONDB_USER"},
         invited_by_user_id=_USER_ID,
         organization_id=organization_id,
@@ -255,7 +255,7 @@ def test_service_initialization_registers_cache_invalidation() -> None:
     app = Mock()
     app.impl.get_mapped_class.side_effect = lambda model_class: model_class
     app.generate_id.return_value = "service-id"
-    app.generate_timestamp.return_value = datetime.now(timezone.utc)
+    app.generate_timestamp.return_value = datetime.now(UTC)
 
     service = OrganizationService(app, register_handlers=False)
 
@@ -501,7 +501,7 @@ def test_invite_user_replaces_old_invites_and_persists_metadata() -> None:
 
     service.repository.crud.side_effect = crud
     service._user_invitation_time_to_live = 120
-    started_at = datetime.now(timezone.utc)
+    started_at = datetime.now(UTC)
     cmd = command.InviteUserCommand(
         user=user,
         key="new@example.org",
@@ -521,7 +521,7 @@ def test_invite_user_replaces_old_invites_and_persists_metadata() -> None:
     assert invitation.roles == {"COMMONDB_USER"}
     assert invitation.invited_by_user_id == user.id
     assert started_at + timedelta(seconds=120) <= invitation.expires_at
-    assert invitation.expires_at <= datetime.now(timezone.utc) + timedelta(seconds=120)
+    assert invitation.expires_at <= datetime.now(UTC) + timedelta(seconds=120)
     delete_call = next(
         call
         for call in service.repository.crud.call_args_list
@@ -562,7 +562,7 @@ def test_invite_user_uses_open_lifetime_for_keyless_invite() -> None:
     )
     service._user_invitation_time_to_live = 120
     service._open_user_invitation_time_to_live = 60
-    started_at = datetime.now(timezone.utc)
+    started_at = datetime.now(UTC)
     cmd = command.InviteUserCommand(
         user=_make_user(),
         key=None,
@@ -574,7 +574,7 @@ def test_invite_user_uses_open_lifetime_for_keyless_invite() -> None:
 
     assert invitation.key is None
     assert started_at + timedelta(seconds=60) <= invitation.expires_at
-    assert invitation.expires_at <= datetime.now(timezone.utc) + timedelta(seconds=60)
+    assert invitation.expires_at <= datetime.now(UTC) + timedelta(seconds=60)
 
 
 def test_service_initialization_parses_invitation_lifetimes() -> None:
@@ -583,7 +583,7 @@ def test_service_initialization_parses_invitation_lifetimes() -> None:
     app = Mock()
     app.impl.get_mapped_class.side_effect = lambda model_class: model_class
     app.generate_id.return_value = "service-id"
-    app.generate_timestamp.return_value = datetime.now(timezone.utc)
+    app.generate_timestamp.return_value = datetime.now(UTC)
 
     service = OrganizationService(
         app,
@@ -603,7 +603,7 @@ def test_service_initialization_defaults_invitation_lifetimes() -> None:
     app = Mock()
     app.impl.get_mapped_class.side_effect = lambda model_class: model_class
     app.generate_id.return_value = "service-id"
-    app.generate_timestamp.return_value = datetime.now(timezone.utc)
+    app.generate_timestamp.return_value = datetime.now(UTC)
 
     service = OrganizationService(app, register_handlers=False)
 
@@ -760,15 +760,15 @@ def test_classify_invitation_for_registration(
 ) -> None:
     """Verify expected behavior for classify invitation for registration."""
     expires_at = (
-        datetime.now(timezone.utc) - timedelta(seconds=1)
+        datetime.now(UTC) - timedelta(seconds=1)
         if expired
-        else datetime.now(timezone.utc) + timedelta(days=1)
+        else datetime.now(UTC) + timedelta(days=1)
     )
     invitation = _make_invitation(key=key, token="match", expires_at=expires_at)
 
     assert (
         OrganizationService._classify_invitation_for_registration(
-            invitation, "user@example.org", token, datetime.now(timezone.utc)
+            invitation, "user@example.org", token, datetime.now(UTC)
         )
         == expected
     )
@@ -777,11 +777,11 @@ def test_classify_invitation_for_registration(
 def test_classify_invitation_normalizes_naive_expiry_to_utc() -> None:
     """Verify expected behavior for classify invitation normalizes naive expiry to
     utc."""
-    expires_at = (datetime.now(timezone.utc) + timedelta(days=1)).replace(tzinfo=None)
+    expires_at = (datetime.now(UTC) + timedelta(days=1)).replace(tzinfo=None)
     invitation = _make_invitation(key=None, expires_at=expires_at)
 
     assert OrganizationService._classify_invitation_for_registration(
-        invitation, "user@example.org", "invite-token", datetime.now(timezone.utc)
+        invitation, "user@example.org", "invite-token", datetime.now(UTC)
     ) == (True, False)
 
 
@@ -810,7 +810,7 @@ def test_register_invited_user_rejects_expired_invite_without_deleting_it() -> N
     service = _make_service()
     expired_invitation = _make_invitation(
         key="user@example.org",
-        expires_at=datetime.now(timezone.utc) - timedelta(seconds=1),
+        expires_at=datetime.now(UTC) - timedelta(seconds=1),
     )
     service.repository.crud.return_value = [expired_invitation]
     cmd = command.RegisterInvitedUserCommand(user=_make_user(), token="invite-token")
@@ -843,7 +843,7 @@ def test_register_invited_user_applies_invite_and_deletes_matching_invites() -> 
     invitation = _make_invitation(key="user@example.org")
     expired_invitation = _make_invitation(
         key="other@example.org",
-        expires_at=datetime.now(timezone.utc) - timedelta(seconds=1),
+        expires_at=datetime.now(UTC) - timedelta(seconds=1),
     )
     service.repository.crud.return_value = [invitation, expired_invitation]
     registered_user = _make_user(key="user@example.org")
@@ -900,7 +900,7 @@ def test_update_user_changes_fields_and_checks_new_organization() -> None:
     organization."""
     service = _make_service()
     target_user = _make_user()
-    modified_at = datetime(2025, 1, 2, tzinfo=timezone.utc)
+    modified_at = datetime(2025, 1, 2, tzinfo=UTC)
     target_user.created_at = None
     target_user.modified_at = modified_at
     new_organization_id = uuid4()

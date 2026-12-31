@@ -14,6 +14,8 @@ from gen_epix.seqdb.domain import enum, model
 
 
 class BaseSeqRepository(BaseRepository):
+    # Pylint flags abstract repository contracts duplicated across independent interfaces.
+    # pylint: disable=duplicate-code
     """Encapsulates backend-independent persistence for seqdb sequence data."""
 
     @abc.abstractmethod

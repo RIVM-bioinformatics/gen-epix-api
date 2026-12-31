@@ -7,7 +7,7 @@ import uuid
 from enum import Enum
 from functools import cached_property
 from pathlib import Path
-from typing import Any, ClassVar, Optional
+from typing import Any, ClassVar
 from uuid import UUID
 
 import numpy as np
@@ -33,7 +33,7 @@ class SeqGenerationSettings(BaseModel):
     p_locus_deletion: float = 0.01
     p_nucleotide_substitution: float = 0.02
     p_nucleotide_deletion: float = 0.005
-    seed: Optional[int] = 1001
+    seed: int | None = 1001
 
     @field_validator(
         "p_locus_deletion",
@@ -107,7 +107,7 @@ class DistanceMatrix(BaseModel):
 
 
 class SeqdbTestClient(TestClient):
-    TEST_CLIENTS: ClassVar[dict[str, "SeqdbTestClient"]] = {}
+    TEST_CLIENTS: ClassVar[dict[str, SeqdbTestClient]] = {}
 
     MODEL_KEY_MAP = TestClient.MODEL_KEY_MAP | {
         model.User: "name",
@@ -170,7 +170,7 @@ class SeqdbTestClient(TestClient):
         log_level: int = logging.ERROR,
         log_setup: bool = False,
         **kwargs: Any,
-    ) -> "TestClient":
+    ) -> TestClient:
         """
         Create a test environment for the given test type and repository type. A
 
@@ -308,14 +308,16 @@ class SeqdbTestClient(TestClient):
         user_or_str: str | model.User,
         code: str,
         name: str | None = None,
-        target_names: list[str] = ["gene1", "gene2"],
+        target_names: list[str] | None = None,
     ) -> model.Protocol:
         return self._create_protocol(
             user_or_str,
             code,
             enum.ProtocolType.PCR_MEASUREMENT,
             name,
-            target_names=target_names,  # Required field
+            target_names=(
+                ["gene1", "gene2"] if target_names is None else target_names
+            ),  # Required field
         )  # type: ignore[return-value]
 
     def create_ast_protocol(
@@ -324,7 +326,7 @@ class SeqdbTestClient(TestClient):
         code: str,
         name: str | None = None,
         is_predicted: bool = False,
-        antimicrobial_names: list[str] = ["amoxicillin", "tetracycline"],
+        antimicrobial_names: list[str] | None = None,
     ) -> model.Protocol:
         return self._create_protocol(
             user_or_str,
@@ -332,7 +334,11 @@ class SeqdbTestClient(TestClient):
             enum.ProtocolType.AST_MEASUREMENT,
             name,
             is_predicted=is_predicted,  # Required field
-            antimicrobial_names=antimicrobial_names,  # Required field
+            antimicrobial_names=(
+                ["amoxicillin", "tetracycline"]
+                if antimicrobial_names is None
+                else antimicrobial_names
+            ),  # Required field
         )  # type: ignore[return-value]
 
     def create_taxonomy_protocol(

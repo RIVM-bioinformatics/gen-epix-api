@@ -5,16 +5,14 @@ organization permission schema, including the inherited update-user request.
 """
 
 # pylint: disable=useless-import-alias
+from gen_epix.commondb.api import AddTracesRequestBody as AddTracesRequestBody
 from gen_epix.commondb.api import (
     UpdateUserOwnOrganizationRequestBody as UpdateUserOwnOrganizationRequestBody,
 )
-from gen_epix.commondb.api.trace_schema import (
-    AddTracesRequestBody as AddTracesRequestBody,
-)
-from gen_epix.omopdb.api.omop_schema import (
+from gen_epix.omopdb.api.model import ApiPermission as ApiPermission
+from gen_epix.omopdb.api.model import (
     RetrievePersonsByIdsRequestBody as RetrievePersonsByIdsRequestBody,
 )
-from gen_epix.omopdb.api.omop_schema import (
+from gen_epix.omopdb.api.model import (
     RetrieveSpecimenIdsByCohortIdsRequestBody as RetrieveSpecimenIdsByCohortIdsRequestBody,
 )
-from gen_epix.omopdb.api.organization import ApiPermission as ApiPermission

@@ -10,6 +10,9 @@ Importing this package registers those mappings on ``DOMAIN`` with the shared
 row-metadata mixin and field-name map.
 """
 
+# Pylint flags repeated per-domain SQLAlchemy registries; keep each domain's map explicit.
+# pylint: disable=duplicate-code
+
 # pylint: disable=useless-import-alias
 from gen_epix.casedb.domain import DOMAIN, enum, model
 from gen_epix.casedb.repositories.sa_model.abac import (

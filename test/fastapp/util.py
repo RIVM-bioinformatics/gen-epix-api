@@ -1,5 +1,8 @@
 """Compatibility re-exports for FastApp test utilities."""
 
+# Same-name import aliases are kept explicit as a repository convention.
+# ruff: noqa: PLC0414
+
 from gen_epix.commondb.test.util import parse_stats as parse_stats
 from gen_epix.commondb.test.util import set_log_level as set_log_level
 

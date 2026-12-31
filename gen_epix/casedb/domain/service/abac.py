@@ -10,6 +10,8 @@ from gen_epix.commondb.services import AbacService as CommonAbacService
 
 
 class BaseAbacService(CommonAbacService):
+    # Pylint flags app-specific command adapters; each domain maps its own command types.
+    # pylint: disable=duplicate-code
     """Encapsulates Casedb access resolution and command scope metadata.
 
     The command sets extend shared Commondb ABAC classifications with Casedb

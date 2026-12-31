@@ -13,7 +13,7 @@ Run tests with:
 
 import os
 import sys
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 from typing import Any
 
 import pytest
@@ -40,11 +40,11 @@ class TestToken:
         assert token.client_id == ""
         assert token.refresh_token is None
         assert isinstance(token.created_at, datetime)
-        assert token.created_at.tzinfo == timezone.utc
+        assert token.created_at.tzinfo == UTC
 
     def test_token_creation_with_all_fields(self) -> None:
         """Test token creation with all optional fields."""
-        created_at = datetime(2023, 1, 1, 12, 0, 0, tzinfo=timezone.utc)
+        created_at = datetime(2023, 1, 1, 12, 0, 0, tzinfo=UTC)
 
         token = Token(
             access_token="full-token-456",
@@ -66,7 +66,7 @@ class TestToken:
 
     def test_expires_at_calculation(self) -> None:
         """Test that expires_at is calculated correctly."""
-        created_at = datetime(2023, 1, 1, 12, 0, 0, tzinfo=timezone.utc)
+        created_at = datetime(2023, 1, 1, 12, 0, 0, tzinfo=UTC)
         token = Token(
             access_token="expires-test",
             expires_in=3600,
@@ -79,7 +79,7 @@ class TestToken:
     def test_is_expired_false_for_valid_token(self) -> None:
         """Test that a valid token is not expired."""
         # Create a token that expires in the future
-        future_time = datetime.now(timezone.utc) + timedelta(hours=1)
+        future_time = datetime.now(UTC) + timedelta(hours=1)
         token = Token(
             access_token="valid-token",
             expires_in=7200,  # 2 hours
@@ -92,11 +92,11 @@ class TestToken:
     def test_is_expired_true_for_expired_token(self, mock_datetime: Any) -> None:
         """Test that an expired token is marked as expired."""
         # Mock current time
-        current_time = datetime(2023, 1, 1, 14, 0, 0, tzinfo=timezone.utc)
+        current_time = datetime(2023, 1, 1, 14, 0, 0, tzinfo=UTC)
         mock_datetime.now.return_value = current_time
 
         # Create token that was created 2 hours ago with 1 hour expiry
-        created_at = datetime(2023, 1, 1, 12, 0, 0, tzinfo=timezone.utc)
+        created_at = datetime(2023, 1, 1, 12, 0, 0, tzinfo=UTC)
         token = Token(
             access_token="expired-token",
             expires_in=3600,  # 1 hour
@@ -178,7 +178,7 @@ class TestToken:
 
     def test_to_dict_contains_all_fields(self) -> None:
         """Test to_dict includes all token fields."""
-        created_at = datetime(2023, 1, 1, 12, 0, 0, tzinfo=timezone.utc)
+        created_at = datetime(2023, 1, 1, 12, 0, 0, tzinfo=UTC)
         token = Token(
             access_token="dict-test",
             token_type="Bearer",
@@ -212,10 +212,10 @@ class TestToken:
     def test_to_dict_expiration_status_dynamic(self, mock_datetime: Any) -> None:
         """Test that to_dict reflects current expiration status."""
         # Test with non-expired token
-        current_time = datetime(2023, 1, 1, 12, 30, 0, tzinfo=timezone.utc)
+        current_time = datetime(2023, 1, 1, 12, 30, 0, tzinfo=UTC)
         mock_datetime.now.return_value = current_time
 
-        created_at = datetime(2023, 1, 1, 12, 0, 0, tzinfo=timezone.utc)
+        created_at = datetime(2023, 1, 1, 12, 0, 0, tzinfo=UTC)
         token = Token(
             access_token="dynamic-test",
             expires_in=3600,
@@ -226,7 +226,7 @@ class TestToken:
         assert token_dict["is_expired"] is False
 
         # Test with expired token
-        future_time = datetime(2023, 1, 1, 14, 0, 0, tzinfo=timezone.utc)
+        future_time = datetime(2023, 1, 1, 14, 0, 0, tzinfo=UTC)
         mock_datetime.now.return_value = future_time
 
         token_dict = token.to_dict()
@@ -256,7 +256,7 @@ class TestTokenStore:
         )
 
         # Create an expired token for testing
-        past_time = datetime.now(timezone.utc) - timedelta(hours=2)
+        past_time = datetime.now(UTC) - timedelta(hours=2)
         self.expired_token = Token(
             access_token="expired-token",
             client_id="client1",
@@ -350,7 +350,7 @@ class TestTokenStore:
             access_token="expired-refresh",
             refresh_token="expired-refresh-token",
             expires_in=3600,
-            created_at=datetime.now(timezone.utc) - timedelta(hours=2),
+            created_at=datetime.now(UTC) - timedelta(hours=2),
         )
         self.store.store_token("expired-refresh", expired_with_refresh)
 
@@ -634,7 +634,7 @@ class TestTokenStoreIntegration:
     def test_token_expiration_workflow(self) -> None:
         """Test workflow with token expiration."""
         # Create token with short expiry
-        past_time = datetime.now(timezone.utc) - timedelta(minutes=30)
+        past_time = datetime.now(UTC) - timedelta(minutes=30)
         token = Token(
             access_token="expiry-test",
             expires_in=1800,  # 30 minutes

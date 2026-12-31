@@ -1,5 +1,8 @@
 """HTTP client adapter for invoking OmopDB commands in a remote application."""
 
+# Same-name import aliases are kept explicit as a repository convention.
+# ruff: noqa: PLC0414
+
 from typing import Any, ClassVar
 
 from gen_epix.commondb.services import CommondbClient as CommondbClient

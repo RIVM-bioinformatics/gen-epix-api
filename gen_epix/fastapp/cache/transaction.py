@@ -34,7 +34,7 @@ class InvalidationTransaction:
         sink: Callable applied to each request at commit time.
     """
 
-    __slots__ = ("sink", "_lock", "_pending", "_closed")
+    __slots__ = ("_closed", "_lock", "_pending", "sink")
 
     def __init__(self, sink: Callable[[Invalidation], None]):
         """Initialize an InvalidationTransaction instance."""

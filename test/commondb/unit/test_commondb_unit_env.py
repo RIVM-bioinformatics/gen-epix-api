@@ -24,9 +24,9 @@ def test_no_app_composer_registers_exception_handlers() -> None:
     app_cfg.setup_logger = None
     app_cfg.app_logger = None
     app_cfg.app_name = "test"
-    setattr(composer, "_app_cfg", app_cfg)
-    setattr(composer, "_domain", domain)
-    setattr(composer, "_log_setup", False)
+    composer._app_cfg = app_cfg
+    composer._domain = domain
+    composer._log_setup = False
 
     with patch.object(env, "App", return_value=app):
         result = composer.compose_application()

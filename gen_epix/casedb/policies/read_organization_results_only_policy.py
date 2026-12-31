@@ -10,6 +10,8 @@ from gen_epix.commondb.policies import (
 
 
 class ReadOrganizationResultsOnlyPolicy(CommonReadOrganizationResultsOnlyPolicy):
+    # Policy hooks are optional; subclasses override only the hooks they need.
+    # pylint: disable=abstract-method
     """Filter casedb case-policy reads to visible organizations."""
 
     def __init__(

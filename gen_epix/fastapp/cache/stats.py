@@ -241,7 +241,7 @@ class RecordingListener(CacheListener):
         events: The events observed so far, in order.
     """
 
-    __slots__ = ("events", "_lock")
+    __slots__ = ("_lock", "events")
 
     def __init__(self) -> None:
         """Initialize a RecordingListener instance."""

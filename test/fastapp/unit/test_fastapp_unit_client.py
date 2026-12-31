@@ -7,7 +7,8 @@ from __future__ import annotations
 import json as json_module
 import logging
 import traceback
-from typing import Any, Callable, ClassVar, cast
+from collections.abc import Callable
+from typing import Any, ClassVar, cast
 from uuid import UUID, uuid4
 
 import httpx
@@ -142,12 +143,12 @@ class FakeClient:
         type(self).last_verify = verify
         type(self).last_timeout = timeout
 
-    def __enter__(self) -> "FakeClient":
+    def __enter__(self) -> FakeClient:
         return self
 
     def __exit__(self, exc_type, exc, tb) -> None:  # type: ignore[no-untyped-def]
         """Exit the client context without suppressing exceptions."""
-        return None
+        return
 
     def get(
         self,
@@ -223,8 +224,8 @@ class BaseClientTestCase:
 
         # Patch App.__init__ to avoid side-effects and set required attributes
         def _fake_app_init(self: Any, domain: Domain, **_kwargs: Any) -> None:
-            setattr(self, "_domain", domain)
-            setattr(self, "_logger", None)  # ensure __del__ can safely access
+            self._domain = domain
+            self._logger = None  # ensure __del__ can safely access
 
         self._app_init_patcher = patch(
             "gen_epix.fastapp.client.App.__init__", _fake_app_init

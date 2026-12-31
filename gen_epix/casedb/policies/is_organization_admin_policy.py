@@ -12,6 +12,8 @@ from gen_epix.fastapp import CrudOperation
 
 
 class IsOrganizationAdminPolicy(CommonIsOrganizationAdminPolicy):
+    # Policy hooks are optional; subclasses override only the hooks they need.
+    # pylint: disable=abstract-method
     """Apply organization-admin checks to casedb case-policy commands."""
 
     def __init__(

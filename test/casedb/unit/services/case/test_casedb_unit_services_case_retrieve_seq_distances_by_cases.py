@@ -9,7 +9,7 @@ import pytest
 
 from gen_epix.casedb.domain import command, enum, exc, model
 from gen_epix.casedb.domain.policy.abac import BaseCaseAbacPolicy
-from gen_epix.casedb.domain.policy.permission import RoleGenerator
+from gen_epix.casedb.domain.policy.permission import PermissionManager
 from gen_epix.casedb.domain.service.abac import BaseAbacService
 from gen_epix.casedb.services.case import (
     retrieve_seq_distances_by_cases as service_module,
@@ -124,8 +124,8 @@ def retrieve(s: SimpleNamespace) -> list[model.CaseSeqDistance]:
 
 def test_permission_and_abac_registration() -> None:
     permission = (command.RetrieveSeqDistancesByCasesCommand, PermissionTypeSet.E)
-    assert permission in RoleGenerator.ROLE_PERMISSION_SETS[enum.Role.ORG_USER]
-    assert permission not in RoleGenerator.ROLE_PERMISSION_SETS[enum.Role.APP_ADMIN]
+    assert permission in PermissionManager.ROLE_PERMISSION_SETS[enum.Role.ORG_USER]
+    assert permission not in PermissionManager.ROLE_PERMISSION_SETS[enum.Role.APP_ADMIN]
     assert (
         command.RetrieveSeqDistancesByCasesCommand in BaseAbacService.CASE_ABAC_COMMANDS
     )
@@ -282,13 +282,15 @@ def test_empty_request_still_runs_profile_validation(setup: SimpleNamespace) -> 
 
 def test_profile_validation_errors_propagate(setup: SimpleNamespace) -> None:
     s = setup
-    with patch.object(
-        service_module,
-        "_retrieve_case_profile_map",
-        side_effect=exc.InvalidArgumentsError("test", "invalid column"),
+    with (
+        patch.object(
+            service_module,
+            "_retrieve_case_profile_map",
+            side_effect=exc.InvalidArgumentsError("test", "invalid column"),
+        ),
+        pytest.raises(exc.InvalidArgumentsError, match="invalid column"),
     ):
-        with pytest.raises(exc.InvalidArgumentsError, match="invalid column"):
-            case_service_retrieve_seq_distances_by_cases(s.service, s.cmd)
+        case_service_retrieve_seq_distances_by_cases(s.service, s.cmd)
 
 
 def test_missing_stored_distance_row_is_an_invariant_failure(

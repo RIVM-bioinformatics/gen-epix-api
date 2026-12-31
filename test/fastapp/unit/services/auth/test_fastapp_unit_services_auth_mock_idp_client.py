@@ -9,7 +9,7 @@ Tests cover all public methods and branches, including:
 """
 
 import asyncio
-from typing import Any, Dict, Tuple
+from typing import Any
 from uuid import UUID, uuid4
 
 import pytest
@@ -23,8 +23,8 @@ from test.util.mock_compat import Mock, patch
 class DummyRequest:
     """Simple request-like object exposing headers mapping."""
 
-    def __init__(self, headers: Dict[str, str] | None = None) -> None:
-        self.headers: Dict[str, str] = headers or {}
+    def __init__(self, headers: dict[str, str] | None = None) -> None:
+        self.headers: dict[str, str] = headers or {}
 
 
 class DummyLogItem:
@@ -51,7 +51,7 @@ def create_client(
 
 def make_request(auth_header: str | None) -> DummyRequest:
     """Create a request with or without an Authorization header."""
-    headers: Dict[str, str] = {}
+    headers: dict[str, str] = {}
     if auth_header is not None:
         headers["authorization"] = auth_header
     return DummyRequest(headers=headers)
@@ -192,7 +192,7 @@ class TestAuthorizationHandling:
         client: MockIDPClient = create_client(logger=logger)
         token: str = "valid.jwt.token"
         request: DummyRequest = make_request(f"{scheme} {token}")
-        decoded_claims: Dict[str, Any] = {"sub": "user-123", "role": "admin"}
+        decoded_claims: dict[str, Any] = {"sub": "user-123", "role": "admin"}
 
         # 2. Mocks
         module_path: str = "gen_epix.fastapp.services.auth.mock_idp_client"
@@ -217,8 +217,8 @@ class TestAuthorizationHandling:
             assert retval.idp_client_id == client.id
             mock_param.assert_called_once()
             mock_decode.assert_called_once()
-            decode_args: Tuple[Any, ...] = mock_decode.call_args[0]
-            decode_kwargs: Dict[str, Any] = mock_decode.call_args.kwargs
+            decode_args: tuple[Any, ...] = mock_decode.call_args[0]
+            decode_kwargs: dict[str, Any] = mock_decode.call_args.kwargs
             assert decode_args == (token,)
             assert decode_kwargs == {"options": {"verify_signature": False}}
             assert logger.warning.call_count == 0

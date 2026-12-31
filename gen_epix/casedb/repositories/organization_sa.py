@@ -16,6 +16,8 @@ from gen_epix.commondb.repositories import sa_model
 
 
 class OrganizationSARepository(CommonOrganizationSARepository):
+    # Pylint flags per-domain adapters; bind shared persistence to local model classes.
+    # pylint: disable=duplicate-code
     """Encapsulates casedb persistence behavior for SQL organization data."""
 
     def __init__(

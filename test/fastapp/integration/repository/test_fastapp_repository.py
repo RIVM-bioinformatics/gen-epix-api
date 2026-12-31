@@ -33,7 +33,7 @@ class LifecycleRow(Base):
     """Represents a row in the repository lifecycle table."""
 
     __tablename__ = "repository_lifecycle"
-    __table_args__: ClassVar[tuple[Any, ...]] = tuple()
+    __table_args__: ClassVar[tuple[Any, ...]] = ()
 
     # A length: SQL Server cannot index VARCHAR(max), so it cannot be a primary key
     id = sa.Column(sa.String(64), primary_key=True, nullable=False)

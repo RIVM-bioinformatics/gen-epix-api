@@ -100,7 +100,7 @@ class TokenIntrospectionManager:
 
     def _now(self) -> int:
         """Now the requested value."""
-        return int(datetime.datetime.now(datetime.timezone.utc).timestamp())
+        return int(datetime.datetime.now(datetime.UTC).timestamp())
 
     def _fetch_introspection_endpoint(self) -> str:
         """Fetch introspection endpoint."""

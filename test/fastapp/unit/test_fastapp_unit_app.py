@@ -18,7 +18,7 @@ import json
 import logging
 import uuid
 from datetime import datetime
-from typing import ClassVar, List
+from typing import ClassVar
 from uuid import UUID
 
 import pytest
@@ -39,7 +39,7 @@ from ...util.mock_compat import Mock
 
 class _LargeListCommand(Command):
     NAME: ClassVar[str | None] = "test_large_list"
-    case_ids: List[UUID]
+    case_ids: list[UUID]
 
 
 class _CacheCommand(Command):

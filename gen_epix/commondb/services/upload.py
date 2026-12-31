@@ -1,7 +1,8 @@
 """Orchestrate validation, upsert, and result reporting for commondb batch uploads."""
 
 from collections import defaultdict
-from typing import Generator, cast
+from collections.abc import Generator
+from typing import cast
 from uuid import UUID
 
 from gen_epix import fastapp
@@ -124,7 +125,7 @@ class BatchUploader:
         self,
         cmd: command.UploadBatchCommandMixin,
         batch_result: BaseBatchUploadResult,
-    ) -> Generator[tuple[model.ParentForUpload, model.ParentUploadResult], None, None]:
+    ) -> Generator[tuple[model.ParentForUpload, model.ParentUploadResult]]:
         """Get (parent, parent_result) items from the batch upload result."""
         parents = cmd.get_batch_for_upload().get_parents_for_upload()
         parent_results = batch_result.get_parent_results()
@@ -376,7 +377,7 @@ class BatchUploader:
             raise exc.InvalidArgumentsError("510ea98a", "Invalid command type")
 
         # Verify user has at least one role that may manipulate case data
-        role_set_map: dict[RoleSet, set[str]] = getattr(self.service, "role_set_map")
+        role_set_map: dict[RoleSet, set[str]] = self.service.role_set_map
         if cmd.user is not None and not cmd.user.roles.intersection(
             role_set_map[RoleSet.GE_ORG_USER]
         ):
@@ -2164,7 +2165,7 @@ class BatchUploader:
             to_child_parent_id_field_name = self.child_parent_id_field_name_map[
                 to_child_class
             ]
-            user: model.User | None = getattr(cmd, "user")
+            user: model.User | None = cmd.user
             result_iter = self.service.repository.read_fields(
                 uow,
                 user.id if user else None,

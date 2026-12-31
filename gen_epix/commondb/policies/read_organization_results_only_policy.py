@@ -11,6 +11,8 @@ from gen_epix.fastapp import CrudOperation, exc
 
 
 class ReadOrganizationResultsOnlyPolicy(BaseReadOrganizationResultsOnlyPolicy):
+    # Policy hooks are optional; subclasses override only the hooks they need.
+    # pylint: disable=abstract-method
     """Encapsulates AFTER-phase organization-scope filtering to supported read commands."""
 
     def __init__(self, abac_service: BaseAbacService, **kwargs: Any):

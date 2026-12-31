@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
@@ -209,7 +209,7 @@ class TestClientCredentialsEndToEnd:
         """Verify expected behavior for obtains token with basic auth."""
         _set_env(monkeypatch, "CASEDB")
         token = jwt.encode(
-            {"exp": int(datetime.now(timezone.utc).timestamp()) + 3600},
+            {"exp": int(datetime.now(UTC).timestamp()) + 3600},
             _SECRET,
             algorithm="HS256",
         )

@@ -9,7 +9,6 @@ from typing import Any
 from uuid import UUID, uuid4
 
 import pytest
-from pydantic import ValidationError
 
 from gen_epix.biocodec import DnaCompactSeqCodec, JdnaSeqCodec
 from gen_epix.commondb.domain.enum import UploadAction

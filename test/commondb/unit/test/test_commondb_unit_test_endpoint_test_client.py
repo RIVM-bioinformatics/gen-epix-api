@@ -358,9 +358,7 @@ def test_handle_crud_command_maps_supported_operations(
         command_args = args
     cmd = command.OrganizationCrudCommand(operation=operation, **command_args)
 
-    if path == "id-path":
-        path = f"/v2/organizations/{identifier}"
-    elif path == "object-path":
+    if path == "id-path" or path == "object-path":
         path = f"/v2/organizations/{identifier}"
 
     result, response = endpoint_client.handle_crud_command(cmd, "/v2", None)

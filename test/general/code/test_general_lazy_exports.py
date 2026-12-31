@@ -83,9 +83,7 @@ def test_lazy_exports_match_type_checking_imports(package_name: str) -> None:
     package = importlib.import_module(package_name)
     assert package.__file__ is not None
     declared = _get_type_checking_imports(Path(package.__file__))
-    lazy_exports = getattr(package, "_EXPORTS", None) or getattr(
-        package, "_LAZY_EXPORTS"
-    )
+    lazy_exports = getattr(package, "_EXPORTS", None) or package._LAZY_EXPORTS
     assert dict(lazy_exports) == declared
 
 
@@ -93,9 +91,7 @@ def test_lazy_exports_match_type_checking_imports(package_name: str) -> None:
 def test_lazy_exports_resolve(package_name: str) -> None:
     """Ensure that every lazy export resolves to the object it is declared as."""
     package = importlib.import_module(package_name)
-    lazy_exports = getattr(package, "_EXPORTS", None) or getattr(
-        package, "_LAZY_EXPORTS"
-    )
+    lazy_exports = getattr(package, "_EXPORTS", None) or package._LAZY_EXPORTS
     for name, export in lazy_exports.items():
         if isinstance(export, str):
             expected = importlib.import_module(export)
@@ -109,7 +105,7 @@ def test_lazy_export_unknown_name_raises() -> None:
     """Ensure that a name that is not exported still raises AttributeError."""
     package = importlib.import_module("gen_epix")
     with pytest.raises(AttributeError, match="has no attribute 'does_not_exist'"):
-        getattr(package, "does_not_exist")
+        package.does_not_exist  # noqa: B018
 
 
 def test_facade_all_matches_exports() -> None:

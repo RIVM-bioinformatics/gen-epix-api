@@ -8,7 +8,7 @@ from uuid import UUID
 
 from cachetools import TTLCache, cached
 
-from gen_epix.casedb import policies as policies
+from gen_epix.casedb import policies
 from gen_epix.casedb.domain import command, enum, exc, model
 from gen_epix.casedb.domain.service.abac import BaseAbacService
 from gen_epix.commondb.domain import enum as commondb_enum

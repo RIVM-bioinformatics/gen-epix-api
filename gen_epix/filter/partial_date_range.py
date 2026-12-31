@@ -1,7 +1,8 @@
 """Range filters for dates represented at partial ISO precision."""
 
 import datetime
-from typing import Callable, Literal, Self
+from collections.abc import Callable
+from typing import Literal, Self
 
 import dateutil
 from pydantic import Field, PrivateAttr, model_validator

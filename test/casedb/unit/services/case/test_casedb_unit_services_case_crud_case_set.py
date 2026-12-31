@@ -704,7 +704,7 @@ class TestEdgeCasesReadWithoutFilter(BaseCrudTestCase):
 
             # 4. Verify - filter should be None in kwargs
             assert retval == case_sets[0]
-            args, kwargs = retrieve_mock.call_args
+            _, kwargs = retrieve_mock.call_args
             assert kwargs.get("filter") is None
             assert kwargs.get("case_set_ids") == ids
 
@@ -742,7 +742,7 @@ class TestEdgeCasesReadWithoutFilter(BaseCrudTestCase):
 
             # 4. Verify - filter should be None in kwargs
             assert retval == case_sets
-            args, kwargs = retrieve_mock.call_args
+            _, kwargs = retrieve_mock.call_args
             assert kwargs.get("filter") is None
             assert kwargs.get("case_set_ids") == ids
 

@@ -1,5 +1,8 @@
 """Base service lifecycle and application integration abstractions."""
 
+# Pylint flags the public service constructor parameter `id` as shadowing a builtin.
+# pylint: disable=redefined-builtin
+
 from __future__ import annotations
 
 import abc

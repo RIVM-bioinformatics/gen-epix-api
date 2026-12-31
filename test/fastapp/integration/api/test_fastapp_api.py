@@ -135,7 +135,7 @@ class Model1ReadAPI(BaseModel):
     description: str | None = None
 
     @classmethod
-    def from_model(cls, model: Model1) -> "Model1ReadAPI":
+    def from_model(cls, model: Model1) -> Model1ReadAPI:
         """Convert domain model to API model."""
         return cls(
             id=model.id,
@@ -152,7 +152,7 @@ class Model1CreateAPI(BaseModel):
     description: str | None = None
 
     @classmethod
-    def to_model(cls, api_model: "Model1CreateAPI") -> Model1:
+    def to_model(cls, api_model: Model1CreateAPI) -> Model1:
         """Convert API model to domain model."""
         return Model1(
             id=api_model.id,
@@ -169,7 +169,7 @@ class Model2ReadAPI(BaseModel):
     count: int
 
     @classmethod
-    def from_model(cls, model: Model2) -> "Model2ReadAPI":
+    def from_model(cls, model: Model2) -> Model2ReadAPI:
         """Convert domain model to API model."""
         return cls(
             id=model.id,
@@ -186,7 +186,7 @@ class Model2CreateAPI(BaseModel):
     count: int = 0
 
     @classmethod
-    def to_model(cls, api_model: "Model2CreateAPI") -> Model2:
+    def to_model(cls, api_model: Model2CreateAPI) -> Model2:
         """Convert API model to domain model."""
         return Model2(
             id=api_model.id,

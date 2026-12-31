@@ -140,7 +140,7 @@ class ServiceTestClient:  # pylint: disable=too-many-instance-attributes
             repository = dict_repository
         elif issubclass(repository_class, SARepository):
             sqlite_file = Path(self.test_dir) / f"{name}.sqlite"
-            connection_string = f"sqlite:///{str(sqlite_file)}"
+            connection_string = f"sqlite:///{sqlite_file!s}"
             sa_repository = repository_class.create_sa_repository(
                 entities,
                 connection_string=connection_string,

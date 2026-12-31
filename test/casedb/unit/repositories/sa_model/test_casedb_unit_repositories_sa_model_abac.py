@@ -1,6 +1,6 @@
 import pytest
 
-import gen_epix.casedb.repositories.sa_model.abac as abac
+from gen_epix.casedb.repositories.sa_model import abac
 
 
 @pytest.mark.parametrize(

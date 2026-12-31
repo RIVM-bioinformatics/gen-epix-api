@@ -5,7 +5,7 @@ from uuid import UUID
 import pytest
 from pydantic import BaseModel, Field, ValidationError
 
-import gen_epix.util as util
+from gen_epix import util
 
 
 @pytest.fixture(autouse=True)

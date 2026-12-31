@@ -99,7 +99,6 @@ class OAuth2Validator(RequestValidator):
         self, client_id: str, code: dict, request: Any, *args: Any, **kwargs: Any
     ) -> None:
         """Save authorization code (not used in client credentials flow)."""
-        pass
 
     def validate_code(
         self,

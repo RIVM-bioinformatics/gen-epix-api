@@ -376,7 +376,7 @@ class CaseValidator:
             transform_fn = partial(self._transform_regex_value, pattern=pattern)
             code = "b1c4e5f6"
             msg_template = "{orig_value} does not match regex"
-        elif ref_col.col_type in ColTypeSet.STRING_SET.value:
+        elif ref_col.col_type in ColTypeSet.CONCEPT_SET.value:
             concept_set_id = ref_col.concept_set_id
             assert concept_set_id is not None
             concept_value_map = self.concept_value_maps[concept_set_id]
@@ -458,7 +458,7 @@ class CaseValidator:
     ) -> None:
         """Transform one value and append its issue, if any."""
         orig_value = content[col_id]
-        new_value: str | None | NoReturn = transform_fn(orig_value)  # type: ignore[assignment]
+        new_value: str | None = transform_fn(orig_value)  # type: ignore[assignment]
         if new_value == NoReturn:
             # No mapping found
             data_issues.append(
@@ -1087,7 +1087,7 @@ class CaseValidator:
         # Get unique concept and region sets across the complete CaseType
         # @ABAC: use CompleteCaseType to determine RefCols
         for ref_col in self.complete_case_type.ref_cols.values():
-            if ref_col.col_type in ColTypeSet.HAS_CONCEPT_SET.value:
+            if ref_col.col_type in ColTypeSet.CONCEPT_SET.value:
                 assert ref_col.concept_set_id
                 self.concept_set_ids.add(ref_col.concept_set_id)
                 if ref_col.col_type == ColType.INTERVAL:

@@ -198,7 +198,7 @@ class TestCaseDataCollectionLinkCrud(BaseCrudTestCase):
     def test_exists_one_returns_false_without_metadata_lookup_when_missing(
         self, monkeypatch: pytest.MonkeyPatch
     ) -> None:
-        cmd, case_abac, links = self._configure_read()
+        cmd, case_abac, _ = self._configure_read()
         cmd.operation = CrudOperation.EXISTS_ONE
         cmd.is_exists.return_value = True
         cmd.get_obj_ids = Mock(return_value=[(uuid4(), uuid4())])

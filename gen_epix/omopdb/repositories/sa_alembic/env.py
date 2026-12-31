@@ -1,5 +1,8 @@
 """Alembic environment for omopdb."""
 
+# Pylint flags the standard per-app Alembic runner; each app binds its own metadata.
+# pylint: disable=duplicate-code
+
 from __future__ import annotations
 
 import os
@@ -11,12 +14,12 @@ from sqlalchemy import engine_from_config, pool
 from gen_epix.omopdb.repositories.sa_alembic.metadata import target_metadata
 
 # Alembic dynamically proxies EnvironmentContext members onto this module.
-config = getattr(context, "config")
-_get_x_argument = getattr(context, "get_x_argument")
-_configure = getattr(context, "configure")
-_begin_transaction = getattr(context, "begin_transaction")
-_run_migrations = getattr(context, "run_migrations")
-_is_offline_mode = getattr(context, "is_offline_mode")
+config = context.config
+_get_x_argument = context.get_x_argument
+_configure = context.configure
+_begin_transaction = context.begin_transaction
+_run_migrations = context.run_migrations
+_is_offline_mode = context.is_offline_mode
 
 
 def _configure_url() -> None:

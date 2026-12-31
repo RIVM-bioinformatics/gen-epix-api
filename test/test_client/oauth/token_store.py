@@ -7,7 +7,7 @@ to use a database backend with proper expiration handling.
 """
 
 from dataclasses import dataclass, field
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 
 
 @dataclass
@@ -20,7 +20,7 @@ class Token:
     scope: str = ""
     client_id: str = ""
     refresh_token: str | None = None
-    created_at: datetime = field(default_factory=lambda: datetime.now(timezone.utc))
+    created_at: datetime = field(default_factory=lambda: datetime.now(UTC))
 
     @property
     def expires_at(self) -> datetime:
@@ -30,7 +30,7 @@ class Token:
     @property
     def is_expired(self) -> bool:
         """Check if the token is expired."""
-        return datetime.now(timezone.utc) > self.expires_at
+        return datetime.now(UTC) > self.expires_at
 
     @property
     def scopes(self) -> set[str]:

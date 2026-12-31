@@ -13,8 +13,8 @@ class DictUnitOfWork(BaseUnitOfWork):
 
     def commit(self) -> None:
         """Keep changes already applied to the dictionary repository."""
-        return None
+        return
 
     def rollback(self) -> None:
         """Leave immediately applied dictionary changes unchanged."""
-        return None
+        return

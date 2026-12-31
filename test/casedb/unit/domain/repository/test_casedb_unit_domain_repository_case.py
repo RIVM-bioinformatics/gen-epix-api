@@ -137,7 +137,7 @@ class TestDateMappers:
 
     def test_date_mapper_preserves_timezone(self) -> None:
         """Mapped values keep the input timezone."""
-        tz = datetime.timezone.utc
+        tz = datetime.UTC
         value = datetime.datetime(2024, 8, 20, 13, tzinfo=tz)
         result = BaseCaseRepository.DATE_MAPPERS[enum.ColType.TIME_DAY](value)
         assert result == datetime.datetime(2024, 8, 20, tzinfo=tz)

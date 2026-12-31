@@ -1,7 +1,8 @@
 """Test the commondb ABAC endpoint factory contract."""
 
+from collections.abc import Callable
 from types import SimpleNamespace
-from typing import Annotated, Callable
+from typing import Annotated
 from uuid import uuid4
 
 import pytest

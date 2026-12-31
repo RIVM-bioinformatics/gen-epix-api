@@ -758,7 +758,7 @@ class TestOauthIdpClientIntrospection:
     def _enable_introspection(cls) -> None:
         cls.CLIENT.server_cfg.enable_introspection = True
         if not hasattr(cls.CLIENT, "token_introspection_manger") or (
-            getattr(cls.CLIENT, "token_introspection_manger") is None
+            cls.CLIENT.token_introspection_manger is None
         ):
             cls.CLIENT.token_introspection_manager = TokenIntrospectionManager(
                 server_cfg=cls.CLIENT.server_cfg,
@@ -774,17 +774,15 @@ class TestOauthIdpClientIntrospection:
                 log_item_class=cls.CLIENT._log_item_class,
                 logger=cls.CLIENT.logger,
             )
-            setattr(
-                cls.CLIENT.token_introspection_manager,
-                "_get_cached_introspection_endpoint",
-                lambda: "https://introspect.local/token",
+            cls.CLIENT.token_introspection_manager._get_cached_introspection_endpoint = (
+                lambda: "https://introspect.local/token"
             )
 
     def _cache(self) -> dict[str, dict[str, Any]]:
-        return getattr(self.CLIENT.token_introspection_manager, "_introspection_cache")
+        return self.CLIENT.token_introspection_manager._introspection_cache
 
     def _now(self) -> int:
-        return getattr(self.CLIENT.token_introspection_manager, "_now")()
+        return self.CLIENT.token_introspection_manager._now()
 
     def test_introspection_populates_cache(self) -> None:
         counter: dict[str, int] = {"n": 0}
@@ -793,10 +791,8 @@ class TestOauthIdpClientIntrospection:
             counter["n"] += 1
             return True
 
-        setattr(
-            self.CLIENT.token_introspection_manager,
-            "_introspect_token_with_server",
-            fake_introspect,
+        self.CLIENT.token_introspection_manager._introspect_token_with_server = (
+            fake_introspect
         )
 
         claims = asyncio.run(self.CLIENT.get_claims_from_jwt(self.TOKEN))
@@ -830,10 +826,8 @@ class TestOauthIdpClientIntrospection:
             "exp": now + 600,
         }
 
-        setattr(
-            self.CLIENT.token_introspection_manager,
-            "_introspect_token_with_server",
-            lambda _: False,
+        self.CLIENT.token_introspection_manager._introspect_token_with_server = (
+            lambda _: False
         )
 
         coroutine = self.CLIENT.get_claims_from_jwt(self.TOKEN)
@@ -846,12 +840,9 @@ class TestOauthIdpClientIntrospection:
 
         def fake_introspect(_token: str) -> None:
             counter["n"] += 1
-            return None
 
-        setattr(
-            self.CLIENT.token_introspection_manager,
-            "_introspect_token_with_server",
-            fake_introspect,
+        self.CLIENT.token_introspection_manager._introspect_token_with_server = (
+            fake_introspect
         )
 
         coroutine = self.CLIENT.get_claims_from_jwt(self.TOKEN)
@@ -872,10 +863,8 @@ class TestOauthIdpClientIntrospection:
             counter["n"] += 1
             return True
 
-        setattr(
-            self.CLIENT.token_introspection_manager,
-            "_introspect_token_with_server",
-            fake_introspect,
+        self.CLIENT.token_introspection_manager._introspect_token_with_server = (
+            fake_introspect
         )
 
         claims = asyncio.run(self.CLIENT.get_claims_from_jwt(self.TOKEN))
@@ -897,10 +886,8 @@ class TestOauthIdpClientIntrospection:
         def fail_if_called(_token: str) -> None:
             raise AssertionError("introspection should not be called within interval")
 
-        setattr(
-            self.CLIENT.token_introspection_manager,
-            "_introspect_token_with_server",
-            fail_if_called,
+        self.CLIENT.token_introspection_manager._introspect_token_with_server = (
+            fail_if_called
         )
 
         claims = asyncio.run(self.CLIENT.get_claims_from_jwt(self.TOKEN))
@@ -922,10 +909,8 @@ class TestOauthIdpClientIntrospection:
             counter["n"] += 1
             return True
 
-        setattr(
-            self.CLIENT.token_introspection_manager,
-            "_introspect_token_with_server",
-            fake_introspect,
+        self.CLIENT.token_introspection_manager._introspect_token_with_server = (
+            fake_introspect
         )
 
         claims = asyncio.run(self.CLIENT.get_claims_from_jwt(self.TOKEN))
@@ -959,7 +944,7 @@ class TestClientCredentialsFlow(BaseOauthIdpClientTestCase):
 
         # 4. Verify
         assert token == "TKN"
-        args, kwargs = http_client.post.call_args
+        _, kwargs = http_client.post.call_args
         assert "Authorization" in kwargs["headers"]
         assert (
             base64.b64decode(kwargs["headers"]["Authorization"][6:]).decode()
@@ -988,7 +973,7 @@ class TestClientCredentialsFlow(BaseOauthIdpClientTestCase):
             p.stop()  # type: ignore[attr-defined]
 
         assert token == "TKN"
-        args, kwargs = http_client.post.call_args
+        _, kwargs = http_client.post.call_args
         assert kwargs["headers"]["Custom-Header"] == "test-value"
         assert "scope=custom_scope" in kwargs["data"]
 
@@ -1197,7 +1182,7 @@ class TestUserInfo(BaseOauthIdpClientTestCase):
 
         # 4. Verify
         assert claims == {"x": 1}
-        args, kwargs = http_client.get.call_args
+        _, kwargs = http_client.get.call_args
         assert kwargs["headers"]["Authorization"].startswith("Bearer ")
 
     def test_get_claims_from_userinfo_error_returns_empty(self) -> None:

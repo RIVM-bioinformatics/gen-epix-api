@@ -9,8 +9,8 @@ import datetime
 import graphlib
 import logging
 import uuid
-from collections.abc import Iterable, Sequence
-from typing import Annotated, Any, Callable, ClassVar, Self
+from collections.abc import Callable, Iterable, Sequence
+from typing import Annotated, Any, ClassVar, Self
 from uuid import UUID
 
 from pydantic import BaseModel as PydanticBaseModel
@@ -30,7 +30,6 @@ from gen_epix.etl.model import (
 )
 from gen_epix.fastapp import Model
 from gen_epix.fastapp.domain import Entity
-from gen_epix.fastapp.domain.entity import Entity
 from gen_epix.fastapp.enum import LogLevelSet
 
 # Backward-compatible alias: UploadLogItem is now ResultLogItem.
@@ -806,7 +805,7 @@ class BaseBatchForUpload(Model):
         description="Unique upload batch identifier, serialized as a string UUID.",
     )
     created_at: datetime.datetime = Field(
-        default_factory=lambda: datetime.datetime.now(datetime.timezone.utc),
+        default_factory=lambda: datetime.datetime.now(datetime.UTC),
         description="The UTC timestamp when the upload batch was created.",
     )
 
@@ -1083,9 +1082,7 @@ class BaseBatchForUpload(Model):
         kwargs[self.PARENTS_FOR_UPLOAD_FIELD_NAME] = parents
         kwargs["id"] = uuid.uuid4() if id is None else id
         kwargs["created_at"] = (
-            datetime.datetime.now(datetime.timezone.utc)
-            if created_at is None
-            else created_at
+            datetime.datetime.now(datetime.UTC) if created_at is None else created_at
         )
         result = type(self)(**kwargs)
         # type(self)(**kwargs) passes every field explicitly, so pydantic

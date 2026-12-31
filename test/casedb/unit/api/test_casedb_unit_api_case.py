@@ -12,6 +12,7 @@ from fastapi.routing import APIRoute
 from fastapi.testclient import TestClient
 
 from gen_epix.casedb.api import case as casedb_api_case
+from gen_epix.casedb.api import model as api_model
 from gen_epix.casedb.domain import command
 from gen_epix.seqdb.domain import enum as seqdb_enum
 from test.util.mock_compat import Mock
@@ -67,7 +68,7 @@ def test_retrieve_case_omopdb_cohort_traces_forwards_include_missing(
 ) -> None:
     router, handle_command = registered_case_endpoints
     endpoint = _get_endpoint(router, "/retrieve/case_omopdb_cohort_traces_by_case_type")
-    request_body = casedb_api_case.RetrieveCaseOmopdbCohortTracesByCaseTypeRequestBody(
+    request_body = api_model.RetrieveCaseOmopdbCohortTracesByCaseTypeRequestBody(
         case_type_id=uuid4(), include_missing=True
     )
 
@@ -88,7 +89,7 @@ def test_create_file_for_read_set_forwards_format_and_compression(
     case_id = uuid4()
     col_id = uuid4()
     file_content = b"reads"
-    request_body = casedb_api_case.CreateFileForReadSetRequestBody(
+    request_body = api_model.CreateFileForReadSetRequestBody(
         file_content=base64.b64encode(file_content).decode("ascii"),
         is_fwd=False,
         file_format=seqdb_enum.ReadsFileFormat.FASTQ,
@@ -118,7 +119,7 @@ def test_create_file_for_seq_forwards_format_and_compression(
     case_id = uuid4()
     col_id = uuid4()
     file_content = b"sequence"
-    request_body = casedb_api_case.CreateFileForSeqRequestBody(
+    request_body = api_model.CreateFileForSeqRequestBody(
         file_content=base64.b64encode(file_content).decode("ascii"),
         file_format=seqdb_enum.SeqFileFormat.FASTA,
         file_compression=seqdb_enum.FileCompression.GZIP,
@@ -144,7 +145,7 @@ def test_case_type_set_case_type_association_forwards_members(
     router, handle_command = registered_case_endpoints
     case_type_set_id = uuid4()
     members: list[casedb_api_case.model.CaseTypeSetMember] = []
-    request_body = casedb_api_case.CaseTypeSetCaseTypeUpdateAssociationRequestBody(
+    request_body = api_model.CaseTypeSetCaseTypeUpdateAssociationRequestBody(
         case_type_set_members=members
     )
 
@@ -168,7 +169,7 @@ def test_col_set_col_association_forwards_members(
     router, handle_command = registered_case_endpoints
     col_set_id = uuid4()
     members: list[casedb_api_case.model.ColSetMember] = []
-    request_body = casedb_api_case.ColSetColUpdateAssociationRequestBody(
+    request_body = api_model.ColSetColUpdateAssociationRequestBody(
         col_set_members=members
     )
 
@@ -201,7 +202,7 @@ def test_update_case_created_in_data_collection_forwards_fields(
     router, handle_command = registered_case_endpoints
     case_ids = [uuid4()]
     target_id = uuid4()
-    request_body = casedb_api_case.UpdateCaseCreatedInDataCollectionRequestBody(
+    request_body = api_model.UpdateCaseCreatedInDataCollectionRequestBody(
         case_ids=case_ids,
         target_created_in_data_collection_id=target_id,
     )
@@ -238,7 +239,7 @@ def test_create_case_set_forwards_request_fields(
     )
     data_collection_ids = {uuid4()}
     case_ids = {uuid4()}
-    request_body = casedb_api_case.CreateCaseSetRequestBody.model_construct(
+    request_body = api_model.CreateCaseSetRequestBody.model_construct(
         case_set=case_set,
         data_collection_ids=data_collection_ids,
         case_ids=case_ids,
@@ -258,7 +259,7 @@ def test_create_case_set_forwards_request_fields(
     [
         (
             "/retrieve/case_type_stats",
-            casedb_api_case.RetrieveCaseTypeStatsRequestBody.model_construct(
+            api_model.RetrieveCaseTypeStatsRequestBody.model_construct(
                 case_type_ids={uuid4()}, datetime_range_filter=None
             ),
             command.RetrieveCaseTypeStatsCommand,
@@ -266,7 +267,7 @@ def test_create_case_set_forwards_request_fields(
         ),
         (
             "/retrieve/case_set_stats",
-            casedb_api_case.RetrieveCaseSetStatsRequestBody.model_construct(
+            api_model.RetrieveCaseSetStatsRequestBody.model_construct(
                 case_set_ids={uuid4()}, datetime_range_filter=None
             ),
             command.RetrieveCaseSetStatsCommand,
@@ -321,7 +322,7 @@ def test_retrieve_cases_or_rights_forwards_ids(
     router, handle_command = registered_case_endpoints
     case_type_id = uuid4()
     case_ids = [uuid4()]
-    request_body = casedb_api_case.RetrieveCasesByIdRequestBody(
+    request_body = api_model.RetrieveCasesByIdRequestBody(
         case_type_id=case_type_id, case_ids=case_ids
     )
 
@@ -356,7 +357,7 @@ def test_retrieve_phylogenetic_tree_forwards_parameters(
     distance_col_id = uuid4()
     case_ids = [uuid4()]
     algorithm = next(iter(casedb_api_case.enum.TreeAlgorithmType))
-    request_body = casedb_api_case.RetrievePhylogeneticTreeRequestBody(
+    request_body = api_model.RetrievePhylogeneticTreeRequestBody(
         case_type_id=case_type_id,
         genetic_distance_col_id=distance_col_id,
         tree_algorithm_code=algorithm,
@@ -382,7 +383,7 @@ def test_retrieve_sequence_distances_forwards_parameters(
     case_type_id = uuid4()
     distance_col_id = uuid4()
     case_ids = [uuid4()]
-    request_body = casedb_api_case.RetrieveSeqDistancesByCasesRequestBody(
+    request_body = api_model.RetrieveSeqDistancesByCasesRequestBody(
         case_type_id=case_type_id,
         genetic_distance_col_id=distance_col_id,
         case_ids=case_ids,
@@ -408,7 +409,7 @@ def test_retrieve_similar_cases_forwards_parameters(
     case_type_id = uuid4()
     distance_col_id = uuid4()
     case_ids = [uuid4()]
-    request_body = casedb_api_case.RetrieveSimilarCasesRequestBody(
+    request_body = api_model.RetrieveSimilarCasesRequestBody(
         case_type_id=case_type_id,
         genetic_distance_col_id=distance_col_id,
         case_ids=case_ids,
@@ -554,7 +555,7 @@ def test_retrieve_is_own_cases_forwards_ids(
     router, handle_command = registered_case_endpoints
     case_type_id = uuid4()
     case_ids = [uuid4()]
-    request_body = casedb_api_case.RetrieveCasesByIdRequestBody(
+    request_body = api_model.RetrieveCasesByIdRequestBody(
         case_type_id=case_type_id, case_ids=case_ids
     )
 
@@ -575,7 +576,7 @@ def test_ref_col_validation_rules_returns_schema(
 
     response = _get_endpoint(router, "/ref_cols/validation_rules")(user=None)
 
-    assert isinstance(response, casedb_api_case.RefColValidationRulesResponseBody)
+    assert isinstance(response, api_model.RefColValidationRulesResponseBody)
     assert response.valid_col_types_by_dim_type
 
 

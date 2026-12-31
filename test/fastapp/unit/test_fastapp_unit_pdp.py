@@ -159,7 +159,7 @@ def test_apply_during_attaches_policies_in_registration_order() -> None:
     result = pdp.apply(command, EventTiming.DURING, retval="ignored")
 
     assert result is None
-    assert getattr(command, "_policies") == policies
+    assert command._policies == policies
 
 
 def test_apply_after_filters_result_in_registration_order() -> None:

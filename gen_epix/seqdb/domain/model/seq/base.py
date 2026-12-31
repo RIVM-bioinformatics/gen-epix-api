@@ -33,7 +33,7 @@ from gen_epix.seqdb.domain import enum
 from gen_epix.seqdb.domain.literal import NEXTCLADE_REQUIRED_SEQ_KEYS
 
 
-class ContentMixin[FormatType: IntEnum]:
+class ContentMixin[FormatType: IntEnum]:  # pylint: disable=invalid-name
     """Encapsulates formatted content and a content hash for a model.
 
     Model validation: Subclasses must validate the relationship between their

@@ -1,3 +1,6 @@
+# Same-name import aliases are kept explicit as a repository convention.
+# ruff: noqa: PLC0414
+
 import pytest
 
 from gen_epix.transform.adapter import ObjectAdapter

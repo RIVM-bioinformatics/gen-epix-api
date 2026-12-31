@@ -1,5 +1,8 @@
 """Compose shared and OMOP API routers for the OmopDB application."""
 
+# Pylint flags repeated app-specific router registrations; these lists are domain-specific.
+# pylint: disable=duplicate-code
+
 from collections.abc import Callable
 from typing import Any, NoReturn
 
@@ -12,8 +15,8 @@ from gen_epix.commondb.api.rbac import create_rbac_endpoints
 from gen_epix.commondb.api.system import create_system_endpoints
 from gen_epix.fastapp import App
 from gen_epix.fastapp.api.router import RouterData
+from gen_epix.omopdb.api.model import ApiPermission
 from gen_epix.omopdb.api.omop import create_omop_endpoints
-from gen_epix.omopdb.api.organization import ApiPermission
 from gen_epix.omopdb.domain import command, enum
 
 

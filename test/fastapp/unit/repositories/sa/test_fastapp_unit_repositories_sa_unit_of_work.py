@@ -16,10 +16,9 @@ def test_unexpected_exception_is_preserved_after_rollback(error_class, during_co
     if during_commit:
         session.commit.side_effect = original
 
-    with pytest.raises(error_class) as caught:
-        with SAUnitOfWork(session):
-            if not during_commit:
-                raise original
+    with pytest.raises(error_class) as caught, SAUnitOfWork(session):
+        if not during_commit:
+            raise original
 
     assert caught.value is original
     session.rollback.assert_called_once_with()
@@ -30,9 +29,8 @@ def test_unique_constraint_error_still_becomes_domain_exception():
     session = Mock()
     original = IntegrityError("statement", {}, Exception("UNIQUE constraint failed"))
 
-    with pytest.raises(exc.UniqueConstraintViolationError):
-        with SAUnitOfWork(session):
-            raise original
+    with pytest.raises(exc.UniqueConstraintViolationError), SAUnitOfWork(session):
+        raise original
 
     session.rollback.assert_called_once_with()
     session.close.assert_called_once_with()
@@ -46,9 +44,8 @@ def test_foreign_key_error_is_not_misclassified_from_sql_text():
         Exception("FOREIGN KEY constraint failed"),
     )
 
-    with pytest.raises(exc.LinkConstraintViolationError):
-        with SAUnitOfWork(session):
-            raise original
+    with pytest.raises(exc.LinkConstraintViolationError), SAUnitOfWork(session):
+        raise original
 
     session.rollback.assert_called_once_with()
     session.close.assert_called_once_with()

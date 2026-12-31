@@ -137,7 +137,7 @@ class TestConceptSetTypeSet:
 
     def test_language_and_string_set_cover_all_types_disjointly(self):
         language = enum.ConceptSetTypeSet.LANGUAGE.value
-        string_set = enum.ConceptSetTypeSet.STRING_SET.value
+        string_set = enum.ConceptSetTypeSet.CONCEPT_SET.value
         assert language.isdisjoint(string_set)
         assert language | string_set == set(enum.ConceptSetType)
 
@@ -152,7 +152,7 @@ class TestColTypeSet:
             assert value
             assert all(isinstance(col_type, enum.ColType) for col_type in value)
         # Members with identical values become aliases and are accessible by name.
-        for name in ("HAS_CONCEPT_SET", "HAS_SCHEMA"):
+        for name in ("CONCEPT_SET", "CONTEXT_FREE_GRAMMAR"):
             assert isinstance(enum.ColTypeSet[name].value, frozenset)
 
     @pytest.mark.parametrize(
@@ -181,7 +181,7 @@ class TestColTypeSet:
                 {"CONTEXT_FREE_GRAMMAR_JSON", "CONTEXT_FREE_GRAMMAR_XML"},
             ),
             ("ENTITY", {"GENETIC_SEQUENCE", "GENETIC_DISTANCE", "ORGANIZATION"}),
-            ("STRING_SET", {"NOMINAL", "ORDINAL", "INTERVAL"}),
+            ("CONCEPT_SET", {"NOMINAL", "ORDINAL", "INTERVAL"}),
             (
                 "TIME",
                 {"TIME_DAY", "TIME_WEEK", "TIME_MONTH", "TIME_QUARTER", "TIME_YEAR"},
@@ -200,11 +200,10 @@ class TestColTypeSet:
             ("ORGANIZATION", {"ORGANIZATION"}),
             ("OTHER", {"OTHER"}),
             ("HAS_UNIT", {f"DECIMAL_{i}" for i in range(7)} | {"INTERVAL"}),
-            ("HAS_CONCEPT_SET", {"NOMINAL", "ORDINAL", "INTERVAL"}),
+            ("CONCEPT_SET", {"NOMINAL", "ORDINAL", "INTERVAL"}),
             ("HAS_REGION_SET", {"GEO_REGION"}),
             ("HAS_GENETIC_DISTANCE_PROTOCOL", {"GENETIC_DISTANCE"}),
             ("HAS_REGEX", {"REGULAR_LANGUAGE"}),
-            ("HAS_SCHEMA", {"CONTEXT_FREE_GRAMMAR_JSON", "CONTEXT_FREE_GRAMMAR_XML"}),
         ],
     )
     def test_set_contents(self, set_name: str, expected_names: set[str]):
@@ -213,7 +212,7 @@ class TestColTypeSet:
     def test_regular_language_contents(self):
         value = enum.ColTypeSet.REGULAR_LANGUAGE.value
         expected = (
-            enum.ColTypeSet.STRING_SET.value
+            enum.ColTypeSet.CONCEPT_SET.value
             | enum.ColTypeSet.TIME.value
             | enum.ColTypeSet.GEO.value
             | enum.ColTypeSet.NUMBER.value
@@ -258,7 +257,7 @@ class TestColConceptSetType:
     def test_col_types_have_concept_set_or_language(self):
         col_types = {member.value[0] for member in enum.ColConceptSetType}
         assert col_types == (
-            enum.ColTypeSet.HAS_CONCEPT_SET.value | enum.ColTypeSet.LANGUAGE.value
+            enum.ColTypeSet.CONCEPT_SET.value | enum.ColTypeSet.LANGUAGE.value
         )
 
 
@@ -288,7 +287,7 @@ class TestDimColTypeSet:
     def test_text_dimension(self):
         assert enum.DimColTypeSet.TEXT.value == (
             enum.ColTypeSet.LANGUAGE.value
-            | enum.ColTypeSet.STRING_SET.value
+            | enum.ColTypeSet.CONCEPT_SET.value
             | enum.ColTypeSet.GENETIC.value
             | {enum.ColType.TEXT}
         )

@@ -1,5 +1,8 @@
 """Enumerations configuring OmopDB services, persistence, roles, and anonymization."""
 
+# Same-name import aliases are kept explicit as a repository convention.
+# ruff: noqa: PLC0414
+
 # pylint: disable=wildcard-import, unused-import
 # because this is a package, and imported as such in other modules
 from __future__ import annotations

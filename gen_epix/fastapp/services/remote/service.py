@@ -1,5 +1,6 @@
 """Service for forwarding commands to remote applications."""
 
+import abc
 from typing import Any
 
 from gen_epix.fastapp.app import App
@@ -7,7 +8,7 @@ from gen_epix.fastapp.model import Command
 from gen_epix.fastapp.service import BaseService
 
 
-class BaseRemoteService(BaseService):
+class BaseRemoteService(BaseService, abc.ABC):
     """Encapsulates the base service that forwards commands to a remote application
     through a client for that application.
     """

@@ -1,7 +1,7 @@
 """Tests for sequence retrieval in the SQLAlchemy repository."""
 
 import json
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from types import SimpleNamespace
 from typing import Any, cast
 from uuid import uuid4
@@ -229,11 +229,11 @@ def test_get_sample_ids_modified_in_range_deduplicates_and_sorts() -> None:
     ("modified_since", "modified_until", "expected_conditions"),
     [
         (None, None, 0),
-        (datetime(2024, 1, 1, tzinfo=timezone.utc), None, 1),
-        (None, datetime(2024, 2, 1, tzinfo=timezone.utc), 1),
+        (datetime(2024, 1, 1, tzinfo=UTC), None, 1),
+        (None, datetime(2024, 2, 1, tzinfo=UTC), 1),
         (
-            datetime(2024, 1, 1, tzinfo=timezone.utc),
-            datetime(2024, 2, 1, tzinfo=timezone.utc),
+            datetime(2024, 1, 1, tzinfo=UTC),
+            datetime(2024, 2, 1, tzinfo=UTC),
             2,
         ),
     ],

@@ -9,7 +9,7 @@ from sqlalchemy.sql import Select
 
 from gen_epix.casedb.domain import enum, model
 from gen_epix.casedb.domain.repository import BaseCaseRepository
-from gen_epix.casedb.repositories import sa_model as sa_model
+from gen_epix.casedb.repositories import sa_model
 from gen_epix.fastapp import IsolationLevel
 from gen_epix.fastapp.repositories import SARepository
 from gen_epix.fastapp.repositories.sa.unit_of_work import SAUnitOfWork

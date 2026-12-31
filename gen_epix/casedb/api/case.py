@@ -1,5 +1,7 @@
 """Expose casedb case request models and endpoint registration."""
 
+# Same-name import aliases are kept explicit as a repository convention.
+
 import base64
 from collections.abc import Callable
 from typing import Annotated, Any, NoReturn, cast
@@ -9,55 +11,23 @@ from anyio.from_thread import run as run_on_event_loop
 from fastapi import APIRouter, FastAPI, Form
 from fastapi.responses import StreamingResponse
 
-# The request and response models stay importable from this module
-# pylint: disable=useless-import-alias, unused-import
-from gen_epix.casedb.api.case_schema import (
-    CaseTypeSetCaseTypeUpdateAssociationRequestBody as CaseTypeSetCaseTypeUpdateAssociationRequestBody,
-)
-from gen_epix.casedb.api.case_schema import (
-    ColSetColUpdateAssociationRequestBody as ColSetColUpdateAssociationRequestBody,
-)
-from gen_epix.casedb.api.case_schema import (
-    CreateCaseSetRequestBody as CreateCaseSetRequestBody,
-)
-from gen_epix.casedb.api.case_schema import (
-    CreateFileForReadSetRequestBody as CreateFileForReadSetRequestBody,
-)
-from gen_epix.casedb.api.case_schema import (
-    CreateFileForSeqRequestBody as CreateFileForSeqRequestBody,
-)
-from gen_epix.casedb.api.case_schema import (
-    RefColValidationRulesResponseBody as RefColValidationRulesResponseBody,
-)
-from gen_epix.casedb.api.case_schema import (
-    RetrieveCaseOmopdbCohortTracesByCaseTypeRequestBody as RetrieveCaseOmopdbCohortTracesByCaseTypeRequestBody,
-)
-from gen_epix.casedb.api.case_schema import (
-    RetrieveCaseRightsRequestBody as RetrieveCaseRightsRequestBody,
-)
-from gen_epix.casedb.api.case_schema import (
-    RetrieveCasesByIdRequestBody as RetrieveCasesByIdRequestBody,
-)
-from gen_epix.casedb.api.case_schema import (
-    RetrieveCaseSetStatsRequestBody as RetrieveCaseSetStatsRequestBody,
-)
-from gen_epix.casedb.api.case_schema import (
-    RetrieveCaseTypeStatsRequestBody as RetrieveCaseTypeStatsRequestBody,
-)
-from gen_epix.casedb.api.case_schema import (
-    RetrievePhylogeneticTreeRequestBody as RetrievePhylogeneticTreeRequestBody,
-)
-from gen_epix.casedb.api.case_schema import (
-    RetrieveSeqDistancesByCasesRequestBody as RetrieveSeqDistancesByCasesRequestBody,
-)
-from gen_epix.casedb.api.case_schema import (
-    RetrieveSimilarCasesRequestBody as RetrieveSimilarCasesRequestBody,
-)
-from gen_epix.casedb.api.case_schema import (
-    RetrieveSimilarCasesResponseBody as RetrieveSimilarCasesResponseBody,
-)
-from gen_epix.casedb.api.case_schema import (
-    UpdateCaseCreatedInDataCollectionRequestBody as UpdateCaseCreatedInDataCollectionRequestBody,
+from gen_epix.casedb.api.model import (
+    CaseTypeSetCaseTypeUpdateAssociationRequestBody,
+    ColSetColUpdateAssociationRequestBody,
+    CreateCaseSetRequestBody,
+    CreateFileForReadSetRequestBody,
+    CreateFileForSeqRequestBody,
+    RefColValidationRulesResponseBody,
+    RetrieveCaseOmopdbCohortTracesByCaseTypeRequestBody,
+    RetrieveCaseRightsRequestBody,
+    RetrieveCasesByIdRequestBody,
+    RetrieveCaseSetStatsRequestBody,
+    RetrieveCaseTypeStatsRequestBody,
+    RetrievePhylogeneticTreeRequestBody,
+    RetrieveSeqDistancesByCasesRequestBody,
+    RetrieveSimilarCasesRequestBody,
+    RetrieveSimilarCasesResponseBody,
+    UpdateCaseCreatedInDataCollectionRequestBody,
 )
 from gen_epix.casedb.domain import command, enum, model
 from gen_epix.commondb.api.exc import handle_command

@@ -389,7 +389,7 @@ class TestRegistrationAndLookups(BaseDomainTestCase):
     def test_get_permission_for_command_instance(self) -> None:
         # Create input
         crud_instance: CrudCommand = CrudA.model_construct()
-        setattr(crud_instance, "operation", CrudOperation.UPDATE_ONE)
+        crud_instance.operation = CrudOperation.UPDATE_ONE
         non_crud_instance: Command = DummyNonCrud.model_construct()
         # Set up mocks
         # Execute
@@ -927,7 +927,7 @@ class TestCrudPermissionTypeMapCompleteness(BaseDomainTestCase):
         expected DELETE permission check.
         """
         crud_instance: CrudCommand = CrudA.model_construct()
-        setattr(crud_instance, "operation", CrudOperation.DELETE_ALL)
+        crud_instance.operation = CrudOperation.DELETE_ALL
 
         perm = self.domain.get_permission_for_command_instance(crud_instance)
 

@@ -1,6 +1,6 @@
 """Unit tests for OMOPDB's remote client service."""
 
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from types import SimpleNamespace
 from uuid import UUID
 
@@ -12,11 +12,11 @@ from ....util.mock_compat import MagicMock, Mock, patch
 
 
 def _fake_app_init(self: object, domain: object, **_kwargs: object) -> None:
-    setattr(self, "_domain", domain)
-    setattr(self, "_logger", None)
-    setattr(self, "_command_handler_map", {})
-    setattr(self, "_command_listeners", {})
-    setattr(self, "_command_stack", [])
+    self._domain = domain
+    self._logger = None
+    self._command_handler_map = {}
+    self._command_listeners = {}
+    self._command_stack = []
 
 
 def _make_app() -> OmopdbClient:
@@ -38,7 +38,7 @@ def test_registers_person_retrieval_routes_and_handlers() -> None:
 
     query_cmd = command.RetrievePersonsByQueryCommand(
         person_query=model.PersonQuery(
-            modified_since=datetime(2024, 1, 1, tzinfo=timezone.utc),
+            modified_since=datetime(2024, 1, 1, tzinfo=UTC),
         )
     )
     ids_cmd = command.RetrievePersonsByIdCommand(
@@ -60,7 +60,7 @@ def test_retrieve_persons_by_query_posts_query_body() -> None:
     """Post a person query and parse its response."""
     app = _make_app()
     query = model.PersonQuery(
-        modified_since=datetime(2024, 1, 1, tzinfo=timezone.utc),
+        modified_since=datetime(2024, 1, 1, tzinfo=UTC),
     )
     cmd = command.RetrievePersonsByQueryCommand(person_query=query)
     response_payload = {

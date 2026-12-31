@@ -61,11 +61,11 @@ class BaseRbacService(BaseService):
 
     def register_handlers(self) -> None:
         """No handlers to register in base implementation. Override as needed."""
-        return None
+        return
 
     def register_policies(self) -> None:
         """No policies to register in base implementation. Override as needed."""
-        return None
+        return
 
     def register_permission_without_rbac(self, permission: Permission) -> None:
         """

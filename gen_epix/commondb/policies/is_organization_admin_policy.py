@@ -12,6 +12,8 @@ from gen_epix.fastapp import CrudOperation, exc
 
 
 class IsOrganizationAdminPolicy(BaseIsOrganizationAdminPolicy):
+    # Policy hooks are optional; subclasses override only the hooks they need.
+    # pylint: disable=abstract-method
     """Encapsulates organization-administrator ABAC checks before command execution."""
 
     def __init__(self, abac_service: BaseAbacService, **kwargs: Any):

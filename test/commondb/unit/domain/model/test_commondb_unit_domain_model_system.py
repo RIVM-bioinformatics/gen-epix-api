@@ -75,7 +75,7 @@ def test_package_metadata_defaults_optional_fields_to_none() -> None:
     ids=["operational-data", "reference-data"],
 )
 def test_delete_result_requires_success_and_has_independent_details(
-    result_class: type[DeleteAllOperationalDataResult] | type[DeleteAllRefDataResult],
+    result_class: type[DeleteAllOperationalDataResult | DeleteAllRefDataResult],
 ) -> None:
     """Verify expected behavior for delete result requires success and has
     independent details."""

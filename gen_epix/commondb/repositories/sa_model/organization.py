@@ -3,7 +3,7 @@
 import datetime
 from uuid import UUID
 
-import sqlalchemy.orm as orm
+from sqlalchemy import orm
 from sqlalchemy.orm import Mapped, declarative_mixin, declared_attr, relationship
 
 from gen_epix.commondb.domain import DOMAIN, enum, model

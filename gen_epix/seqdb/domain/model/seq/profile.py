@@ -319,7 +319,7 @@ class SeqProfile(
         """
         # local import: numpy is in the server extra, and the base (client)
         # install must be able to import this model without it
-        import numpy as np
+        import numpy as np  # pylint: disable=import-outside-toplevel
 
         if self.seq_profile_type != enum.SeqProfileType.ALLELE:
             raise ValueError("Allele array can only be computed for allele profiles")

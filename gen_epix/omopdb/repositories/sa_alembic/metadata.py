@@ -4,6 +4,9 @@
 Server's primary-key nullability invariant for schema comparisons.
 """
 
+# Pylint flags repeated per-app Alembic metadata wiring; each app binds its own metadata.
+# pylint: disable=duplicate-code
+
 import sqlalchemy as sa
 
 from gen_epix.omopdb.repositories import sa_model

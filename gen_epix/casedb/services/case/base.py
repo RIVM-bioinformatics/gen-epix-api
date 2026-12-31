@@ -5,8 +5,11 @@ metadata and declares the retrieval, association, and validation operations used
 by the case service implementation modules.
 """
 
+# Pylint flags the established domain parameter name `filter` as shadowing a builtin.
+# pylint: disable=redefined-builtin
+
 from abc import abstractmethod
-from collections.abc import Iterable, Set
+from collections.abc import Iterable
 from typing import Any, ClassVar
 from uuid import UUID
 
@@ -31,6 +34,8 @@ class BaseCaseService(DomainBaseCaseService):
         role_set_map: Mapping of application role sets by identifier.
     """
 
+    # Keep the split case-service interface and typed abstract operations.
+    # pylint: disable=duplicate-code
     _RETRIEVE_COMPLETE_CASE_TYPE_CACHE: ClassVar[TTLCache] = TTLCache(
         maxsize=1024, ttl=300
     )
@@ -201,7 +206,7 @@ class BaseCaseService(DomainBaseCaseService):
         case_ids: Iterable[UUID] | None = None,
         data_collection_ids: Iterable[UUID] | None = None,
         frozen: bool = False,
-    ) -> dict[UUID, Set[UUID]]:
+    ) -> dict[UUID, set[UUID]]:
         """Retrieve the data collections linked to cases.
 
         Args:
@@ -228,7 +233,7 @@ class BaseCaseService(DomainBaseCaseService):
         case_set_ids: Iterable[UUID] | None = None,
         data_collection_ids: Iterable[UUID] | None = None,
         frozen: bool = False,
-    ) -> dict[UUID, Set[UUID]]:
+    ) -> dict[UUID, set[UUID]]:
         """Retrieve the data collections linked to case sets.
 
         Args:
@@ -254,7 +259,7 @@ class BaseCaseService(DomainBaseCaseService):
         user_id: UUID,
         case_ids: Iterable[UUID] | None = None,
         case_set_ids: Iterable[UUID] | None = None,
-    ) -> dict[UUID, Set[UUID]]:
+    ) -> dict[UUID, set[UUID]]:
         """Retrieve the case sets linked to cases.
 
         Args:
@@ -282,7 +287,7 @@ class BaseCaseService(DomainBaseCaseService):
         obj_ids1: frozenset[UUID] | None = None,
         obj_ids2: frozenset[UUID] | None = None,
         frozen: bool = False,
-    ) -> dict[UUID, Set[UUID]]:
+    ) -> dict[UUID, set[UUID]]:
         """Retrieve linked identifiers grouped by the first association endpoint.
 
         Args:

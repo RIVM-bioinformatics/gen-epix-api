@@ -1,5 +1,8 @@
 """Expose seqdb api.seq API adapters and request representations."""
 
+# Same-name import aliases are kept explicit as a repository convention.
+# ruff: noqa: PLC0414
+
 from collections.abc import Iterable
 from datetime import datetime
 from functools import partial
@@ -9,48 +12,48 @@ from uuid import UUID
 from fastapi import APIRouter, FastAPI
 from fastapi.responses import StreamingResponse
 
+from gen_epix.commondb.api import AddTracesRequestBody
 from gen_epix.commondb.api.exc import ExceptionHandler, handle_command
-from gen_epix.commondb.api.trace_schema import AddTracesRequestBody
 from gen_epix.commondb.app_impl_details import AppImplDetails
 from gen_epix.fastapp import App
 from gen_epix.fastapp.api import CrudEndpointGenerator
 
 # The request and response models stay importable from this module
 # pylint: disable=useless-import-alias, unused-import
-from gen_epix.seqdb.api.seq_schema import (
+from gen_epix.seqdb.api.model import (
     CalculatePhylogeneticTreeRequestBody as CalculatePhylogeneticTreeRequestBody,
 )
-from gen_epix.seqdb.api.seq_schema import (
+from gen_epix.seqdb.api.model import (
     ConvertSeqFormatRequestBody as ConvertSeqFormatRequestBody,
 )
-from gen_epix.seqdb.api.seq_schema import (
+from gen_epix.seqdb.api.model import (
     RetrieveBestSeqClassificationPerSampleRequestBody as RetrieveBestSeqClassificationPerSampleRequestBody,
 )
-from gen_epix.seqdb.api.seq_schema import (
+from gen_epix.seqdb.api.model import (
     RetrieveBestSeqPerSampleRequestBody as RetrieveBestSeqPerSampleRequestBody,
 )
-from gen_epix.seqdb.api.seq_schema import (
+from gen_epix.seqdb.api.model import (
     RetrieveBestSeqProfilePerSampleRequestBody as RetrieveBestSeqProfilePerSampleRequestBody,
 )
-from gen_epix.seqdb.api.seq_schema import (
+from gen_epix.seqdb.api.model import (
     RetrieveSampleIdentifiersByIdsRequestBody as RetrieveSampleIdentifiersByIdsRequestBody,
 )
-from gen_epix.seqdb.api.seq_schema import (
+from gen_epix.seqdb.api.model import (
     RetrieveSamplesByIdsRequestBody as RetrieveSamplesByIdsRequestBody,
 )
-from gen_epix.seqdb.api.seq_schema import (
+from gen_epix.seqdb.api.model import (
     RetrieveSeqDistancesBySeqProfilesRequestBody as RetrieveSeqDistancesBySeqProfilesRequestBody,
 )
-from gen_epix.seqdb.api.seq_schema import (
+from gen_epix.seqdb.api.model import (
     RetrieveSeqFastaRequestBody as RetrieveSeqFastaRequestBody,
 )
-from gen_epix.seqdb.api.seq_schema import (
+from gen_epix.seqdb.api.model import (
     RetrieveSimilarProfilesRequestBody as RetrieveSimilarProfilesRequestBody,
 )
-from gen_epix.seqdb.api.seq_schema import (
+from gen_epix.seqdb.api.model import (
     UpdateSeqDistancesRequestBody as UpdateSeqDistancesRequestBody,
 )
-from gen_epix.seqdb.api.seq_schema import (
+from gen_epix.seqdb.api.model import (
     UploadSamplesRequestBody as UploadSamplesRequestBody,
 )
 from gen_epix.seqdb.domain import command, enum, model

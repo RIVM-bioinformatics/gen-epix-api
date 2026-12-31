@@ -1,4 +1,4 @@
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from uuid import uuid4
 
 import pytest
@@ -35,19 +35,19 @@ def test_specimen_ids_by_cohort_result_accepts_empty_and_populated_mappings():
         pytest.param({}, False, id="no-time-bounds"),
         pytest.param({"label": "label only"}, False, id="label-is-not-a-bound"),
         pytest.param(
-            {"modified_since": datetime(2025, 1, 1, tzinfo=timezone.utc)},
+            {"modified_since": datetime(2025, 1, 1, tzinfo=UTC)},
             True,
             id="lower-bound-only",
         ),
         pytest.param(
-            {"modified_until": datetime(2025, 1, 2, tzinfo=timezone.utc)},
+            {"modified_until": datetime(2025, 1, 2, tzinfo=UTC)},
             True,
             id="upper-bound-only",
         ),
         pytest.param(
             {
-                "modified_since": datetime(2025, 1, 1, tzinfo=timezone.utc),
-                "modified_until": datetime(2025, 1, 2, tzinfo=timezone.utc),
+                "modified_since": datetime(2025, 1, 1, tzinfo=UTC),
+                "modified_until": datetime(2025, 1, 2, tzinfo=UTC),
             },
             True,
             id="both-bounds",
@@ -70,7 +70,7 @@ def test_person_query_result_preserves_query_ids_and_limit_flag(
     is_max_results_exceeded,
 ):
     """Preserve the query, matching identifiers, and limit status."""
-    query = PersonQuery(modified_since=datetime(2025, 1, 1, tzinfo=timezone.utc))
+    query = PersonQuery(modified_since=datetime(2025, 1, 1, tzinfo=UTC))
     person_ids = [uuid4(), uuid4()]
 
     result = PersonQueryResult(

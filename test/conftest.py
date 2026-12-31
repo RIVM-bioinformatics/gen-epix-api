@@ -2,7 +2,7 @@
 
 import os
 import re
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from typing import Any
 
 import polars as pl
@@ -54,7 +54,7 @@ def pytest_runtest_makereport(item: pytest.Item, call: pytest.CallInfo[Any]) -> 
                 "id": item.nodeid,
                 "outcome": "PASS" if call.excinfo is None else "FAIL",
                 "doc": item.function.__doc__,
-                "datetime": datetime.now(timezone.utc),
+                "datetime": datetime.now(UTC),
                 "duration": call.duration,
             }
         )

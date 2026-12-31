@@ -6,6 +6,9 @@ system models alongside OMOP clinical, ontology, metadata, and upload models.
 `STORED_MODEL_FIELD_PROPS` describe their application composition.
 """
 
+# Pylint flags repeated per-domain model registries; keep each domain's map explicit.
+# pylint: disable=duplicate-code
+
 from gen_epix import fastapp
 
 # pylint: disable=useless-import-alias
@@ -262,7 +265,7 @@ STORED_MODEL_FIELD_PROPS: dict[type[fastapp.Model], dict[str, ModelFieldProps]] 
         # after creation. Without this, mandatory fields (year_of_birth, gender_concept_id,
         # etc.) would be permanently immutable once set, blocking on_exists=UPDATE.
         field_name: ModelFieldProps(is_mutable_always=True)
-        for field_name in Person.model_fields
+        for field_name in Person.model_fields  # pylint: disable=not-an-iterable
         if field_name != "person_id"
     },
     Specimen: {

@@ -5,7 +5,7 @@
 
 import logging
 from collections.abc import Hashable
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from typing import Any, ClassVar, cast
 from uuid import UUID, uuid4
 
@@ -90,7 +90,7 @@ class ExistsRepository(BaseRepository):
         self.read_some_ids: list[Hashable] | None = None
 
     @classmethod
-    def create_repository(cls, **kwargs: Any) -> "ExistsRepository":
+    def create_repository(cls, **kwargs: Any) -> ExistsRepository:
         """Create a repository instance for the abstract base contract."""
         raise NotImplementedError()
 
@@ -477,7 +477,7 @@ def test_service_initialization_and_factory_properties() -> None:
     """Initialize service metadata, custom factories, logging, and registration."""
     app = MagicMock()
     app.create_log_message.return_value = "startup"
-    created_at = datetime(2026, 1, 2, tzinfo=timezone.utc)
+    created_at = datetime(2026, 1, 2, tzinfo=UTC)
     setup_logger = MagicMock()
     service = ConcreteService(
         app,
@@ -508,7 +508,7 @@ def test_service_uses_app_factories_and_registers_crud_handlers() -> None:
     """Use application factories and omit excluded CRUD handlers."""
     app = MagicMock()
     app.generate_id.return_value = 123
-    created_at = datetime(2026, 3, 4, tzinfo=timezone.utc)
+    created_at = datetime(2026, 3, 4, tzinfo=UTC)
     app.generate_timestamp.return_value = created_at
     app.domain.get_crud_commands_for_service_type.return_value = [
         ServiceCrudCommand,

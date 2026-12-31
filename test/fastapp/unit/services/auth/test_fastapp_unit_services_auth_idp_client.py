@@ -27,9 +27,6 @@ class DummyIdpClient(IdpClient):
     ) -> Any:  # pragma: no cover - behavior tested via base
         return super().get_identity_provider()  # type: ignore[safe-super]
 
-    async def get_claims_from_jwt(self, jwt_token: str) -> Any:
-        return await IdpClient.get_claims_from_jwt(self, jwt_token)  # type: ignore[safe-super]
-
     def get_claims_from_userinfo(self, access_token: str) -> Any:
         return super().get_claims_from_userinfo(access_token)  # type: ignore[safe-super]
 

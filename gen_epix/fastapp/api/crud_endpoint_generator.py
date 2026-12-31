@@ -8,6 +8,8 @@ delegate failures to the configured exception handler.
 
 from __future__ import annotations
 
+# Pylint flags the established domain parameter name `filter` as shadowing a builtin.
+# pylint: disable=redefined-builtin
 import itertools
 import json
 from collections.abc import Callable, Hashable

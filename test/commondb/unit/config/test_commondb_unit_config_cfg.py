@@ -7,10 +7,11 @@ import os
 import tempfile
 import textwrap
 import tomllib
-from datetime import datetime, timedelta, timezone
+from collections.abc import Iterator
+from datetime import UTC, datetime, timedelta
 from enum import Enum
 from pathlib import Path
-from typing import Any, Iterator, cast
+from typing import Any, cast
 
 import pytest
 from dynaconf.validator import ValidationError
@@ -755,7 +756,7 @@ def _issue_invitation_expiry(
         )
 
     # Invite and read the stored invitation back
-    before = datetime.now(timezone.utc)
+    before = datetime.now(UTC)
     invitation = organization_service.invite_user(
         invite_user_command_class(
             user=inviter,
@@ -764,7 +765,7 @@ def _issue_invitation_expiry(
             organization_id=organization.id,
         )
     )
-    after = datetime.now(timezone.utc)
+    after = datetime.now(UTC)
     with repository.uow() as uow:
         stored_invitation = repository.crud(
             uow,
@@ -775,7 +776,7 @@ def _issue_invitation_expiry(
         )
     expires_at = stored_invitation.expires_at
     if expires_at.tzinfo is None:
-        expires_at = expires_at.replace(tzinfo=timezone.utc)
+        expires_at = expires_at.replace(tzinfo=UTC)
     return before, after, expires_at
 
 

@@ -8,38 +8,30 @@ system commands plus request/response models used by remote commondb clients.
 from typing import TYPE_CHECKING
 
 from gen_epix._lazy import LazyExport, exports_from, lazy_exports
-from gen_epix.commondb.api.organization_schema import ApiPermission as ApiPermission
-from gen_epix.commondb.api.organization_schema import (
+from gen_epix.commondb.api.model import AddTracesRequestBody as AddTracesRequestBody
+from gen_epix.commondb.api.model import ApiPermission as ApiPermission
+from gen_epix.commondb.api.model import (
     DataCollectionSetDataCollectionUpdateAssociationRequestBody as DataCollectionSetDataCollectionUpdateAssociationRequestBody,
 )
-from gen_epix.commondb.api.organization_schema import (
-    InviteUserRequestBody as InviteUserRequestBody,
-)
-from gen_epix.commondb.api.organization_schema import (
+from gen_epix.commondb.api.model import ExternalLogItem as ExternalLogItem
+from gen_epix.commondb.api.model import HealthResponseBody as HealthResponseBody
+from gen_epix.commondb.api.model import HealthStatus as HealthStatus
+from gen_epix.commondb.api.model import InviteUserRequestBody as InviteUserRequestBody
+from gen_epix.commondb.api.model import LicensesResponseBody as LicensesResponseBody
+from gen_epix.commondb.api.model import LogRequestBody as LogRequestBody
+from gen_epix.commondb.api.model import (
     OrganizationIdentifierIssuerUpdateAssociationRequestBody as OrganizationIdentifierIssuerUpdateAssociationRequestBody,
 )
-from gen_epix.commondb.api.organization_schema import (
+from gen_epix.commondb.api.model import (
     OrganizationSetOrganizationUpdateAssociationRequestBody as OrganizationSetOrganizationUpdateAssociationRequestBody,
 )
-from gen_epix.commondb.api.organization_schema import (
+from gen_epix.commondb.api.model import (
     RetrieveOrganizationContactsRequestBody as RetrieveOrganizationContactsRequestBody,
 )
-from gen_epix.commondb.api.organization_schema import (
+from gen_epix.commondb.api.model import (
     UpdateUserOwnOrganizationRequestBody as UpdateUserOwnOrganizationRequestBody,
 )
-from gen_epix.commondb.api.organization_schema import (
-    UpdateUserRequestBody as UpdateUserRequestBody,
-)
-from gen_epix.commondb.api.system_schema import ExternalLogItem as ExternalLogItem
-from gen_epix.commondb.api.system_schema import HealthResponseBody as HealthResponseBody
-from gen_epix.commondb.api.system_schema import HealthStatus as HealthStatus
-from gen_epix.commondb.api.system_schema import (
-    LicensesResponseBody as LicensesResponseBody,
-)
-from gen_epix.commondb.api.system_schema import LogRequestBody as LogRequestBody
-from gen_epix.commondb.api.trace_schema import (
-    AddTracesRequestBody as AddTracesRequestBody,
-)
+from gen_epix.commondb.api.model import UpdateUserRequestBody as UpdateUserRequestBody
 
 if TYPE_CHECKING:
     from gen_epix.commondb.api.auth import (

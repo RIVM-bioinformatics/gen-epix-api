@@ -310,22 +310,22 @@ def _load_demo_data_for_service(
     demo_dict_file = Path(dict_repository_cfg["props"]["file"]).resolve()
     empty_dict_file = Path(str(demo_dict_file).replace(".full.", ".empty.")).resolve()
     zip_file: str = str(demo_dict_file).replace(".pkl.gz", ".zip")
-    start_time = datetime.datetime.now(datetime.timezone.utc)
+    start_time = datetime.datetime.now(datetime.UTC)
     dict_repository: DictRepository = dict_repository_class.create_repository(  # type: ignore[assignment]
         entities=entities, file=zip_file
     )
-    end_time = datetime.datetime.now(datetime.timezone.utc)
+    end_time = datetime.datetime.now(datetime.UTC)
     if verbose:
         print(
             f"App {app_type.value}, service {service_type.value}: demo data parsed in {end_time - start_time}s"
         )
     # Write empty and demo dict repository to file
-    start_time = datetime.datetime.now(datetime.timezone.utc)
+    start_time = datetime.datetime.now(datetime.UTC)
     with gzip.open(empty_dict_file, "wb") as handle:
         pickle.dump({x: {} for x in dict_repository.db}, handle)
     with gzip.open(demo_dict_file, "wb") as handle:
         pickle.dump(dict_repository.db, handle)
-    end_time = datetime.datetime.now(datetime.timezone.utc)
+    end_time = datetime.datetime.now(datetime.UTC)
     if verbose:
         print(
             f"App {app_type.value}, service {service_type.value}: dict repository written to file in {end_time - start_time}s"
@@ -340,7 +340,7 @@ def _load_demo_data_for_service(
     empty_sa_sqlite_file = Path(
         str(demo_sa_sqlite_file).replace(".full", ".empty")
     ).resolve()
-    start_time = datetime.datetime.now(datetime.timezone.utc)
+    start_time = datetime.datetime.now(datetime.UTC)
     # Empty repository
     sa_repository_class.create_repository(
         entities=entities,
@@ -358,7 +358,7 @@ def _load_demo_data_for_service(
     create_demo_data_from_repository(
         user_id, entities, dict_repository, sa_sqlite_repository, module_root
     )
-    end_time = datetime.datetime.now(datetime.timezone.utc)
+    end_time = datetime.datetime.now(datetime.UTC)
     if verbose:
         print(
             f"App {app_type.value}, service {service_type.value}: sa_sqlite repository written to file in {end_time - start_time}s"

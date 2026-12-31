@@ -221,6 +221,8 @@ class CachedFunction:
 
 
 class AsyncCachedFunction(CachedFunction):
+    # Async wrappers intentionally make these awaitable, unlike sync cache wrappers.
+    # pylint: disable=invalid-overridden-method
     """Encapsulates caching the results of a coroutine function.
 
     Only the call path differs from `CachedFunction`: it awaits the wrapped

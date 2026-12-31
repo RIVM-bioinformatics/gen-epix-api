@@ -410,7 +410,7 @@ class RefCol(Model):
             )
 
     def _validate_set_requirements(self) -> None:
-        if self.col_type in enum.ColTypeSet.HAS_CONCEPT_SET.value:
+        if self.col_type in enum.ColTypeSet.CONCEPT_SET.value:
             if self.concept_set_id is None:
                 raise exc.InvalidArgumentsError(
                     "00437e28",
@@ -458,7 +458,7 @@ class RefCol(Model):
             )
 
     def _validate_schema_requirements(self) -> None:
-        if self.col_type in enum.ColTypeSet.HAS_SCHEMA.value:
+        if self.col_type in enum.ColTypeSet.CONTEXT_FREE_GRAMMAR.value:
             if self.schema_definition is None and self.schema_uri is None:
                 raise exc.InvalidArgumentsError(
                     "4f3501ad",

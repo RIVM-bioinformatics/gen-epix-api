@@ -7,7 +7,7 @@ This module contains the ReceiverApp FastAPI application that validates OAuth to
 import logging
 from collections.abc import AsyncGenerator
 from contextlib import asynccontextmanager
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 
 from fastapi import Depends, FastAPI, HTTPException, Request, status
 from fastapi.responses import JSONResponse
@@ -35,7 +35,7 @@ class ReceiverApp:  # pylint: disable=too-few-public-methods
     async def _lifespan(
         self,
         app: FastAPI,  # pylint: disable=unused-argument
-    ) -> AsyncGenerator[None, None]:
+    ) -> AsyncGenerator[None]:
         """Initialize OIDC client on startup."""
         try:
             # Configure OIDC client for token validation
@@ -66,7 +66,7 @@ class ReceiverApp:  # pylint: disable=too-few-public-methods
         @self.app.get("/test_client_credential_flow")
         async def test_endpoint(
             request: Request,  # pylint: disable=unused-argument
-            token: HTTPAuthorizationCredentials | None = Depends(security),
+            token: HTTPAuthorizationCredentials | None = Depends(security),  # noqa: B008
         ) -> JSONResponse:
             """Protected endpoint that validates access tokens."""
             if token is None:
@@ -117,5 +117,5 @@ class ReceiverApp:  # pylint: disable=too-few-public-methods
             """Health check endpoint."""
             return {
                 "status": "healthy",
-                "timestamp": datetime.now(timezone.utc).isoformat(),
+                "timestamp": datetime.now(UTC).isoformat(),
             }

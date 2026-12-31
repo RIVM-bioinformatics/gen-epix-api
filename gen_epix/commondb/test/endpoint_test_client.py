@@ -3,7 +3,7 @@
 import json
 import uuid
 from collections.abc import Callable
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 from typing import Any
 from uuid import UUID
 
@@ -363,8 +363,7 @@ class EndpointTestClient:
             "exp": (
                 exp
                 if exp is not None
-                else datetime.now(timezone.utc)
-                + timedelta(minutes=expire_default_minutes)
+                else datetime.now(UTC) + timedelta(minutes=expire_default_minutes)
             ),
         }
         encoded_jwt = jwt.encode(

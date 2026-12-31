@@ -170,7 +170,7 @@ class IntervalTransformer(Transformer):
         on_no_match: Literal[
             OnException.RAISE, OnException.SET_NONE, OnException.SET_NO_RETURN
         ],
-    ) -> Hashable | None | NoReturn:
+    ) -> Hashable | None:
         """
         Map a single numeric value according to the configured intervals.
 
@@ -208,7 +208,7 @@ class IntervalTransformer(Transformer):
     def _handle_no_interval_match(
         value: Any,
         on_no_match: OnException,
-    ) -> Hashable | None | NoReturn:
+    ) -> Hashable | None:
         """Apply the configured behavior when a value has no interval match."""
         if on_no_match == OnException.RAISE:
             raise ValueError(f"Value {value} does not match any interval")
@@ -225,7 +225,7 @@ class IntervalTransformer(Transformer):
         obj.set(self.tgt_field, tgt_value)
         return obj
 
-    def transform_value(self, value: Any) -> Hashable | None | NoReturn:
+    def transform_value(self, value: Any) -> Hashable | None:
         """Return the interval name selected for `value` under no-match policy."""
         tgt_value = self._map_to_interval(value, self._on_no_match)
         return tgt_value
@@ -458,7 +458,7 @@ class IntervalToIntervalTransformer(Transformer):
 
         return True
 
-    def _map_interval(self, src_interval_name: Hashable) -> Hashable | None | NoReturn:
+    def _map_interval(self, src_interval_name: Hashable) -> Hashable | None:
         """Resolve a source interval name using the precomputed mapping.
 
         Missing mappings follow the configured ``on_no_match`` behavior: raise an

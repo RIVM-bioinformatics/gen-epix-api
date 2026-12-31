@@ -108,14 +108,14 @@ class TestOauthTokenClient:
     ) -> None:
         """Reject non-positive timeout values before making a discovery request."""
         server_cfg = _create_server_cfg()
-        with patch(HTTPX_CLIENT) as client_factory:
-            with pytest.raises(
-                ValueError, match="discovery_timeout must be greater than 0"
-            ):
-                OauthTokenClient(
-                    server_cfg=server_cfg,
-                    discovery_timeout=discovery_timeout,
-                )
+        with (
+            patch(HTTPX_CLIENT) as client_factory,
+            pytest.raises(ValueError, match="discovery_timeout must be greater than 0"),
+        ):
+            OauthTokenClient(
+                server_cfg=server_cfg,
+                discovery_timeout=discovery_timeout,
+            )
 
         client_factory.assert_not_called()
 

@@ -83,10 +83,10 @@ def setup_reference_data(env: Env) -> None:
     """Register root1_1 + org1, invite root1_2, and create minimum CaseType dependencies."""
     root_user = env.get_root_user()
     root_user.name = "root1_1"
-    env.set_obj(root_user)  # noqa: SLF001
+    env.set_obj(root_user)
 
     org1 = env.read_one_by_property(root_user, model.Organization, "name", "org1")
-    env.set_obj(org1)  # noqa: SLF001
+    env.set_obj(org1)
 
     env.invite_and_register_user("root1_1", "root1_2")
 
@@ -141,9 +141,7 @@ class TestCasedbModelProcessMetadata:
             "ct_meta_update_1",
             {
                 "description": "updated",
-                "created_at": datetime.datetime(
-                    2000, 1, 1, tzinfo=datetime.timezone.utc
-                ),
+                "created_at": datetime.datetime(2000, 1, 1, tzinfo=datetime.UTC),
             },
         )
 
@@ -167,9 +165,7 @@ class TestCasedbModelProcessMetadata:
         created = self.env.create_case_type(
             root_user, "ct_meta_update_2", "disease_1", "etiological_agent_1"
         )
-        arbitrary_modified_at = datetime.datetime(
-            2000, 6, 1, tzinfo=datetime.timezone.utc
-        )
+        arbitrary_modified_at = datetime.datetime(2000, 6, 1, tzinfo=datetime.UTC)
 
         self.env.update_object(
             root_user,

@@ -1,5 +1,8 @@
 """Handle CRUD operations for case-set entities."""
 
+# Pylint flags the established domain parameter name `filter` as shadowing a builtin.
+# pylint: disable=redefined-builtin
+
 from uuid import UUID
 
 from gen_epix.casedb.domain import command, enum, exc, model

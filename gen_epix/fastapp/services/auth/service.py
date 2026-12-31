@@ -5,6 +5,9 @@ claims to application users, and publishes configured providers. It also
 supports the no-identity-provider mode through a root-user dependency.
 """
 
+# FastAPI resolves these dependency defaults during request handling.
+# ruff: noqa: B008
+
 import logging
 import ssl
 import threading
@@ -1040,7 +1043,8 @@ class AuthService(BaseAuthService):
 
     def _retry_pending_idp_clients(self) -> None:
         """Retry pending idp clients."""
-        if not self._retry_lock.acquire(blocking=False):
+        # A non-blocking acquire is required, so a blocking `with` is not equivalent.
+        if not self._retry_lock.acquire(blocking=False):  # pylint: disable=consider-using-with
             return
         try:
             self._initialize_pending_clients()

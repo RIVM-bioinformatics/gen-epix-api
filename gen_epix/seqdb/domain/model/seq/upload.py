@@ -128,6 +128,9 @@ class SeqForUpload(Seq, IdentifiersMixin, ValidateRefDataIdCodeMixin):
 
 
 class SeqProfileForUpload(SeqProfile, IdentifiersMixin, ValidateRefDataIdCodeMixin):
+    # Upload representations defer validation until normalization; inherited
+    # unsupported format handlers are intentional.
+    # pylint: disable=abstract-method
     """Represents a sequence profile record intended for upload.
 
     It extends SeqProfile with identifier and reference-data code fields.

@@ -1,8 +1,9 @@
 """Unit tests for the casedb application module."""
 
 import importlib.util
+from collections.abc import Callable
 from types import ModuleType
-from typing import Any, Callable
+from typing import Any
 
 import pytest
 

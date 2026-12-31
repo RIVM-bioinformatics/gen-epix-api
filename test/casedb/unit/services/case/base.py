@@ -1,6 +1,7 @@
 """Shared base test case for CRUD unit tests under ``casedb.services.case``."""
 
-from typing import Any, Iterable
+from collections.abc import Iterable
+from typing import Any
 from uuid import UUID, uuid4
 
 from gen_epix.casedb.domain import model as casedb_model

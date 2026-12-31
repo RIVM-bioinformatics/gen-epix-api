@@ -141,9 +141,7 @@ class TestCommondbModelProcessMetadata:
             "dc_meta_update_1",
             {
                 "description": "updated",
-                "created_at": datetime.datetime(
-                    2000, 1, 1, tzinfo=datetime.timezone.utc
-                ),
+                "created_at": datetime.datetime(2000, 1, 1, tzinfo=datetime.UTC),
             },
         )
 
@@ -196,9 +194,7 @@ class TestCommondbModelProcessMetadata:
 
         self.env.create_data_collection(root_user, "dc_meta_update_3")
 
-        arbitrary_modified_at = datetime.datetime(
-            2000, 6, 1, tzinfo=datetime.timezone.utc
-        )
+        arbitrary_modified_at = datetime.datetime(2000, 6, 1, tzinfo=datetime.UTC)
 
         self.env.update_object(
             root_user,

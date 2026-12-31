@@ -1,5 +1,8 @@
 """In-memory dictionary-backed repository implementation."""
 
+# Pylint flags the repository API parameter name `filter` as shadowing a builtin.
+# pylint: disable=redefined-builtin
+
 import datetime
 import gzip
 import json
@@ -96,7 +99,7 @@ class DictRepository(BaseRepository):
     @classmethod
     def clear_repository_content(cls, **kwargs: Any) -> None:
         """No action needed for DictRepository."""
-        return None
+        return
 
     @staticmethod
     def create_repository_from_pkl(

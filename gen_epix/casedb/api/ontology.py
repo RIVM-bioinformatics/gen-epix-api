@@ -8,8 +8,8 @@ from fastapi import APIRouter, FastAPI
 
 # The request and response models stay importable from this module
 # pylint: disable=useless-import-alias, unused-import
-from gen_epix.casedb.api.ontology_schema import (
-    DiseaseEtiologicalAgentUpdateAssociationRequestBody as DiseaseEtiologicalAgentUpdateAssociationRequestBody,
+from gen_epix.casedb.api.model import (
+    DiseaseEtiologicalAgentUpdateAssociationRequestBody,
 )
 from gen_epix.casedb.domain import command, enum, model
 from gen_epix.commondb.app_impl_details import AppImplDetails

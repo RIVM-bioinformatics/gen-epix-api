@@ -35,8 +35,8 @@ VERBOSE = False  # Set to True to enable detailed print statements during setup 
 @pytest.fixture(scope="module")
 def setup_case_data_reference(
     env: Env,
-    setup_test_users_and_organizations_reference: None,  # noqa: ARG001
-) -> None:  # noqa: ARG001
+    setup_test_users_and_organizations_reference: None,
+) -> None:
     """
     Create reference data (diseases, etiological agents, CaseTypes, CaseTypeSets, ColSets, and all four policy types) for tests.
 

@@ -37,7 +37,7 @@ class TestUpdate:
                     f"{token}1_2",
                     f"{token}2_1",
                 ]
-                new_tgt_orgs = [f"org{i + 1}" for i in range(0, 5)]
+                new_tgt_orgs = [f"org{i + 1}" for i in range(5)]
                 is_sub_role = env.is_sub_role(tgt_role, role)
                 if (
                     is_sub_role

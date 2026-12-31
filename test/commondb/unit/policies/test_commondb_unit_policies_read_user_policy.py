@@ -11,8 +11,9 @@ The tests cover all branches in ReadUserPolicy.filter:
 Each test verifies the return values, exceptions, and interactions with app.handle and get_mapped_class.
 """
 
+from collections.abc import Iterable
 from types import SimpleNamespace
-from typing import Any, Iterable, List, Tuple
+from typing import Any
 from uuid import UUID, uuid4
 
 import pytest
@@ -91,7 +92,7 @@ class BaseReadUserPolicyTestCase:
         """Create a minimal OrganizationAdminPolicy-like object."""
         return SimpleNamespace(organization_id=organization_id, user_id=user_id)
 
-    def _users(self, specs: Iterable[Tuple[UUID, UUID, set[str], bool]]) -> List[User]:
+    def _users(self, specs: Iterable[tuple[UUID, UUID, set[str], bool]]) -> list[User]:
         """Create a list of Users from tuples: (id, org_id, roles, is_active)."""
         return [
             self._make_user(

@@ -159,7 +159,6 @@ def test_a_cached_none_is_distinguishable_from_a_miss() -> None:
     def load() -> None:
         """Count invocations and return an absent result."""
         calls.append(1)
-        return None
 
     assert region.get_or_create("k", load) is None
     assert region.get_or_create("k", load) is None
@@ -174,7 +173,6 @@ def test_absent_results_are_not_cached_when_configured() -> None:
     def load() -> None:
         """Count invocations and return an absent result."""
         calls.append(1)
-        return None
 
     region.get_or_create("k", load)
     region.get_or_create("k", load)
@@ -189,7 +187,6 @@ def test_a_negative_result_can_expire_sooner_than_a_positive_one() -> None:
     def load() -> None:
         """Count invocations and return an absent result."""
         calls.append(1)
-        return None
 
     region.get_or_create("k", load)
     clock.advance(6)

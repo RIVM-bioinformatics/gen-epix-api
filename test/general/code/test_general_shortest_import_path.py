@@ -10,7 +10,6 @@ import ast
 from collections import defaultdict
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Union
 
 import pytest
 
@@ -38,7 +37,7 @@ class ImportEdge:  # pylint: disable=too-many-instance-attributes
     """Represents an import relationship in the graph."""
 
     source_module: str
-    target_key: Union[str, tuple[str, str]]  # module_path or (module_path, symbol_name)
+    target_key: str | tuple[str, str]  # module_path or (module_path, symbol_name)
     line_number: int
     symbol_name: str | None
     is_original: bool
@@ -55,9 +54,9 @@ class ImportGraphAnalyzer:
         self.module_nodes: dict[str, ModuleNode] = {}
         self.symbol_nodes: dict[tuple[str, str], SymbolNode] = {}
         self.edges: list[ImportEdge] = []
-        self.adjacency: dict[
-            Union[str, tuple[str, str]], set[Union[str, tuple[str, str]]]
-        ] = defaultdict(set)
+        self.adjacency: dict[str | tuple[str, str], set[str | tuple[str, str]]] = (
+            defaultdict(set)
+        )
 
     def add_module_node(self, module_path: str, file_path: str) -> None:
         """Add a module node to the graph."""
@@ -80,14 +79,14 @@ class ImportGraphAnalyzer:
 
     def has_cycle(
         self,
-        start_node: Union[str, tuple[str, str]],
-        new_edge_target: Union[str, tuple[str, str]],
+        start_node: str | tuple[str, str],
+        new_edge_target: str | tuple[str, str],
     ) -> bool:
         """Check if adding an edge would create a cycle."""
         # Simple DFS to check if new_edge_target can reach start_node
         visited = set()
 
-        def dfs(node: Union[str, tuple[str, str]]) -> bool:
+        def dfs(node: str | tuple[str, str]) -> bool:
             if node == start_node:
                 return True
             if node in visited:
@@ -156,8 +155,7 @@ class ImportGraphAnalyzer:
                 continue
             target_module, symbol_name = edge.target_key
             source_module = edge.source_module
-            if source_module.endswith(".__init__"):
-                source_module = source_module[:-9]
+            source_module = source_module.removesuffix(".__init__")
             symbol_availability[source_module].add((target_module, symbol_name))
         return symbol_availability
 
@@ -355,7 +353,7 @@ def _add_file_imports(
         visitor = ImportStatementVisitor(str(py_file), module_path)
         visitor.visit(tree)
         for line_no, imported_module, symbol_name, import_stmt in visitor.imports:
-            target_key: Union[str, tuple[str, str]]
+            target_key: str | tuple[str, str]
             if symbol_name:
                 target_key = (imported_module, symbol_name)
                 analyzer.add_symbol_node(imported_module, "", symbol_name)

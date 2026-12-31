@@ -1,5 +1,8 @@
 """OmopDB base model with optional UUID identity metadata."""
 
+# Same-name import aliases are kept explicit as a repository convention.
+# ruff: noqa: PLC0414
+
 from uuid import UUID
 
 from pydantic import Field

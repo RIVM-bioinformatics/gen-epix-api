@@ -1,5 +1,5 @@
 import base64
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 from math import floor
 
 import jwt
@@ -52,7 +52,7 @@ class MockJWKAndToken:
         }
 
         # Create a payload for the JWT
-        now = datetime.now(timezone.utc)
+        now = datetime.now(UTC)
         self.payload = {
             "aud": "POv1bEMlzAunu6LD0BcmV4pvxInkNRXY",  # client id
             "iss": "https://idp1.org/issuer",  # authorization server

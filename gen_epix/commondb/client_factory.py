@@ -356,7 +356,7 @@ def create_client(
         raise ValueError("Provide either token or token_provider, not both")
     if token is not None:
         static_token = token
-        token_provider = lambda: static_token  # noqa: E731
+        token_provider = lambda: static_token
 
     client_factory, settings_class = _CLIENT_CONFIG[app_type]
     if settings is None:
