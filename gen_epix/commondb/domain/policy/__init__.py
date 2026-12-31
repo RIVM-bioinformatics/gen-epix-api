@@ -20,16 +20,12 @@ from gen_epix.commondb.domain.policy.abac import (
 from gen_epix.commondb.domain.policy.abac import (
     BaseUpdateUserPolicy as BaseUpdateUserPolicy,
 )
-
-# pylint: disable=useless-import-alias
-from gen_epix.commondb.domain.policy.pdp import BasePolicyDecisionPoint
 from gen_epix.commondb.domain.policy.pdp import (
     BasePolicyDecisionPoint as BasePolicyDecisionPoint,
 )
 from gen_epix.commondb.domain.policy.permission import (
-    NO_RBAC_PERMISSIONS as NO_RBAC_PERMISSIONS,
+    PermissionManager as PermissionManager,
 )
-from gen_epix.commondb.domain.policy.permission import RoleGenerator as RoleGenerator
 from gen_epix.commondb.domain.policy.system import (
     BaseHasSystemOutagePolicy as BaseHasSystemOutagePolicy,
 )

@@ -1,6 +1,9 @@
 # pylint: disable=useless-import-alias
 """Re-export seqdb and shared command types for application composition."""
 
+# Pylint flags repeated per-domain command registries; keep each domain's map explicit.
+# pylint: disable=duplicate-code
+
 from gen_epix import fastapp
 from gen_epix.commondb.domain import command as commondb_command
 from gen_epix.commondb.domain import enum as common_enum

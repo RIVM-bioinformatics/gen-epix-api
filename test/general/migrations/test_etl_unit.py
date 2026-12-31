@@ -22,7 +22,8 @@ import etl
 from gen_epix.commondb.domain.enum import AppType, DevIdpConfig, DevRepositoryConfig
 from gen_epix.commondb.domain.util import set_env_variables
 from gen_epix.fastapp.repositories.sa.repository import SARepository
-from test.util.mock_compat import Mock, patch
+
+from ...util.mock_compat import Mock, patch
 
 MODULE_ROOT = "gen_epix.seqdb"
 ENVVAR_PREFIX = "SEQDB_"
@@ -120,23 +121,27 @@ def _returning(*results: Exception | None) -> Any:
 
 def _seqdb_connection_string(seqdb_enum: ModuleType) -> str:
     """The single connection string all SEQDB SA service types share."""
-    (connection_string,) = etl._distinct_connection_strings(
+    connection_strings = etl._distinct_connection_strings(
         etl._resolve_sa_targets(AppType.SEQDB, seqdb_enum)
     )
-    return connection_string
+    assert len(connection_strings) == 1
+    return connection_strings[0]
 
 
 def test_connect_args_mssql_has_only_login_timeout() -> None:
+    """Include only the login timeout in SQL Server connection arguments."""
     assert etl._connect_args(MSSQL_URL) == {"timeout": etl.CONNECTION_TIMEOUT}
 
 
 def test_connect_args_sqlite_is_empty() -> None:
-    assert etl._connect_args("sqlite:///:memory:") == {}
+    """Return no connection arguments for SQLite."""
+    assert not etl._connect_args("sqlite:///:memory:")
 
 
 def test_resolve_sa_targets_skips_service_types_without_sa_repository(
     seqdb_enum: ModuleType, db: _DbMocks
 ) -> None:
+    """Skip service types that do not use SQLAlchemy repositories."""
     targets = etl._resolve_sa_targets(AppType.SEQDB, seqdb_enum)
 
     assert [t.service_type.value for t in targets] == SEQDB_SA_SERVICE_TYPE_VALUES
@@ -147,6 +152,7 @@ def test_resolve_sa_targets_skips_service_types_without_sa_repository(
 def test_wait_for_database_succeeds_after_failures(
     db: _DbMocks, capsys: pytest.CaptureFixture[str]
 ) -> None:
+    """Retry database connection attempts until one succeeds."""
     db.test_connection.side_effect = _returning(
         RuntimeError("Database 'seqdb' is not currently available"),
         RuntimeError("Database 'seqdb' is not currently available"),
@@ -171,6 +177,7 @@ def test_wait_for_database_succeeds_after_failures(
 def test_wait_for_database_first_attempt_succeeds_quietly(
     db: _DbMocks, capsys: pytest.CaptureFixture[str]
 ) -> None:
+    """Succeed without output when the first connection attempt works."""
     etl._wait_for_database(AppType.SEQDB, SARepository, MSSQL_URL, ["SEQ"])
 
     assert db.test_connection.call_count == 1
@@ -180,6 +187,7 @@ def test_wait_for_database_first_attempt_succeeds_quietly(
 def test_wait_for_database_exits_after_deadline(
     unreachable_db: _DbMocks, capsys: pytest.CaptureFixture[str]
 ) -> None:
+    """Exit when the database remains unreachable past the deadline."""
     with pytest.raises(SystemExit) as excinfo:
         etl._wait_for_database(AppType.SEQDB, SARepository, MSSQL_URL, ["SEQ"])
 
@@ -194,6 +202,7 @@ def test_wait_for_database_exits_after_deadline(
 def test_wait_for_databases_waits_once_per_distinct_connection_string(
     db: _DbMocks, capsys: pytest.CaptureFixture[str]
 ) -> None:
+    """Wait once for each unique database connection string."""
     db.test_connection.side_effect = _returning(RuntimeError("down"), None, None)
     targets = [
         etl._SaTarget(SimpleNamespace(value=value), SARepository, connection_string)
@@ -218,6 +227,7 @@ def test_wait_for_databases_waits_once_per_distinct_connection_string(
 def test_reset_database_clears_all_then_verifies_then_migrates_then_checks(
     seqdb_enum: ModuleType, seqdb_domain: Any, db: _DbMocks
 ) -> None:
+    """Clear all repositories before migrating and checking their schemas."""
     connection_string = _seqdb_connection_string(seqdb_enum)
     n = len(SEQDB_SA_SERVICE_TYPE_VALUES)
 
@@ -252,6 +262,7 @@ def test_reset_database_clears_all_then_verifies_then_migrates_then_checks(
 def test_reset_database_unreachable_clears_nothing(
     seqdb_enum: ModuleType, seqdb_domain: Any, unreachable_db: _DbMocks
 ) -> None:
+    """Stop reset before clearing repositories when the database is unreachable."""
     with pytest.raises(SystemExit) as excinfo:
         etl.run_reset_database(MODULE_ROOT, AppType.SEQDB, seqdb_enum, seqdb_domain)
 
@@ -289,6 +300,7 @@ def test_reset_database_schema_problems_exit(
     db: _DbMocks,
     capsys: pytest.CaptureFixture[str],
 ) -> None:
+    """Exit when the migrated database schema differs from the expected schema."""
     db.check_schema_matches.return_value = ["table seq.seq is missing"]
 
     with pytest.raises(SystemExit) as excinfo:
@@ -307,6 +319,7 @@ def test_reset_database_without_sa_repositories_exits(
     db: _DbMocks,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
+    """Exit when the selected app has no SQLAlchemy repositories."""
     monkeypatch.setattr(etl, "_repository_cfg", Mock(return_value=None))
 
     with pytest.raises(SystemExit) as excinfo:
@@ -319,6 +332,7 @@ def test_reset_database_without_sa_repositories_exits(
 def test_migrate_database_waits_then_migrates_once(
     seqdb_enum: ModuleType, db: _DbMocks
 ) -> None:
+    """Wait for the database before running exactly one migration."""
     connection_string = _seqdb_connection_string(seqdb_enum)
 
     etl.run_migrate_database(MODULE_ROOT, AppType.SEQDB, seqdb_enum)
@@ -330,6 +344,7 @@ def test_migrate_database_waits_then_migrates_once(
 def test_migrate_database_unreachable_does_not_migrate(
     seqdb_enum: ModuleType, unreachable_db: _DbMocks
 ) -> None:
+    """Do not migrate when the database cannot be reached."""
     with pytest.raises(SystemExit) as excinfo:
         etl.run_migrate_database(MODULE_ROOT, AppType.SEQDB, seqdb_enum)
 
@@ -343,6 +358,7 @@ def test_load_demodata_unreachable_exits_before_touching_env(
     unreachable_db: _DbMocks,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
+    """Exit before changing the environment when the database is unreachable."""
     set_env_variables_mock = Mock()
     monkeypatch.setattr(etl, "set_env_variables", set_env_variables_mock)
 

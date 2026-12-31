@@ -80,9 +80,9 @@ class TestCaseCrud(BaseCrudTestCase):
                 f"{crud_case.__name__}.get_case_abac_from_command",
                 new=Mock(return_value=case_abac),
             ),
+            pytest.raises(exc.UnauthorizedAuthError),
         ):
-            with pytest.raises(exc.UnauthorizedAuthError):
-                crud_case.case_service_crud_case(self.service, cmd)
+            crud_case.case_service_crud_case(self.service, cmd)
 
         cascade_delete.assert_not_called()
         self.service.crud.assert_not_called()
@@ -119,9 +119,9 @@ class TestCaseCrud(BaseCrudTestCase):
                 f"{crud_case.__name__}.get_case_abac_from_command",
                 new=Mock(return_value=case_abac),
             ),
+            pytest.raises(AssertionError, match="Unexpected operation"),
         ):
-            with pytest.raises(AssertionError, match="Unexpected operation"):
-                crud_case.case_service_crud_case(self.service, cmd)
+            crud_case.case_service_crud_case(self.service, cmd)
 
         cascade_delete.assert_not_called()
         case_abac.is_allowed.assert_not_called()

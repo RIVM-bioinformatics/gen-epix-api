@@ -1,3 +1,5 @@
+"""Tests for CommonDB unit domain policy test_commondb_unit_domain_policy_pdp."""
+
 from inspect import isabstract
 from uuid import uuid4
 
@@ -17,10 +19,12 @@ class _ConcretePolicyDecisionPoint(BasePolicyDecisionPoint):
 
 
 def test_base_policy_decision_point_remains_abstract() -> None:
+    """Verify expected behavior for base policy decision point remains abstract."""
     assert isabstract(BasePolicyDecisionPoint)
 
 
 def test_constructor_stores_abac_service() -> None:
+    """Verify expected behavior for constructor stores abac service."""
     abac_service = Mock()
 
     pdp = _ConcretePolicyDecisionPoint(abac_service)
@@ -29,6 +33,8 @@ def test_constructor_stores_abac_service() -> None:
 
 
 def test_get_command_user_returns_none_when_command_has_no_user() -> None:
+    """Verify expected behavior for get command user returns none when command has no
+    user."""
     pdp = _ConcretePolicyDecisionPoint(Mock())
     cmd = Mock(user=None)
 
@@ -36,6 +42,7 @@ def test_get_command_user_returns_none_when_command_has_no_user() -> None:
 
 
 def test_get_command_user_returns_user_with_id() -> None:
+    """Verify expected behavior for get command user returns user with id."""
     pdp = _ConcretePolicyDecisionPoint(Mock())
     user = Mock(id=uuid4())
     cmd = Mock(user=user)
@@ -44,6 +51,7 @@ def test_get_command_user_returns_user_with_id() -> None:
 
 
 def test_get_command_user_raises_when_user_id_is_missing() -> None:
+    """Verify expected behavior for get command user raises when user id is missing."""
     pdp = _ConcretePolicyDecisionPoint(Mock())
     cmd = Mock(user=Mock(id=None))
 
@@ -53,6 +61,8 @@ def test_get_command_user_raises_when_user_id_is_missing() -> None:
 
 
 def test_get_command_user_id_returns_none_when_command_has_no_user() -> None:
+    """Verify expected behavior for get command user id returns none when command has
+    no user."""
     pdp = _ConcretePolicyDecisionPoint(Mock())
     cmd = Mock(user=None)
 
@@ -60,6 +70,7 @@ def test_get_command_user_id_returns_none_when_command_has_no_user() -> None:
 
 
 def test_get_command_user_id_returns_user_id() -> None:
+    """Verify expected behavior for get command user id returns user id."""
     pdp = _ConcretePolicyDecisionPoint(Mock())
     user_id = uuid4()
     cmd = Mock(user=Mock(id=user_id))
@@ -68,6 +79,8 @@ def test_get_command_user_id_returns_user_id() -> None:
 
 
 def test_get_command_user_id_raises_when_user_id_is_missing() -> None:
+    """Verify expected behavior for get command user id raises when user id is
+    missing."""
     pdp = _ConcretePolicyDecisionPoint(Mock())
     cmd = Mock(user=Mock(id=None))
 

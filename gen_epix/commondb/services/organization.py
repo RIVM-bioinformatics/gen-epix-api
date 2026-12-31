@@ -1,7 +1,7 @@
 """Implement commondb organization, invitation, and user lifecycle operations."""
 
 import re
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 from typing import Any, ClassVar
 from uuid import UUID
 
@@ -332,7 +332,7 @@ class OrganizationService(BaseOrganizationService):
                 organization_id=organization_id,
                 invited_by_user_id=user.id,
                 token=self.generate_user_invitation_token(),
-                expires_at=datetime.now(timezone.utc) + timedelta(seconds=time_to_live),
+                expires_at=datetime.now(UTC) + timedelta(seconds=time_to_live),
             )
             user_invitation_in_db: model.UserInvitation = self.repository.crud(
                 uow,
@@ -391,7 +391,7 @@ class OrganizationService(BaseOrganizationService):
         """Return whether an invitation is a candidate and should be deleted."""
         expires_at = invitation.expires_at
         if expires_at.tzinfo is None:
-            expires_at = expires_at.replace(tzinfo=timezone.utc)
+            expires_at = expires_at.replace(tzinfo=UTC)
         if expires_at <= now:
             return False, True
         if invitation.token == token:
@@ -434,7 +434,7 @@ class OrganizationService(BaseOrganizationService):
                 self.user_invitation_class,
                 CrudOperation.READ_ALL,
             )
-            now = datetime.now(timezone.utc)
+            now = datetime.now(UTC)
 
             # Keep invitations that are not expired and either have no key
             # (open invites) or have a key matching the registering user.

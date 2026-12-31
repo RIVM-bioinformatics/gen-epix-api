@@ -2,8 +2,7 @@
 
 from uuid import UUID
 
-import gen_epix.casedb.domain.command as command
-import gen_epix.casedb.domain.model as model
+from gen_epix.casedb.domain import command, model
 from gen_epix.casedb.services.case.base import BaseCaseService
 from gen_epix.casedb.services.case.crud_common import (
     _crud_cascade_delete,
@@ -53,7 +52,7 @@ def case_service_crud_case_type_set(
 
 def _crud_case_type_set_without_abac(
     self: BaseCaseService,
-    uow: BaseUnitOfWork,
+    _uow: BaseUnitOfWork,
     cmd: command.CaseTypeSetCrudCommand,
 ) -> (
     list[model.CaseTypeSet]

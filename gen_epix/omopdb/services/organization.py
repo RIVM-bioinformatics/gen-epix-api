@@ -7,6 +7,8 @@ from gen_epix.omopdb.domain import model
 
 
 class OrganizationService(CommonOrganizationService):
+    # Pylint flags per-domain adapters; bind shared service behavior to local model classes.
+    # pylint: disable=duplicate-code
     """Encapsulates handling of organization commands using OmopDB user and invitation models."""
 
     def __init__(

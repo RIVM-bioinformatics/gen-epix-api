@@ -10,6 +10,8 @@ from gen_epix.fastapp import Command
 
 
 class ReadSelfResultsOnlyPolicy(BaseReadSelfResultsOnlyPolicy):
+    # Policy hooks are optional; subclasses override only the hooks they need.
+    # pylint: disable=abstract-method
     """Encapsulates AFTER-phase self-only filtering for non-administrative users."""
 
     def __init__(self, abac_service: BaseAbacService, **kwargs: Any):

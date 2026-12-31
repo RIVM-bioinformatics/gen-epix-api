@@ -75,7 +75,9 @@ class Pipeline(StreamProcessor):
     def _handle_error(self, result: TransformResult) -> None:
         """Handle transformation errors."""
         self.logger.error(
-            f"Transformation failed in {result.transformer_name}: {result.error}"
+            "Transformation failed in %s: %s",
+            result.transformer_name,
+            result.error,
         )
 
         # Call registered error handler if available
@@ -125,7 +127,7 @@ class RetryTransformer(Transformer):
             except Exception as e:
                 last_exception = e
                 if attempt < self.max_retries:
-                    time.sleep(self.backoff_factor * (2**attempt))
+                    time.sleep(self.backoff_factor * 2**attempt)
                     continue
                 break
 

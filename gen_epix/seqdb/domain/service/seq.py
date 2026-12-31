@@ -7,8 +7,8 @@ from typing import Any
 from uuid import UUID
 
 from gen_epix.commondb.app_impl_details import AppImplDetails
-from gen_epix.commondb.services.trace import add_traces
-from gen_epix.fastapp import BaseService
+from gen_epix.commondb.services.traceback import TracebackHandler
+from gen_epix.fastapp import BaseService, BaseUnitOfWork
 from gen_epix.seqdb.domain import command, model
 from gen_epix.seqdb.domain.enum import ServiceType
 
@@ -16,7 +16,20 @@ from gen_epix.seqdb.domain.enum import ServiceType
 class BaseSeqService(BaseService):
     """Encapsulates seqdb handlers implemented by concrete sequence services."""
 
+    # Keep the Seqdb-specific typed service contract separate from Casedb's.
+    # pylint: disable=duplicate-code
     SERVICE_TYPE = ServiceType.SEQ
+
+    @abc.abstractmethod
+    def retrieve_ref_seqs(
+        self, uow: BaseUnitOfWork, ref_seq_ids: list[UUID]
+    ) -> dict[UUID, str]:
+        """Resolve reference sequences and their dependencies.
+
+        Raises:
+            NotImplementedError: A concrete service has not implemented lookup.
+        """
+        raise NotImplementedError()
 
     def __init__(self, *args: Any, **kwargs: Any) -> None:
         """Initialize shared sequence-service metadata from the app implementation."""
@@ -35,7 +48,7 @@ class BaseSeqService(BaseService):
         Returns:
             The requested IDs, split into updated, unchanged and missing.
         """
-        return add_traces(self, cmd)
+        return TracebackHandler.add_traces(self, cmd)
 
     def register_handlers(self) -> None:
         """Register default CRUD and seqdb-specific sequence command handlers."""

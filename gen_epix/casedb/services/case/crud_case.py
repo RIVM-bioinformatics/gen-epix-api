@@ -2,10 +2,7 @@
 
 from uuid import UUID
 
-import gen_epix.casedb.domain.command as command
-import gen_epix.casedb.domain.enum as enum
-import gen_epix.casedb.domain.model as model
-from gen_epix.casedb.domain import exc
+from gen_epix.casedb.domain import command, enum, exc, model
 from gen_epix.casedb.domain.policy.pdp import BasePolicyDecisionPoint
 from gen_epix.casedb.services.case.base import BaseCaseService
 from gen_epix.casedb.services.case.crud_common import (
@@ -31,7 +28,7 @@ def case_service_crud_case(
 
 def _crud_case_without_abac(
     self: BaseCaseService,
-    uow: BaseUnitOfWork,
+    _uow: BaseUnitOfWork,
     cmd: command.CaseCrudCommand,
 ) -> list[model.Case] | model.Case | list[UUID] | UUID | list[bool] | bool | None:
     """Case admin command handling, no ABAC applied."""
@@ -79,7 +76,7 @@ def _crud_case_with_abac(
     if cmd.is_create() | cmd.is_read() | cmd.is_update():
         # Implemented through commands
         raise AssertionError("Unexpected operation")
-    elif cmd.is_delete():
+    if cmd.is_delete():
         # All linked data collections have remove right
         if cmd.is_delete_all():
             # Delete all not allowed due to potential large number of case
@@ -123,5 +120,4 @@ def _crud_case_with_abac(
         # Delete with cascade
         _crud_cascade_delete(self, uow, cmd)
         return self.crud(cmd)  # type: ignore[return-value]
-    else:
-        raise AssertionError("Unexpected operation")
+    raise AssertionError("Unexpected operation")

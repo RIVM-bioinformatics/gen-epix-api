@@ -5,6 +5,9 @@ SQLAlchemy models. Alembic uses them for offline and online migration
 autogeneration.
 """
 
+# Pylint flags repeated per-app Alembic metadata wiring; each app binds its own metadata.
+# pylint: disable=duplicate-code
+
 import sqlalchemy as sa
 
 from gen_epix.casedb.repositories import sa_model

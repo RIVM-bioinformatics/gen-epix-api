@@ -12,6 +12,8 @@ from gen_epix.omopdb.domain import model
 
 
 class OrganizationSARepository(CommonOrganizationSARepository):
+    # Pylint flags per-domain adapters; bind shared persistence to local model classes.
+    # pylint: disable=duplicate-code
     """Encapsulates shared organization persistence with OmopDB SQLAlchemy model types."""
 
     def __init__(

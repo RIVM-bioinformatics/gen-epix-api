@@ -40,6 +40,8 @@ MAX_ASCII_COLUMN_LENGTH = 8000
 
 # REVIEW 2953: double check
 class UTCDateTime(TypeDecorator):
+    # SQLAlchemy delegates these type hooks to the wrapped implementation.
+    # pylint: disable=abstract-method
     """
     Encapsulates a DateTime column type that always returns timezone-aware datetimes (UTC).
 
@@ -58,7 +60,7 @@ class UTCDateTime(TypeDecorator):
     ) -> datetime.datetime | None:
         """Process result value."""
         if value is not None and value.tzinfo is None:
-            return value.replace(tzinfo=datetime.timezone.utc)
+            return value.replace(tzinfo=datetime.UTC)
         return value
 
 
@@ -126,6 +128,8 @@ SA_METADATA_BY_TYPE: dict[type[TypeEngine], frozenset[str]] = {
 
 
 class ServerUtcTimestamp(expression.FunctionElement):
+    # SQLAlchemy provides the expression operator protocol dynamically.
+    # pylint: disable=abstract-method
     """Encapsulates SQLAlchemy type decorator that normalizes timestamps to UTC."""
 
     type = sa.TIMESTAMP()
@@ -157,6 +161,8 @@ def sqlite_utc_timestamp(
 
 
 class ServerUtcCurrentTime(expression.FunctionElement):
+    # SQLAlchemy provides the expression operator protocol dynamically.
+    # pylint: disable=abstract-method
     """Encapsulates SQL expression that returns the database server's current UTC time."""
 
     type = DateTime()

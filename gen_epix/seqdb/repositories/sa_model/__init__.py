@@ -1,6 +1,9 @@
 # pylint: disable=useless-import-alias
 """Re-export SQLAlchemy persistence models registered for seqdb entities."""
 
+# Pylint flags repeated per-domain SQLAlchemy registries; keep each domain's map explicit.
+# pylint: disable=duplicate-code
+
 from gen_epix.commondb.repositories.sa_model import Contact as Contact
 from gen_epix.commondb.repositories.sa_model import DataCollection as DataCollection
 from gen_epix.commondb.repositories.sa_model import (

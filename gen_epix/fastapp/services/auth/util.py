@@ -1,8 +1,19 @@
 """Authentication value normalization and validation helpers."""
 
+import base64
 from typing import Any
 
 from gen_epix.fastapp.services.auth.literal import EMAIL_PATTERN
+
+
+def set_client_secret_basic_auth_header(
+    headers: dict[str, str],
+    client_id: str | None,
+    client_secret: str | None,
+) -> None:
+    """Set the HTTP Basic Authorization header for client-secret authentication."""
+    credentials = f"{client_id}:{client_secret}".encode()
+    headers["Authorization"] = "Basic " + base64.b64encode(credentials).decode()
 
 
 def get_email_from_claims(

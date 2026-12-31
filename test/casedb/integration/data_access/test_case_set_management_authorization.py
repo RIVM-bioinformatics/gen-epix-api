@@ -163,7 +163,7 @@ async def _authenticated_user(request: Request) -> model.User:
     )
 
 
-def _create_api(env: AuthorizationEnv) -> FastAPI:
+def _create_api(env: CasedbTestClient) -> FastAPI:
     api = create_fast_api(env.app, create_routers_fn=create_routers, debug=True)
     api.state.authorization_env = env
     security = get_args(env.app.impl.registered_user_dependency)[1]
@@ -209,7 +209,7 @@ def test_http_case_set_access_through_created_in_collection(authorization_env):
     ],
 )
 def test_org_user_case_set_member_independent_parent_access(
-    authorization_env: AuthorizationEnv,
+    authorization_env: CasedbTestClient,
     case_readable: bool,
     case_set_readable: bool,
     case_set_writable: bool,

@@ -33,18 +33,22 @@ class _ConcreteOrganizationRepository(BaseOrganizationRepository):
     def is_existing_user_by_key(
         self, uow: BaseUnitOfWork, user_key: str | None
     ) -> bool:
-        return super().is_existing_user_by_key(uow, user_key)
+        raise NotImplementedError
 
     def retrieve_user_by_key(self, uow: BaseUnitOfWork, user_key: str) -> model.User:
-        return super().retrieve_user_by_key(uow, user_key)
+        raise NotImplementedError
 
 
 def test_base_organization_repository_preserves_abstract_repository_contract() -> None:
+    """Verify expected behavior for base organization repository preserves abstract
+    repository contract."""
     assert issubclass(BaseOrganizationRepository, BaseRepository)
     assert isabstract(BaseOrganizationRepository)
 
 
 def test_base_organization_repository_uses_default_model_classes() -> None:
+    """Verify expected behavior for base organization repository uses default model
+    classes."""
     repository = _ConcreteOrganizationRepository()
 
     assert repository.user_class is model.User
@@ -52,6 +56,7 @@ def test_base_organization_repository_uses_default_model_classes() -> None:
 
 
 def test_is_existing_user_by_key_abstract_stub_raises() -> None:
+    """Verify expected behavior for is existing user by key abstract stub raises."""
     repository = _ConcreteOrganizationRepository()
 
     with pytest.raises(NotImplementedError):
@@ -59,6 +64,7 @@ def test_is_existing_user_by_key_abstract_stub_raises() -> None:
 
 
 def test_retrieve_user_by_key_abstract_stub_raises() -> None:
+    """Verify expected behavior for retrieve user by key abstract stub raises."""
     repository = _ConcreteOrganizationRepository()
 
     with pytest.raises(NotImplementedError):

@@ -103,13 +103,12 @@ from gen_epix.casedb.services.case.update_case_created_in_data_collection import
     case_service_update_case_created_in_data_collection,
 )
 from gen_epix.casedb.services.case.upload import case_service_upload_cases
-from gen_epix.commondb.services.trace import keep_stored_traces
+from gen_epix.commondb.services.traceback import TracebackHandler
 from gen_epix.fastapp import BaseUnitOfWork, CrudCommand, CrudOperation
 from gen_epix.fastapp.domain import Link
 from gen_epix.filter import Filter, LogicalOperator, UuidSetFilter
 from gen_epix.filter.composite import CompositeFilter
 from gen_epix.filter.datetime_range import DatetimeRangeFilter
-from gen_epix.filter.enum import LogicalOperator
 from gen_epix.filter.equals_uuid import EqualsUuidFilter
 from gen_epix.seqdb.domain import model as seqdb_model
 from gen_epix.util import map_paired_elements
@@ -146,10 +145,10 @@ class CaseService(BaseCaseService):
     ) -> Any:
         """Keep the stored traces on a CRUD update of cases, then run the CRUD.
 
-        See `keep_stored_traces`.
+        See `TracebackHandler.keep_stored_traces`.
         """
         if isinstance(cmd, command.CaseCrudCommand):
-            keep_stored_traces(
+            TracebackHandler.keep_stored_traces(
                 self, uow, cmd, ["omopdb_cohort_trace", "seqdb_sample_trace"]
             )
         return super().crud_repository(uow, cmd, links=links)
@@ -389,7 +388,6 @@ class CaseService(BaseCaseService):
                 )
             )
             # Retrieve case/set data collection links
-            key = "case_set_id" if is_case_set else "case_id"
             case_or_set_data_collection_links: (
                 list[model.CaseDataCollectionLink]
                 | list[model.CaseSetDataCollectionLink]
@@ -403,7 +401,7 @@ class CaseService(BaseCaseService):
                 ),
                 CrudOperation.READ_ALL,
                 filter=UuidSetFilter(
-                    key=key,
+                    key="case_set_id" if is_case_set else "case_id",
                     members=frozenset(case_or_set_ids),
                 ),
             )
@@ -835,7 +833,7 @@ class CaseService(BaseCaseService):
             case_abac.is_full_access,
         )
 
-        if case_ids and max_n_cases > 0 and len(case_ids) > max_n_cases:
+        if case_ids and 0 < max_n_cases < len(case_ids):
             raise exc.RequestLimitExceededAuthError(
                 "f9c1adb2",
                 f"Number of requested cases {len(case_ids)} exceeds maximum allowed {max_n_cases}",
@@ -942,7 +940,7 @@ class CaseService(BaseCaseService):
                 # No access to case
                 continue
             count += case.count if case.count is not None else 1
-            if max_n_cases > 0 and count > max_n_cases:
+            if 0 < max_n_cases < count:
                 is_max_results_exceeded = True
                 break
             # Keep case
@@ -1085,7 +1083,7 @@ class CaseService(BaseCaseService):
                 )
             if not case_ids:
                 return [], False
-            if max_n_cases > 0 and len(case_ids) > max_n_cases:
+            if 0 < max_n_cases < len(case_ids):
                 raise exc.RequestLimitExceededAuthError(
                     "f9c1adb2",
                     f"Number of requested cases {len(case_ids)} exceeds maximum allowed {max_n_cases}",
@@ -1118,7 +1116,7 @@ class CaseService(BaseCaseService):
                 CrudOperation.READ_ALL,
                 filter=case_filter,
             )
-            is_max_results_exceeded = max_n_cases > 0 and len(cases) > max_n_cases
+            is_max_results_exceeded = 0 < max_n_cases < len(cases)
             cases = cases[:max_n_cases] if is_max_results_exceeded else cases
 
         return cases, is_max_results_exceeded
@@ -1395,7 +1393,7 @@ class CaseService(BaseCaseService):
             return {}
 
         # Create a filter to restrict the association objs if necessary
-        filter: Filter | None
+        association_filter: Filter | None
         if obj_ids1:
             filter1 = UuidSetFilter(key=link_field_name1, members=obj_ids1)
         else:
@@ -1405,22 +1403,22 @@ class CaseService(BaseCaseService):
         else:
             filter2 = None
         if filter1 and filter2:
-            filter = CompositeFilter(
+            association_filter = CompositeFilter(
                 filters=[filter1, filter2], operator=LogicalOperator.AND
             )
         elif filter1:
-            filter = filter1
+            association_filter = filter1
         elif filter2:
-            filter = filter2
+            association_filter = filter2
         else:
-            filter = None
+            association_filter = None
         # Retrieve association objs and convert to map
         value_pairs_iterable: Iterable[tuple[UUID, UUID]] = self.repository.read_fields(
             uow=uow,
             user_id=user_id,
             model_class=association_class,
             field_names=[link_field_name1, link_field_name2],
-            filter=filter,
+            filter=association_filter,
         )
         association_map: dict[UUID, Set[UUID]] = map_paired_elements(
             value_pairs_iterable, as_set=True, frozen=frozen

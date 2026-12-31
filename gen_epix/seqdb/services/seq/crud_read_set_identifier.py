@@ -29,8 +29,6 @@ def seq_service_crud_read_set_identifier(
     Raises:
         AssertionError: The command operation is unsupported.
     """
-    user_id = cmd.user.id if cmd.user else None
-    read_set_identifiers: list[model.ReadSetIdentifier] = cmd.get_objs()  # type: ignore[assignment]
     if cmd.is_create():
         # TODO: Specific logic for create operation to be added
         pass

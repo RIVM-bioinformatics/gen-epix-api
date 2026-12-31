@@ -1,3 +1,5 @@
+"""Utilities for CommonDB tests."""
+
 import json
 import pickle
 from pathlib import Path
@@ -18,6 +20,7 @@ def retrieve_db_data_from_file(
     pickle_file: Path,
     extra_table_to_sheet_map: dict[str, str],
 ) -> dict[type[model.Model] | str, dict[UUID, model.Model] | pd.DataFrame]:
+    """Return db data from file."""
     is_loaded_from_pkl = False
     db: dict[type[model.Model] | str, dict[UUID, model.Model] | pd.DataFrame] = {}
     # Load from pickle if possible
@@ -80,8 +83,6 @@ def retrieve_db_data_from_file(
         ]
         assert df_root_organization.id is not None
         env_db = test_client.app.user_manager._organization_service._repository._db
-        organization_df: dict = env_db[organization_class]
-        user_df: dict = env_db[user_class]
         env_db[organization_class].pop(root_user.organization_id)
         env_db[organization_class][df_root_organization.id] = df_root_organization
         env_db[user_class].pop(root_user.id)

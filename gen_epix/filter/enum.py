@@ -25,7 +25,7 @@ class FilterType(Enum):
     RANGE = "RANGE"
     REGEX = "REGEX"
     NUMBER_SET = "NUMBER_SET"
-    STRING_SET = "STRING_SET"
+    CONCEPT_SET = "CONCEPT_SET"
     UUID_SET = "UUID_SET"
     VALUE_SET = "VALUE_SET"
     NO_FILTER = "NO_FILTER"

@@ -3,8 +3,8 @@ from uuid import uuid4
 
 import pytest
 
-import gen_epix.casedb.services.case.retrieve_seq as retrieve_seq
 from gen_epix.casedb.domain import command, enum, exc, model
+from gen_epix.casedb.services.case import retrieve_seq
 from gen_epix.fastapp.enum import CrudOperation
 from gen_epix.seqdb.domain import command as seqdb_command
 from gen_epix.seqdb.domain import enum as seqdb_enum

@@ -1,3 +1,5 @@
+# pylint: disable=duplicate-code
+# Keep the expected CRUD operation set local to this model-contract test.
 """Validate default FastApp model and policy contracts."""
 
 from typing import Any, ClassVar
@@ -17,7 +19,8 @@ from gen_epix.fastapp.model import (
     User,
 )
 from gen_epix.filter.base import Filter
-from test.fastapp.model import Model1_1
+
+from ..model import Model1_1
 
 
 class _AnyFilter(Filter):
@@ -42,7 +45,11 @@ def test_unimplemented_policy_methods_share_error_contract(method_name: str) -> 
 
 
 def test_model_metadata_and_id_contracts() -> None:
+    """Expose entity, name, and ID metadata through model APIs."""
+
     class NamedModel(Model1_1):
+        """Model fixture with an explicit public name."""
+
         NAME: ClassVar[str | None] = "named_model"
 
     item_id = uuid4()
@@ -58,7 +65,11 @@ def test_model_metadata_and_id_contracts() -> None:
 
 
 def test_model_metadata_requires_entity_and_name() -> None:
+    """Raise when a model lacks required entity or name metadata."""
+
     class UnnamedModel(Model):
+        """Model fixture with no explicit public name."""
+
         NAME: ClassVar[str | None] = None
 
     with pytest.raises(exc.InitializationServiceError, match="Entity not set"):
@@ -68,6 +79,7 @@ def test_model_metadata_requires_entity_and_name() -> None:
 
 
 def test_user_and_command_identity_accessors() -> None:
+    """Expose user IDs and command permission identity."""
     user_id = uuid4()
     user = User(id=user_id)
     command_with_user = Command(user=user)
@@ -94,6 +106,7 @@ def test_user_and_command_identity_accessors() -> None:
 def test_permission_name_sort_repr_equality_and_serialization(
     permission_type: PermissionType, sort_value: int
 ) -> None:
+    """Verify permission naming, ordering, representation, and serialization."""
     permission = Permission(command_name="sample", permission_type=permission_type)
     same_permission = Permission(command_name="sample", permission_type=permission_type)
 
@@ -103,11 +116,15 @@ def test_permission_name_sort_repr_equality_and_serialization(
     assert permission != object()
     assert repr(permission) == f"(sample,{permission_type.value})"
     assert (
-        permission._serialize_permission_type(permission_type) == permission_type.value
+        permission._serialize_permission_type(  # pylint: disable=protected-access
+            permission_type
+        )
+        == permission_type.value
     )
 
 
 def test_crud_command_validation_rejects_invalid_operation_state() -> None:
+    """Reject CRUD commands with operation-incompatible fields."""
     item = Model1_1(id=uuid4(), var1=1, var2="value")
     item_id = uuid4()
     invalid_commands = [
@@ -158,6 +175,7 @@ def test_crud_command_validation_rejects_invalid_operation_state() -> None:
 
 
 def test_crud_command_object_accessors() -> None:
+    """Return IDs and models consistently for single and batch commands."""
     item_id = uuid4()
     second_item_id = uuid4()
     first_item = Model1_1(id=item_id, var1=1, var2="first")
@@ -196,6 +214,7 @@ def test_crud_command_object_accessors() -> None:
 
 
 def test_crud_command_operation_helpers_and_permissions() -> None:
+    """Map CRUD operations to helpers and required permission types."""
     permission_by_operation = {
         CrudOperation.CREATE_ONE: PermissionType.CREATE,
         CrudOperation.CREATE_SOME: PermissionType.CREATE,
@@ -297,9 +316,11 @@ def test_crud_command_operation_helpers_and_permissions() -> None:
 def test_model_field_props_mutability(
     props: dict[str, bool], stored_value: object, expected: bool
 ) -> None:
+    """Determine mutability from field flags and stored values."""
     assert ModelFieldProps(**props).is_mutable_value(stored_value) is expected
 
 
 def test_model_field_props_rejects_conflicting_mutability_flags() -> None:
+    """Reject mutually conflicting model-field mutability flags."""
     with pytest.raises(ValueError, match="is_mutable_always cannot be True"):
         ModelFieldProps(is_mutable_if_empty=False, is_mutable_always=True)

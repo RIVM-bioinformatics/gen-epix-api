@@ -7,6 +7,8 @@ from gen_epix.fastapp.model import Command, Permission, Policy, User
 
 
 class RbacPolicy(Policy):
+    # Policy hooks are optional; subclasses override only the hooks they need.
+    # pylint: disable=abstract-method
     """
     Encapsulates a policy that checks if the user has the required permission to
     execute a command through the role(s) they have been assigned.

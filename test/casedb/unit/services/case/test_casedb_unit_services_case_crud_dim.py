@@ -5,7 +5,7 @@ Tests follow the structure and conventions of the commondb upload tests,
 ensuring strict isolation and full coverage of the public entry point.
 """
 
-from typing import Any, List
+from typing import Any
 from uuid import UUID, uuid4
 
 import pytest
@@ -89,7 +89,7 @@ class TestAdminCreate(BaseDimTestCase):
             self.ref_dim_id, "RefDim.TIME", enum.DimType.TIME
         )
 
-        def repo_crud_side_effect(*args: Any, **kwargs: Any) -> List[Any]:
+        def repo_crud_side_effect(*args: Any, **kwargs: Any) -> list[Any]:
             op: CrudOperation = args[-1]
             if op == CrudOperation.READ_ALL:
                 return []
@@ -98,7 +98,7 @@ class TestAdminCreate(BaseDimTestCase):
             return []
 
         self.service.repository.crud.side_effect = repo_crud_side_effect
-        expected_retval: List[Any] = [object()]
+        expected_retval: list[Any] = [object()]
         self.service.crud.return_value = expected_retval
         self.service.app.pdp.is_exempted.return_value = True  # Admin path
 
@@ -149,7 +149,7 @@ class TestAdminCreate(BaseDimTestCase):
             self.ref_dim_id, "RefDim.TIME", enum.DimType.TIME
         )
 
-        def repo_crud_side_effect(*args: Any, **kwargs: Any) -> List[Any]:
+        def repo_crud_side_effect(*args: Any, **kwargs: Any) -> list[Any]:
             op: CrudOperation = args[-1]
             model_class = args[2]
             if op == CrudOperation.READ_ALL and model_class == model.Dim:
@@ -202,7 +202,7 @@ class TestAdminCreate(BaseDimTestCase):
             self.ref_dim_id, "RefDim.GEO", enum.DimType.GEO
         )
 
-        def repo_crud_side_effect(*args: Any, **kwargs: Any) -> List[Any]:
+        def repo_crud_side_effect(*args: Any, **kwargs: Any) -> list[Any]:
             op: CrudOperation = args[-1]
             if op == CrudOperation.READ_ALL:
                 return []
@@ -233,7 +233,7 @@ class TestAdminCreate(BaseDimTestCase):
         )
 
         # 2. Mocks
-        def repo_crud_side_effect(*args: Any, **kwargs: Any) -> List[Any]:
+        def repo_crud_side_effect(*args: Any, **kwargs: Any) -> list[Any]:
             op: CrudOperation = args[-1]
             if op == CrudOperation.READ_ALL:
                 return []
@@ -272,7 +272,7 @@ class TestAdminUpdate(BaseDimTestCase):
             ref_dim_id=self.other_ref_dim_id,
         )
 
-        def repo_crud_side_effect(*args: Any, **kwargs: Any) -> List[Any]:
+        def repo_crud_side_effect(*args: Any, **kwargs: Any) -> list[Any]:
             op: CrudOperation = args[-1]
             if op == CrudOperation.READ_SOME and args[2] == model.Dim:
                 return [stored]
@@ -313,7 +313,7 @@ class TestAdminUpdate(BaseDimTestCase):
             is_case_date_dim=True,
         )
 
-        def repo_crud_side_effect(*args: Any, **kwargs: Any) -> List[Any]:
+        def repo_crud_side_effect(*args: Any, **kwargs: Any) -> list[Any]:
             op: CrudOperation = args[-1]
             model_class = args[2]
             if op == CrudOperation.READ_SOME and model_class == model.Dim:
@@ -349,7 +349,7 @@ class TestAbacReadAndWrite(BaseDimTestCase):
     def test_abac_read_with_unrestricted_pdp_uses_access_filter(self) -> None:
         # 1. Input
         cmd = self.create_crud_command(CrudOperation.READ_ALL, user_id=self.user_id)
-        expected: List[Any] = [object()]
+        expected: list[Any] = [object()]
 
         # 2. Mocks
         self.service.app.pdp.is_exempted.return_value = False  # ABAC path
@@ -386,7 +386,7 @@ class TestAbacReadAndWrite(BaseDimTestCase):
     def test_abac_read_filters_by_access(self) -> None:
         # 1. Input
         cmd = self.create_crud_command(CrudOperation.READ_ALL, user_id=self.user_id)
-        expected: List[Any] = [object()]
+        expected: list[Any] = [object()]
         access_filter = Mock()
 
         # 2. Mocks

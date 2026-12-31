@@ -9,7 +9,7 @@ to use a database backend.
 import hashlib
 import secrets
 from dataclasses import dataclass, field
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from typing import Any
 
 
@@ -24,7 +24,7 @@ class Client:
     grant_types: list[str] = field(default_factory=lambda: ["client_credentials"])
     redirect_uris: list[str] = field(default_factory=list)
     audience: str | None = field(default=None)  # Target audience for M2M clients
-    created_at: datetime = field(default_factory=lambda: datetime.now(timezone.utc))
+    created_at: datetime = field(default_factory=lambda: datetime.now(UTC))
     is_active: bool = True
 
     def __post_init__(self) -> None:

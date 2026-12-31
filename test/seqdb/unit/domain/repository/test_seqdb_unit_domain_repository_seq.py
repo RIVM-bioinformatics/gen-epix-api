@@ -9,9 +9,7 @@ import pytest
 from gen_epix.seqdb.domain import enum
 from gen_epix.seqdb.domain.repository.seq import BaseSeqRepository
 
-match_profiles = getattr(
-    BaseSeqRepository, "_get_matching_profiles_for_distance_dict_format"
-)
+match_profiles = BaseSeqRepository._get_matching_profiles_for_distance_dict_format
 
 LOWER_PROFILE_ID = UUID("11111111-1111-1111-1111-111111111111")
 EQUAL_PROFILE_ID = UUID("22222222-2222-2222-2222-222222222222")

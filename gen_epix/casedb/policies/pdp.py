@@ -92,7 +92,7 @@ class PolicyDecisionPoint(BasePolicyDecisionPoint):
         if not col_ids:
             return True
 
-        is_accessible: dict[UUID, bool] = {col_id: False for col_id in col_ids}
+        is_accessible: dict[UUID, bool] = dict.fromkeys(col_ids, False)
         for data_collection_id in data_collection_ids:
             case_type_access_abac = complete_case_type.case_type_access_abacs.get(
                 data_collection_id

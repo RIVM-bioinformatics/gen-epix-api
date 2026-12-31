@@ -7,8 +7,7 @@ CRUD and cascade behavior remain in the case service framework.
 
 from uuid import UUID
 
-import gen_epix.casedb.domain.command as command
-import gen_epix.casedb.domain.model as model
+from gen_epix.casedb.domain import command, model
 from gen_epix.casedb.services.case.base import BaseCaseService
 from gen_epix.casedb.services.case.crud_common import _crud_cascade_delete
 

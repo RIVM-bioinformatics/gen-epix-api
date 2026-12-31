@@ -16,7 +16,7 @@ This repository contains the code for the backend and is one of several that tog
 
 ## Architecture and Project Structure
 
-Gen-EpiX is a multi-service backend. Each service runs as its own FastAPI app with a dedicated database and a consistent hexagonal layout (api/domain/services/repositories/policies/config). Core entrypoints are in `run.py` (service startup, ETL, tests) and `etl.py` (data loading). Shared functionality lives under `gen_epix/fastapp`, `gen_epix/filter`, and `gen_epix/transform`.
+Gen-EpiX is a multi-service backend. Each service runs as its own FastAPI app with a dedicated database and a consistent hexagonal layout (api/domain/services/repositories/policies/config). Core entrypoints are in `run.py` (service startup, ETL, tests) and `etl.py` (data loading). Shared functionality lives under `gen_epix/biocodec`, `gen_epix/fastapp`, `gen_epix/filter`, and `gen_epix/transform`. The biocodec package provides sequence compression and inspection used by SeqDB.
 
 Services:
 
@@ -54,6 +54,7 @@ Project tree (trimmed to the main structure):
 │   │   ├── policies/
 │   │   ├── config/
 │   │   └── app.py
+│   ├── biocodec/                  # shared sequence codecs and metadata
 │   ├── fastapp/                   # shared FastAPI utilities and base wiring
 │   ├── filter/                    # shared filtering utilities
 │   └── transform/                 # shared transformation utilities
@@ -193,7 +194,7 @@ See other examples in [.vscode/launch.json](.vscode/launch.json)
 ### Implementation Details
 
 Go here for a more in depth exploration of specific parts of the application, see the following:
-- [run.py](docs/06a-CLI-Reference.md) is the single CLI entry point for the entire project.
+- Use [run.py](docs/06a-CLI-Reference.md) for project operations and [biocodec](docs/06a-CLI-Reference.md#biocodec) for sequence files.
 - [fastapp](docs/02a-Fastapp-Framework.md) is the reusable framework that every Gen-EpiX app is built on.
 - [app creation](docs/08a-App-Composition-Walkthrough.md) traces every component that participates in building the COMMONDB FastAPI application.
 

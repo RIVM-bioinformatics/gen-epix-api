@@ -13,7 +13,7 @@ def _create_command(operation: CrudOperation) -> SimpleNamespace:
     return SimpleNamespace(
         operation=operation,
         user=None,
-        get_objs=lambda: [],
+        get_objs=list,
         is_create=lambda: operation in CrudOperationSet.CREATE.value,
         is_read=lambda: operation in CrudOperationSet.READ_OR_EXISTS.value,
         is_update=lambda: operation in CrudOperationSet.UPDATE.value,

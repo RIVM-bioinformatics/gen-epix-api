@@ -1,3 +1,5 @@
+"""Tests for CommonDB integration build_db test_commondb_build."""
+
 import copy
 import logging
 
@@ -59,6 +61,7 @@ _PARAMS = [
     ],  # Note id is a calculated property based on the parameter values, e.g. "skip_endpoints__SA_SQLITE_EMPTY"
 )
 def get_test_client(request) -> Env:
+    """Provide the get test client fixture."""
     params: BuildDbParams = request.param
     app_cfg = copy.copy(
         APP_CFGS[f"{TEST_TYPE.value}__{params.dev_repository_config.value}"]
@@ -75,9 +78,9 @@ def get_test_client(request) -> Env:
 
 # @pytest.mark.dependency() with no `depends=` simply registers all methods in this
 # class as named dependencies so later classes can refer to them.
-@pytest.mark.dependency()
+@pytest.mark.dependency
 class TestCreate(ModuleTestCreate):
-    pass
+    """Group tests for create."""
 
 
 # @pytest.mark.dependency(depends=["TestCreate::test_create_user_first_root"]) declares
@@ -98,16 +101,16 @@ class TestCreate(ModuleTestCreate):
 # a different combination's results.
 @pytest.mark.dependency(depends=["TestCreate::test_create_user_first_root"])
 class TestRead(ModuleTestRead):
-    pass
+    """Group tests for read."""
 
 
 # Analogous to TestRead above: depends on test_read_user from the *same* combination.
 @pytest.mark.dependency(depends=["TestRead::test_read_user"])
 class TestUpdate(ModuleTestUpdate):
-    pass
+    """Group tests for update."""
 
 
 # Analogous to the above: depends on test_update_user from the *same* combination.
 @pytest.mark.dependency(depends=["TestUpdate::test_update_user"])
 class TestDelete(ModuleTestDelete):
-    pass
+    """Group tests for delete."""

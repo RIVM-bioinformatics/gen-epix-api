@@ -26,19 +26,20 @@ def case_service_retrieve_is_own_cases(
     Raises:
         UnauthorizedAuthError: If the user cannot read the requested case type.
     """
-    case_type_id = cmd.case_type_id
     user: model.User
     user, repository = self._get_user_and_repository(cmd)  # type: ignore[assignment]
     assert isinstance(user, model.User) and user.id is not None
     # TODO: use PDP for ABAC
     case_abac = BaseCaseAbacPolicy.get_case_abac_from_command(cmd)
     assert case_abac is not None
+    case_type_id = cmd.case_type_id
     right = enum.CaseRight.READ_CASE
-
     with repository.uow() as uow:
         is_full_access = case_abac.is_full_access
-        has_case_read = case_abac.get_combinations_with_access_right(right)
-        if case_type_id not in has_case_read and not is_full_access:
+        if (
+            case_type_id not in case_abac.get_combinations_with_access_right(right)
+            and not is_full_access
+        ):
             raise exc.UnauthorizedAuthError(
                 "b4c3caa5", f"Unauthorized CaseType: {case_type_id}"
             )
@@ -56,10 +57,9 @@ def case_service_retrieve_is_own_cases(
             raise_on_no_access=False,
         )
 
-        case_type_access_abacs = case_abac.case_type_access_abacs.get(case_type_id, {})
         private_data_collection_ids = {
             x.data_collection_id
-            for x in case_type_access_abacs.values()
+            for x in case_abac.case_type_access_abacs.get(case_type_id, {}).values()
             if x.is_private
         }
         case_ids = {x.id for x in all_cases if x is not None and x.id is not None}

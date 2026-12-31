@@ -14,7 +14,8 @@ _MODULE_PATH = (
     "33287eafdd16_add_unit_to_ref_col_and_concept_set.py"
 )
 _MODULE_SPEC = importlib.util.spec_from_file_location("unit_migration", _MODULE_PATH)
-assert _MODULE_SPEC is not None and _MODULE_SPEC.loader is not None
+assert _MODULE_SPEC is not None
+assert _MODULE_SPEC.loader is not None
 MIGRATION = importlib.util.module_from_spec(_MODULE_SPEC)
 _MODULE_SPEC.loader.exec_module(MIGRATION)
 

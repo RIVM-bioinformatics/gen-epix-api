@@ -1,3 +1,8 @@
+"""Concurrency tests for token introspection and identity-provider refresh."""
+
+# These tests inspect refresh state to verify atomic publication and ownership.
+# pylint: disable=protected-access
+
 from concurrent.futures import ThreadPoolExecutor
 from threading import Event
 from unittest.mock import MagicMock, Mock, patch
@@ -20,7 +25,7 @@ def test_concurrent_introspection_shares_lookup() -> None:
     manager = TokenIntrospectionManager(Mock(spec=OidcServerCfg), "offline", True)
     entered, peer_started, duplicate = Event(), Event(), Event()
 
-    def lookup(token: str) -> bool:
+    def lookup(_token: str) -> bool:
         if entered.is_set():
             duplicate.set()
         entered.set()
@@ -57,7 +62,7 @@ def test_signing_keys_publish_complete_snapshot() -> None:
     client._signing_keys = {"old": Mock()}
     parsed, publish = Event(), Event()
 
-    def parse(data: dict[str, str]) -> Mock:
+    def parse(_data: dict[str, str]) -> Mock:
         parsed.set()
         assert publish.wait(5)
         return Mock()
@@ -87,7 +92,7 @@ def test_pending_provider_retry_has_one_owner() -> None:
     service._pending_idp_client_cfgs = [{"name": "offline"}]
     entered, finish = Event(), Event()
 
-    def initialize(config: dict) -> MagicMock:
+    def initialize(_config: dict) -> MagicMock:
         if not entered.is_set():
             entered.set()
             assert finish.wait(5)

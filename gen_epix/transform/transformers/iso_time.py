@@ -1,5 +1,8 @@
 """Transform ISO year, quarter, month, week, and day representations."""
 
+# Same-name import aliases are kept explicit as a repository convention.
+# ruff: noqa: PLC0414
+
 import datetime
 from collections.abc import Callable
 from typing import ClassVar
@@ -27,14 +30,6 @@ class IsoTimeTransformer(Transformer):
     LARGEST_OVERLAP: ClassVar[TimeUnitTransformStrategy] = (
         TimeUnitTransformStrategy.LARGEST_OVERLAP
     )
-
-    # Static mapping of (src_unit, tgt_unit, strategy) to converter functions
-    TRANSFORM_FN_MAP: ClassVar[
-        dict[
-            tuple[TimeUnit, TimeUnit, TimeUnitTransformStrategy],
-            Callable[[str | None], str | None],
-        ]
-    ]
 
     def __init__(
         self,
@@ -100,7 +95,7 @@ class IsoTimeTransformer(Transformer):
         return value
 
     @staticmethod
-    def convert_year_to_any(value: str | None) -> str | None:
+    def convert_year_to_any(_value: str | None) -> str | None:
         """Convert from YEAR (lowest resolution) to any other unit."""
         return None  # Cannot convert from lowest resolution
 
@@ -110,7 +105,7 @@ class IsoTimeTransformer(Transformer):
         return None if value is None else value[0:4]
 
     @staticmethod
-    def convert_quarter_to_unsupported(value: str | None) -> str | None:
+    def convert_quarter_to_unsupported(_value: str | None) -> str | None:
         """Convert from QUARTER to unsupported target unit."""
         return None
 
@@ -127,7 +122,7 @@ class IsoTimeTransformer(Transformer):
         return None if value is None else value[0:4]
 
     @staticmethod
-    def convert_month_to_unsupported(value: str | None) -> str | None:
+    def convert_month_to_unsupported(_value: str | None) -> str | None:
         """Convert from MONTH to unsupported target unit."""
         return None
 
@@ -184,9 +179,8 @@ class IsoTimeTransformer(Transformer):
         if week_start.month == week_mid.month or week_mid.month not in [1, 4, 7, 10]:
             quarter = (week_start.month + 2) // 3
             return f"{week_start.year}-Q{quarter}"
-        else:
-            quarter = (week_mid.month + 2) // 3
-            return f"{week_start.year}-Q{quarter}"
+        quarter = (week_mid.month + 2) // 3
+        return f"{week_start.year}-Q{quarter}"
 
     @staticmethod
     def convert_week_to_month_exact(value: str | None) -> str | None:
@@ -214,11 +208,10 @@ class IsoTimeTransformer(Transformer):
         # Use the month where most days (4+) of the week fall
         if week_start.month == week_mid.month:
             return f"{week_start.year}-{week_start.month:02}"
-        else:
-            return f"{week_start.year}-{week_mid.month:02}"
+        return f"{week_start.year}-{week_mid.month:02}"
 
     @staticmethod
-    def convert_week_to_unsupported(value: str | None) -> str | None:
+    def convert_week_to_unsupported(_value: str | None) -> str | None:
         """Convert from WEEK to unsupported target unit."""
         return None
 
@@ -250,12 +243,12 @@ class IsoTimeTransformer(Transformer):
         return f"{year}-W{week:02}"
 
     @staticmethod
-    def convert_day_to_unsupported(value: str | None) -> str | None:
+    def convert_day_to_unsupported(_value: str | None) -> str | None:
         """Convert from DAY to unsupported target unit."""
         return None
 
     @staticmethod
-    def convert_unsupported(value: str | None) -> str | None:
+    def convert_unsupported(_value: str | None) -> str | None:
         """Fallback for unsupported conversions."""
         return None
 
@@ -275,7 +268,12 @@ class IsoTimeTransformer(Transformer):
         return datetime.date.fromisocalendar(int(value[0:4]), int(value[6:8]), 7)
 
     # Initialize the TRANSFORM_FN_MAP with enum values
-    TRANSFORM_FN_MAP = {
+    TRANSFORM_FN_MAP: ClassVar[
+        dict[
+            tuple[TimeUnit, TimeUnit, TimeUnitTransformStrategy],
+            Callable[[str | None], str | None],
+        ]
+    ] = {
         # Same unit conversions
         (YEAR, YEAR, EXACT_ONLY): convert_same_unit,
         (YEAR, YEAR, LARGEST_OVERLAP): convert_same_unit,

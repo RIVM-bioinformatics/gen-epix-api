@@ -97,9 +97,9 @@ class DeepCopySerializer(Serializer):
         try:
             return copy.deepcopy(value)
         except Exception as exception:
-            raise SerializationError(f"Cannot deep copy payload: {exception}") from (
-                exception
-            )
+            raise SerializationError(
+                f"Cannot deep copy payload: {exception}"
+            ) from exception
 
     def loads(self, stored: Any) -> Any:
         """Return an independent deep copy of the stored payload.
@@ -149,9 +149,9 @@ class PickleSerializer(Serializer):
         try:
             return pickle.dumps(value, protocol=self.protocol)
         except Exception as exception:
-            raise SerializationError(f"Cannot pickle payload: {exception}") from (
-                exception
-            )
+            raise SerializationError(
+                f"Cannot pickle payload: {exception}"
+            ) from exception
 
     def loads(self, stored: Any) -> Any:
         """Return the payload unpickled from `stored`.
@@ -194,9 +194,9 @@ class JsonSerializer(Serializer):
         try:
             return json.dumps(value, separators=(",", ":")).encode("utf-8")
         except (TypeError, ValueError) as exception:
-            raise SerializationError(f"Cannot encode payload: {exception}") from (
-                exception
-            )
+            raise SerializationError(
+                f"Cannot encode payload: {exception}"
+            ) from exception
 
     def loads(self, stored: Any) -> Any:
         """Return the payload decoded from JSON bytes.
@@ -212,7 +212,7 @@ class JsonSerializer(Serializer):
         """
         try:
             return json.loads(bytes(stored).decode("utf-8"))
-        except (TypeError, ValueError, UnicodeDecodeError) as exception:
+        except (TypeError, ValueError) as exception:
             raise CantDeserializeError(str(exception)) from exception
 
 
@@ -378,9 +378,9 @@ class EncryptingSerializer(Serializer):
         try:
             return bytes(self._cipher.encrypt(body))
         except Exception as exception:
-            raise SerializationError(f"Cannot encrypt payload: {exception}") from (
-                exception
-            )
+            raise SerializationError(
+                f"Cannot encrypt payload: {exception}"
+            ) from exception
 
     def loads(self, stored: Any) -> Any:
         """Return the payload of an encrypted body.

@@ -5,11 +5,14 @@ Tests the seq_service_upload_samples function and its component steps.
 """
 
 import base64
-from typing import Any, Sequence, cast
+import hashlib
+from collections.abc import Sequence
+from typing import Any, cast
 from uuid import UUID, uuid4
 
 import pytest
 
+from gen_epix.biocodec import DnaCompactSeqCodec
 from gen_epix.commondb.domain.enum import RoleSet, UploadAction
 from gen_epix.commondb.domain.literal import NULL_ID
 from gen_epix.commondb.domain.model import UploadResult, User
@@ -21,6 +24,9 @@ from gen_epix.seqdb.domain import command, enum, model
 from gen_epix.seqdb.domain.enum import Role
 from gen_epix.seqdb.domain.service import BaseSeqService
 from gen_epix.seqdb.services.seq import SampleBatchUploader
+from gen_epix.seqdb.services.seq import (
+    upload_verify_batch as upload_verify_batch_module,
+)
 from gen_epix.seqdb.services.seq.upload_verify_batch import (
     _get_existing_seq_match,
     _verify_children_seq_classifications,
@@ -628,6 +634,59 @@ class TestVerifyProtocol(BaseUploadTestCase):
 @pytest.mark.scenario_ids("TC-11-13-01")
 class TestVerifyChildrenSeqs(BaseUploadTestCase):
     """Test the _verify_children_seqs function."""
+
+    def test_reference_encoded_rna_is_rejected_before_upload(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        reference = "acgt"
+        frame = DnaCompactSeqCodec.encode("acgtu", reference)
+        contig = model.Contig(
+            seq=base64.b64encode(frame).decode("ascii"),
+            seq_format=enum.SeqFormat.DNA_COMPACT_REF_BASED_B64,
+        )
+        seq = self.create_seq_for_upload(sample_id=self.sample_id, contigs=[contig])
+        sample = self.create_sample_for_upload(sample_id=self.sample_id, seqs=[seq])
+        cmd, result = self.create_command_and_result_for_samples(sample)
+        result.samples[0].is_new = True
+        self.service.retrieve_ref_seqs.return_value = {
+            model.BaseSeq.get_seq_hash(reference): reference
+        }
+        monkeypatch.setattr(
+            upload_verify_batch_module, "_verify_protocol", lambda *_: True
+        )
+
+        assert not _verify_children_seqs(self.batch_uploader, cmd, result, self.uow)
+        assert self.get_only_seq_result(result).has_errors()
+
+    @pytest.mark.parametrize("tamper_digest", [False, True])
+    def test_new_sample_checks_reference_content_before_early_return(
+        self, monkeypatch: pytest.MonkeyPatch, tamper_digest: bool
+    ) -> None:
+        reference = "acgtrys"
+        frame = bytearray(DnaCompactSeqCodec.encode_many(["acgtryn"], reference)[0])
+        if tamper_digest:
+            frame[DnaCompactSeqCodec._HEADER.size - 64] ^= 1
+            frame[-32:] = hashlib.sha256(frame[:-32]).digest()
+        contig = model.Contig(
+            seq=base64.b64encode(frame).decode("ascii"),
+            seq_format=enum.SeqFormat.DNA_COMPACT_REF_BASED_B64,
+        )
+        seq = self.create_seq_for_upload(sample_id=self.sample_id, contigs=[contig])
+        sample = self.create_sample_for_upload(sample_id=self.sample_id, seqs=[seq])
+        cmd, result = self.create_command_and_result_for_samples(sample)
+        result.samples[0].is_new = True
+        self.service.retrieve_ref_seqs.return_value = {
+            model.BaseSeq.get_seq_hash(reference): reference
+        }
+        monkeypatch.setattr(
+            upload_verify_batch_module, "_verify_protocol", lambda *_: True
+        )
+
+        success = _verify_children_seqs(self.batch_uploader, cmd, result, self.uow)
+
+        assert success is not tamper_digest
+        assert self.get_only_seq_result(result).has_errors() is tamper_digest
+        self.service.retrieve_ref_seqs.assert_called_once()
 
     def test_sample_marked_new_is_ignored(self) -> None:
         """When sample is new, seq conflict checks are skipped."""

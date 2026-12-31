@@ -13,9 +13,7 @@ from gen_epix.fastapp.api import CrudEndpointGenerator
 
 # The request and response models stay importable from this module
 # pylint: disable=useless-import-alias, unused-import
-from gen_epix.seqdb.api.file_schema import (
-    CreateFileRequestBody as CreateFileRequestBody,
-)
+from gen_epix.seqdb.api.model import CreateFileRequestBody
 from gen_epix.seqdb.domain import command, enum, model
 
 
@@ -44,8 +42,8 @@ def create_file_endpoints(
         description=command.CreateFileCommand.__doc__,
     )
     def create__file(
-        user: registered_user_dependency,
-        request_body: CreateFileRequestBody,  # type: ignore
+        user: registered_user_dependency,  # type: ignore[valid-type]
+        request_body: CreateFileRequestBody,
     ) -> UUID:
         """Create a file from decoded request content through its command."""
         try:

@@ -1,3 +1,5 @@
+"""CommonDB test support for integration build_db update."""
+
 import pydantic
 import pytest
 
@@ -18,7 +20,10 @@ from test.commondb.integration.build_db.base import (
 class TestUpdate:
     # UPDATE tests
 
+    """Group tests for update."""
+
     def test_update_user(self, env: Env) -> None:
+        """Verify expected behavior for update user."""
         org_id_name_map = {x.id: x.name for x in env.db[model.Organization].values()}
         is_not_restricted_roles = env.role_set_map[CommonRoleSet.GE_APP_ADMIN]
         if env.verbose:
@@ -39,7 +44,7 @@ class TestUpdate:
                     f"{token}1_2",
                     f"{token}2_1",
                 ]
-                new_tgt_orgs = [f"org{i + 1}" for i in range(0, 5)]
+                new_tgt_orgs = [f"org{i + 1}" for i in range(5)]
                 is_sub_role = env.is_sub_role(tgt_role, role)
                 if (
                     is_sub_role
@@ -100,6 +105,7 @@ class TestUpdate:
                         env.update_user(user, tgt_user, set_dummy_organization=True)
 
     def test_update_user_role(self, env: Env) -> None:
+        """Verify expected behavior for update user role."""
         is_not_restricted_roles = env.role_set_map[CommonRoleSet.GE_APP_ADMIN]
         if env.verbose:
             print("\nUser role updates:")
@@ -191,7 +197,7 @@ class TestUpdate:
                                     env.update_user(user, tgt_user, roles=tgt_roles)
 
     def test_update_data_collection(self, env: Env) -> None:
-
+        """Verify expected behavior for update data collection."""
         env.create_data_collection(
             "root1_1",
             "data_collection23",
@@ -211,6 +217,7 @@ class TestUpdate:
 
     @pytest.mark.skipif(SKIP_RAISE, reason="Skipped to facilitate debugging")
     def test_update_data_collection_raise(self, env: Env) -> None:
+        """Verify expected behavior for update data collection raise."""
         for i, user in enumerate(BELOW_APP_ADMIN_USERS):
             with pytest.raises(exc.UnauthorizedAuthError):
                 env.update_object(

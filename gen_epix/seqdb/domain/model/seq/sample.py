@@ -72,6 +72,7 @@ class Sample(Model):
         return {str(x): str(y) for x, y in value.items()}
 
     @model_validator(mode="before")
+    @classmethod
     def _validate_model(cls, values: dict) -> dict:
         """Normalize the sample code and JSON-encoded properties."""
         # Strip code of whitespace

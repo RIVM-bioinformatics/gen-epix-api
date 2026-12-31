@@ -223,27 +223,3 @@ class BasePolicyDecisionPoint(CommonPolicyDecisionPoint):
             return True
         ref_data_access = self.get_ref_data_access(cmd)
         return case_type_id in ref_data_access.case_type_ids
-
-    # @abstractmethod
-    # def get_readable_cols_by_data_collection(
-    #     self, case_type_id: UUID
-    # ) -> dict[str, set[str] | None]:
-    #     raise NotImplementedError()
-
-    # @abstractmethod
-    # def get_readable_cols_for_data_collections(
-    #     self, case_type_id: UUID, data_collection_ids: str
-    # ) -> set[UUID] | None:
-    #     raise NotImplementedError()
-
-    # @abstractmethod
-    # def get_writable_cols_by_data_collection(
-    #     self, case_type_id: UUID
-    # ) -> dict[str, set[str] | None]:
-    #     raise NotImplementedError()
-
-    # @abstractmethod
-    # def get_writable_cols_for_data_collections(
-    #     self, case_type_id: UUID, data_collection_ids: str
-    # ) -> set[UUID] | None:
-    #     raise NotImplementedError()

@@ -142,7 +142,7 @@ class BaseAbacTestCase:
             self.organization_id = org_id
             self.roles = roles
 
-        def model_copy(self) -> "BaseAbacTestCase.UserModelStub":
+        def model_copy(self) -> BaseAbacTestCase.UserModelStub:
             """Return an independent copy of the user state."""
 
             return BaseAbacTestCase.UserModelStub(

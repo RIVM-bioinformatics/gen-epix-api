@@ -8,7 +8,8 @@ from gen_epix.fastapp.api.openapi import (
     fix_schema_nullable_and_single_element,
 )
 from gen_epix.fastapp.services.auth import AuthService
-from test.util.mock_compat import MagicMock
+
+from ....util.mock_compat import MagicMock
 
 
 class TestFixSchemaNullableAndSingleElement:
@@ -142,7 +143,7 @@ class TestFixSchemaNullableAndSingleElement:
         """Verify handles empty schema without error."""
         schema: dict = {}
         fix_schema_nullable_and_single_element(schema)
-        assert schema == {}
+        assert not schema
 
     def test_handles_empty_anyof(self) -> None:
         """Verify an empty anyOf is left unchanged."""

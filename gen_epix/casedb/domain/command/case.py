@@ -6,8 +6,7 @@ from uuid import UUID
 
 from pydantic import BaseModel, Field, field_validator, model_validator
 
-import gen_epix.casedb.domain.model as model
-from gen_epix.casedb.domain import enum
+from gen_epix.casedb.domain import enum, model
 from gen_epix.commondb.domain.command import (
     Command,
     CrudCommand,
@@ -307,6 +306,7 @@ class RetrieveSeqDistancesByCasesCommand(Command):
     )
 
     @field_validator("case_ids", mode="after")
+    @classmethod
     def validate_case_ids(cls, value: list[UUID]) -> list[UUID]:
         """Require each requested case ID to occur once."""
         if len(value) != len(set(value)):

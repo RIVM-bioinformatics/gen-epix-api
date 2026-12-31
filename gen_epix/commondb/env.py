@@ -1,13 +1,12 @@
 """Compose commondb applications from configured services, repositories, and policies."""
 
 import datetime
-import logging
 import traceback
 
 # pylint: disable=unused-import-alias
-from collections.abc import Callable, Iterable
+from collections.abc import Callable, Hashable, Iterable
 from enum import Enum
-from typing import Any, Hashable, cast
+from typing import Any, cast
 
 from dynaconf import Dynaconf  # type: ignore[import-untyped]
 
@@ -17,7 +16,7 @@ from gen_epix.commondb.base_env import BaseAppComposer
 from gen_epix.commondb.config import AppCfg
 from gen_epix.commondb.domain import DOMAIN, enum, exc, model
 from gen_epix.commondb.domain.model import SORTED_SERVICE_TYPES
-from gen_epix.commondb.domain.policy import BasePolicyDecisionPoint, RoleGenerator
+from gen_epix.commondb.domain.policy import BasePolicyDecisionPoint, PermissionManager
 from gen_epix.commondb.domain.service import (
     BaseAbacService,
     BaseAuthService,
@@ -32,6 +31,7 @@ from gen_epix.commondb.repositories.sa_mapper import CommondbSAMapperFactory
 from gen_epix.commondb.services import UserManager
 from gen_epix.fastapp import BaseRepository, BaseService, Domain, create_ssl_context
 from gen_epix.fastapp.repositories import DictRepository, SARepository
+from gen_epix.util import convert_to_bool
 
 
 class App(fastapp.App):
@@ -54,7 +54,7 @@ class AppComposer(BaseAppComposer):
         app_cfg: AppCfg,
         domain: Domain | None = None,
         sorted_service_types: tuple[Enum, ...] | None = None,
-        role_generator_class: type[RoleGenerator] | None = None,
+        permission_manager_class: type[PermissionManager] | None = None,
         user_manager_class: type[BaseUserManager] | None = None,
         pdp_class: type[BasePolicyDecisionPoint] | None = None,
         model_class_map: dict[type[fastapp.Model], type[fastapp.Model]] | None = None,
@@ -75,7 +75,7 @@ class AppComposer(BaseAppComposer):
             app_cfg: Resolved configuration used to compose the application.
             domain: Optional domain registration replacing the default commondb domain.
             sorted_service_types: Optional service initialization order.
-            role_generator_class: Optional class that derives roles and permissions.
+            permission_manager_class: Optional class that derives roles and permissions.
             rbac_service_class: Optional RBAC service implementation.
             abac_service_class: Optional ABAC service implementation.
             user_manager_class: Optional user-manager implementation.
@@ -100,7 +100,7 @@ class AppComposer(BaseAppComposer):
         self._cfg = app_cfg.cfg
         self._domain = domain or DOMAIN
         self._sorted_service_types = sorted_service_types or SORTED_SERVICE_TYPES
-        self._role_generator_class = role_generator_class or RoleGenerator
+        self._permission_manager_class = permission_manager_class or PermissionManager
         self._user_manager_class = user_manager_class or UserManager
         self._pdp_class = pdp_class or PolicyDecisionPoint
         self._model_class_map = model_class_map or {}
@@ -116,10 +116,14 @@ class AppComposer(BaseAppComposer):
         self._parse_config()
 
         # Derive some properties
-        self._role_map = self._role_generator_class.get_role_map()
-        self._role_set_map = self._role_generator_class.get_role_set_map()
+        self._setup_logger = self._app_cfg.setup_logger
+        self._app_logger = self._app_cfg.app_logger
+        self._service_logger = self._app_cfg.service_logger
+        self._repository_logger = self._app_cfg.repository_logger
+        self._role_map = self._permission_manager_class.get_role_map()
+        self._role_set_map = self._permission_manager_class.get_role_set_map()
         self._role_permissions_map = (
-            self._role_generator_class.get_role_permissions_map()
+            self._permission_manager_class.get_role_permissions_map()
         )
 
         # Compose application
@@ -145,23 +149,17 @@ class AppComposer(BaseAppComposer):
         Raises:
             Exception: Re-raises an error encountered while composing the application.
         """
-        # Get loggers
-        cfg = self._app_cfg.cfg
-        setup_logger = self._app_cfg.setup_logger
-        app_logger = self._app_cfg.app_logger
-        service_logger = self._app_cfg.service_logger
-
         # Compose application
         try:
-            if self._log_setup and setup_logger:
-                self._setup_application_logging(setup_logger)
+            if self._log_setup and self._setup_logger:
+                self._setup_application_logging()
 
             # Initialize app
-            cfg_dict = cast(dict[str, Any], cfg)
+            cfg_dict = cast(dict[str, Any], self._cfg)
             app_impl = AppImplDetails(
                 sorted_service_types=list(self._sorted_service_types),
-                rbac_service_class=cfg.service["rbac"]["class"],
-                abac_service_class=cfg.service["abac"]["class"],
+                rbac_service_class=self._cfg.service["rbac"]["class"],
+                abac_service_class=self._cfg.service["abac"]["class"],
                 user_manager_class=self._user_manager_class,
                 pdp_class=self._pdp_class,
                 model_class_map=self._model_class_map,
@@ -196,7 +194,7 @@ class AppComposer(BaseAppComposer):
                 domain=self._domain,
                 cfg=self._app_cfg.cfg,
                 impl=app_impl,
-                logger=app_logger if self._log_setup else None,
+                logger=self._app_logger if self._log_setup else None,
                 id_factory=_service_defaults["id_factory"],
                 feature_flags=feature_flags,
             )
@@ -208,9 +206,7 @@ class AppComposer(BaseAppComposer):
             # Initialise services and where necessary repositories
             for service_type in self._sorted_service_types:
                 self._init_service(
-                    cfg,
-                    setup_logger,
-                    service_logger,
+                    self._cfg,
                     app_impl,
                     app,
                     ssl_context,
@@ -275,8 +271,8 @@ class AppComposer(BaseAppComposer):
             app_impl.idp_user_dependency_or_none = idp_user_dependency
 
             # Register policies with app
-            if self._log_setup and setup_logger:
-                setup_logger.debug(
+            if self._log_setup and self._setup_logger:
+                self._setup_logger.debug(
                     app.create_log_message("f329be4d", "Registering policies")
                 )
             system_service.register_policies()
@@ -284,16 +280,16 @@ class AppComposer(BaseAppComposer):
             abac_service.register_policies()
 
             # Finalise process
-            if self._log_setup and setup_logger:
-                setup_logger.debug(
+            if self._log_setup and self._setup_logger:
+                self._setup_logger.debug(
                     app.create_log_message("da172304", "Finished composing application")
                 )
 
         except Exception as e:
             # Print error for deployment log, in regular log is not shown there
             traceback.print_exc()
-            if self._log_setup and setup_logger:
-                setup_logger.error(
+            if self._log_setup and self._setup_logger:
+                self._setup_logger.error(
                     App.create_static_log_message(
                         "db960800",
                         f"Error setting up application: {e}",
@@ -357,7 +353,6 @@ class AppComposer(BaseAppComposer):
         self,
         repository_cfg: dict[str, Any],
         service_type: Enum,
-        setup_logger: logging.Logger,
         app: App,
     ) -> tuple[BaseRepository, list[Any]]:
         """Create the configured repository and return its ordered entities."""
@@ -368,8 +363,8 @@ class AppComposer(BaseAppComposer):
         else:
             repository_type = enum.RepositoryType(repository_cfg["type"].value)
         entities = app.domain.get_dag_sorted_entities(service_type=service_type)
-        if self._log_setup and setup_logger:
-            setup_logger.debug(
+        if self._log_setup and self._setup_logger:
+            self._setup_logger.debug(
                 app.create_log_message(
                     "db89f0a5",
                     f"Setting up {service_type.value} service with {repository_type.value} repository",
@@ -383,7 +378,10 @@ class AppComposer(BaseAppComposer):
             factory_kwargs["sa_mapper_factory"] = CommondbSAMapperFactory()
         # Create repository
         repository = repository_class.create_repository(
-            entities=entities, **factory_kwargs, **repository_props
+            entities=entities,
+            logger=self._repository_logger,
+            **factory_kwargs,
+            **repository_props,
         )
         return repository, entities
 
@@ -407,7 +405,7 @@ class AppComposer(BaseAppComposer):
         # created_at / modified_at are None on all pre-loaded objects.
         # This runs for every DICT-backed service (omopdb, casedb,
         # seqdb, commondb) so all repositories are treated consistently.
-        default_timestamp = datetime.datetime(2000, 1, 1, tzinfo=datetime.timezone.utc)
+        default_timestamp = datetime.datetime(2000, 1, 1, tzinfo=datetime.UTC)
         for entity in entities:
             if not entity.persistable:
                 continue
@@ -423,8 +421,6 @@ class AppComposer(BaseAppComposer):
     def _init_service(
         self,
         cfg: Dynaconf,
-        setup_logger: logging.Logger,
-        service_logger: logging.Logger,
         app_impl: AppImplDetails,
         app: App,
         ssl_context: Any,
@@ -442,7 +438,7 @@ class AppComposer(BaseAppComposer):
         curr_repository = None
         if repository_cfg:
             curr_repository, entities = self._create_repository(
-                repository_cfg, service_type, setup_logger, app
+                repository_cfg, service_type, app
             )
             if isinstance(curr_repository, DictRepository):
                 self._configure_dict_repository(curr_repository, entities)
@@ -454,8 +450,8 @@ class AppComposer(BaseAppComposer):
             app,
             service_type=service_type,
             repository=curr_repository,
-            logger=service_logger,
-            setup_logger=setup_logger if self._log_setup else None,
+            logger=self._service_logger,
+            setup_logger=self._setup_logger if self._log_setup else None,
             name=service_type.value,
             ssl_context=ssl_context,
             **service_props,
@@ -463,12 +459,12 @@ class AppComposer(BaseAppComposer):
         # Add to overview of services
         app_impl.services[service_type] = curr_service
 
-    def _setup_application_logging(self, setup_logger: logging.Logger) -> None:
+    def _setup_application_logging(self) -> None:
         """Log the start of the application composition process."""
-        setup_logger.debug(
+        self._setup_logger.debug(
             App.create_static_log_message("e8665136", "Starting composing application")
         )
-        setup_logger.debug(
+        self._setup_logger.debug(
             App.create_static_log_message(
                 "fb612692", "Initialising services and repositories"
             )
@@ -538,7 +534,7 @@ class AppComposer(BaseAppComposer):
             if not is_valid:
                 raise exc.InitializationServiceError(
                     "d6c2c377",
-                    f"Invalid value for config {'.'.join((str(x) for x in cfg_path + (leaf_key,)))}: expected type {cfg_path[-1].__name__}",
+                    f"Invalid value for config {'.'.join(str(x) for x in cfg_path + (leaf_key,))}: expected type {cfg_path[-1].__name__}",
                 )
             if converted_value != leaf_value:
                 cfg_section[leaf_key] = converted_value
@@ -563,7 +559,7 @@ class AppComposer(BaseAppComposer):
             # Skip None as the value may be optional
             return True, value
         if content_type is bool:
-            is_bool, converted_value = AppComposer.convert_to_bool(value)
+            is_bool, converted_value = convert_to_bool(value)
             return is_bool, converted_value
         elif content_type is int:
             int_value = int(value)
@@ -591,24 +587,6 @@ class AppComposer(BaseAppComposer):
                 return enum_item
         raise ValueError(f"Enum with name {name} not found")
 
-    @staticmethod
-    def convert_to_bool(value: Any) -> tuple[bool, bool]:
-        """Convert a value to boolean when possible.
-
-        Delegates to `gen_epix.commondb.config.cfg.convert_to_bool`, which the
-        config validators also use, so both accept the same values.
-
-        Returns a tuple of ``(success, converted_value)``.
-        """
-        if isinstance(value, bool):
-            return True, value
-        if isinstance(value, str):
-            if value.lower() in {"true", "1"}:
-                return True, True
-            elif value.lower() in {"false", "0"}:
-                return True, False
-        return False, False
-
 
 class NoAppComposer(AppComposer):
     """Encapsulates composition for an app that rejects all commands.
@@ -632,26 +610,22 @@ class NoAppComposer(AppComposer):
         Raises:
             Exception: Re-raises an error encountered while composing the application.
         """
-        # Get loggers
-        setup_logger = self._app_cfg.setup_logger
-        app_logger = self._app_cfg.app_logger
-
         # Compose application
         try:
-            if self._log_setup and setup_logger:
-                self._setup_application_logging(setup_logger)
+            if self._log_setup and self._setup_logger:
+                self._setup_application_logging()
 
             # Initialize app
             app = App(
                 name=self._app_cfg.app_name,
                 domain=self._domain,
                 cfg=self._app_cfg.cfg,
-                logger=app_logger if self._log_setup else None,
+                logger=self._app_logger if self._log_setup else None,
             )
 
             # Register all commands with app with a handler that raises an exception
-            if self._log_setup and setup_logger:
-                setup_logger.debug(
+            if self._log_setup and self._setup_logger:
+                self._setup_logger.debug(
                     app.create_log_message(
                         "508a5be8",
                         "Registering commands with exception-raising handlers",
@@ -670,16 +644,16 @@ class NoAppComposer(AppComposer):
                 )
 
             # Finalise process
-            if self._log_setup and setup_logger:
-                setup_logger.debug(
+            if self._log_setup and self._setup_logger:
+                self._setup_logger.debug(
                     app.create_log_message("cdcdbbd1", "Finished composing application")
                 )
 
         except Exception as e:
             # Print error for deployment log, in regular log is not shown there
             traceback.print_exc()
-            if self._log_setup and setup_logger:
-                setup_logger.error(
+            if self._log_setup and self._setup_logger:
+                self._setup_logger.error(
                     App.create_static_log_message(
                         "41afabe5",
                         f"Error setting up application: {e}",

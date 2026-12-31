@@ -1,3 +1,5 @@
+"""Mock user manager and user data for FastApp tests."""
+
 from collections.abc import Hashable
 from typing import Any
 
@@ -8,6 +10,8 @@ from gen_epix.fastapp.model import Permission, User
 
 
 class MockUser(BaseModel):
+    """User model for authentication tests."""
+
     id: str
     key: str
     email: str
@@ -20,6 +24,8 @@ MOCK_USER = MockUser(
 
 
 class UserManager(BaseUserManager):
+    """In-memory user manager for tests."""
+
     def __init__(self, user_class: type[User] = User) -> None:
         self.user_class = user_class
         self.users: dict[Hashable, User] = {}
@@ -61,9 +67,9 @@ class UserManager(BaseUserManager):
         self.users[user.id] = user
         return user
 
-    def retrieve_user_by_key(self, key: str) -> User:
-        if key in self.users:
-            return self.users[key]
+    def retrieve_user_by_key(self, user_key: str) -> User:
+        if user_key in self.users:
+            return self.users[user_key]
         raise exc.NoResultsError("44c86617")
 
     def is_existing_user_by_key(

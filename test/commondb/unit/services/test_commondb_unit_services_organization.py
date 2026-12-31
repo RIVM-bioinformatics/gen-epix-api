@@ -6,7 +6,7 @@ preserving a deterministic, organization-scoped user key.
 """
 
 import re
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 from typing import cast
 from uuid import UUID, uuid4
 
@@ -50,7 +50,7 @@ def _make_invitation(
         key=key,
         description="Invitation description",
         token=token,
-        expires_at=expires_at or datetime.now(timezone.utc) + timedelta(days=1),
+        expires_at=expires_at or datetime.now(UTC) + timedelta(days=1),
         roles={"COMMONDB_USER"},
         invited_by_user_id=_USER_ID,
         organization_id=organization_id,
@@ -250,10 +250,12 @@ class TestRetrieveOwnUser:
 
 
 def test_service_initialization_registers_cache_invalidation() -> None:
+    """Verify expected behavior for service initialization registers cache
+    invalidation."""
     app = Mock()
     app.impl.get_mapped_class.side_effect = lambda model_class: model_class
     app.generate_id.return_value = "service-id"
-    app.generate_timestamp.return_value = datetime.now(timezone.utc)
+    app.generate_timestamp.return_value = datetime.now(UTC)
 
     service = OrganizationService(app, register_handlers=False)
 
@@ -268,6 +270,7 @@ def test_service_initialization_registers_cache_invalidation() -> None:
 
 
 def test_crud_delegates_for_non_root_delete(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Verify expected behavior for crud delegates for non root delete."""
     service = _make_service()
     user = _make_user()
     cmd = command.UserCrudCommand(
@@ -289,6 +292,8 @@ def test_crud_delegates_for_non_root_delete(monkeypatch: pytest.MonkeyPatch) -> 
 def test_root_user_cannot_delete_self_or_home_organization(
     command_class: type[command.CrudCommand], target_id: UUID
 ) -> None:
+    """Verify expected behavior for root user cannot delete self or home
+    organization."""
     service = _make_service()
     service.app.user_manager.is_root_user.return_value = True
     cmd = command_class(
@@ -302,6 +307,7 @@ def test_root_user_cannot_delete_self_or_home_organization(
 
 
 def test_root_user_cannot_delete_self_from_a_subset() -> None:
+    """Verify expected behavior for root user cannot delete self from a subset."""
     service = _make_service()
     service.app.user_manager.is_root_user.return_value = True
     cmd = command.UserCrudCommand(
@@ -315,6 +321,7 @@ def test_root_user_cannot_delete_self_from_a_subset() -> None:
 
 
 def test_root_user_can_delete_other_users(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Verify expected behavior for root user can delete other users."""
     service = _make_service()
     service.app.user_manager.is_root_user.return_value = True
     target_id = uuid4()
@@ -327,6 +334,7 @@ def test_root_user_can_delete_other_users(monkeypatch: pytest.MonkeyPatch) -> No
 
 
 def test_root_user_cannot_delete_all_users() -> None:
+    """Verify expected behavior for root user cannot delete all users."""
     service = _make_service()
     service.app.user_manager.is_root_user.return_value = True
     cmd = command.UserCrudCommand(operation=CrudOperation.DELETE_ALL, user=_make_user())
@@ -338,6 +346,7 @@ def test_root_user_cannot_delete_all_users() -> None:
 def test_root_user_rejects_unsupported_delete_operation(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
+    """Verify expected behavior for root user rejects unsupported delete operation."""
     service = _make_service()
     service.app.user_manager.is_root_user.return_value = True
     cmd = command.UserCrudCommand.model_construct(
@@ -352,6 +361,8 @@ def test_root_user_rejects_unsupported_delete_operation(
 
 
 def test_retrieve_user_by_key_caches_and_invalidates_results() -> None:
+    """Verify expected behavior for retrieve user by key caches and invalidates
+    results."""
     service = _make_service()
     user = _make_user()
     service.repository.retrieve_user_by_key.return_value = user
@@ -367,6 +378,7 @@ def test_retrieve_user_by_key_caches_and_invalidates_results() -> None:
 
 
 def test_invite_user_requires_an_authenticated_user() -> None:
+    """Verify expected behavior for invite user requires an authenticated user."""
     service = _make_service()
     cmd = command.InviteUserCommand(
         roles={"COMMONDB_USER"}, organization_id=_ORGANIZATION_ID
@@ -377,6 +389,7 @@ def test_invite_user_requires_an_authenticated_user() -> None:
 
 
 def test_invite_user_requires_user_id() -> None:
+    """Verify expected behavior for invite user requires user id."""
     service = _make_service()
     cmd = command.InviteUserCommand(
         user=_make_user(user_id=None),
@@ -389,6 +402,7 @@ def test_invite_user_requires_user_id() -> None:
 
 
 def test_invite_user_rejects_an_existing_user_key() -> None:
+    """Verify expected behavior for invite user rejects an existing user key."""
     service = _make_service()
     service.app.user_manager.is_existing_user_by_key.return_value = True
     cmd = command.InviteUserCommand(
@@ -405,6 +419,7 @@ def test_invite_user_rejects_an_existing_user_key() -> None:
 def test_invite_user_logs_existing_user_rejection(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
+    """Verify expected behavior for invite user logs existing user rejection."""
     service = _make_service()
     service.app.user_manager.is_existing_user_by_key.return_value = True
     service._logger = Mock()
@@ -425,6 +440,7 @@ def test_invite_user_logs_existing_user_rejection(
 
 
 def test_invite_user_rejects_a_missing_organization() -> None:
+    """Verify expected behavior for invite user rejects a missing organization."""
     service = _make_service()
     service.repository.crud.return_value = False
     cmd = command.InviteUserCommand(
@@ -441,6 +457,7 @@ def test_invite_user_rejects_a_missing_organization() -> None:
 def test_invite_user_logs_missing_organization(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
+    """Verify expected behavior for invite user logs missing organization."""
     service = _make_service()
     service.repository.crud.return_value = False
     service._logger = Mock()
@@ -460,6 +477,8 @@ def test_invite_user_logs_missing_organization(
 
 
 def test_invite_user_replaces_old_invites_and_persists_metadata() -> None:
+    """Verify expected behavior for invite user replaces old invites and persists
+    metadata."""
     service = _make_service()
     user = _make_user()
     previous_invitation = _make_invitation(key="new@example.org")
@@ -482,7 +501,7 @@ def test_invite_user_replaces_old_invites_and_persists_metadata() -> None:
 
     service.repository.crud.side_effect = crud
     service._user_invitation_time_to_live = 120
-    started_at = datetime.now(timezone.utc)
+    started_at = datetime.now(UTC)
     cmd = command.InviteUserCommand(
         user=user,
         key="new@example.org",
@@ -502,7 +521,7 @@ def test_invite_user_replaces_old_invites_and_persists_metadata() -> None:
     assert invitation.roles == {"COMMONDB_USER"}
     assert invitation.invited_by_user_id == user.id
     assert started_at + timedelta(seconds=120) <= invitation.expires_at
-    assert invitation.expires_at <= datetime.now(timezone.utc) + timedelta(seconds=120)
+    assert invitation.expires_at <= datetime.now(UTC) + timedelta(seconds=120)
     delete_call = next(
         call
         for call in service.repository.crud.call_args_list
@@ -512,6 +531,8 @@ def test_invite_user_replaces_old_invites_and_persists_metadata() -> None:
 
 
 def test_invite_user_does_not_read_existing_invites_for_keyless_invite() -> None:
+    """Verify expected behavior for invite user does not read existing invites for
+    keyless invite."""
     service = _make_service()
     service.repository.crud.side_effect = [True, _make_invitation(key=None)]
     cmd = command.InviteUserCommand(
@@ -531,6 +552,8 @@ def test_invite_user_does_not_read_existing_invites_for_keyless_invite() -> None
 
 
 def test_invite_user_uses_open_lifetime_for_keyless_invite() -> None:
+    """Verify expected behavior for invite user uses open lifetime for keyless
+    invite."""
     service = _make_service()
     cast(Mock, service.repository).crud.side_effect = (
         lambda _uow, _user_id, _model_class, operation, objs=None, **_kwargs: (
@@ -539,7 +562,7 @@ def test_invite_user_uses_open_lifetime_for_keyless_invite() -> None:
     )
     service._user_invitation_time_to_live = 120
     service._open_user_invitation_time_to_live = 60
-    started_at = datetime.now(timezone.utc)
+    started_at = datetime.now(UTC)
     cmd = command.InviteUserCommand(
         user=_make_user(),
         key=None,
@@ -551,14 +574,16 @@ def test_invite_user_uses_open_lifetime_for_keyless_invite() -> None:
 
     assert invitation.key is None
     assert started_at + timedelta(seconds=60) <= invitation.expires_at
-    assert invitation.expires_at <= datetime.now(timezone.utc) + timedelta(seconds=60)
+    assert invitation.expires_at <= datetime.now(UTC) + timedelta(seconds=60)
 
 
 def test_service_initialization_parses_invitation_lifetimes() -> None:
+    """Verify expected behavior for service initialization parses invitation
+    lifetimes."""
     app = Mock()
     app.impl.get_mapped_class.side_effect = lambda model_class: model_class
     app.generate_id.return_value = "service-id"
-    app.generate_timestamp.return_value = datetime.now(timezone.utc)
+    app.generate_timestamp.return_value = datetime.now(UTC)
 
     service = OrganizationService(
         app,
@@ -573,10 +598,12 @@ def test_service_initialization_parses_invitation_lifetimes() -> None:
 
 
 def test_service_initialization_defaults_invitation_lifetimes() -> None:
+    """Verify expected behavior for service initialization defaults invitation
+    lifetimes."""
     app = Mock()
     app.impl.get_mapped_class.side_effect = lambda model_class: model_class
     app.generate_id.return_value = "service-id"
-    app.generate_timestamp.return_value = datetime.now(timezone.utc)
+    app.generate_timestamp.return_value = datetime.now(UTC)
 
     service = OrganizationService(app, register_handlers=False)
 
@@ -591,6 +618,8 @@ def test_service_initialization_defaults_invitation_lifetimes() -> None:
 def test_service_initialization_rejects_invalid_invitation_lifetime(
     setting_name: str,
 ) -> None:
+    """Verify expected behavior for service initialization rejects invalid invitation
+    lifetime."""
     app = Mock()
 
     with pytest.raises(exc.InitializationServiceError, match=setting_name):
@@ -621,6 +650,7 @@ def test_service_initialization_rejects_invalid_invitation_lifetime(
 def test_parse_time_to_live_accepts_valid_values(
     setting_name: str, value: object, expected: int
 ) -> None:
+    """Verify expected behavior for parse time to live accepts valid values."""
     assert OrganizationService._parse_time_to_live(setting_name, value, 999) == (
         expected
     )
@@ -659,6 +689,7 @@ def test_parse_time_to_live_accepts_valid_values(
 def test_parse_time_to_live_rejects_invalid_values(
     setting_name: str, value: object
 ) -> None:
+    """Verify expected behavior for parse time to live rejects invalid values."""
     with pytest.raises(
         exc.InitializationServiceError,
         match=re.escape(f"service.organization.props.{setting_name}"),
@@ -669,6 +700,8 @@ def test_parse_time_to_live_rejects_invalid_values(
 def test_max_time_to_live_cannot_overflow_invitation_expiry() -> None:
     # Every invitation issued before this date can add the largest accepted
     # lifetime without passing datetime.max.
+    """Verify expected behavior for max time to live cannot overflow invitation
+    expiry."""
     latest_safe_issue_date = datetime.max - timedelta(
         seconds=OrganizationService.MAX_TIME_TO_LIVE
     )
@@ -682,6 +715,8 @@ def test_max_time_to_live_cannot_overflow_invitation_expiry() -> None:
 
 
 def test_retrieve_invite_user_constraints_passes_policy_context() -> None:
+    """Verify expected behavior for retrieve invite user constraints passes policy
+    context."""
     service = _make_service()
     user = _make_user()
     policy_context = {"policy": "context"}
@@ -723,31 +758,35 @@ def test_classify_invitation_for_registration(
     expired: bool,
     expected: tuple[bool, bool],
 ) -> None:
+    """Verify expected behavior for classify invitation for registration."""
     expires_at = (
-        datetime.now(timezone.utc) - timedelta(seconds=1)
+        datetime.now(UTC) - timedelta(seconds=1)
         if expired
-        else datetime.now(timezone.utc) + timedelta(days=1)
+        else datetime.now(UTC) + timedelta(days=1)
     )
     invitation = _make_invitation(key=key, token="match", expires_at=expires_at)
 
     assert (
         OrganizationService._classify_invitation_for_registration(
-            invitation, "user@example.org", token, datetime.now(timezone.utc)
+            invitation, "user@example.org", token, datetime.now(UTC)
         )
         == expected
     )
 
 
 def test_classify_invitation_normalizes_naive_expiry_to_utc() -> None:
-    expires_at = (datetime.now(timezone.utc) + timedelta(days=1)).replace(tzinfo=None)
+    """Verify expected behavior for classify invitation normalizes naive expiry to
+    utc."""
+    expires_at = (datetime.now(UTC) + timedelta(days=1)).replace(tzinfo=None)
     invitation = _make_invitation(key=None, expires_at=expires_at)
 
     assert OrganizationService._classify_invitation_for_registration(
-        invitation, "user@example.org", "invite-token", datetime.now(timezone.utc)
+        invitation, "user@example.org", "invite-token", datetime.now(UTC)
     ) == (True, False)
 
 
 def test_register_invited_user_requires_a_user() -> None:
+    """Verify expected behavior for register invited user requires a user."""
     service = _make_service()
     cmd = command.RegisterInvitedUserCommand(user=None, token="invite-token")
 
@@ -756,6 +795,7 @@ def test_register_invited_user_requires_a_user() -> None:
 
 
 def test_register_invited_user_requires_user_manager() -> None:
+    """Verify expected behavior for register invited user requires user manager."""
     service = _make_service()
     service.app.user_manager = None
     cmd = command.RegisterInvitedUserCommand(user=_make_user(), token="invite-token")
@@ -765,10 +805,12 @@ def test_register_invited_user_requires_user_manager() -> None:
 
 
 def test_register_invited_user_rejects_expired_invite_without_deleting_it() -> None:
+    """Verify expected behavior for register invited user rejects expired invite
+    without deleting it."""
     service = _make_service()
     expired_invitation = _make_invitation(
         key="user@example.org",
-        expires_at=datetime.now(timezone.utc) - timedelta(seconds=1),
+        expires_at=datetime.now(UTC) - timedelta(seconds=1),
     )
     service.repository.crud.return_value = [expired_invitation]
     cmd = command.RegisterInvitedUserCommand(user=_make_user(), token="invite-token")
@@ -781,6 +823,8 @@ def test_register_invited_user_rejects_expired_invite_without_deleting_it() -> N
 
 
 def test_register_invited_user_rejects_multiple_matching_invites() -> None:
+    """Verify expected behavior for register invited user rejects multiple matching
+    invites."""
     service = _make_service()
     service.repository.crud.return_value = [
         _make_invitation(key=None),
@@ -793,11 +837,13 @@ def test_register_invited_user_rejects_multiple_matching_invites() -> None:
 
 
 def test_register_invited_user_applies_invite_and_deletes_matching_invites() -> None:
+    """Verify expected behavior for register invited user applies invite and deletes
+    matching invites."""
     service = _make_service()
     invitation = _make_invitation(key="user@example.org")
     expired_invitation = _make_invitation(
         key="other@example.org",
-        expires_at=datetime.now(timezone.utc) - timedelta(seconds=1),
+        expires_at=datetime.now(UTC) - timedelta(seconds=1),
     )
     service.repository.crud.return_value = [invitation, expired_invitation]
     registered_user = _make_user(key="user@example.org")
@@ -827,6 +873,7 @@ def test_register_invited_user_applies_invite_and_deletes_matching_invites() -> 
 
 
 def test_update_user_rejects_empty_roles() -> None:
+    """Verify expected behavior for update user rejects empty roles."""
     service = _make_service()
     cmd = command.UpdateUserCommand.model_construct(
         user=_make_user(), tgt_user_id=uuid4(), roles=set()
@@ -837,6 +884,8 @@ def test_update_user_rejects_empty_roles() -> None:
 
 
 def test_update_user_returns_unchanged_target_without_writing() -> None:
+    """Verify expected behavior for update user returns unchanged target without
+    writing."""
     service = _make_service()
     target_user = _make_user()
     service.repository.crud.return_value = target_user
@@ -847,9 +896,11 @@ def test_update_user_returns_unchanged_target_without_writing() -> None:
 
 
 def test_update_user_changes_fields_and_checks_new_organization() -> None:
+    """Verify expected behavior for update user changes fields and checks new
+    organization."""
     service = _make_service()
     target_user = _make_user()
-    modified_at = datetime(2025, 1, 2, tzinfo=timezone.utc)
+    modified_at = datetime(2025, 1, 2, tzinfo=UTC)
     target_user.created_at = None
     target_user.modified_at = modified_at
     new_organization_id = uuid4()
@@ -876,6 +927,8 @@ def test_update_user_changes_fields_and_checks_new_organization() -> None:
 
 
 def test_retrieve_organization_contacts_filters_sites_and_contacts() -> None:
+    """Verify expected behavior for retrieve organization contacts filters sites and
+    contacts."""
     service = _make_service()
     organization_id = _ORGANIZATION_ID
     other_organization_id = uuid4()
@@ -905,6 +958,7 @@ def test_retrieve_organization_contacts_filters_sites_and_contacts() -> None:
 
 
 def test_anonymize_user_rejects_self_anonymization() -> None:
+    """Verify expected behavior for anonymize user rejects self anonymization."""
     service = _make_service()
     cmd = command.AnonymizeUserCommand(user=_make_user(), tgt_user_id=_USER_ID)
 

@@ -4,6 +4,10 @@ The module re-exports mapped commondb and OMOP tables and builds
 `SA_MODELS_BY_SERVICE_TYPE` for repository-to-domain model conversion.
 """
 
+# Pylint flags repeated per-domain SQLAlchemy registries; keep each domain's map explicit.
+# pylint: disable=duplicate-code
+
+
 # pylint: disable=useless-import-alias
 
 from gen_epix import fastapp

@@ -12,7 +12,7 @@ from pydantic import (
 )
 
 from gen_epix.commondb.domain.model import Model
-from gen_epix.commondb.domain.model.base import Model, validate_int_enum_value_or_none
+from gen_epix.commondb.domain.model.base import validate_int_enum_value_or_none
 from gen_epix.commondb.domain.model.organization import BaseIdentifier
 from gen_epix.fastapp.domain import Entity, create_links
 from gen_epix.seqdb.domain import enum

@@ -12,6 +12,8 @@ from gen_epix.seqdb.domain.model import Model
 
 
 class OrganizationDictRepository(CommonOrganizationDictRepository):
+    # Pylint flags per-domain adapters; bind shared persistence to local model classes.
+    # pylint: disable=duplicate-code
     """Encapsulates seqdb persistence behavior for organization dictionaries."""
 
     def __init__(

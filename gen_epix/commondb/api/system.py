@@ -9,22 +9,14 @@ from typing import Any, NoReturn
 from fastapi import APIRouter, FastAPI
 
 from gen_epix.commondb.api import exc
-
-# The request and response models stay importable from this module
-# pylint: disable=useless-import-alias, unused-import
-from gen_epix.commondb.api.system_schema import ExternalLogItem as ExternalLogItem
-from gen_epix.commondb.api.system_schema import (
-    FeatureFlagsResponseBody as FeatureFlagsResponseBody,
+from gen_epix.commondb.api.model import (
+    FeatureFlagsResponseBody,
+    HealthResponseBody,
+    HealthStatus,
+    LogRequestBody,
 )
-from gen_epix.commondb.api.system_schema import HealthResponseBody as HealthResponseBody
-from gen_epix.commondb.api.system_schema import HealthStatus as HealthStatus
-from gen_epix.commondb.api.system_schema import (
-    LicensesResponseBody as LicensesResponseBody,
-)
-from gen_epix.commondb.api.system_schema import LogRequestBody as LogRequestBody
 from gen_epix.commondb.app_impl_details import AppImplDetails
 from gen_epix.commondb.domain import command, enum, model
-from gen_epix.commondb.domain.command.base import Command
 from gen_epix.fastapp import App
 from gen_epix.fastapp.api import CrudEndpointGenerator
 from gen_epix.fastapp.middleware.limiter import LIMITER
@@ -36,7 +28,7 @@ def _handle_system_command(
     app: App,
     handle_exception: Callable[[str, Any, Exception], NoReturn],
     error_code: str,
-    cmd: Command,
+    cmd: command.Command,
     user: Any = None,
 ) -> Any:
     """Dispatch a system command and forward failures to the API adapter."""
@@ -67,8 +59,8 @@ def create_system_endpoints(
     app: App,
     service_type: Hashable = enum.ServiceType.SYSTEM,
     handle_exception: Callable[[str, Any, Exception], NoReturn] | None = None,
-    delete_all_operational_data_command_class: type[Command] | None = None,
-    delete_all_ref_data_command_class: type[Command] | None = None,
+    delete_all_operational_data_command_class: type[command.Command] | None = None,
+    delete_all_ref_data_command_class: type[command.Command] | None = None,
     **kwargs: Any,
 ) -> None:
     """Register system health, feature-flag, license, logging, and CRUD endpoints.

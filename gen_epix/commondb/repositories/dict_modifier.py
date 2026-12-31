@@ -24,16 +24,18 @@ class CommondbDictModelModifier(BaseDictModelModifier):
 
     def __init__(
         self,
-        timestamp_factory: Callable[[], datetime.datetime] = partial(
-            datetime.datetime.now, datetime.timezone.utc
-        ),
+        timestamp_factory: Callable[[], datetime.datetime] | None = None,
     ) -> None:
         """Initialize the source of timezone-aware audit timestamps.
 
         Args:
             timestamp_factory: Callable that returns the current audit timestamp.
         """
-        self._timestamp_factory = timestamp_factory
+        self._timestamp_factory = (
+            partial(datetime.datetime.now, datetime.UTC)
+            if timestamp_factory is None
+            else timestamp_factory
+        )
 
     def on_create(self, user_id: Hashable | None, obj: Model) -> None:
         """Stamp a new commondb model with creation and modification metadata.

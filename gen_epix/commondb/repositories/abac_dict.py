@@ -10,5 +10,3 @@ from gen_epix.fastapp.repositories import DictRepository
 
 class AbacDictRepository(DictRepository, BaseAbacRepository):
     """Encapsulates in-memory ABAC storage using FastApp's dictionary backend."""
-
-    pass

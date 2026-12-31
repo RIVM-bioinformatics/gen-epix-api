@@ -158,7 +158,7 @@ class _Call:
         error: The exception raised by the loader, if any.
     """
 
-    __slots__ = ("event", "value", "error")
+    __slots__ = ("error", "event", "value")
 
     def __init__(self) -> None:
         """Initialize a _Call instance."""
@@ -175,7 +175,7 @@ class SingleFlight:
     keys never block each other.
     """
 
-    __slots__ = ("_guard", "_calls")
+    __slots__ = ("_calls", "_guard")
 
     def __init__(self) -> None:
         """Initialize a SingleFlight instance."""
@@ -208,6 +208,7 @@ class SingleFlight:
                 call.value = loader()
             except BaseException as exception:
                 call.error = exception
+                raise
             finally:
                 with self._guard:
                     self._calls.pop(key, None)

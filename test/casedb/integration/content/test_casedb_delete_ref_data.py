@@ -1,5 +1,8 @@
 """Integration test for deleting casedb operational and reference data."""
 
+# Same-name import aliases are kept explicit as a repository convention.
+# ruff: noqa: PLC0414
+
 import logging
 
 import pytest

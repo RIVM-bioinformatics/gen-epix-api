@@ -1,3 +1,5 @@
+# pylint: disable=duplicate-code
+# The same expected endpoint matrix is repeated for independent test models.
 """Integration tests for FastAPI CRUD endpoints.
 
 Tests the full lifecycle of CRUD endpoint generation and invocation,
@@ -6,33 +8,40 @@ including all CRUD operations, parameter combinations, and error conditions.
 
 from __future__ import annotations
 
-from typing import ClassVar
+from collections.abc import Callable
+from typing import Annotated, ClassVar, cast
 from uuid import UUID, uuid4
 
 import pytest
 import sqlalchemy as sa
-from fastapi import FastAPI, status
+from fastapi import FastAPI, Security, status
 from fastapi.testclient import TestClient
 from pydantic import BaseModel
 from sqlalchemy.orm import DeclarativeBase
 
+from gen_epix.fastapp import exc
 from gen_epix.fastapp.api.crud_endpoint_generator import (
     CrudEndpointGenerator,
 )
 from gen_epix.fastapp.api.crud_endpoint_set import CrudEndpointSet
+from gen_epix.fastapp.api.exc import (
+    BadRequest400HTTPException,
+    Forbidden403HTTPException,
+    ResourceNotFound404HTTPException,
+)
 from gen_epix.fastapp.app import App
 from gen_epix.fastapp.domain.domain import Domain
 from gen_epix.fastapp.domain.entity import Entity
 from gen_epix.fastapp.domain.util import create_keys
 from gen_epix.fastapp.enum import CrudEndpointType, CrudOperation
-from gen_epix.fastapp.model import CrudCommand, Model
+from gen_epix.fastapp.model import CrudCommand, Model, User
 from gen_epix.fastapp.repositories import SARepository
 from gen_epix.fastapp.service import BaseService
 
 pytestmark = pytest.mark.integration
 
 
-class Base(DeclarativeBase):
+class Base(DeclarativeBase):  # pylint: disable=too-few-public-methods
     """SQLAlchemy declarative base for test row models."""
 
 
@@ -86,7 +95,7 @@ Model2.ENTITY.set_model_class(Model2)
 # ============================================================================
 
 
-class SAModel1(Base):
+class SAModel1(Base):  # pylint: disable=too-few-public-methods
     """SQLAlchemy row model for Model1."""
 
     __tablename__ = "model1"
@@ -97,7 +106,7 @@ class SAModel1(Base):
     description = sa.Column(sa.String, nullable=True)
 
 
-class SAModel2(Base):
+class SAModel2(Base):  # pylint: disable=too-few-public-methods
     """SQLAlchemy row model for Model2."""
 
     __tablename__ = "model2"
@@ -126,7 +135,7 @@ class Model1ReadAPI(BaseModel):
     description: str | None = None
 
     @classmethod
-    def from_model(cls, model: Model1) -> "Model1ReadAPI":
+    def from_model(cls, model: Model1) -> Model1ReadAPI:
         """Convert domain model to API model."""
         return cls(
             id=model.id,
@@ -143,7 +152,7 @@ class Model1CreateAPI(BaseModel):
     description: str | None = None
 
     @classmethod
-    def to_model(cls, api_model: "Model1CreateAPI") -> Model1:
+    def to_model(cls, api_model: Model1CreateAPI) -> Model1:
         """Convert API model to domain model."""
         return Model1(
             id=api_model.id,
@@ -160,7 +169,7 @@ class Model2ReadAPI(BaseModel):
     count: int
 
     @classmethod
-    def from_model(cls, model: Model2) -> "Model2ReadAPI":
+    def from_model(cls, model: Model2) -> Model2ReadAPI:
         """Convert domain model to API model."""
         return cls(
             id=model.id,
@@ -177,7 +186,7 @@ class Model2CreateAPI(BaseModel):
     count: int = 0
 
     @classmethod
-    def to_model(cls, api_model: "Model2CreateAPI") -> Model2:
+    def to_model(cls, api_model: Model2CreateAPI) -> Model2:
         """Convert API model to domain model."""
         return Model2(
             id=api_model.id,
@@ -230,8 +239,8 @@ class CrudTestService(BaseService):
 # ============================================================================
 
 
-@pytest.fixture
-def domain() -> Domain:
+@pytest.fixture(name="domain")
+def create_domain() -> Domain:
     """Create a test Domain."""
     dom = Domain(name="test_crud_api")
     # Register entities with domain
@@ -248,15 +257,16 @@ def domain() -> Domain:
     return dom
 
 
-@pytest.fixture
-def app_instance(domain: Domain) -> App:
+@pytest.fixture(name="app_instance")
+def create_app_instance(domain: Domain) -> App:
     """Create a test App instance."""
     return App(name="test_crud_app", domain=domain)
 
 
-@pytest.fixture
-def repository(domain: Domain) -> SARepository:
-    """Create an in-memory SQLite repository for testing."""
+@pytest.fixture(name="repository")
+def create_repository(domain: Domain) -> SARepository:
+    """Create a SQLite repository after the domain registers its test models."""
+    _ = domain
     # For SQLite in-memory databases, we need to use URI mode to ensure
     # multiple connections share the same database
     shared_in_memory_uri = (
@@ -272,13 +282,13 @@ def repository(domain: Domain) -> SARepository:
     )
 
     # Now create all tables using the same engine the repository will use
-    Base.metadata.create_all(repo._engine)
+    Base.metadata.create_all(repo._engine)  # pylint: disable=protected-access
 
     return repo
 
 
-@pytest.fixture
-def test_service(app_instance: App, repository: SARepository) -> CrudTestService:
+@pytest.fixture(name="test_service")
+def create_test_service(app_instance: App, repository: SARepository) -> CrudTestService:
     """Create a test service with handlers registered."""
     # Create and return the service, which registers handlers on initialization
     return CrudTestService(
@@ -288,16 +298,10 @@ def test_service(app_instance: App, repository: SARepository) -> CrudTestService
     )
 
 
-@pytest.fixture
-def fastapi_app(app_instance: App, test_service: CrudTestService) -> FastAPI:
+@pytest.fixture(name="fastapi_app")
+def create_fastapi_app(app_instance: App, test_service: CrudTestService) -> FastAPI:
     """Create a FastAPI app with CRUD endpoints."""
-    from collections.abc import Callable
-    from typing import Annotated, cast
-
-    from fastapi import Security
-
-    from gen_epix.fastapp.model import User
-
+    _ = test_service
     fapp = FastAPI(title="Test CRUD API")
 
     # Create a simple user dependency
@@ -324,32 +328,24 @@ def fastapi_app(app_instance: App, test_service: CrudTestService) -> FastAPI:
         request_ids: list | None = None,
     ) -> None:
         """Handle exceptions from endpoint handlers."""
-        from gen_epix.fastapp import exc
-        from gen_epix.fastapp.api.exc import (
-            BadRequest400HTTPException,
-            Forbidden403HTTPException,
-            ResourceNotFound404HTTPException,
-        )
-
+        _ = error_code, user, request_ids
         if isinstance(exception, exc.InvalidArgumentsError):
             raise BadRequest400HTTPException(detail=str(exception))
-        elif isinstance(exception, exc.InvalidIdsError):
+        if isinstance(exception, exc.InvalidIdsError):
             # Check if this is a "not found" error (should be 404)
             exception_str = str(exception).lower()
             if "no row found" in exception_str or "do not exist" in exception_str:
                 raise ResourceNotFound404HTTPException(detail=str(exception))
-            else:
-                raise BadRequest400HTTPException(detail=str(exception))
-        elif isinstance(exception, exc.NoResultsError):
-            raise ResourceNotFound404HTTPException(detail=str(exception))
-        elif isinstance(exception, exc.UnauthorizedAuthError):
-            raise Forbidden403HTTPException(detail=str(exception))
-        else:
-            # Default to 400 for other exceptions
             raise BadRequest400HTTPException(detail=str(exception))
+        if isinstance(exception, exc.NoResultsError):
+            raise ResourceNotFound404HTTPException(detail=str(exception))
+        if isinstance(exception, exc.UnauthorizedAuthError):
+            raise Forbidden403HTTPException(detail=str(exception))
+        # Default to 400 for other exceptions
+        raise BadRequest400HTTPException(detail=str(exception))
 
     # Register endpoints for Model1
-    Model1_endpoint_set = CrudEndpointSet(
+    model1_endpoint_set = CrudEndpointSet(
         model_class=Model1,
         read_api_model_class=Model1ReadAPI,
         create_api_model_class=Model1CreateAPI,
@@ -377,7 +373,7 @@ def fastapi_app(app_instance: App, test_service: CrudTestService) -> FastAPI:
     )
 
     # Register endpoints for Model2
-    Model2_endpoint_set = CrudEndpointSet(
+    model2_endpoint_set = CrudEndpointSet(
         model_class=Model2,
         read_api_model_class=Model2ReadAPI,
         create_api_model_class=Model2CreateAPI,
@@ -407,15 +403,15 @@ def fastapi_app(app_instance: App, test_service: CrudTestService) -> FastAPI:
     # Generate and mount endpoints using the static method
     CrudEndpointGenerator.generate_endpoints(
         fast_api=fapp,
-        routes=[Model1_endpoint_set, Model2_endpoint_set],
+        routes=[model1_endpoint_set, model2_endpoint_set],
         handle_exception_fn=handle_exception,
     )
 
     return fapp
 
 
-@pytest.fixture
-def client(fastapi_app: FastAPI) -> TestClient:
+@pytest.fixture(name="client")
+def create_client(fastapi_app: FastAPI) -> TestClient:
     """Create a TestClient for the FastAPI app."""
     return TestClient(fastapi_app)
 

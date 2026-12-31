@@ -51,6 +51,7 @@ class RetrievePersonsByIdCommand(Command):
     )
 
     @field_validator("person_ids", mode="after")
+    @classmethod
     def _validate_person_ids(cls, person_ids: list[UUID]) -> list[UUID]:
         """Validate that requested person identifiers are unique."""
         if len(set(person_ids)) != len(person_ids):

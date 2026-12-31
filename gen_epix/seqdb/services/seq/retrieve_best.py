@@ -2,13 +2,11 @@
 
 from uuid import UUID
 
-import gen_epix.seqdb.domain.command as command
-import gen_epix.seqdb.domain.model as model
 from gen_epix.filter.base import Filter
 from gen_epix.filter.composite import CompositeFilter
 from gen_epix.filter.enum import LogicalOperator
 from gen_epix.filter.uuid_set import UuidSetFilter
-from gen_epix.seqdb.domain import enum, exc
+from gen_epix.seqdb.domain import command, enum, exc, model
 from gen_epix.seqdb.domain.repository import BaseSeqRepository
 from gen_epix.seqdb.domain.service import BaseSeqService
 
@@ -71,7 +69,7 @@ def _get_best_id_per_sample(
     if not sample_ids:
         return {}
     repository: BaseSeqRepository = self.repository  # type: ignore[assignment]
-    filter = _create_best_result_filter(sample_ids, cmd.protocol_ids or set())
+    result_filter = _create_best_result_filter(sample_ids, cmd.protocol_ids or set())
     with repository.uow() as uow:
         # qc_result is a denormalized, cached copy of the effective quality result
         # that is only refreshed on create, not on update (see QualityMixin). Read
@@ -93,7 +91,7 @@ def _get_best_id_per_sample(
             user_id,
             model_class,
             field_names=field_names,
-            filter=filter,
+            filter=result_filter,
         )
         return _select_best_ids(iter_fields, return_primary_category_id)
 
@@ -163,13 +161,15 @@ def _select_best_ids(
             return qc_result_human
         return qc_result_machine
 
-    sort_fn = lambda row: (
-        row[1],
-        map_qc_result_to_sort_key[effective_qc_result(row[2], row[3])],
-        row[4],
-        row[5],
-    )
-    sorted_iter = sorted(iter_fields, key=sort_fn, reverse=True)
+    def get_sort_key(row: tuple) -> tuple:
+        return (
+            row[1],
+            map_qc_result_to_sort_key[effective_qc_result(row[2], row[3])],
+            row[4],
+            row[5],
+        )
+
+    sorted_iter = sorted(iter_fields, key=get_sort_key, reverse=True)
     best_id_per_sample: dict[UUID, UUID] = {}
     previous_sample_id = None
     for row in sorted_iter:

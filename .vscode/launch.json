@@ -539,6 +539,17 @@
         "justMyCode": true
 },
 {
+        "name": "test.all.end_to_end",
+        "type": "debugpy",
+        "request": "launch",
+        "program": "run.py",
+        "args": [
+                "test_all_end_to_end"
+        ],
+        "console": "integratedTerminal",
+        "justMyCode": true
+},
+{
         "name": "test.all.performance",
         "type": "debugpy",
         "request": "launch",
@@ -546,6 +557,51 @@
         "args": [
                 "test_all_performance"
         ],
+        "console": "integratedTerminal",
+        "justMyCode": true
+},
+{
+        "name": "test.biocodec",
+        "type": "debugpy",
+        "request": "launch",
+        "program": "run.py",
+        "args": ["run_test", "test/biocodec"],
+        "console": "integratedTerminal",
+        "justMyCode": true
+},
+{
+        "name": "test.biocodec.integration",
+        "type": "debugpy",
+        "request": "launch",
+        "program": "run.py",
+        "args": ["run_test", "test/biocodec/integration"],
+        "console": "integratedTerminal",
+        "justMyCode": true
+},
+{
+        "name": "test.biocodec.performance",
+        "type": "debugpy",
+        "request": "launch",
+        "program": "run.py",
+        "args": ["run_test", "test/biocodec/performance"],
+        "console": "integratedTerminal",
+        "justMyCode": true
+},
+{
+        "name": "test.biocodec.unit",
+        "type": "debugpy",
+        "request": "launch",
+        "program": "run.py",
+        "args": ["run_test", "test/biocodec/unit"],
+        "console": "integratedTerminal",
+        "justMyCode": true
+},
+{
+        "name": "test.biocodec.unit.seq",
+        "type": "debugpy",
+        "request": "launch",
+        "program": "run.py",
+        "args": ["run_test", "test/biocodec/unit/seq"],
         "console": "integratedTerminal",
         "justMyCode": true
 },
@@ -2224,25 +2280,25 @@
         "justMyCode": true
 },
 {
-        "name": "test.unit",
-        "type": "debugpy",
-        "request": "launch",
-        "program": "run.py",
-        "args": [
-                "run_test",
-                "test/unit"
-        ],
-        "console": "integratedTerminal",
-        "justMyCode": true
-},
-{
         "name": "test.util",
         "type": "debugpy",
         "request": "launch",
         "program": "run.py",
         "args": [
                 "run_test",
-                "test/unit"
+                "test/util"
+        ],
+        "console": "integratedTerminal",
+        "justMyCode": true
+},
+{
+        "name": "test.util.unit",
+        "type": "debugpy",
+        "request": "launch",
+        "program": "run.py",
+        "args": [
+                "run_test",
+                "test/util/unit"
         ],
         "console": "integratedTerminal",
         "justMyCode": true

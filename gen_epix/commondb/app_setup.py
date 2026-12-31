@@ -72,14 +72,16 @@ def create_fast_api(
                     {"status": "STARTED_APP"},  # type: ignore[arg-type]
                 )
             )
-        yield
-        if setup_logger:
-            setup_logger.info(
-                app.create_log_message(
-                    "dcabb0ac",
-                    {"status": "STOPPING_APP"},  # type: ignore[arg-type]
+        try:
+            yield
+        finally:
+            if setup_logger:
+                setup_logger.info(
+                    app.create_log_message(
+                        "dcabb0ac",
+                        {"status": "STOPPING_APP"},  # type: ignore[arg-type]
+                    )
                 )
-            )
 
     # Initialize fast_api
     fast_api = FastAPI(
@@ -182,7 +184,7 @@ def create_fast_api(
             fix_schema=update_openapi_kwargs.get("fix_schema", False),
             auth_service=update_openapi_kwargs.get("auth_service"),
         )
-        setattr(fast_api, "openapi", custom_openapi_fn)
+        fast_api.openapi = custom_openapi_fn
 
     return fast_api
 

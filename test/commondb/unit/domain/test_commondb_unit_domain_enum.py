@@ -1,3 +1,5 @@
+"""Tests for CommonDB unit domain test_commondb_unit_domain_enum."""
+
 from gen_epix.commondb.domain.enum import FeatureFlag
 
 

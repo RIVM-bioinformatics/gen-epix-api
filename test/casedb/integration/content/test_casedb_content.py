@@ -1,7 +1,11 @@
+# Same-name import aliases are kept explicit as a repository convention.
+# ruff: noqa: PLC0414
+
 import logging
+from collections.abc import Iterable
 from copy import deepcopy
 from datetime import datetime
-from typing import Any, Iterable, cast
+from typing import Any, cast
 from uuid import UUID
 
 import pytest
@@ -193,10 +197,9 @@ class TestContent:
             for user in users
             if app_impl.role_map[CommonRole.ORG_USER] in user.roles
         )
+        update_as_org_user = update_command.model_copy(update={"user": org_user})
         with pytest.raises(exc.UnauthorizedAuthError):
-            env.handle(
-                update_command.model_copy(update={"user": org_user}),
-            )
+            env.handle(update_as_org_user)
 
         with pytest.raises(exc.InvalidIdsError):
             env.handle(
@@ -448,7 +451,7 @@ class TestContent:
                     # Create a filter for a portion of the terms in the concept set
                     filters.append(
                         StringSetFilter(
-                            type="STRING_SET",
+                            type="CONCEPT_SET",
                             key=str(col.id),
                             members={  # type: ignore[arg-type]
                                 str(x)
@@ -659,7 +662,7 @@ class TestContent:
 
                 # Retrieve genetic sequences in FASTA format
                 if VERBOSE:
-                    print(f"\tRetrieving genetic sequences")
+                    print("\tRetrieving genetic sequences")
                 try:
                     fasta_iterator: Iterable[str] = app.handle(
                         command.RetrieveGeneticSequenceFastaByCaseCommand(

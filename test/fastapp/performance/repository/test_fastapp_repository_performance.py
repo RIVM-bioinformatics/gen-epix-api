@@ -1,3 +1,5 @@
+"""Performance tests for FastApp repository operations."""
+
 import cProfile
 import pstats
 from pathlib import Path
@@ -9,7 +11,7 @@ import pytest
 from gen_epix.fastapp.enum import CrudOperation
 from gen_epix.fastapp.repositories.dict.repository import DictRepository
 from gen_epix.fastapp.repositories.sa.repository import SARepository
-from test.fastapp.command import Model2_2CrudCommand
+from test.fastapp.command import ModelTwoTwoCrudCommand
 from test.fastapp.enum import TestType as EnumTestType  # to avoid PyTest warning
 from test.fastapp.model import DOMAIN, Model2_2
 from test.fastapp.service_test_client import ServiceTestClient as Env
@@ -24,6 +26,7 @@ PERFORMANCE_TEST_NAME = get_test_name(
 
 @pytest.fixture(params=REPOSITORY_CLASSES)
 def env(request: pytest.FixtureRequest) -> Env:
+    """Create a repository client for the current performance test."""
     return Env.get_test_client(
         request.param,
         domain=DOMAIN,
@@ -37,7 +40,10 @@ PERFORMANCE_HTML: dict = {}
 
 
 class TestRepository:
+    """Measure the performance of repository create operations."""
+
     def test_create_some(self, env: Env) -> None:
+        """Record create timings across record counts and payload sizes."""
         _, _, bg_models2_1, _ = env.create_all_model_instances()
 
         # for iteration in range(1):
@@ -63,8 +69,8 @@ class TestRepository:
 
                     # Monitor performance using cProfile
                     with cProfile.Profile() as profiler:
-                        models2_2_created = env.app.handle(
-                            Model2_2CrudCommand(
+                        env.app.handle(
+                            ModelTwoTwoCrudCommand(
                                 objs=models2_2, operation=CrudOperation.CREATE_SOME
                             )
                         )
@@ -84,8 +90,8 @@ class TestRepository:
                         model2_2.id = None
                     profiler = pyinstrument.Profiler(async_mode="enabled")
                     profiler.start()
-                    models2_2_created = env.app.handle(
-                        Model2_2CrudCommand(
+                    env.app.handle(
+                        ModelTwoTwoCrudCommand(
                             objs=models2_2, operation=CrudOperation.CREATE_SOME
                         )
                     )
@@ -94,11 +100,13 @@ class TestRepository:
                     PERFORMANCE_HTML[key] = profiler.output_html()
 
     def test_tear_down(self, env: Env) -> None:
+        """Write the collected profiling results after the test."""
         # TODO: finalize_outputs should be called by the test framework instead
         TestRepository.finalize_outputs(env)
 
     @classmethod
     def finalize_outputs(cls, env):
+        """Save the collected repository performance results."""
         if env.repository_type != SARepository.__name__:
             # Only execute for the last repository class
             return

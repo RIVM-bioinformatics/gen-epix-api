@@ -97,10 +97,10 @@ def setup_users_and_data(env: Env) -> None:
     """
     root_user = env.get_root_user()
     root_user.name = "root1_1"
-    env.set_obj(root_user)  # noqa: SLF001
+    env.set_obj(root_user)
 
     org1 = env.read_one_by_property(root_user, model.Organization, "name", "org1")
-    env.set_obj(org1)  # noqa: SLF001
+    env.set_obj(org1)
 
     env.invite_and_register_user("root1_1", "org_admin1_1")
     env.invite_and_register_user("root1_1", "org_user1_1")

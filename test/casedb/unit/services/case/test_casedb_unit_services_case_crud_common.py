@@ -415,7 +415,7 @@ class TestCrudWithAccessFilter(BaseCrudTestCase):
 
         # 3. Verify
         assert cmd.MODEL_CLASS in self.service.CASCADE_DELETE_MODEL_CLASSES
-        assert self.service.CASCADE_DELETE_MODEL_CLASSES[cmd.MODEL_CLASS] == tuple()
+        assert self.service.CASCADE_DELETE_MODEL_CLASSES[cmd.MODEL_CLASS] == ()
         self.service.repository.crud.assert_not_called()
 
     def test_cascade_with_non_matching_links_does_nothing(self) -> None:
@@ -430,7 +430,7 @@ class TestCrudWithAccessFilter(BaseCrudTestCase):
                 )
             }
         )
-        setattr(link_model_class, "ENTITY", entity)
+        link_model_class.ENTITY = entity
         self.service.CASCADE_DELETE_MODEL_CLASSES[model_class] = (link_model_class,)
         cmd: DummyCmd = DummyCmd(
             model_class=model_class,
@@ -460,7 +460,7 @@ class TestCrudWithAccessFilter(BaseCrudTestCase):
                 "l1": DummyLink(link_model_class=model_class, link_field_name="fk_id")
             }
         )
-        setattr(link_model_class, "ENTITY", entity)
+        link_model_class.ENTITY = entity
         self.service.CASCADE_DELETE_MODEL_CLASSES[model_class] = (link_model_class,)
         cmd: DummyCmd = DummyCmd(
             model_class=model_class,
@@ -489,7 +489,7 @@ class TestCrudWithAccessFilter(BaseCrudTestCase):
                 "l1": DummyLink(link_model_class=model_class, link_field_name="fk_id")
             }
         )
-        setattr(link_model_class, "ENTITY", entity)
+        link_model_class.ENTITY = entity
         self.service.CASCADE_DELETE_MODEL_CLASSES[model_class] = (link_model_class,)
         cmd: DummyCmd = DummyCmd(
             model_class=model_class,
@@ -525,7 +525,7 @@ class TestCrudWithAccessFilter(BaseCrudTestCase):
                 "l1": DummyLink(link_model_class=model_class, link_field_name="fk_id")
             }
         )
-        setattr(link_model_class, "ENTITY", entity)
+        link_model_class.ENTITY = entity
         self.service.CASCADE_DELETE_MODEL_CLASSES[model_class] = (link_model_class,)
         obj_ids: set[UUID] = {uuid4(), uuid4()}
         cmd: DummyCmd = DummyCmd(
@@ -562,7 +562,7 @@ class TestCrudWithAccessFilter(BaseCrudTestCase):
                 )
             }
         )
-        setattr(link_model_class, "ENTITY", entity)
+        link_model_class.ENTITY = entity
         self.service.CASCADE_DELETE_MODEL_CLASSES[base_model_class] = (
             link_model_class,
         )

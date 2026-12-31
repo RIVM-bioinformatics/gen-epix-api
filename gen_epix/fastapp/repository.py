@@ -1,6 +1,10 @@
 """Repository interfaces shared by persistence implementations."""
 
+# Pylint flags the public persistence API names `id` and `filter` as builtin shadows.
+# pylint: disable=redefined-builtin
+
 import abc
+import logging
 import uuid
 from collections.abc import Callable, Hashable, Iterable
 from itertools import chain
@@ -16,10 +20,17 @@ from gen_epix.filter import Filter
 class BaseRepository(abc.ABC):
     """Encapsulates defining the persistence contract used by application services."""
 
-    def __init__(self, **kwargs: Any):
+    def __init__(
+        self,
+        id: str | None = None,
+        name: str | None = None,
+        logger: logging.Logger | None = None,
+        **_kwargs: Any,
+    ):
         """Initialize repository identity from optional keyword arguments."""
-        self._id: str = kwargs.get("id", str(uuid.uuid4()))
-        self._name: str = kwargs.get("name", self._id)
+        self._id: str = str(uuid.uuid4()) if id is None else id
+        self._name: str = name if name is not None else self._id
+        self._logger = logger
 
     @property
     def id(self) -> str:
@@ -30,6 +41,11 @@ class BaseRepository(abc.ABC):
     def name(self) -> str:
         """Return the repository's display name."""
         return self._name
+
+    @property
+    def logger(self) -> logging.Logger | None:
+        """Return the repository's logger."""
+        return self._logger
 
     @classmethod
     @abc.abstractmethod
@@ -283,7 +299,7 @@ class BaseRepository(abc.ABC):
         to_delete_objs = [y for x, y in existing_obj_dict.items() if x not in obj_dict]
 
         # Verify that objects to create have an id
-        if any([get_association_id(x) is None for x in to_create_objs]):
+        if any(get_association_id(x) is None for x in to_create_objs):
             raise exc.InvalidModelIdsError(
                 "440b9bd4",
                 f"Model {model_class.__name__}: object(s) to create have no id",

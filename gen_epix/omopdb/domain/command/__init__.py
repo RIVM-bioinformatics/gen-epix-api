@@ -6,6 +6,9 @@ and person or specimen retrieval. `COMMANDS_BY_SERVICE_TYPE` and
 `COMMON_COMMAND_MAP` support domain composition and shared-command mapping.
 """
 
+# Pylint flags repeated per-domain command registries; keep each domain's map explicit.
+# pylint: disable=duplicate-code
+
 # pylint: disable=useless-import-alias
 from gen_epix import fastapp
 from gen_epix.commondb.domain import command as commondb_command
@@ -249,7 +252,6 @@ from gen_epix.omopdb.domain.command.omop import (
 from gen_epix.omopdb.domain.command.omop import (
     VisitOccurrenceIdentifierCrudCommand as VisitOccurrenceIdentifierCrudCommand,
 )
-from gen_epix.omopdb.domain.command.omop import VocabularyCrudCommand
 from gen_epix.omopdb.domain.command.omop import (
     VocabularyCrudCommand as VocabularyCrudCommand,
 )

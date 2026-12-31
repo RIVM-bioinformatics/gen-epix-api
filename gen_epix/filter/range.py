@@ -141,17 +141,34 @@ class RangeFilter(Filter):
             self._match = lambda x: x <= self.upper_bound  # type: ignore
 
     def _match(self, value: Any) -> bool:
-        """Match a value using the function generated during validation.
+        """Match a value against the configured bounds.
 
         Args:
             value: The scalar value to match.
 
         Returns:
             Whether the value is within the configured range.
-
-        Raises:
-            NotImplementedError: Always, until model validation supplies the function.
         """
-        raise NotImplementedError(
-            "Method is implemented dynamically in _validate_state"
-        )
+        if self.lower_bound is not None:
+            if (
+                self.lower_bound_censor == ComparisonOperator.GTE
+                and value < self.lower_bound
+            ):
+                return False
+            if (
+                self.lower_bound_censor == ComparisonOperator.GT
+                and value <= self.lower_bound
+            ):
+                return False
+        if self.upper_bound is not None:
+            if (
+                self.upper_bound_censor == ComparisonOperator.ST
+                and value >= self.upper_bound
+            ):
+                return False
+            if (
+                self.upper_bound_censor == ComparisonOperator.STE
+                and value > self.upper_bound
+            ):
+                return False
+        return True

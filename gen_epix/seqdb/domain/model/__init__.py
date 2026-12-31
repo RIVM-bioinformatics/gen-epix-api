@@ -1,5 +1,8 @@
 """Re-export seqdb domain model types and service registration metadata."""
 
+# Pylint flags repeated per-domain model registries; keep each domain's map explicit.
+# pylint: disable=duplicate-code
+
 # pylint: disable=useless-import-alias
 from gen_epix import fastapp
 from gen_epix.commondb.domain import enum as common_enum

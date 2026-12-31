@@ -122,7 +122,7 @@ class MemoryTagIndex(TagIndex):
     invalidation must additionally be broadcast over an invalidation bus.
     """
 
-    __slots__ = ("_lock", "_keys_by_tag", "_tags_by_key")
+    __slots__ = ("_keys_by_tag", "_lock", "_tags_by_key")
 
     def __init__(self) -> None:
         """Initialize a MemoryTagIndex instance."""

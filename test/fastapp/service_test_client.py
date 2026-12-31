@@ -1,3 +1,5 @@
+"""Shared test client for the FastApp service test domain."""
+
 from collections.abc import Hashable
 from pathlib import Path
 from typing import Any, ClassVar
@@ -13,20 +15,24 @@ from gen_epix.fastapp import (
 )
 from gen_epix.fastapp.repositories import SARepository
 from gen_epix.fastapp.repositories.dict.repository import DictRepository
-from test.fastapp.command import (
-    Model1_1CrudCommand,
-    Model1_2CrudCommand,
-    Model2_1CrudCommand,
-    Model2_2CrudCommand,
+
+from ..test_client.util import get_test_name, get_test_root_output_dir
+from .command import (
+    ModelOneOneCrudCommand,
+    ModelOneTwoCrudCommand,
+    ModelTwoOneCrudCommand,
+    ModelTwoTwoCrudCommand,
 )
-from test.fastapp.enum import ServiceType
-from test.fastapp.model import Base1, Base2, Model1_1, Model1_2, Model2_1, Model2_2
-from test.fastapp.service import Service1, Service2
-from test.fastapp.user_manager import UserManager
-from test.test_client.util import get_test_name, get_test_root_output_dir
+from .enum import ServiceType
+from .model import Base1, Base2, Model1_1, Model1_2, Model2_1, Model2_2
+from .service import Service1, Service2
+from .user_manager import UserManager
 
 
-class ServiceTestClient:
+# This fixture intentionally exposes its composed services and repositories.
+class ServiceTestClient:  # pylint: disable=too-many-instance-attributes
+    """Create services, repositories, and fixtures for test cases."""
+
     TEST_CLIENTS: ClassVar[
         dict[tuple[str, type[BaseRepository]], ServiceTestClient]
     ] = {}
@@ -35,6 +41,7 @@ class ServiceTestClient:
     def get_test_client(
         cls, repository_class: type[BaseRepository], **kwargs: Any
     ) -> ServiceTestClient:
+        """Return a cached client for the requested repository class."""
         key = (kwargs.get("test_type", repository_class.__name__), repository_class)
         if key not in cls.TEST_CLIENTS:
             cls.TEST_CLIENTS[key] = cls(repository_class, **kwargs)
@@ -124,16 +131,16 @@ class ServiceTestClient:
         service: BaseService,
         **kwargs: Any,
     ) -> BaseRepository:
+        """Create a repository for a service using the selected backend."""
         name = service.name
         entities = service.app.domain.get_dag_sorted_entities(service_type=service_type)
-        model_classes = [x.model_class for x in entities]
         repository: BaseRepository
         if issubclass(repository_class, DictRepository):
             dict_repository = DictRepository(entities, {}, missing_data="ignore")
             repository = dict_repository
         elif issubclass(repository_class, SARepository):
             sqlite_file = Path(self.test_dir) / f"{name}.sqlite"
-            connection_string = f"sqlite:///{str(sqlite_file)}"
+            connection_string = f"sqlite:///{sqlite_file!s}"
             sa_repository = repository_class.create_sa_repository(
                 entities,
                 connection_string=connection_string,
@@ -183,6 +190,7 @@ class ServiceTestClient:
         as_dict: bool = False,
         set_id: bool = True,
     ) -> list[model.Model] | list[dict]:
+        """Return fixture instances of a model class, optionally as dictionaries."""
         objs = list(self.df[model_class].values())
         if as_dict:
             return [x.model_dump(exclude=None if set_id else "id") for x in objs]  # type: ignore[arg-type,misc]
@@ -199,6 +207,7 @@ class ServiceTestClient:
         idx: int = 0,
         set_id: bool = True,
     ) -> model.Model | dict:
+        """Return one fixture instance of a model class."""
         objs: list[model.Model] = list(self.df[model_class].values())
         obj = objs[idx]
         if as_dict:
@@ -211,6 +220,7 @@ class ServiceTestClient:
     def create_all_fixture_model_instances(
         self, user_id: Hashable
     ) -> tuple[list[Model1_1], list[Model1_2], list[Model2_1], list[Model2_2]]:
+        """Persist all fixture models directly through their repositories."""
         models1_1: list[Model1_1] = list(self.df[Model1_1].values())  # type: ignore[arg-type]
         with self.service1.repository.uow() as uow:
             models1_1_created: list[Model1_1] = self.service1.repository.crud(
@@ -257,17 +267,18 @@ class ServiceTestClient:
     def create_all_model_instances(
         self, user: model.User | None = None
     ) -> tuple[list[Model1_1], list[Model1_2], list[Model2_1], list[Model2_2]]:
+        """Create all fixture models through the application command handler."""
         models1_1: list[Model1_1] = self.get_model_instances_for_class(
             Model1_1, set_id=False
         )  # type: ignore[assignment]
         models1_1_created = self.app.handle(
-            Model1_1CrudCommand(
+            ModelOneOneCrudCommand(
                 user=user,
                 objs=models1_1,
                 operation=CrudOperation.CREATE_SOME,  # type: ignore[arg-type]
             )
         )
-        assert all([x == y for x, y in zip(models1_1, models1_1_created)])
+        assert all(x == y for x, y in zip(models1_1, models1_1_created))
 
         models1_2: list[Model1_2] = self.get_model_instances_for_class(
             Model1_2, set_id=False
@@ -275,13 +286,13 @@ class ServiceTestClient:
         for i, model1_2 in enumerate(models1_2):
             model1_2.model1_1_id = models1_1_created[i].id
         models1_2_created = self.app.handle(
-            Model1_2CrudCommand(
+            ModelOneTwoCrudCommand(
                 user=user,
                 objs=models1_2,
                 operation=CrudOperation.CREATE_SOME,  # type: ignore[arg-type]
             )
         )
-        assert all([x == y for x, y in zip(models1_2, models1_2_created)])
+        assert all(x == y for x, y in zip(models1_2, models1_2_created))
 
         models2_1: list[Model2_1] = self.get_model_instances_for_class(
             Model2_1, set_id=False
@@ -289,13 +300,13 @@ class ServiceTestClient:
         for i, model2_1 in enumerate(models2_1):
             model2_1.model1_2_id = models1_2_created[i].id
         models2_1_created = self.app.handle(
-            Model2_1CrudCommand(
+            ModelTwoOneCrudCommand(
                 user=user,
                 objs=models2_1,
                 operation=CrudOperation.CREATE_SOME,  # type: ignore[arg-type]
             )
         )
-        assert all([x == y for x, y in zip(models2_1, models2_1_created)])
+        assert all(x == y for x, y in zip(models2_1, models2_1_created))
 
         models2_2: list[Model2_2] = self.get_model_instances_for_class(
             Model2_2, set_id=False
@@ -303,13 +314,13 @@ class ServiceTestClient:
         for i, model2_2 in enumerate(models2_2):
             model2_2.model2_1_id = models2_1_created[i].id
         models2_2_created = self.app.handle(
-            Model2_2CrudCommand(
+            ModelTwoTwoCrudCommand(
                 user=user,
                 objs=models2_2,
                 operation=CrudOperation.CREATE_SOME,  # type: ignore[arg-type]
             )
         )
-        assert all([x == y for x, y in zip(models2_2, models2_2_created)])
+        assert all(x == y for x, y in zip(models2_2, models2_2_created))
         return (
             models1_1_created,
             models1_2_created,

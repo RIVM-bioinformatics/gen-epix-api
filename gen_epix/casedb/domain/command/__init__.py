@@ -12,6 +12,9 @@ common command contracts used by casedb.
 ``COMMON_COMMAND_MAP`` defines substitutions for shared command types.
 """
 
+# Pylint flags repeated per-domain command registries; keep each domain's map explicit.
+# pylint: disable=duplicate-code
+
 # pylint: disable=useless-import-alias
 from gen_epix import fastapp
 from gen_epix.casedb.domain import enum

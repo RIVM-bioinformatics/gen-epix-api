@@ -1,5 +1,5 @@
 import asyncio
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 from math import floor
 from typing import Any, ClassVar, cast
 from uuid import UUID, uuid4
@@ -203,8 +203,9 @@ class TestGetExistingUserFromToken(BaseAuthServiceTestCase):
         idp_client1.get_claims_from_jwt.return_value = None
         idp_client2.get_claims_from_jwt.return_value = None
         # Execute/Verify
+        coroutine = self.service.get_existing_user_from_token(token)
         with pytest.raises(exc.UnauthorizedAuthError):
-            self.run_async(self.service.get_existing_user_from_token(token))
+            self.run_async(coroutine)
         idp_client1.get_claims_from_jwt.assert_awaited_once_with(token)
         idp_client2.get_claims_from_jwt.assert_awaited_once_with(token)
 
@@ -218,8 +219,9 @@ class TestGetExistingUserFromToken(BaseAuthServiceTestCase):
         )
         second_client.get_claims_from_jwt.return_value = None
 
+        coroutine = self.service.get_existing_user_from_token(token)
         with pytest.raises(exc.CredentialsAuthError):
-            self.run_async(self.service.get_existing_user_from_token(token))
+            self.run_async(coroutine)
 
 
 # create_user_dependencies
@@ -274,9 +276,10 @@ class TestCreateUserDependenciesNoIdp(BaseAuthServiceTestCase):
         # Execute
         _, new_dep, _ = self.service.create_user_dependencies()
         new_func = self.extract_security_callable(new_dep)
+        coroutine = new_func(request, scopes)
         # Verify
         with pytest.raises(exc.UnauthorizedAuthError):
-            self.run_async(new_func(request, scopes))
+            self.run_async(coroutine)
 
 
 class TestCreateUserDependenciesWithIdps(BaseAuthServiceTestCase):
@@ -384,9 +387,10 @@ class TestCreateUserDependenciesWithIdps(BaseAuthServiceTestCase):
         # Execute
         registered_dep, _, _ = self.service.create_user_dependencies()
         registered_func = self.extract_security_callable(registered_dep)
+        coroutine = registered_func(request, scopes, claims_0=None)
         # Verify
         with pytest.raises(exc.UnauthorizedAuthError):
-            self.run_async(registered_func(request, scopes, claims_0=None))
+            self.run_async(coroutine)
 
 
 # get_identity_providers
@@ -498,8 +502,9 @@ class TestGetNewUserFromClaims(BaseAuthServiceTestCase):
         idp_client.get_claims_from_userinfo.return_value = {}  # ensure dict for update()
         self.user_manager.construct_user_instance_from_claims.return_value = None
         # Execute/Verify
+        coroutine = self.service.get_new_user_from_claims(claims)
         with pytest.raises(exc.UnauthorizedAuthError):
-            self.run_async(self.service.get_new_user_from_claims(claims))
+            self.run_async(coroutine)
 
     def test_get_new_user_from_claims_no_user_manager_constructs_user(self) -> None:
         """No user manager -> construct model.User from claims."""
@@ -527,8 +532,9 @@ class TestGetExistingUserFromClaims(BaseAuthServiceTestCase):
         # Set up mocks
         self.app.user_manager = None
         # Execute/Verify
+        coroutine = self.service.get_existing_user_from_claims(claims)
         with pytest.raises(exc.UnauthorizedAuthError):
-            self.run_async(self.service.get_existing_user_from_claims(claims))
+            self.run_async(coroutine)
 
     def test_get_existing_user_found_updates_name(self) -> None:
         """User found, name updated -> returns updated user."""
@@ -627,8 +633,9 @@ class TestGetExistingUserFromClaims(BaseAuthServiceTestCase):
         self.user_manager.create_user_from_claims.return_value = None
         self.service._auto_create_new_users = False
         # Execute/Verify
+        coroutine = self.service.get_existing_user_from_claims(claims)
         with pytest.raises(exc.UnauthorizedAuthError):
-            self.run_async(self.service.get_existing_user_from_claims(claims))
+            self.run_async(coroutine)
 
 
 class TestRootUserTokenTimeToLive(BaseAuthServiceTestCase):
@@ -663,13 +670,13 @@ class TestRootUserTokenTimeToLive(BaseAuthServiceTestCase):
         ] = 900
         self.user_manager.is_root_user.return_value = True
         # Execute/Verify
-        with patch(
-            "gen_epix.fastapp.services.auth.service.time.time", return_value=now
+        with (
+            patch("gen_epix.fastapp.services.auth.service.time.time", return_value=now),
+            pytest.raises(exc.UnauthorizedAuthError),
         ):
-            with pytest.raises(exc.UnauthorizedAuthError):
-                self.service._verify_root_user_for_token_time_to_live(
-                    claims, self.root_user
-                )
+            self.service._verify_root_user_for_token_time_to_live(
+                claims, self.root_user
+            )
 
 
 # __init__ _validate_idp_cfgs behavior via constructor
@@ -967,8 +974,9 @@ class TestMultipleOidcProviders:
             request.headers = {"authorization": f"Bearer {forged_token}"}
             assert asyncio.run(signicat_client(request)) is None
             assert asyncio.run(keycloak_client(request)) is None
+            coroutine = env.auth_service.get_existing_user_from_token(forged_token)
             with pytest.raises(exc.CredentialsAuthError):
-                asyncio.run(env.auth_service.get_existing_user_from_token(forged_token))
+                asyncio.run(coroutine)
 
         signicat_keys.assert_not_called()
         keycloak_keys.assert_not_called()
@@ -979,7 +987,7 @@ class TestAuthHttpFlow:
     NON_SECURE_ENDPOINT = "/non_secure"
     CURRENT_USER_ENDPOINT = "/secure/current_user"
 
-    NOW = datetime.now(timezone.utc)
+    NOW = datetime.now(UTC)
     INVALID_CLAIMS: ClassVar[dict[str, Any]] = {
         "aud": "wrong_aud",
         "iss": "http://localhost:5003",
@@ -1170,10 +1178,9 @@ class TestRootTokenTtlHttpFlow:
             root_token_time_to_live=self.TTL_SECONDS,
         )
         root_user = make_cdb_user(user_id=MOCK_USER_ID, roles={ROOT_ROLE})
+        claims = env.make_claims()
         with pytest.raises(exc.UnauthorizedAuthError):
-            env.auth_service._verify_root_user_for_token_time_to_live(
-                env.make_claims(), root_user
-            )
+            env.auth_service._verify_root_user_for_token_time_to_live(claims, root_user)
 
 
 class TestCommonDbRootLoginFlow:

@@ -1,8 +1,9 @@
 """Unit tests for the casedb application module."""
 
 import importlib.util
+from collections.abc import Callable
 from types import ModuleType
-from typing import Any, Callable
+from typing import Any
 
 import pytest
 
@@ -31,11 +32,13 @@ def load_app_module_fixture() -> Callable[..., ModuleType]:
         )
         composer_class = Mock(return_value=composer)
         create_fast_api = Mock(return_value=Mock(name="fast_api"))
-        assert APP_SPEC is not None and APP_SPEC.origin is not None
+        assert APP_SPEC is not None
+        assert APP_SPEC.origin is not None
         spec = importlib.util.spec_from_file_location(
             "_casedb_app_under_test", APP_SPEC.origin
         )
-        assert spec is not None and spec.loader is not None
+        assert spec is not None
+        assert spec.loader is not None
         module = importlib.util.module_from_spec(spec)
         with (
             patch.object(config_module, "CasedbAppCfg", cfg_class),

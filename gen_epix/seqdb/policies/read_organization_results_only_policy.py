@@ -15,6 +15,11 @@ from gen_epix.seqdb.domain.service import BaseAbacService
 class ReadOrganizationResultsOnlyPolicy(  # type: ignore[abstract-method]
     CommonReadOrganizationResultsOnlyPolicy
 ):
+    # Policy hooks are optional; subclasses override only the hooks they need.
+    # pylint: disable=abstract-method
+
+    # Pylint flags app-specific policy subclasses; retain each domain's command classes.
+    # pylint: disable=duplicate-code
     """Encapsulates restricting result reads to the caller's authorized organization scope."""
 
     def __init__(

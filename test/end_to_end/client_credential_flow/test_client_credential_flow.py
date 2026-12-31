@@ -40,7 +40,7 @@ pytestmark = pytest.mark.e2e
 
 
 @pytest.fixture(scope="session")
-def oauth_server() -> Generator[ServerManager, None, None]:
+def oauth_server() -> Generator[ServerManager]:
     """Start and manage OAuth server for the test session."""
     with ServerManager(service=ServerType.OAUTH, port=8080) as server:
         if not server.start():
@@ -108,7 +108,7 @@ def oauth_server() -> Generator[ServerManager, None, None]:
 @pytest.fixture(scope="session")
 def receiver_app(
     oauth_server: ServerManager,  # pylint: disable=redefined-outer-name
-) -> Generator[ServerManager, None, None]:
+) -> Generator[ServerManager]:
     """Start and manage ReceiverApp for the test session."""
     discovery_url = oauth_server.get_discovery_url()
 
@@ -442,7 +442,7 @@ class TestOauthClientCredentialsFlow:
 
         modified_token = f"{TestOauthClientCredentialsFlow._b64url_encode_no_pad(decoded_header)}.{TestOauthClientCredentialsFlow._b64url_encode_no_pad(decoded_payload)}.{signature_b64}"
 
-        endpoint_url = f"http://localhost:9001/test_client_credential_flow"
+        endpoint_url = "http://localhost:9001/test_client_credential_flow"
         response = requestor_app.call_protected_endpoint(endpoint_url, modified_token)
 
         assert response.status_code == 401, (

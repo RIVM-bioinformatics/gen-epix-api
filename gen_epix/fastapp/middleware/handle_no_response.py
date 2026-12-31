@@ -31,13 +31,12 @@ class HandleNoResponseMiddleware(BaseHTTPMiddleware):
         """Initialize a HandleNoResponseMiddleware instance."""
         super().__init__(app)
         self._fast_app = fast_app
-        self._logger = (
-            logger
-            if logger is not None
-            else (
-                fast_app.logger if fast_app is not None else logging.getLogger(__name__)
-            )
-        )
+        if logger is not None:
+            self._logger = logger
+        elif fast_app is not None:
+            self._logger = fast_app.logger
+        else:
+            self._logger = logging.getLogger(__name__)
 
     async def dispatch(self, request: Request, call_next: Callable) -> Response:
         """Return HTTP 204 when a disconnected request has no response."""

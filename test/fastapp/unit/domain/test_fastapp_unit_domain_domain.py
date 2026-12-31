@@ -389,7 +389,7 @@ class TestRegistrationAndLookups(BaseDomainTestCase):
     def test_get_permission_for_command_instance(self) -> None:
         # Create input
         crud_instance: CrudCommand = CrudA.model_construct()
-        setattr(crud_instance, "operation", CrudOperation.UPDATE_ONE)
+        crud_instance.operation = CrudOperation.UPDATE_ONE
         non_crud_instance: Command = DummyNonCrud.model_construct()
         # Set up mocks
         # Execute
@@ -501,7 +501,9 @@ class TestRegistrationAndLookups(BaseDomainTestCase):
                 dup_entity, service_type=ServiceType.SVC3, model_class=ModelA
             )
 
-    def test_register_command_error_paths(self) -> None:
+    def test_register_command_error_paths(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
         # Create input
         # Set up mocks
         # 1) Crud without MODEL_CLASS
@@ -509,49 +511,53 @@ class TestRegistrationAndLookups(BaseDomainTestCase):
             self.domain.register_command(BadCrudNoModel, service_type=self.svc1)
 
         # Change NAME to assert a already registered with different name
-        with pytest.raises(exc.DomainException):
-            BadCrudNoModel.NAME = "BadCrudNoModelWrong"  # type: ignore[assignment]
-            self.domain.register_command(BadCrudNoModel, service_type=self.svc1)
+        with monkeypatch.context() as monkeypatch_context:
+            monkeypatch_context.setattr(BadCrudNoModel, "NAME", "BadCrudNoModelWrong")
+            with pytest.raises(exc.DomainException):
+                self.domain.register_command(BadCrudNoModel, service_type=self.svc1)
 
         # Change MODEL_CLASS to assert a subclass of Crud with no MODEL_CLASS
-        with pytest.raises(exc.DomainException):
-            BadCrudNoModel.NAME = None  # Restore
-            BadCrudNoModel.MODEL_CLASS = None
-            self.domain.register_command(BadCrudNoModel, service_type=self.svc1)
+        with monkeypatch.context() as monkeypatch_context:
+            monkeypatch_context.setattr(BadCrudNoModel, "NAME", None)
+            monkeypatch_context.setattr(BadCrudNoModel, "MODEL_CLASS", None)
+            with pytest.raises(exc.DomainException):
+                self.domain.register_command(BadCrudNoModel, service_type=self.svc1)
 
         # With not registered Crud class with no MODEL_CLASS
-        with pytest.raises(exc.DomainException):
-            BadCrudNoModel2.MODEL_CLASS = None
-            self.domain.register_command(BadCrudNoModel2, service_type=self.svc1)
+        with monkeypatch.context() as monkeypatch_context:
+            monkeypatch_context.setattr(BadCrudNoModel2, "MODEL_CLASS", None)
+            with pytest.raises(exc.DomainException):
+                self.domain.register_command(BadCrudNoModel2, service_type=self.svc1)
 
         # 2) Crud with MODEL_CLASS but model ENTITY missing
         class TmpModel(Model):
             NAME = None
             ENTITY = None
 
-        BadCrudNoEntity.MODEL_CLASS = TmpModel
-        with pytest.raises(exc.DomainException):
-            self.domain.register_command(BadCrudNoEntity, service_type=self.svc1)
+        with monkeypatch.context() as monkeypatch_context:
+            monkeypatch_context.setattr(BadCrudNoEntity, "MODEL_CLASS", TmpModel)
+            with pytest.raises(exc.DomainException):
+                self.domain.register_command(BadCrudNoEntity, service_type=self.svc1)
         # 3) Crud with non-persistable entity
         non_persist_entity = Entity(persistable=False)
-        NonPersistModel.ENTITY = non_persist_entity
 
         class NonPersistCrud(CrudCommand):
             NAME = None
             MODEL_CLASS: ClassVar[type[Model] | None] = NonPersistModel  # type: ignore[assignment, misc]
             PERMISSION_TYPE_SET = PermissionTypeSet.CRUD
 
-        with pytest.raises(exc.DomainException):
-            self.domain.register_command(NonPersistCrud, service_type=self.svc1)
+        with monkeypatch.context() as monkeypatch_context:
+            monkeypatch_context.setattr(NonPersistModel, "ENTITY", non_persist_entity)
+            with pytest.raises(exc.DomainException):
+                self.domain.register_command(NonPersistCrud, service_type=self.svc1)
         # 4) Re-register existing command with different service type
         with pytest.raises(exc.DomainException):
             self.domain.register_command(CrudA, service_type=self.svc2)
         # 5) Re-register existing CrudA after changing MODEL_CLASS
-        CrudA.MODEL_CLASS = ModelB
-        with pytest.raises(exc.DomainException):
-            self.domain.register_command(CrudA, service_type=self.svc1)
-        # Restore for other tests (defensive)
-        CrudA.MODEL_CLASS = ModelA
+        with monkeypatch.context() as monkeypatch_context:
+            monkeypatch_context.setattr(CrudA, "MODEL_CLASS", ModelB)
+            with pytest.raises(exc.DomainException):
+                self.domain.register_command(CrudA, service_type=self.svc1)
 
     def test_errors_for_unknown_items(self) -> None:
         # Create input
@@ -921,7 +927,7 @@ class TestCrudPermissionTypeMapCompleteness(BaseDomainTestCase):
         expected DELETE permission check.
         """
         crud_instance: CrudCommand = CrudA.model_construct()
-        setattr(crud_instance, "operation", CrudOperation.DELETE_ALL)
+        crud_instance.operation = CrudOperation.DELETE_ALL
 
         perm = self.domain.get_permission_for_command_instance(crud_instance)
 

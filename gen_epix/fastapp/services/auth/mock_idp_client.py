@@ -19,7 +19,7 @@ _METHOD_NOT_YET_IMPLEMENTED = "Method not yet implemented"
 class MockIDPClient(IdpClient):
     """Encapsulates identity-provider client that serves configured mock claims."""
 
-    def __init__(
+    def __init__(  # pylint: disable=super-init-not-called
         self,
         logger: logging.Logger | None = None,
         log_item_class: type[BaseLogItem] = LogItem,

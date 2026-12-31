@@ -160,7 +160,7 @@ class InvalidationStrategy:
         clock: Time source, injectable for deterministic tests.
     """
 
-    __slots__ = ("clock", "_lock", "_hard_at", "_soft_at")
+    __slots__ = ("_hard_at", "_lock", "_soft_at", "clock")
 
     def __init__(self, clock: Clock | None = None):
         """Initialize an InvalidationStrategy instance."""
@@ -243,7 +243,7 @@ class LocalInvalidationBus(InvalidationBus):
         history_size: Number of recent message identifiers remembered.
     """
 
-    __slots__ = ("origin", "history_size", "_lock", "_handlers", "_seen", "_order")
+    __slots__ = ("_handlers", "_lock", "_order", "_seen", "history_size", "origin")
 
     def __init__(self, origin: str | None = None, history_size: int = 4096):
         """Initialize a LocalInvalidationBus instance."""
@@ -336,7 +336,7 @@ class DependencyRegistry:
     explicit evictions would otherwise create in one place.
     """
 
-    __slots__ = ("_lock", "_declarations")
+    __slots__ = ("_declarations", "_lock")
 
     def __init__(self) -> None:
         """Initialize a DependencyRegistry instance."""

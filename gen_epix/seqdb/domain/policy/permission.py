@@ -3,16 +3,17 @@
 from enum import Enum
 from typing import ClassVar
 
-from gen_epix import fastapp
 from gen_epix.commondb.domain.enum import Role as CommonRole
-from gen_epix.commondb.domain.policy import RoleGenerator as CommonRoleGenerator
-from gen_epix.fastapp import PermissionTypeSet
+from gen_epix.commondb.domain.policy import PermissionManager as CommonPermissionManager
+from gen_epix.fastapp import Command, PermissionTypeSet
 from gen_epix.fastapp.services.rbac import BaseRbacService
 from gen_epix.seqdb.domain import command
 from gen_epix.seqdb.domain.enum import Role
 
 
-class RoleGenerator(CommonRoleGenerator):
+class PermissionManager(CommonPermissionManager):
+    # Pylint flags per-domain role maps; each app has its own role and command classes.
+    # pylint: disable=duplicate-code
     """Encapsulates seqdb role generation from common and domain command mappings."""
 
     COMMON_ROLE_ENUM_MAP: ClassVar[dict[CommonRole, Enum]] = {
@@ -22,13 +23,13 @@ class RoleGenerator(CommonRoleGenerator):
     EXTRA_ROLE_SET_MAP: ClassVar[dict[Enum, set[Enum]]] = {}
 
     COMMON_ROLE_PERMISSION_SETS = (
-        CommonRoleGenerator.map_from_common_role_permission_sets(
+        CommonPermissionManager.map_from_common_role_permission_sets(
             COMMON_ROLE_ENUM_MAP, command.COMMON_COMMAND_MAP
         )
     )
 
     ROLE_PERMISSION_SETS: ClassVar[
-        dict[Enum, set[tuple[type[fastapp.Command], PermissionTypeSet]]]
+        dict[Enum, set[tuple[type[Command], PermissionTypeSet]]]
     ] = {
         Role.ROOT: {(command.RefSeqCrudCommand, PermissionTypeSet.UD)},
         Role.APP_ADMIN: COMMON_ROLE_PERMISSION_SETS[Role.APP_ADMIN] | set(),
@@ -105,7 +106,7 @@ class RoleGenerator(CommonRoleGenerator):
         Role.GUEST: COMMON_ROLE_PERMISSION_SETS[Role.GUEST] | set(),
     }
 
-    ROLE_HIERARCHY = CommonRoleGenerator.map_from_common_role_hierarchy(
+    ROLE_HIERARCHY = CommonPermissionManager.map_from_common_role_hierarchy(
         COMMON_ROLE_ENUM_MAP
     )
 

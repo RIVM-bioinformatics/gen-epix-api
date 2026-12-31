@@ -1,3 +1,6 @@
+# Same-name import aliases are kept explicit as a repository convention.
+# ruff: noqa: PLC0414
+
 import logging
 from uuid import UUID
 
@@ -75,7 +78,7 @@ class TestManual:
                         type=FilterType.COMPOSITE.value,
                         filters=[
                             StringSetFilter(
-                                type=FilterType.STRING_SET.value,
+                                type=FilterType.CONCEPT_SET.value,
                                 key=UUID("018d074d-ea0c-44bf-c104-1f8a70c02ff4"),
                                 members=["018eff72-39aa-ff2a-110c-fff954f3dc56"],
                             )
@@ -89,7 +92,6 @@ class TestManual:
         cases = env.app.handle(
             command.RetrieveCasesByIdCommand(user=user, case_ids=case_ids)
         )
-        pass
 
     @pytest.mark.skip(reason="manual test")
     def test_retrieve_phylogenetic_tree(self, env: Env) -> None:
@@ -122,7 +124,6 @@ class TestManual:
                 tree_algorithm=enum.TreeAlgorithmType.SLINK,
             )
         )
-        pass
 
     # TODO: move to test_build_db
     @pytest.mark.skip(reason="manual test")
@@ -138,7 +139,6 @@ class TestManual:
             f"\nOrganization admin policies for user {user.id} (n={len(organization_admin_policies)}):\n"
             + "\n".join([str(x.id) for x in organization_admin_policies])
         )
-        pass
 
     # TODO: move to test_build_db
     @pytest.mark.skip(reason="manual test")
@@ -154,7 +154,6 @@ class TestManual:
             f"\nOrganization access case policies for user {user.id} (n={len(organization_access_case_policies)}):\n"
             + "\n".join([str(x.id) for x in organization_access_case_policies])
         )
-        pass
 
     # TODO: move to test_build_db
     @pytest.mark.skip(reason="manual test")
@@ -170,4 +169,3 @@ class TestManual:
             f"\nUser access case policies for user {user.id} (n={len(user_access_case_policies)}):\n"
             + "\n".join([str(x.id) for x in user_access_case_policies])
         )
-        pass

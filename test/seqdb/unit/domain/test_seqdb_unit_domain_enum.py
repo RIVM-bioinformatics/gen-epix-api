@@ -12,7 +12,6 @@ from gen_epix.seqdb.domain.enum import (
     IdFactory,
     QualityControlResult,
     SeqFormat,
-    SeqFormatSet,
     TimestampFactory,
 )
 
@@ -46,21 +45,6 @@ def test_reverse_ambiguity_map_matches_forward_map() -> None:
         assert DnaReverseAmbiguityMap[nucleotide.upper()].value == expected
 
 
-def test_sequence_format_groups() -> None:
-    """Group sequence formats by string representation and gap support."""
-    assert SeqFormatSet.DNA_AS_STR.value == frozenset(
-        {
-            SeqFormat.STR_DNA,
-            SeqFormat.STR_DNA_INCL_GAP,
-            SeqFormat.STR_DNA_GZB64,
-            SeqFormat.STR_DNA_INCL_GAP_GZB64,
-        }
-    )
-    assert SeqFormatSet.GAP.value == frozenset(
-        {SeqFormat.STR_DNA_INCL_GAP, SeqFormat.STR_DNA_INCL_GAP_GZB64}
-    )
-
-
 def test_enum_json_schema_includes_member_names() -> None:
     """Expose enum names alongside numeric values in generated schemas."""
     schema = TypeAdapter(SeqFormat).json_schema()
@@ -83,4 +67,4 @@ def test_timestamp_factory_returns_utc_datetime() -> None:
     timestamp = TimestampFactory.DATETIME_NOW()
 
     assert isinstance(timestamp, datetime.datetime)
-    assert timestamp.tzinfo is datetime.timezone.utc
+    assert timestamp.tzinfo is datetime.UTC

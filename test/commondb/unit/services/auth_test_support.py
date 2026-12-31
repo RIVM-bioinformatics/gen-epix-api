@@ -1,6 +1,10 @@
+"""CommonDB test support for unit services auth_test_support."""
+
 import datetime
+from collections.abc import Generator
 from contextlib import contextmanager
-from typing import Any, Generator
+from functools import partial
+from typing import Any
 from uuid import UUID, uuid4
 
 import jwt
@@ -55,6 +59,7 @@ def make_cdb_user(
     roles: set[str] | None = None,
     organization_id: UUID | None = None,
 ) -> commondb_model.User:
+    """Build cdb user."""
     return commondb_model.User(
         id=user_id or uuid4(),
         key=email,
@@ -71,6 +76,7 @@ def make_cdb_organization(
     name: str = "Test Org",
     code: str = "TEST",
 ) -> commondb_model.Organization:
+    """Build cdb organization."""
     return commondb_model.Organization(id=org_id or uuid4(), name=name, code=code)
 
 
@@ -81,6 +87,7 @@ def make_cdb_invitation(
     key: str | None = None,
     roles: set[str] | None = None,
 ) -> commondb_model.UserInvitation:
+    """Build cdb invitation."""
     return commondb_model.UserInvitation(
         id=uuid4(),
         key=key,
@@ -89,12 +96,13 @@ def make_cdb_invitation(
         invited_by_user_id=invited_by_user_id,
         organization_id=organization_id,
         roles=roles or {GUEST_ROLE},
-        expires_at=datetime.datetime.now(datetime.timezone.utc)
+        expires_at=datetime.datetime.now(datetime.UTC)
         + datetime.timedelta(seconds=3600),
     )
 
 
 def make_idps_cfg(mock_jwk_token: MockJWKAndToken) -> list[dict[str, Any]]:
+    """Build idps cfg."""
     return [
         {
             **BASE_IDP_CFG,
@@ -105,6 +113,7 @@ def make_idps_cfg(mock_jwk_token: MockJWKAndToken) -> list[dict[str, Any]]:
 
 
 def make_root_cfg(root_key: str = DEFAULT_USER_EMAIL) -> dict[str, dict[str, Any]]:
+    """Build root cfg."""
     return {
         "organization": {
             "id": ROOT_ORG_ID,
@@ -116,6 +125,8 @@ def make_root_cfg(root_key: str = DEFAULT_USER_EMAIL) -> dict[str, dict[str, Any
 
 
 class InMemoryOrganizationRepository:
+    """Support tests involving in memory organization repository."""
+
     def __init__(self) -> None:
         self._users: dict[UUID, commondb_model.User] = {}
         self._users_by_key: dict[str, commondb_model.User] = {}
@@ -123,26 +134,32 @@ class InMemoryOrganizationRepository:
         self._invitations: list[commondb_model.UserInvitation] = []
 
     def add_user(self, user: commondb_model.User) -> None:
+        """Add user."""
         if user.id is not None:
             self._users[user.id] = user
         if user.key:
             self._users_by_key[user.key] = user
 
     def add_organization(self, organization: commondb_model.Organization) -> None:
+        """Add organization."""
         if organization.id is not None:
             self._orgs[organization.id] = organization
 
     def add_invitation(self, invitation: commondb_model.UserInvitation) -> None:
+        """Add invitation."""
         self._invitations.append(invitation)
 
     def get_user_by_key(self, key: str) -> commondb_model.User | None:
+        """Return user by key."""
         return self._users_by_key.get(key)
 
     def user_exists_by_key(self, key: str) -> bool:
+        """Support user exists by key in the test suite."""
         return key in self._users_by_key
 
     @contextmanager
-    def uow(self) -> Generator[object, None, None]:
+    def uow(self) -> Generator[object]:
+        """Support uow in the test suite."""
         yield object()
 
     def crud(
@@ -156,6 +173,7 @@ class InMemoryOrganizationRepository:
         filter: Any = None,
         **kwargs: Any,
     ) -> Any:
+        """Support crud in the test suite."""
         is_org = issubclass(model_class, commondb_model.Organization)
         is_invitation = issubclass(model_class, commondb_model.UserInvitation)
 
@@ -190,10 +208,12 @@ class InMemoryOrganizationRepository:
         raise NotImplementedError(f"Operation {operation} not implemented in mock")
 
     def is_existing_user_by_key(self, uow: Any, key: str | None) -> bool:
+        """Support is existing user by key in the test suite."""
         return key is not None and key in self._users_by_key
 
 
 def make_mock_rbac_service() -> Any:
+    """Build mock rbac service."""
     from test.util.mock_compat import Mock
 
     service = Mock()
@@ -219,6 +239,7 @@ def make_commondb_user_manager(
     root_key: str = DEFAULT_USER_EMAIL,
     auto_created_user_cfg: dict[str, Any] | None = None,
 ) -> UserManager:
+    """Build commondb user manager."""
     from test.util.mock_compat import Mock
 
     organization_service = Mock()
@@ -226,9 +247,9 @@ def make_commondb_user_manager(
     organization_service.app = Mock()
     organization_service.app.impl = Mock()
     organization_service.app.impl.get_mapped_class.side_effect = lambda cls: cls
-    organization_service.generate_id.side_effect = lambda: uuid4()
-    organization_service.retrieve_user_by_key.side_effect = lambda key: (
-        _retrieve_user_by_key(repo, key)
+    organization_service.generate_id.side_effect = uuid4
+    organization_service.retrieve_user_by_key.side_effect = partial(
+        _retrieve_user_by_key, repo
     )
     return UserManager(
         organization_service=organization_service,
@@ -239,6 +260,8 @@ def make_commondb_user_manager(
 
 
 class AuthEnv:
+    """Support tests involving auth env."""
+
     SECURE_ENDPOINT = "/secure/current_user"
 
     def __init__(
@@ -305,6 +328,7 @@ class AuthEnv:
         self.test_client = TestClient(fast_api)
 
     def get_secure(self, token: str) -> Any:
+        """Return secure."""
         assert self.test_client is not None
         return self.test_client.get(
             self.SECURE_ENDPOINT,
@@ -312,6 +336,7 @@ class AuthEnv:
         )
 
     def make_claims(self, extra_claims: dict[str, Any] | None = None) -> Claims:
+        """Build claims."""
         idp_client_id = self.auth_service.idp_clients[0].id
         claims = dict(self.mock_jwk_token.payload)
         if "email" in claims:

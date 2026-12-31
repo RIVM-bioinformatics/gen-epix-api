@@ -1,5 +1,8 @@
 """Alembic environment for omopdb."""
 
+# Pylint flags the standard per-app Alembic runner; each app binds its own metadata.
+# pylint: disable=duplicate-code
+
 from __future__ import annotations
 
 import os
@@ -10,7 +13,13 @@ from sqlalchemy import engine_from_config, pool
 
 from gen_epix.omopdb.repositories.sa_alembic.metadata import target_metadata
 
+# Alembic dynamically proxies EnvironmentContext members onto this module.
 config = context.config
+_get_x_argument = context.get_x_argument
+_configure = context.configure
+_begin_transaction = context.begin_transaction
+_run_migrations = context.run_migrations
+_is_offline_mode = context.is_offline_mode
 
 
 def _configure_url() -> None:
@@ -19,9 +28,7 @@ def _configure_url() -> None:
     Raises:
         ValueError: If neither source provides a URL.
     """
-    url = context.get_x_argument(as_dictionary=True).get("url") or os.getenv(
-        "ALEMBIC_URL"
-    )
+    url = _get_x_argument(as_dictionary=True).get("url") or os.getenv("ALEMBIC_URL")
     if not url:
         raise ValueError("Provide the database URL with -x url=... or ALEMBIC_URL")
     config.set_main_option("sqlalchemy.url", url)
@@ -30,7 +37,7 @@ def _configure_url() -> None:
 def run_migrations_offline() -> None:
     """Run migrations using a configured URL without a live connection."""
     _configure_url()
-    context.configure(
+    _configure(
         url=config.get_main_option("sqlalchemy.url"),
         target_metadata=target_metadata,
         include_schemas=True,
@@ -40,8 +47,8 @@ def run_migrations_offline() -> None:
         literal_binds=True,
         dialect_opts={"paramstyle": "named"},
     )
-    with context.begin_transaction():
-        context.run_migrations()
+    with _begin_transaction():
+        _run_migrations()
 
 
 def run_migrations_online() -> None:
@@ -58,7 +65,7 @@ def run_migrations_online() -> None:
                 sa.text("IF SCHEMA_ID('alembic') IS NULL EXEC('CREATE SCHEMA alembic')")
             )
             connection.commit()
-        context.configure(
+        _configure(
             connection=connection,
             target_metadata=target_metadata,
             include_schemas=True,
@@ -66,11 +73,11 @@ def run_migrations_online() -> None:
             compare_server_default=False,
             version_table_schema="alembic",
         )
-        with context.begin_transaction():
-            context.run_migrations()
+        with _begin_transaction():
+            _run_migrations()
 
 
-if context.is_offline_mode():
+if _is_offline_mode():
     run_migrations_offline()
 else:
     run_migrations_online()

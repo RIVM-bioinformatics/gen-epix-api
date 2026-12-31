@@ -72,9 +72,9 @@ def get_test_client(request) -> Env:
     )
 
 
-# @pytest.mark.dependency() with no `depends=` simply registers all methods in this
+# @pytest.mark.dependency with no `depends=` simply registers all methods in this
 # class as named dependencies so later classes can refer to them.
-@pytest.mark.dependency()
+@pytest.mark.dependency
 class TestCreate(ModuleTestCreate):
     pass
 

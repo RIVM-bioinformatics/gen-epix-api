@@ -22,9 +22,9 @@ class TestRead:
         env.verify_read_all("root2_1", model.User, all_user_ids)
         env.verify_read_all("app_admin1_1", model.User, all_user_ids)
         # Read subset of users as org_admin, refdata_admin, org_user
-        for i in range(0, 5):
+        for i in range(5):
             i += 1
-            for j in range(0, 1):
+            for j in range(1):
                 j += 1
                 # Organization admins can only read users in their organization,
                 # as well as themselves and other org admins that are admins of

@@ -1,6 +1,5 @@
 """Token introspection and validation support."""
 
-import base64
 import datetime
 import logging
 import ssl
@@ -13,6 +12,7 @@ import httpx
 from gen_epix.fastapp import exc
 from gen_epix.fastapp.log import BaseLogItem, LogItem
 from gen_epix.fastapp.services.auth.model import OidcServerCfg
+from gen_epix.fastapp.services.auth.util import set_client_secret_basic_auth_header
 
 
 class TokenIntrospectionManager:
@@ -100,7 +100,7 @@ class TokenIntrospectionManager:
 
     def _now(self) -> int:
         """Now the requested value."""
-        return int(datetime.datetime.now(datetime.timezone.utc).timestamp())
+        return int(datetime.datetime.now(datetime.UTC).timestamp())
 
     def _fetch_introspection_endpoint(self) -> str:
         """Fetch introspection endpoint."""
@@ -238,7 +238,7 @@ class TokenIntrospectionManager:
             return None
         headers = dict(self._introspect_token_request_headers)
         data: str = "&".join(
-            (f"token={urllib.parse.quote(jwt_token)}", f"token_type_hint=access_token")
+            (f"token={urllib.parse.quote(jwt_token)}", "token_type_hint=access_token")
         )
         if self._introspection_auth_method not in {
             "client_secret_basic",
@@ -254,11 +254,10 @@ class TokenIntrospectionManager:
                 )
             self._introspection_auth_method = "client_secret_basic"
         if self._introspection_auth_method == "client_secret_basic":
-            headers["Authorization"] = (
-                "Basic "
-                + base64.b64encode(
-                    f"{self.server_cfg.client_id}:{self.server_cfg.client_secret}".encode()
-                ).decode()
+            set_client_secret_basic_auth_header(
+                headers,
+                self.server_cfg.client_id,
+                self.server_cfg.client_secret,
             )
         try:
             with httpx.Client(
@@ -270,7 +269,7 @@ class TokenIntrospectionManager:
                     self.logger.warning(
                         self._log_item_class(
                             code="7a3e6d1f",
-                            msg=("Token introspection returned non-200 status"),
+                            msg="Token introspection returned non-200 status",
                             status=response.status_code,
                         ).dumps()
                     )
@@ -287,7 +286,7 @@ class TokenIntrospectionManager:
                 self.logger.warning(
                     self._log_item_class(
                         code="f2b3c9aa",
-                        msg=("Token introspection failed (timeout/network/parse)"),
+                        msg="Token introspection failed (timeout/network/parse)",
                         exception=exc_,
                     ).dumps()
                 )

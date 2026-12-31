@@ -26,7 +26,7 @@ class Command(ServiceCommand):
 
     id: UUID = Field(default_factory=uuid.uuid4, description="The ID of the command")
     created_at: datetime.datetime = Field(
-        default_factory=lambda: datetime.datetime.now(datetime.timezone.utc),
+        default_factory=lambda: datetime.datetime.now(datetime.UTC),
         description="Command creation timestamp, serialized as an ISO 8601 value.",
     )
     user: model.User | None = None

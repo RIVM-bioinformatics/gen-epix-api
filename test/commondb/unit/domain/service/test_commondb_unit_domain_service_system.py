@@ -1,3 +1,5 @@
+"""Tests for CommonDB unit domain service test_commondb_unit_domain_service_system."""
+
 from types import SimpleNamespace
 from typing import cast
 
@@ -19,16 +21,17 @@ from gen_epix.commondb.domain.service.system import BaseSystemService
     ],
 )
 def test_abstract_methods_raise_not_implemented_error(method_name: str) -> None:
+    """Verify expected behavior for abstract methods raise not implemented error."""
     method = getattr(BaseSystemService, method_name)
+    args = (None,) if method_name == "register_policies" else (None, None)
 
     with pytest.raises(NotImplementedError):
-        if method_name == "register_policies":
-            method(None)
-        else:
-            method(None, None)
+        method(*args)
 
 
 def test_register_handlers_registers_expected_handlers() -> None:
+    """Verify expected behavior for register handlers registers expected handlers."""
+
     class CrudCommand:
         """Test CRUD command registered by the default handler hook."""
 

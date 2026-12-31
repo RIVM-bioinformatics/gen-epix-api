@@ -27,7 +27,7 @@ SSL_KEYFILE = Path("cert/key.pem").absolute().as_posix()
 
 
 @contextmanager
-def omopdb_server() -> Generator[ServerManager, None, None]:
+def omopdb_server() -> Generator[ServerManager]:
     """Start omopdb server"""
 
     omopdb_app_cfg = OmopdbAppCfg(
@@ -57,7 +57,7 @@ def omopdb_server() -> Generator[ServerManager, None, None]:
 
 
 @contextmanager
-def seqdb_server() -> Generator[ServerManager, None, None]:
+def seqdb_server() -> Generator[ServerManager]:
     """Start seqdb server"""
 
     # Create seqdb app and fastapi instance
@@ -89,7 +89,7 @@ def seqdb_server() -> Generator[ServerManager, None, None]:
 
 
 @contextmanager
-def casedb_server() -> Generator[ServerManager, None, None]:
+def casedb_server() -> Generator[ServerManager]:
     """Start casedb server"""
 
     # Create casedb app and fastapi instance
@@ -123,7 +123,7 @@ def casedb_server() -> Generator[ServerManager, None, None]:
 @contextmanager
 def platform_mock_dict_demo(
     start_omopdb: bool,
-) -> Generator[dict[str, ServerManager], None, None]:
+) -> Generator[dict[str, ServerManager]]:
     """Start seqdb, and casedb (and optionally omopdb) for local platform.
 
     - seqdb on 8001 (MOCK + DICT_DEMO).

@@ -1,3 +1,5 @@
+"""CommonDB test support for integration build_db create."""
+
 import datetime
 
 import pytest
@@ -5,6 +7,7 @@ import pytest
 from gen_epix.commondb.domain import exc, model
 from gen_epix.commondb.test.test_client import TestClient as Env
 from test.commondb.integration.build_db.base import (
+    DEFAULT_CREATED_AT,
     SKIP_RAISE,
 )
 
@@ -23,8 +26,11 @@ from test.commondb.integration.build_db.base import (
 class TestCreate:
     # CREATE tests
 
+    """Group tests for create."""
+
     def test_create_user_first_root(self, env: Env) -> None:
         # Create a first root user and organization
+        """Verify expected behavior for create user first root."""
         user: model.User = env.retrieve_user_by_key("root1_1@org1.org")  # type: ignore[assignment]
         user.name = "root1_1"
         env.set_obj(user)
@@ -34,6 +40,7 @@ class TestCreate:
 
     def test_create_user_additional_root(self, env: Env) -> None:
         # Create additional root user, including in a different organization
+        """Verify expected behavior for create user additional root."""
         env.invite_and_register_user("root1_1", "root1_2")
         env.create_organization("root1_2", "org2")
         env.create_organization("root1_2", "org3")
@@ -42,6 +49,7 @@ class TestCreate:
 
     def test_create_user_app_admin(self, env: Env) -> None:
         # Create invitations for app_admin as root
+        """Verify expected behavior for create user app admin."""
         env.invite_and_register_user("root1_1", "app_admin1_1")
         env.invite_and_register_user("root2_1", "app_admin1_2")
         env.invite_and_register_user("root1_2", "app_admin2_1")
@@ -51,6 +59,7 @@ class TestCreate:
 
     def test_create_user_organization(self, env: Env) -> None:
         # Create organizations as root and app_admin
+        """Verify expected behavior for create user organization."""
         env.create_organization("root1_2", "org4")
         env.create_organization("app_admin1_2", "org5")
         env.create_organization("app_admin2_1", "org6")
@@ -59,6 +68,7 @@ class TestCreate:
 
     def test_create_user_refdata_admin(self, env: Env) -> None:
         # Create refdata_admin as root and app_admin
+        """Verify expected behavior for create user refdata admin."""
         env.invite_and_register_user("root2_1", "refdata_admin1_1")
         env.invite_and_register_user("app_admin2_1", "refdata_admin1_2")
         env.invite_and_register_user("app_admin1_1", "refdata_admin2_1")
@@ -66,6 +76,7 @@ class TestCreate:
 
     def test_create_user_org_admin(self, env: Env) -> None:
         # Create org_admin as root and app_admin
+        """Verify expected behavior for create user org admin."""
         env.invite_and_register_user("root2_1", "org_admin1_1")
         env.invite_and_register_user("app_admin2_1", "org_admin1_2")
         env.invite_and_register_user("app_admin1_1", "org_admin2_1")
@@ -79,6 +90,7 @@ class TestCreate:
 
     def test_create_org_admin_policy(self, env: Env) -> None:
         # Add org_admin policy
+        """Verify expected behavior for create org admin policy."""
         env.create_org_admin_policy("root1_1", "app_admin1_1", "org5")
         env.create_org_admin_policy("root2_1", "org_admin1_1", "org1")
         env.create_org_admin_policy("app_admin1_1", "app_admin2_1", "org5")
@@ -95,6 +107,7 @@ class TestCreate:
 
     def test_create_user_org_user(self, env: Env) -> None:
         # Create org_user as root, app_admin and org_admin
+        """Verify expected behavior for create user org user."""
         env.invite_and_register_user("root1_1", "org_user1_1")
         env.invite_and_register_user("root1_1", "org_user1_2")
         env.invite_and_register_user("root2_1", "org_user1_3")
@@ -113,6 +126,7 @@ class TestCreate:
 
     def test_create_user_guest(self, env: Env) -> None:
         # Create guest as root, app_admin and org_admin
+        """Verify expected behavior for create user guest."""
         env.invite_and_register_user("root1_1", "guest1_1")
         env.invite_and_register_user("root2_1", "guest1_2")
         env.invite_and_register_user("app_admin1_1", "guest2_1")
@@ -124,6 +138,7 @@ class TestCreate:
 
     def test_create_identifier_issuer(self, env: Env) -> None:
         # Create identifier issuers as root and app_admin
+        """Verify expected behavior for create identifier issuer."""
         env.create_identifier_issuer("root1_1", "identifier_issuer1")
         env.create_identifier_issuer("app_admin1_1", "identifier_issuer2")
         env.create_identifier_issuer("app_admin2_1", "identifier_issuer3")
@@ -132,6 +147,7 @@ class TestCreate:
 
     def test_create_organization_identifier_issuer_link(self, env: Env) -> None:
         # Create guest as root, app_admin
+        """Verify expected behavior for create organization identifier issuer link."""
         env.create_organization_identifier_issuer_link(
             "root1_1", "org1", "identifier_issuer1"
         )
@@ -145,6 +161,7 @@ class TestCreate:
     @pytest.mark.skipif(SKIP_RAISE, reason="Skipped to facilitate debugging")
     def test_create_user_raise(self, env: Env) -> None:
         # Invite user by admin
+        """Verify expected behavior for create user raise."""
         with pytest.raises(exc.UnauthorizedAuthError):
             env.invite_and_register_user("org_admin1_1", "root1_11")
         with pytest.raises(exc.UnauthorizedAuthError):
@@ -171,6 +188,7 @@ class TestCreate:
     @pytest.mark.skipif(SKIP_RAISE, reason="Skipped to facilitate debugging")
     def test_create_organization_raise(self, env: Env) -> None:
         # Check if non-root, non-app_admin users cannot create an organization
+        """Verify expected behavior for create organization raise."""
         with pytest.raises(exc.UnauthorizedAuthError):
             env.create_organization("org_admin1_1", "org11")
         with pytest.raises(exc.UnauthorizedAuthError):
@@ -182,6 +200,7 @@ class TestCreate:
 
     @pytest.mark.skipif(SKIP_RAISE, reason="Skipped to facilitate debugging")
     def test_create_org_admin_policy_raise(self, env: Env) -> None:
+        """Verify expected behavior for create org admin policy raise."""
         for exec_user in [
             "org_admin1_1",
             "refdata_admin1_1",
@@ -203,6 +222,7 @@ class TestCreate:
 
     def test_create_identifier_issuer_raise(self, env: Env) -> None:
         # Check if non-root, non-app_admin users cannot create an identifier issuer
+        """Verify expected behavior for create identifier issuer raise."""
         for exec_user in [
             "org_admin1_1",
             "refdata_admin1_1",
@@ -214,6 +234,8 @@ class TestCreate:
 
     def test_create_organization_identifier_issuer_link_raise(self, env: Env) -> None:
         # Check if non-root, non-app_admin users cannot create an organization identifier issuer link
+        """Verify expected behavior for create organization identifier issuer link
+        raise."""
         for exec_user in [
             "org_admin1_1",
             "refdata_admin1_1",
@@ -228,6 +250,7 @@ class TestCreate:
     @pytest.mark.skipif(SKIP_RAISE, reason="Skipped to facilitate debugging")
     def test_create_object_already_exists(self, env: Env) -> None:
         # Organization already exists
+        """Verify expected behavior for create object already exists."""
         with pytest.raises(exc.UniqueConstraintViolationError):
             env.create_organization("root2_2", "org2")
         # User already exists
@@ -242,6 +265,7 @@ class TestCreate:
     @pytest.mark.skipif(SKIP_RAISE, reason="Skipped to facilitate debugging")
     def test_create_object_invalid_reference(self, env: Env) -> None:
         # User.organization does not exist
+        """Verify expected behavior for create object invalid reference."""
         with pytest.raises(exc.InvalidIdsError):
             env.invite_and_register_user(
                 "root1_1", "root11_1", set_dummy_organization=True
@@ -252,6 +276,7 @@ class TestCreate:
         # TODO: OrganizationAdminPolicy.user does not exist
 
     def test_openapi_json_endpoint(self, env: Env) -> None:
+        """Verify expected behavior for openapi json endpoint."""
         if not env.use_endpoints:
             pytest.skip("Skipped endpoint tests")
         assert env.endpoint_test_client is not None, "EndpointTestClient not provided"
@@ -266,7 +291,8 @@ class TestCreate:
     # We don't need a datacollection as setup for commondb tests
     # we are only testing the policy that sets created/modified metadata on create/update operations
     def test_create_data_collection_with_override_of_metadat(self, env: Env) -> None:
-
+        """Verify expected behavior for create data collection with override of
+        metadat."""
         if not env.use_endpoints:
             pytest.skip("Skipped endpoint tests")
 

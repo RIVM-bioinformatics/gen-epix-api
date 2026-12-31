@@ -38,6 +38,9 @@ dependencies = [
     "pydantic-settings==2.*",
 ]
 
+[project.scripts]
+biocodec = "gen_epix.biocodec.cli:main"
+
 [project.optional-dependencies]
 # Needed to run an application: the web framework, the SQLAlchemy repositories,
 # the validation of signed tokens, the calculations and caches of the services,
@@ -45,7 +48,7 @@ dependencies = [
 server = [
     # For compatibility with apache-airflow-core 3.3.0 used in other repositories, fastapi must be pinned to <0.137.0
     # "fastapi[standard]==0.141.1",
-    "fastapi[standard]==0.170.1",
+    "fastapi[standard]==0.170.8",
     "gunicorn==27.0.*",
     "starlette==1.11.*",
     "sqlalchemy==2.0.54",

@@ -13,6 +13,8 @@ from gen_epix.fastapp.model import Model
 
 
 class BaseSAMapper(abc.ABC):
+    # Pylint flags abstract mapper contracts duplicated across independent interfaces.
+    # pylint: disable=duplicate-code
     """
     Encapsulates an abstract mapper between SQLAlchemy rows and Pydantic models.
 
@@ -227,13 +229,12 @@ class SAMapper(BaseSAMapper):
             self._field_names_by_set[FieldTypeSet.MODEL_DB_COMMON]
             == self._row_field_names_by_set[FieldTypeSet.MODEL_DB_COMMON]
         )
-        self.field_name_map = {
-            x: y
-            for x, y in zip(
+        self.field_name_map = dict(
+            zip(
                 self._field_names_by_set[FieldTypeSet.MODEL_DB_COMMON],
                 self._row_field_names_by_set[FieldTypeSet.MODEL_DB_COMMON],
             )
-        }
+        )
         self.rev_field_name_map = {y: x for x, y in self.field_name_map.items()}
 
     def get_field_names_by_type(self, field_type: FieldType) -> tuple:

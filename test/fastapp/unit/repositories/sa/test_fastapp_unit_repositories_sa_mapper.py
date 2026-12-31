@@ -1,7 +1,7 @@
 from __future__ import annotations
 
-from collections.abc import Hashable, Iterable
-from typing import Any, Callable, ClassVar
+from collections.abc import Callable, Hashable, Iterable
+from typing import Any, ClassVar
 from uuid import uuid4
 
 import pytest
@@ -22,7 +22,7 @@ from gen_epix.fastapp.repositories.sa.mapper import (
 
 class _RowBase:
     __tablename__: ClassVar[str] = "test_table"
-    __table_args__: ClassVar[tuple[Any, ...]] = tuple()
+    __table_args__: ClassVar[tuple[Any, ...]] = ()
 
     def __init__(self, **kwargs: Any) -> None:
         for k, v in kwargs.items():
@@ -67,7 +67,7 @@ def _make_row_class(
     attrs: dict[str, Any] = {
         "__tablename__": "test_table",
         "__table__": table,
-        "__table_args__": ({"schema": schema},) if schema else tuple(),
+        "__table_args__": ({"schema": schema},) if schema else (),
     }
     for col_name in column_names:
         attrs[col_name] = table.c[col_name]
@@ -119,18 +119,18 @@ class _DummyMapper(BaseSAMapper):
             FieldType.LINK: ("link",),
             FieldType.VALUE: ("value",),
             FieldType.RELATIONSHIP: ("relation",),
-            FieldType.SERVICE_METADATA: tuple(),
-            FieldType.DB_METADATA: tuple(),
-            FieldType.COMPUTED: tuple(),
+            FieldType.SERVICE_METADATA: (),
+            FieldType.DB_METADATA: (),
+            FieldType.COMPUTED: (),
         }
         self._row_by_type: dict[FieldType, tuple[str, ...]] = {
             FieldType.ID: ("id_col",),
             FieldType.LINK: ("link_col",),
             FieldType.VALUE: ("value_col",),
             FieldType.RELATIONSHIP: ("relation_col",),
-            FieldType.SERVICE_METADATA: tuple(),
-            FieldType.DB_METADATA: tuple(),
-            FieldType.COMPUTED: tuple(),
+            FieldType.SERVICE_METADATA: (),
+            FieldType.DB_METADATA: (),
+            FieldType.COMPUTED: (),
         }
 
     def get_field_names_by_type(self, field_type: FieldType) -> tuple[str, ...]:
@@ -154,10 +154,10 @@ class _DummyMapper(BaseSAMapper):
         return tuple(names)
 
     def get_id(self, obj: Model) -> Hashable:
-        return getattr(obj, "id")  # type: ignore[no-any-return]
+        return obj.id  # type: ignore[no-any-return]
 
     def get_row_id(self, row: Any) -> Hashable:
-        return getattr(row, "id_col")  # type: ignore[no-any-return]
+        return row.id_col  # type: ignore[no-any-return]
 
     def get_row_id_column(self):
         return self.row_class.__table__.c.id_col
@@ -370,7 +370,7 @@ class TestSAMapper(BaseMapperTestCase):
         # 2. Mocks (none)
 
         # 3. Execute
-        mapper, row_class = _make_mapper(row_columns=columns)
+        mapper, _ = _make_mapper(row_columns=columns)
 
         model_obj: _Model = self.model_class(id=1, link=2, value="v", relation=["x"])
         row_obj = mapper.dump(user_id=uuid4(), obj=model_obj, extra=3)
@@ -394,13 +394,15 @@ class TestSAMapper(BaseMapperTestCase):
             "link",
             "value",
         )
-        assert getattr(row_obj, "id") == 1
-        assert getattr(row_obj, "link") == 2
-        assert getattr(row_obj, "value") == "v"
+        assert row_obj.id == 1
+        assert row_obj.link == 2
+        assert row_obj.value == "v"
         assert "relation" not in row_obj.__dict__
-        assert getattr(row_obj, "extra") == 3
+        assert row_obj.extra == 3
         assert isinstance(loaded_obj, _Model)
-        assert loaded_obj.id == 1 and loaded_obj.link == 2 and loaded_obj.value == "v"
+        assert loaded_obj.id == 1
+        assert loaded_obj.link == 2
+        assert loaded_obj.value == "v"
 
     def test_dump_includes_computed_fields_with_matching_row_columns(self) -> None:
         entity = Entity(
@@ -497,15 +499,13 @@ class TestSAMapper(BaseMapperTestCase):
         assert mapper.get_mapped_field_name("link") == "link_col"
         assert mapper.get_mapped_field_name("link_col", reverse=True) == "link"
         # None link should be excluded from dump; others present
-        assert hasattr(row_obj, "id_col") and getattr(row_obj, "id_col") == 10
+        assert row_obj.id_col == 10
         assert "link_col" not in row_obj.__dict__
-        assert getattr(row_obj, "value_col") == "keep"
-        assert (
-            isinstance(loaded_obj, _Model)
-            and loaded_obj.value == "keep"
-            and loaded_obj.id == 10
-            and loaded_obj.link is None
-        )
+        assert row_obj.value_col == "keep"
+        assert isinstance(loaded_obj, _Model)
+        assert loaded_obj.value == "keep"
+        assert loaded_obj.id == 10
+        assert loaded_obj.link is None
 
     def test_invalid_row_field_names_raise(self) -> None:
         # 1. Input
@@ -531,9 +531,7 @@ class TestSAMapper(BaseMapperTestCase):
         }
         columns: list[str] = ["id_col", "link_col", "value_col"]
         mapper, row_class = _make_mapper(row_columns=columns, field_name_map=field_map)
-        setattr(
-            row_class, "id_col", "CLASS_ID_COL"
-        )  # class-level attr for class retrieval
+        row_class.id_col = "CLASS_ID_COL"  # class-level attr for class retrieval
         model_obj: _Model = self.model_class(id=123, link=0, value=None)
         row_obj = row_class(id_col=123, link_col=0, value_col=None)
 

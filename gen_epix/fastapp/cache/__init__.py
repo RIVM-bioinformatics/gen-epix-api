@@ -38,8 +38,9 @@ Invalidation:
 - `Invalidation`, `InvalidationStrategy`, `InvalidationBus`,
   `LocalInvalidationBus` and `DependencyRegistry` describe, propagate and
   resolve invalidation requests.
-- `InvalidationTransaction`, `invalidation_transaction`, `current_transaction`
-  and `enlist` defer invalidation until a unit of work commits.
+- `InvalidationTransaction` defers invalidation until a unit of work commits
+  through its `invalidation_transaction()`, `current_transaction()`, `enlist()`
+  and `dispatch_invalidation()` class methods.
 - `TagIndex`, `MemoryTagIndex`, `TagTemplate`, `render_tags`, `VersionStore` and
   `MemoryVersionStore` back tag-based and generational invalidation.
 
@@ -218,12 +219,7 @@ from gen_epix.fastapp.cache.tag import (
     TagTemplate,
     render_tags,
 )
-from gen_epix.fastapp.cache.transaction import (
-    InvalidationTransaction,
-    current_transaction,
-    enlist,
-    invalidation_transaction,
-)
+from gen_epix.fastapp.cache.transaction import InvalidationTransaction
 from gen_epix.fastapp.cache.version import MemoryVersionStore, VersionStore
 
 __all__ = [
@@ -328,10 +324,7 @@ __all__ = [
     "create_default_manager",
     "create_eviction_strategy",
     "create_layered_region",
-    "current_transaction",
-    "enlist",
     "function_namespace",
-    "invalidation_transaction",
     "kwarg_key_generator",
     "length_conditional_mangler",
     "matches_etag",

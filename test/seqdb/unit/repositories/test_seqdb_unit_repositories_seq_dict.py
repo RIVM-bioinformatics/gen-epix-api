@@ -10,6 +10,7 @@ from gen_epix.fastapp import exc
 from gen_epix.fastapp.enum import CrudOperation
 from gen_epix.seqdb.domain import enum, model
 from gen_epix.seqdb.repositories.seq_dict import SeqDictRepository
+from test.seqdb.seq_codec_test_support import encode_dna_compact, encode_jdna
 from test.seqdb.unit.repositories.seq_fasta_test_support import (
     create_seq,
     expected_fasta,
@@ -54,9 +55,17 @@ def create_distance(
     )
 
 
-def test_retrieve_seq_fasta_decodes_compressed_contig() -> None:
-    sequence = "AT-CGATCG"
-    seq = create_seq(sequence, enum.SeqFormat.STR_DNA_INCL_GAP_GZB64)
+@pytest.mark.parametrize(
+    ("sequence", "seq_format"),
+    [
+        ("AT-CGATCG", enum.SeqFormat.STR_DNA_INCL_GAP_GZB64),
+        ("ACGTRYSWKMBDHVN", enum.SeqFormat.DNA_COMPACT_B64),
+    ],
+)
+def test_retrieve_seq_fasta_decodes_compressed_contig(
+    sequence: str, seq_format: enum.SeqFormat
+) -> None:
+    seq = create_seq(sequence, seq_format)
     repository = SeqDictRepository(
         entities=[model.Seq.ENTITY],
         db={model.Seq: {seq.id: seq}},
@@ -66,7 +75,7 @@ def test_retrieve_seq_fasta_decodes_compressed_contig() -> None:
     with repository.uow() as uow:
         result = list(repository.retrieve_seq_fasta(uow, [seq.id]))  # type: ignore[list-item]
 
-    assert result == expected_fasta(seq, sequence)
+    assert result == expected_fasta(seq, sequence.replace("-", ""))
 
 
 def test_get_full_samples_by_sample_ids_raises_for_missing_ids() -> None:
@@ -112,6 +121,81 @@ def test_retrieve_seq_fasta_rejects_non_dna_contig() -> None:
 
     with repository.uow() as uow, pytest.raises(exc.InitializationServiceError):
         list(repository.retrieve_seq_fasta(uow, [seq_id]))
+
+
+def make_reference(
+    sequence: str,
+    code: str,
+    reference: str | None = None,
+    reference_format: enum.SeqFormat = enum.SeqFormat.DNA_COMPACT_REF_BASED_B64,
+) -> model.RefSeq:
+    """Create a reference, optionally encoded against another reference."""
+    return model.RefSeq(
+        seq=(
+            sequence
+            if reference is None
+            else (
+                encode_jdna([sequence], reference)[0]
+                if reference_format == enum.SeqFormat.JDNA_REF_BASED_B64
+                else encode_dna_compact([sequence], reference)[0]
+            )
+        ),
+        seq_format=(enum.SeqFormat.STR_DNA if reference is None else reference_format),
+        code=code,
+        name=code,
+        taxon_id=uuid4(),
+    )
+
+
+def test_retrieve_seq_fasta_resolves_multiple_references_and_chain() -> None:
+    root = make_reference("ACGTRYS", "root")
+    nested = make_reference("ACGTRYN", "nested", "ACGTRYS")
+    other = make_reference("TTGCACGT", "other")
+    contigs = [
+        model.Contig(
+            seq=encode_dna_compact([sequence], reference)[0],
+            seq_format=enum.SeqFormat.DNA_COMPACT_REF_BASED_B64,
+        )
+        for sequence, reference in [
+            ("ACGTRYN", "ACGTRYN"),
+            ("TTGCACGA", "TTGCACGT"),
+        ]
+    ]
+    seq = model.Seq(id=uuid4(), sample_id=uuid4(), contigs=contigs)
+    references = {ref.id: ref for ref in (root, nested, other)}
+    repository = create_repository(
+        {model.Seq: {seq.id: seq}, model.RefSeq: references}, [model.Seq, model.RefSeq]
+    )
+
+    with repository.uow() as uow:
+        result = list(
+            repository.retrieve_seq_fasta(uow, [seq.id], repository.resolve_ref_seqs)
+        )
+
+    assert result == [
+        (seq.id, [(contigs[0].id, "acgtryn"), (contigs[1].id, "ttgcacga")])
+    ]
+
+
+@pytest.mark.parametrize(
+    "reference_format",
+    [enum.SeqFormat.DNA_COMPACT_REF_BASED_B64, enum.SeqFormat.JDNA_REF_BASED_B64],
+)
+def test_resolve_ref_seqs_rejects_missing_and_cyclic_references(
+    reference_format: enum.SeqFormat,
+) -> None:
+    first = make_reference("ACGT", "first", "TGCA", reference_format)
+    second = make_reference("TGCA", "second", "ACGT")
+    assert first.id is not None
+    assert second.id is not None
+    repository = create_repository(
+        {model.RefSeq: {first.id: first, second.id: second}}, [model.RefSeq]
+    )
+
+    with repository.uow() as uow, pytest.raises(ValueError, match="cycle"):
+        repository.resolve_ref_seqs(uow, [first.id])
+    with repository.uow() as uow, pytest.raises(exc.InvalidIdsError):
+        repository.resolve_ref_seqs(uow, [uuid4()])
 
 
 def test_get_sample_ids_modified_in_range_deduplicates_and_applies_bounds() -> None:

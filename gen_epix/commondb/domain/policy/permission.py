@@ -7,43 +7,41 @@ and permissions that domain-specific applications can map to their own enums.
 from enum import Enum
 from typing import ClassVar
 
-from gen_epix import fastapp
 from gen_epix.commondb.domain import command
 from gen_epix.commondb.domain.enum import Role, RoleSet
-from gen_epix.fastapp import PermissionTypeSet
-from gen_epix.fastapp.enum import PermissionType
+from gen_epix.fastapp import Command, PermissionType, PermissionTypeSet
 from gen_epix.fastapp.services.rbac import BaseRbacService
 
-# Permissions on which no RBAC is required
-NO_RBAC_PERMISSIONS: set[tuple[type[fastapp.Command], PermissionType]] = {
-    # Used to create a user and hence no existing user can be included in the
-    # command.
-    (command.RegisterInvitedUserCommand, PermissionType.EXECUTE),
-    # Used to retrieve identity providers so that users can be authenticated and
-    # subsequently provided with other commands.
-    (command.GetIdentityProvidersCommand, PermissionType.EXECUTE),
-    # Used to retrieve outages, which is a public operation since authentication
-    # may also be offline.
-    (command.RetrieveOutagesCommand, PermissionType.EXECUTE),
-    # Used to update the user's own organization, which does not require RBAC
-    # as a special case for development/testing purposes only.
-    (command.UpdateUserOwnOrganizationCommand, PermissionType.EXECUTE),
-    # Used to retrieve licenses, which is a public operation.
-    (command.RetrieveLicensesCommand, PermissionType.EXECUTE),
-    # Used to retrieve feature flags, which is a public operation.
-    (command.RetrieveFeatureFlagsCommand, PermissionType.EXECUTE),
-}
 
-
-class RoleGenerator:
+class PermissionManager:
     """Encapsulates reusable commondb roles, permission sets, and hierarchy mappings."""
+
+    # Permissions on which no RBAC is required
+    NO_RBAC_PERMISSIONS: ClassVar[set[tuple[type[Command], PermissionType]]] = {
+        # Used to create a user and hence no existing user can be included in the
+        # command.
+        (command.RegisterInvitedUserCommand, PermissionType.EXECUTE),
+        # Used to retrieve identity providers so that users can be authenticated and
+        # subsequently provided with other commands.
+        (command.GetIdentityProvidersCommand, PermissionType.EXECUTE),
+        # Used to retrieve outages, which is a public operation since authentication
+        # may also be offline.
+        (command.RetrieveOutagesCommand, PermissionType.EXECUTE),
+        # Used to update the user's own organization, which does not require RBAC
+        # as a special case for development/testing purposes only.
+        (command.UpdateUserOwnOrganizationCommand, PermissionType.EXECUTE),
+        # Used to retrieve licenses, which is a public operation.
+        (command.RetrieveLicensesCommand, PermissionType.EXECUTE),
+        # Used to retrieve feature flags, which is a public operation.
+        (command.RetrieveFeatureFlagsCommand, PermissionType.EXECUTE),
+    }
 
     COMMON_ROLE_ENUM_MAP: ClassVar[dict[Role, Enum]] = {x: x for x in Role}
 
     EXTRA_ROLE_SET_MAP: ClassVar[dict[Enum, set[Enum]]] = {}
 
     ROLE_PERMISSION_SETS: ClassVar[
-        dict[Enum, set[tuple[type[fastapp.Command], PermissionTypeSet]]]
+        dict[Enum, set[tuple[type[Command], PermissionTypeSet]]]
     ] = {
         # TODO: remove UPDATE from association objects that do not have properties of their own such as CaseTypeSetMember
         Role.APP_ADMIN: {
@@ -109,10 +107,6 @@ class RoleGenerator:
             (command.RetrieveOrganizationAdminNameEmailsCommand, PermissionTypeSet.E),
             (command.RetrieveOrganizationContactsCommand, PermissionTypeSet.E),
             (command.UpdateUserOwnOrganizationCommand, PermissionTypeSet.E),
-            (
-                command.OrganizationIdentifierIssuerLinkCrudCommand,
-                PermissionTypeSet.R,
-            ),
             # abac
             (command.OrganizationAdminPolicyCrudCommand, PermissionTypeSet.R),
         },
@@ -167,7 +161,7 @@ class RoleGenerator:
         the domain role enum and command classes. This allows easy reuse of
         common permission definitions across different domains.
         """
-        role_permission_sets = RoleGenerator.ROLE_PERMISSION_SETS
+        role_permission_sets = PermissionManager.ROLE_PERMISSION_SETS
         mapped_role_permission_sets: dict[
             Enum, set[tuple[type, PermissionTypeSet]]
         ] = {}
@@ -191,7 +185,7 @@ class RoleGenerator:
         across different domains.
         """
         mapped_role_hierarchy: dict[Enum, set[Enum]] = {}
-        for role, sub_roles in RoleGenerator.ROLE_HIERARCHY.items():
+        for role, sub_roles in PermissionManager.ROLE_HIERARCHY.items():
             mapped_role = common_role_enum_map[role]
             mapped_role_hierarchy.setdefault(mapped_role, set())
             mapped_role_hierarchy[mapped_role].update(
@@ -241,7 +235,7 @@ class RoleGenerator:
     @classmethod
     def get_role_permissions_map(
         cls,
-    ) -> dict[str, set[tuple[type[fastapp.Command], PermissionType]]]:
+    ) -> dict[str, set[tuple[type[Command], PermissionType]]]:
         """Return permissions indexed by commondb or mapped domain role values.
 
         The mapping returns domain role string value to role permissions, whereby
@@ -249,9 +243,7 @@ class RoleGenerator:
         applicable. This allows use of commondb role enums in commondb code while
         still providing correct role permissions for the domain.
         """
-        role_permissions_map: dict[
-            str, set[tuple[type[fastapp.Command], PermissionType]]
-        ] = {}
+        role_permissions_map: dict[str, set[tuple[type[Command], PermissionType]]] = {}
         for role_enum, permission_tuples in cls.ROLE_PERMISSIONS.items():
             role_permissions_map[role_enum.value] = permission_tuples
         return role_permissions_map

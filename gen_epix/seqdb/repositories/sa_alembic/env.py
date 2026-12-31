@@ -1,5 +1,8 @@
 """Alembic environment for seqdb."""
 
+# Pylint flags per-app Alembic setup and its dynamically exposed context attributes.
+# pylint: disable=duplicate-code,no-member
+
 from __future__ import annotations
 
 import os

@@ -15,7 +15,7 @@ from gen_epix.filter.number_set import NumberSetFilter
     ids=["zero", "negative-integer", "fractional-float", "precise-decimal"],
 )
 def test_number_set_preserves_numeric_member_types(
-    member: int | float | Decimal,
+    member: float | Decimal,
 ) -> None:
     """Preserve supported numeric values and set the numeric-set discriminator."""
     filter_obj = NumberSetFilter(members=[member])
@@ -65,7 +65,7 @@ def test_number_set_requires_members() -> None:
 def test_number_set_rejects_another_filter_discriminator() -> None:
     """Keep the discriminator fixed to the numeric-set filter type."""
     with pytest.raises(ValidationError):
-        NumberSetFilter(type=FilterType.STRING_SET.value, members=[1])
+        NumberSetFilter(type=FilterType.CONCEPT_SET.value, members=[1])
 
 
 def test_number_set_members_field_is_frozen() -> None:

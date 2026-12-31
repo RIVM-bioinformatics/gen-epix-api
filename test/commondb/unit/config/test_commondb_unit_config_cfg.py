@@ -1,3 +1,5 @@
+"""Tests for CommonDB unit config test_commondb_unit_config_cfg."""
+
 import importlib
 import json
 import logging
@@ -5,15 +7,15 @@ import os
 import tempfile
 import textwrap
 import tomllib
-from datetime import datetime, timedelta, timezone
+from collections.abc import Iterator
+from datetime import UTC, datetime, timedelta
 from enum import Enum
 from pathlib import Path
-from typing import Any, Iterator, cast
+from typing import Any, cast
 
 import pytest
 from dynaconf.validator import ValidationError
 
-from gen_epix.commondb.config import cfg as cfg_module
 from gen_epix.commondb.config.cfg import AppCfg, BaseAppCfg
 from gen_epix.commondb.domain import command as commondb_command
 from gen_epix.commondb.domain import model as commondb_model
@@ -157,8 +159,9 @@ def _read_config(
     }
 
 
-@pytest.fixture
-def override_tmp_dir() -> Iterator[Path]:
+@pytest.fixture(name="override_tmp_dir")
+def _override_tmp_dir_fixture() -> Iterator[Path]:
+    """Provide the override tmp dir fixture."""
     parent_dir = _REPO_ROOT / "test" / "output" / __name__
     parent_dir.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory(dir=parent_dir) as tmp_dir:
@@ -274,6 +277,7 @@ class _DummyHandler:
         self.level = level
 
     def setLevel(self, level: int | str) -> None:
+        """Support setLevel in the test suite."""
         self.level = level
 
 
@@ -285,12 +289,15 @@ class _DummyLogger:
         self.messages: list[tuple[str, str]] = []
 
     def setLevel(self, level: int | str) -> None:
+        """Support setLevel in the test suite."""
         self.level = level
 
     def debug(self, msg: str) -> None:
+        """Support debug in the test suite."""
         self.messages.append(("DEBUG", msg))
 
     def info(self, msg: str) -> None:
+        """Support info in the test suite."""
         self.messages.append(("INFO", msg))
 
 
@@ -413,6 +420,8 @@ def test_set_log_level_without_raw_cfg_snapshot_does_not_raise(
 def test_set_log_level_preserves_pinned_third_party_loggers_without_handler_overwrite(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
+    """Verify expected behavior for set log level preserves pinned third party
+    loggers without handler overwrite."""
     app_cfg, logger_map, shared_handler = _build_test_fixture(
         shared_handler=True, log_setup=False
     )
@@ -452,6 +461,8 @@ def test_set_log_level_preserves_pinned_third_party_loggers_without_handler_over
 def test_set_log_level_diagnostic_precedence_arg_over_env_and_settings(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
+    """Verify expected behavior for set log level diagnostic precedence arg over env
+    and settings."""
     app_cfg, logger_map, _ = _build_test_fixture(shared_handler=False, log_setup=True)
     _patch_logging_get_logger(monkeypatch, logger_map)
     _patch_runtime_logger_dict(monkeypatch)
@@ -472,6 +483,8 @@ def test_set_log_level_diagnostic_precedence_arg_over_env_and_settings(
 def test_set_log_level_diagnostic_precedence_env_over_settings(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
+    """Verify expected behavior for set log level diagnostic precedence env over
+    settings."""
     app_cfg, logger_map, _ = _build_test_fixture(shared_handler=False, log_setup=True)
     _patch_logging_get_logger(monkeypatch, logger_map)
     _patch_runtime_logger_dict(monkeypatch)
@@ -492,6 +505,8 @@ def test_set_log_level_diagnostic_precedence_env_over_settings(
 def test_set_log_level_diagnostic_precedence_settings_when_env_absent(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
+    """Verify expected behavior for set log level diagnostic precedence settings when
+    env absent."""
     app_cfg, logger_map, _ = _build_test_fixture(shared_handler=False, log_setup=True)
     _patch_logging_get_logger(monkeypatch, logger_map)
     _patch_runtime_logger_dict(monkeypatch)
@@ -509,6 +524,7 @@ def test_set_log_level_diagnostic_precedence_settings_when_env_absent(
 
 
 def test_to_dict_unresolved_contains_known_top_level_keys() -> None:
+    """Verify expected behavior for to dict unresolved contains known top level keys."""
     app_cfg = _build_app_cfg()
 
     payload = app_cfg.to_dict(resolved=False)
@@ -519,6 +535,8 @@ def test_to_dict_unresolved_contains_known_top_level_keys() -> None:
 
 
 def test_to_dict_unresolved_values_are_plain_strings_not_resolved_objects() -> None:
+    """Verify expected behavior for to dict unresolved values are plain strings not
+    resolved objects."""
     app_cfg = _build_app_cfg()
 
     payload = app_cfg.to_dict(resolved=False)
@@ -529,6 +547,8 @@ def test_to_dict_unresolved_values_are_plain_strings_not_resolved_objects() -> N
 
 
 def test_to_dict_resolved_stringifies_non_serializable_values() -> None:
+    """Verify expected behavior for to dict resolved stringifies non serializable
+    values."""
     app_cfg = _build_app_cfg()
 
     payload = app_cfg.to_dict(resolved=True)
@@ -539,6 +559,7 @@ def test_to_dict_resolved_stringifies_non_serializable_values() -> None:
 
 
 def test_to_toml_round_trips_via_tomllib(tmp_path: Path) -> None:
+    """Verify expected behavior for to toml round trips via tomllib."""
     app_cfg = _build_app_cfg()
     out_path = tmp_path / "exported.toml"
 
@@ -552,6 +573,7 @@ def test_to_toml_round_trips_via_tomllib(tmp_path: Path) -> None:
 
 
 def test_to_toml_without_path_returns_text_only() -> None:
+    """Verify expected behavior for to toml without path returns text only."""
     app_cfg = _build_app_cfg()
 
     text = app_cfg.to_toml()
@@ -561,6 +583,7 @@ def test_to_toml_without_path_returns_text_only() -> None:
 
 @pytest.mark.parametrize("resolved", [True, False])
 def test_to_dict_filters_to_known_keys_only(resolved: bool) -> None:
+    """Verify expected behavior for to dict filters to known keys only."""
     app_cfg = _build_app_cfg()
 
     payload = app_cfg.to_dict(resolved=resolved)
@@ -569,6 +592,7 @@ def test_to_dict_filters_to_known_keys_only(resolved: bool) -> None:
 
 
 def test_to_dict_default_does_not_redact_credentials() -> None:
+    """Verify expected behavior for to dict default does not redact credentials."""
     app_cfg = _build_app_cfg()
 
     payload = app_cfg.to_dict(resolved=False)
@@ -580,6 +604,7 @@ def test_to_dict_default_does_not_redact_credentials() -> None:
 
 
 def test_to_dict_redact_true_scrubs_credentials() -> None:
+    """Verify expected behavior for to dict redact true scrubs credentials."""
     app_cfg = _build_app_cfg()
 
     payload = app_cfg.to_dict(resolved=False, redact=True)
@@ -592,6 +617,7 @@ def test_to_dict_redact_true_scrubs_credentials() -> None:
 
 
 def test_to_toml_redact_true_scrubs_credentials() -> None:
+    """Verify expected behavior for to toml redact true scrubs credentials."""
     app_cfg = _build_app_cfg()
 
     text = app_cfg.to_toml(redact=True)
@@ -601,6 +627,7 @@ def test_to_toml_redact_true_scrubs_credentials() -> None:
 
 
 def test_to_dict_top_level_keys_match_source_file_casing() -> None:
+    """Verify expected behavior for to dict top level keys match source file casing."""
     app_cfg = _build_app_cfg()
 
     payload = app_cfg.to_dict(resolved=False)
@@ -610,6 +637,7 @@ def test_to_dict_top_level_keys_match_source_file_casing() -> None:
 
 @pytest.mark.scenario_ids("TC-CFG-01-01")
 def test_casedb_read_config_defaults() -> None:
+    """Verify expected behavior for casedb read config defaults."""
     _assert_default_import_payload(_read_config("CASEDB"), "CASEDB")
 
 
@@ -620,6 +648,8 @@ def test_casedb_read_config_defaults() -> None:
 def test_commondb_read_config_with_constructor_settings_files(
     settings_file_key: str,
 ) -> None:
+    """Verify expected behavior for commondb read config with constructor settings
+    files."""
     payload = _read_config(
         "COMMONDB", settings_files=_TEST_CFG_FILES[settings_file_key]
     )
@@ -640,6 +670,7 @@ def test_commondb_read_config_with_constructor_settings_files(
 
 @pytest.mark.scenario_ids("TC-CFG-01-01")
 def test_casedb_read_config_string_auth_overrides(override_tmp_dir: Path) -> None:
+    """Verify expected behavior for casedb read config string auth overrides."""
     override_file = _write_string_auth_override_file(override_tmp_dir, "CASEDB")
     _assert_string_override_payload(
         _read_config("CASEDB", extra_settings_files=[override_file]), "CASEDB"
@@ -648,11 +679,13 @@ def test_casedb_read_config_string_auth_overrides(override_tmp_dir: Path) -> Non
 
 @pytest.mark.scenario_ids("TC-CFG-01-01")
 def test_seqdb_read_config_defaults() -> None:
+    """Verify expected behavior for seqdb read config defaults."""
     _assert_default_import_payload(_read_config("SEQDB"), "SEQDB")
 
 
 @pytest.mark.scenario_ids("TC-CFG-01-01")
 def test_seqdb_read_config_string_auth_overrides(override_tmp_dir: Path) -> None:
+    """Verify expected behavior for seqdb read config string auth overrides."""
     override_file = _write_string_auth_override_file(override_tmp_dir, "SEQDB")
     _assert_string_override_payload(
         _read_config("SEQDB", extra_settings_files=[override_file]), "SEQDB"
@@ -661,11 +694,13 @@ def test_seqdb_read_config_string_auth_overrides(override_tmp_dir: Path) -> None
 
 @pytest.mark.scenario_ids("TC-CFG-01-01")
 def test_omopdb_read_config_defaults() -> None:
+    """Verify expected behavior for omopdb read config defaults."""
     _assert_default_import_payload(_read_config("OMOPDB"), "OMOPDB")
 
 
 @pytest.mark.scenario_ids("TC-CFG-01-01")
 def test_omopdb_read_config_string_auth_overrides(override_tmp_dir: Path) -> None:
+    """Verify expected behavior for omopdb read config string auth overrides."""
     override_file = _write_string_auth_override_file(override_tmp_dir, "OMOPDB")
     _assert_string_override_payload(
         _read_config("OMOPDB", extra_settings_files=[override_file]), "OMOPDB"
@@ -721,7 +756,7 @@ def _issue_invitation_expiry(
         )
 
     # Invite and read the stored invitation back
-    before = datetime.now(timezone.utc)
+    before = datetime.now(UTC)
     invitation = organization_service.invite_user(
         invite_user_command_class(
             user=inviter,
@@ -730,7 +765,7 @@ def _issue_invitation_expiry(
             organization_id=organization.id,
         )
     )
-    after = datetime.now(timezone.utc)
+    after = datetime.now(UTC)
     with repository.uow() as uow:
         stored_invitation = repository.crud(
             uow,
@@ -741,7 +776,7 @@ def _issue_invitation_expiry(
         )
     expires_at = stored_invitation.expires_at
     if expires_at.tzinfo is None:
-        expires_at = expires_at.replace(tzinfo=timezone.utc)
+        expires_at = expires_at.replace(tzinfo=UTC)
     return before, after, expires_at
 
 
@@ -791,6 +826,8 @@ def _assert_organization_repository_backend(
 def test_casedb_organization_invitation_lifetimes_from_settings_file(
     override_tmp_dir: Path, tmp_path: Path, repository_config: DevRepositoryConfig
 ) -> None:
+    """Verify expected behavior for casedb organization invitation lifetimes from
+    settings file."""
     override_file = _write_override_file(
         override_tmp_dir,
         "invitation_lifetimes.toml",
@@ -818,6 +855,8 @@ def test_casedb_organization_invitation_lifetimes_from_env_vars(
     tmp_path: Path,
     repository_config: DevRepositoryConfig,
 ) -> None:
+    """Verify expected behavior for casedb organization invitation lifetimes from env
+    vars."""
     monkeypatch.setenv(
         "CASEDB_SERVICE__ORGANIZATION__PROPS__USER_INVITATION_TIME_TO_LIVE", "216000"
     )
@@ -845,6 +884,8 @@ def test_casedb_organization_invitation_lifetimes_from_env_vars(
 def test_casedb_organization_invitation_lifetime_env_var_rejects_invalid_value(
     monkeypatch: pytest.MonkeyPatch, raw_value: str
 ) -> None:
+    """Verify expected behavior for casedb organization invitation lifetime env var
+    rejects invalid value."""
     monkeypatch.setenv(
         "CASEDB_SERVICE__ORGANIZATION__PROPS__OPEN_USER_INVITATION_TIME_TO_LIVE",
         raw_value,
@@ -857,6 +898,7 @@ def test_casedb_organization_invitation_lifetime_env_var_rejects_invalid_value(
 
 @pytest.mark.scenario_ids("TC-CFG-01-01")
 def test_read_config_rejects_unknown_id_factory(override_tmp_dir: Path) -> None:
+    """Verify expected behavior for read config rejects unknown id factory."""
     override_file = _write_override_file(
         override_tmp_dir,
         "bad_id_factory.toml",
@@ -873,6 +915,7 @@ def test_read_config_rejects_unknown_id_factory(override_tmp_dir: Path) -> None:
 def test_read_config_rejects_unresolvable_service_module(
     override_tmp_dir: Path,
 ) -> None:
+    """Verify expected behavior for read config rejects unresolvable service module."""
     override_file = _write_override_file(
         override_tmp_dir,
         "bad_service_module.toml",
@@ -888,6 +931,7 @@ def test_read_config_rejects_unresolvable_service_module(
 
 @pytest.mark.scenario_ids("TC-CFG-01-01")
 def test_read_config_rejects_unknown_repository_type(override_tmp_dir: Path) -> None:
+    """Verify expected behavior for read config rejects unknown repository type."""
     override_file = _write_override_file(
         override_tmp_dir,
         "bad_repository_type.toml",
@@ -903,6 +947,7 @@ def test_read_config_rejects_unknown_repository_type(override_tmp_dir: Path) -> 
 def test_sa_sql_without_credentials_fails_closed(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
+    """Verify expected behavior for sa sql without credentials fails closed."""
     monkeypatch.delenv("COMMONDB_REPOSITORY__DEFAULTS__PROPS__UID", raising=False)
     monkeypatch.delenv("COMMONDB_REPOSITORY__DEFAULTS__PROPS__PWD", raising=False)
     set_env_variables(AppType.COMMONDB, DevIdpConfig.NONE, DevRepositoryConfig.SA_SQL)
@@ -913,6 +958,7 @@ def test_sa_sql_without_credentials_fails_closed(
 def test_sa_sql_with_credential_env_vars_constructs(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
+    """Verify expected behavior for sa sql with credential env vars constructs."""
     monkeypatch.setenv("COMMONDB_REPOSITORY__DEFAULTS__PROPS__UID", "sa")
     monkeypatch.setenv("COMMONDB_REPOSITORY__DEFAULTS__PROPS__PWD", "Your_password123")
     set_env_variables(AppType.COMMONDB, DevIdpConfig.NONE, DevRepositoryConfig.SA_SQL)
@@ -923,6 +969,8 @@ def test_sa_sql_with_credential_env_vars_constructs(
 def test_sa_sql_with_complete_connection_string_constructs(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
+    """Verify expected behavior for sa sql with complete connection string
+    constructs."""
     monkeypatch.delenv("COMMONDB_REPOSITORY__DEFAULTS__PROPS__UID", raising=False)
     monkeypatch.delenv("COMMONDB_REPOSITORY__DEFAULTS__PROPS__PWD", raising=False)
     set_env_variables(AppType.COMMONDB, DevIdpConfig.NONE, DevRepositoryConfig.SA_SQL)
@@ -937,6 +985,8 @@ def test_sa_sql_with_complete_connection_string_constructs(
 def test_sa_sql_connection_string_with_blank_pwd_fails_closed(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
+    """Verify expected behavior for sa sql connection string with blank pwd fails
+    closed."""
     monkeypatch.delenv("COMMONDB_REPOSITORY__DEFAULTS__PROPS__UID", raising=False)
     monkeypatch.delenv("COMMONDB_REPOSITORY__DEFAULTS__PROPS__PWD", raising=False)
     set_env_variables(AppType.COMMONDB, DevIdpConfig.NONE, DevRepositoryConfig.SA_SQL)
@@ -950,6 +1000,7 @@ def test_sa_sql_connection_string_with_blank_pwd_fails_closed(
 
 @pytest.mark.scenario_ids("TC-CFG-01-01")
 def test_read_config_rejects_non_bool_feature_flag(override_tmp_dir: Path) -> None:
+    """Verify expected behavior for read config rejects non bool feature flag."""
     override_file = _write_override_file(
         override_tmp_dir,
         "bad_feature_flag.toml",
@@ -970,6 +1021,8 @@ def test_read_config_rejects_non_bool_feature_flag(override_tmp_dir: Path) -> No
 def test_read_config_accepts_bool_like_string_feature_flag(
     override_tmp_dir: Path, raw_value: str, expected: bool
 ) -> None:
+    """Verify expected behavior for read config accepts bool like string feature
+    flag."""
     override_file = _write_override_file(
         override_tmp_dir,
         "bool_like_feature_flag.toml",
@@ -983,11 +1036,9 @@ def test_read_config_accepts_bool_like_string_feature_flag(
 
 
 def _capture_setup_warnings(monkeypatch: pytest.MonkeyPatch) -> list[str]:
-    from gen_epix.commondb.config import cfg as cfg_module
-
     messages: list[str] = []
     monkeypatch.setattr(
-        cfg_module._NULL_LOGGER,
+        BaseAppCfg._NULL_LOGGER,
         "warning",
         lambda msg, *args, **kwargs: (
             messages.append(str(msg)) if '"5be0d7a2"' in str(msg) else None
@@ -999,6 +1050,7 @@ def _capture_setup_warnings(monkeypatch: pytest.MonkeyPatch) -> list[str]:
 def test_unrecognised_settings_key_warns(
     override_tmp_dir: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
+    """Verify expected behavior for unrecognised settings key warns."""
     messages = _capture_setup_warnings(monkeypatch)
     override_file = _write_override_file(
         override_tmp_dir,
@@ -1020,6 +1072,7 @@ def test_unrecognised_settings_key_warns(
 def test_valid_overlay_does_not_warn(
     override_tmp_dir: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
+    """Verify expected behavior for valid overlay does not warn."""
     messages = _capture_setup_warnings(monkeypatch)
     override_file = _write_override_file(
         override_tmp_dir,
@@ -1036,16 +1089,17 @@ def test_valid_overlay_does_not_warn(
         """,
     )
     _read_config("CASEDB", extra_settings_files=[override_file])
-    assert messages == []
+    assert not messages
 
 
 @pytest.mark.parametrize("app_name", ["CASEDB", "SEQDB", "OMOPDB", "COMMONDB"])
 def test_default_configuration_does_not_warn(
     app_name: str, monkeypatch: pytest.MonkeyPatch
 ) -> None:
+    """Verify expected behavior for default configuration does not warn."""
     messages = _capture_setup_warnings(monkeypatch)
     _read_config(app_name)
-    assert messages == []
+    assert not messages
 
 
 def _assert_standard_cache_control(http_header: dict[str, dict[str, str]]) -> None:
@@ -1062,6 +1116,8 @@ def _assert_standard_cache_control(http_header: dict[str, dict[str, str]]) -> No
 
 @pytest.mark.parametrize("app_name", ["CASEDB", "SEQDB", "OMOPDB", "COMMONDB"])
 def test_default_http_headers_use_standard_cache_control_name(app_name: str) -> None:
+    """Verify expected behavior for default http headers use standard cache control
+    name."""
     _assert_standard_cache_control(_read_config(app_name)["http_header"])
 
 
@@ -1071,6 +1127,8 @@ def test_default_http_headers_use_standard_cache_control_name(app_name: str) -> 
 def test_test_settings_files_use_standard_cache_control_name(
     settings_file_key: str,
 ) -> None:
+    """Verify expected behavior for test settings files use standard cache control
+    name."""
     payload = _read_config(
         "COMMONDB", settings_files=_TEST_CFG_FILES[settings_file_key]
     )
@@ -1097,6 +1155,7 @@ def test_legacy_cache_control_key_warns(
 
 
 def test_find_unrecognised_keys_helper() -> None:
+    """Verify expected behavior for find unrecognised keys helper."""
     defaults = {"app": {"port": 1}, "service": {"auth": {"props": {"a": 1}}}}
     loaded = {
         "APP": {"port": 2, "prot": 3},
@@ -1114,7 +1173,12 @@ def test_find_unrecognised_keys_helper() -> None:
 
 
 def test_base_app_cfg_properties_and_abstract_copy_contract() -> None:
+    """Verify expected behavior for base app cfg properties and abstract copy
+    contract."""
+
     class ConcreteBaseAppCfg(BaseAppCfg):
+        """Support tests involving concrete base app cfg."""
+
         def copy_repository_files(
             self,
             tgt_dir: Path | str,
@@ -1135,6 +1199,7 @@ def test_base_app_cfg_properties_and_abstract_copy_contract() -> None:
     app_cfg._api_logger = logger
     app_cfg._app_logger = logger
     app_cfg._service_logger = logger
+    app_cfg._repository_logger = logger
 
     with pytest.raises(ValueError, match="name is not set"):
         _ = app_cfg.name
@@ -1149,11 +1214,30 @@ def test_base_app_cfg_properties_and_abstract_copy_contract() -> None:
     assert app_cfg.api_logger is logger
     assert app_cfg.app_logger is logger
     assert app_cfg.service_logger is logger
+    assert app_cfg.repository_logger is logger
     with pytest.raises(NotImplementedError):
         BaseAppCfg.copy_repository_files(app_cfg, Path("."))
 
 
+@pytest.mark.parametrize(
+    ("logger_name", "parent_logger_name", "expected"),
+    [
+        ("sqlalchemy.engine.Engine", "sqlalchemy.engine", True),
+        ("sqlalchemy.engine.pool.QueuePool", "sqlalchemy.engine", True),
+        ("sqlalchemy.engine", "sqlalchemy.engine", False),
+        ("sqlalchemy.engineer", "sqlalchemy.engine", False),
+    ],
+    ids=["direct-child", "nested-child", "same-name", "similar-prefix"],
+)
+def test_base_app_cfg_is_descendant_logger(
+    logger_name: str, parent_logger_name: str, expected: bool
+) -> None:
+    assert BaseAppCfg._is_descendant_logger(logger_name, parent_logger_name) is expected
+
+
 def test_prefix_helpers_support_prefixed_and_unprefixed_names() -> None:
+    """Verify expected behavior for prefix helpers support prefixed and unprefixed
+    names."""
     assert AppCfg._prefix_envvar("APP", "PORT") == "APP_PORT"
     assert AppCfg._prefix_envvar(None, "PORT") == "PORT"
     assert AppCfg._prefix_envvar("APP", "PORT", delimiter="__") == "APP__PORT"
@@ -1165,8 +1249,9 @@ def test_prefix_helpers_support_prefixed_and_unprefixed_names() -> None:
 def test_constructor_applies_explicit_setup_logger_level(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
+    """Verify expected behavior for constructor applies explicit setup logger level."""
     applied_levels: list[str | int] = []
-    monkeypatch.setattr(cfg_module._NULL_LOGGER, "setLevel", applied_levels.append)
+    monkeypatch.setattr(BaseAppCfg._NULL_LOGGER, "setLevel", applied_levels.append)
 
     _build_app_cfg(setup_logger_level=logging.ERROR)
 
@@ -1176,6 +1261,8 @@ def test_constructor_applies_explicit_setup_logger_level(
 def test_repository_resolution_failure_raises_repository_initialization_error(
     override_tmp_dir: Path,
 ) -> None:
+    """Verify expected behavior for repository resolution failure raises repository
+    initialization error."""
     override_file = _write_override_file(
         override_tmp_dir,
         "bad_repository_module.toml",
@@ -1191,6 +1278,8 @@ def test_repository_resolution_failure_raises_repository_initialization_error(
 
 
 def test_copy_repository_files_applies_destination_policies(tmp_path: Path) -> None:
+    """Verify expected behavior for copy repository files applies destination
+    policies."""
     service_type = next(iter(ServiceType))
     source_dir = tmp_path / "source"
     source_dir.mkdir()
@@ -1220,6 +1309,8 @@ def test_copy_repository_files_applies_destination_policies(tmp_path: Path) -> N
 def test_copy_repository_files_validates_paths_and_handles_missing_files(
     tmp_path: Path,
 ) -> None:
+    """Verify expected behavior for copy repository files validates paths and handles
+    missing files."""
     service_type = next(iter(ServiceType))
     app_cfg = _build_repository_file_cfg(service_type, tmp_path / "missing.pkl")
 
@@ -1249,6 +1340,7 @@ def test_copy_repository_files_validates_paths_and_handles_missing_files(
 def test_resolve_log_level_tolerates_unavailable_settings(
     monkeypatch: pytest.MonkeyPatch, unavailable_cfg: Any
 ) -> None:
+    """Verify expected behavior for resolve log level tolerates unavailable settings."""
     app_cfg, _, _ = _build_test_fixture(shared_handler=False, log_setup=False)
     app_cfg._cfg = unavailable_cfg
     monkeypatch.delenv("CASEDB_LOG_LEVEL", raising=False)
@@ -1265,6 +1357,8 @@ def test_resolve_log_level_tolerates_unavailable_settings(
 def test_set_log_level_without_any_available_level_emits_diagnostic(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
+    """Verify expected behavior for set log level without any available level emits
+    diagnostic."""
     app_cfg, logger_map, _ = _build_test_fixture(shared_handler=False, log_setup=True)
     app_cfg._cfg = {}
     monkeypatch.delenv("CASEDB_LOG_LEVEL", raising=False)
@@ -1281,6 +1375,7 @@ def test_set_log_level_without_any_available_level_emits_diagnostic(
 def test_set_log_level_env_override_updates_uvicorn_error(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
+    """Verify expected behavior for set log level env override updates uvicorn error."""
     app_cfg, logger_map, _ = _build_test_fixture(shared_handler=False, log_setup=True)
     _patch_logging_get_logger(monkeypatch, logger_map)
     _patch_runtime_logger_dict(monkeypatch)

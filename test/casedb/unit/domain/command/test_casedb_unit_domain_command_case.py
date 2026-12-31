@@ -104,10 +104,13 @@ def test_upload_cases_accepts_matching_case_type() -> None:
 
 def test_upload_cases_rejects_mismatched_case_type() -> None:
     """Reject a batch containing a case of another type."""
+    case_type_id = uuid4()
+    mismatched_case_batch = _make_case_batch(uuid4())
+
     with pytest.raises(ValidationError, match="All cases must belong"):
         UploadCasesCommand(
-            case_type_id=uuid4(),
-            case_batch=_make_case_batch(uuid4()),
+            case_type_id=case_type_id,
+            case_batch=mismatched_case_batch,
         )
 
 
@@ -145,11 +148,12 @@ def test_upload_cases_without_samples_accepts_fail_batch_on_item_error(
 def test_upload_cases_with_samples_rejects_fail_batch_on_item_error_false() -> None:
     """Reject leaving out failed cases when their samples go to SEQDB."""
     case_type_id = uuid4()
+    case_batch = _make_case_batch_with_read_set(case_type_id)
 
     with pytest.raises(ValidationError, match="fail_batch_on_item_error=False"):
         UploadCasesCommand(
             case_type_id=case_type_id,
-            case_batch=_make_case_batch_with_read_set(case_type_id),
+            case_batch=case_batch,
             fail_batch_on_item_error=False,  # type: ignore[call-arg]
         )
 
@@ -246,14 +250,16 @@ def test_retrieve_similar_cases_rejects_negative_distance() -> None:
 def test_dim_create_some_rejects_multiple_case_date_dimensions() -> None:
     """Reject two case-date dimensions for one case type in a batch."""
     case_type_id = uuid4()
+    dims = [
+        _make_dim(True, case_type_id),
+        _make_dim(False, case_type_id),
+        _make_dim(True, case_type_id),
+    ]
+
     with pytest.raises(ValidationError, match="At most one case-date dimension"):
         DimCrudCommand(
             operation=CrudOperation.CREATE_SOME,
-            objs=[
-                _make_dim(True, case_type_id),
-                _make_dim(False, case_type_id),
-                _make_dim(True, case_type_id),
-            ],
+            objs=dims,
         )
 
 

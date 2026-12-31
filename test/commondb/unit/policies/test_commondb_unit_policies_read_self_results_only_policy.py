@@ -35,6 +35,7 @@ def test_exists_operations_are_unsupported(
     obj_ids: Any,
     retval: Any,
 ) -> None:
+    """Verify expected behavior for exists operations are unsupported."""
     policy = policy_class(Mock())
     cmd = common_command.UserCrudCommand(
         user=User(id=uuid4(), roles={"test-role"}, organization_id=uuid4()),

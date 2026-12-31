@@ -13,6 +13,8 @@ class BaseLogItem(abc.ABC):
     to a JSON string that can be inserted in a log.
     """
 
+    content: dict[str, Any] | None
+
     def __init__(self, **kwargs: Any) -> None:
         """Initialize a BaseLogItem instance."""
         self.content = kwargs
@@ -40,11 +42,14 @@ class LogItem(BaseLogItem):
 
     def __init__(self, **kwargs: Any) -> None:
         """Initialize a LogItem instance."""
-        self.code: str | None = kwargs.pop("code", None)  # type: ignore
-        self.msg: str | None = kwargs.pop("msg", None)  # type: ignore
+        self.code: str | None = kwargs.pop("code", None)
+        self.msg: str | None = kwargs.pop("msg", None)
+        super().__init__(**kwargs)
         self.content = kwargs if kwargs else None
 
-    def dumps(self, indent=None, separators=(",", ":")) -> str:
+    def dumps(
+        self, indent: int | str | None = None, separators: tuple[str, ...] = (",", ":")
+    ) -> str:
         """Serialize this log item as JSON."""
         msg = {
             "code": self.code,

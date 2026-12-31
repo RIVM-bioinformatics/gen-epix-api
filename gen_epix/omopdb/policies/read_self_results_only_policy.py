@@ -9,7 +9,12 @@ from gen_epix.commondb.policies import (
 
 
 class ReadSelfResultsOnlyPolicy(CommonReadSelfResultsOnlyPolicy):
-    """Encapsulates restrictions on shared self-result reads according to OmopDB command metadata."""
+    # Policy hooks are optional; subclasses override only the hooks they need.
+    # pylint: disable=abstract-method
+
+    # Pylint flags app-specific policy subclasses; retain each domain's command classes.
+    # pylint: disable=duplicate-code
+    """Encapsulates restrictions on shared self-result reads according to OmopDB."""
 
     def __init__(
         self,

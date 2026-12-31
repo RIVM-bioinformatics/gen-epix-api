@@ -173,7 +173,6 @@ COMMANDS_BY_SERVICE_TYPE: dict[enum.ServiceType, frozenset[type[fastapp.Command]
             RetrieveFeatureFlagsCommand,
             RetrieveOutagesCommand,
             RetrieveLicensesCommand,
-            DeleteAllOperationalDataCommand,
         }
     ),
     enum.ServiceType.ABAC: frozenset(

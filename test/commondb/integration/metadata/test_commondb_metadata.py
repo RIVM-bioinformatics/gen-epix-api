@@ -53,6 +53,7 @@ _PARAMS = [
     ids=[p.id for p in _PARAMS],
 )
 def get_test_client(request) -> Env:
+    """Provide the get test client fixture."""
     params: BuildDbParams = request.param
     app_cfg = copy.copy(
         APP_CFGS[f"{TEST_TYPE.value}__{params.dev_repository_config.value}"]
@@ -90,6 +91,7 @@ class TestCommondbModelProcessMetadata:
 
     @pytest.fixture(autouse=True)
     def setup(self, env: Env) -> None:
+        """Provide the setup fixture."""
         self.env = env
 
     # ------------------------------------------------------------------ create
@@ -139,9 +141,7 @@ class TestCommondbModelProcessMetadata:
             "dc_meta_update_1",
             {
                 "description": "updated",
-                "created_at": datetime.datetime(
-                    2000, 1, 1, tzinfo=datetime.timezone.utc
-                ),
+                "created_at": datetime.datetime(2000, 1, 1, tzinfo=datetime.UTC),
             },
         )
 
@@ -194,9 +194,7 @@ class TestCommondbModelProcessMetadata:
 
         self.env.create_data_collection(root_user, "dc_meta_update_3")
 
-        arbitrary_modified_at = datetime.datetime(
-            2000, 6, 1, tzinfo=datetime.timezone.utc
-        )
+        arbitrary_modified_at = datetime.datetime(2000, 6, 1, tzinfo=datetime.UTC)
 
         self.env.update_object(
             root_user,

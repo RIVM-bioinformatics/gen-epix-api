@@ -435,35 +435,31 @@ class FieldTypeSet(Enum):
     The value is a tuple instead of a frozenset to guarantee the order of the elements.
     """
 
-    ID = tuple([FieldType.ID])
-    LINK = tuple([FieldType.LINK])
-    VALUE = tuple([FieldType.VALUE])
-    RELATIONSHIP = tuple([FieldType.RELATIONSHIP])
-    COMPUTED = tuple([FieldType.COMPUTED])
-    SERVICE_METADATA = tuple([FieldType.SERVICE_METADATA])
-    DB_METADATA = tuple([FieldType.DB_METADATA])
-    DATA = tuple([FieldType.LINK, FieldType.VALUE])
-    METADATA = tuple([FieldType.SERVICE_METADATA, FieldType.DB_METADATA])
-    MODEL_DB_COMMON = tuple([FieldType.ID, FieldType.LINK, FieldType.VALUE])
-    MODEL = tuple(
-        [
-            FieldType.ID,
-            FieldType.LINK,
-            FieldType.VALUE,
-            FieldType.RELATIONSHIP,
-            FieldType.COMPUTED,
-        ]
+    ID = (FieldType.ID,)
+    LINK = (FieldType.LINK,)
+    VALUE = (FieldType.VALUE,)
+    RELATIONSHIP = (FieldType.RELATIONSHIP,)
+    COMPUTED = (FieldType.COMPUTED,)
+    SERVICE_METADATA = (FieldType.SERVICE_METADATA,)
+    DB_METADATA = (FieldType.DB_METADATA,)
+    DATA = (FieldType.LINK, FieldType.VALUE)
+    METADATA = (FieldType.SERVICE_METADATA, FieldType.DB_METADATA)
+    MODEL_DB_COMMON = (FieldType.ID, FieldType.LINK, FieldType.VALUE)
+    MODEL = (
+        FieldType.ID,
+        FieldType.LINK,
+        FieldType.VALUE,
+        FieldType.RELATIONSHIP,
+        FieldType.COMPUTED,
     )
-    MODEL_ONLY = tuple([FieldType.RELATIONSHIP, FieldType.COMPUTED])
-    DB_MODEL_ONLY = tuple([FieldType.SERVICE_METADATA, FieldType.DB_METADATA])
-    DB_MODEL = tuple(
-        [
-            FieldType.ID,
-            FieldType.LINK,
-            FieldType.VALUE,
-            FieldType.SERVICE_METADATA,
-            FieldType.DB_METADATA,
-        ]
+    MODEL_ONLY = (FieldType.RELATIONSHIP, FieldType.COMPUTED)
+    DB_MODEL_ONLY = (FieldType.SERVICE_METADATA, FieldType.DB_METADATA)
+    DB_MODEL = (
+        FieldType.ID,
+        FieldType.LINK,
+        FieldType.VALUE,
+        FieldType.SERVICE_METADATA,
+        FieldType.DB_METADATA,
     )
 
 

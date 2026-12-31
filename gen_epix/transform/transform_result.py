@@ -22,14 +22,12 @@ class TransformResult:
         """Return the status enum implied by `success` and `error`."""
         if self.success:
             return TransformResultType.SUCCESS
-        elif self.error is not None:
+        if self.error is not None:
             return TransformResultType.ERROR
-        else:
-            return TransformResultType.SKIPPED
+        return TransformResultType.SKIPPED
 
     def __str__(self) -> str:
         """Return a concise status string including transformer and error details."""
         if self.success:
             return f"TransformResult(SUCCESS, transformer={self.transformer_name})"
-        else:
-            return f"TransformResult(FAILED, transformer={self.transformer_name}, error={self.error})"
+        return f"TransformResult(FAILED, transformer={self.transformer_name}, error={self.error})"

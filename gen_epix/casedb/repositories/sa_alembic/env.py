@@ -5,6 +5,9 @@ the database URL from Alembic's ``-x url=...`` argument or ``ALEMBIC_URL``.
 Alembic selects offline SQL rendering or execution through a live connection.
 """
 
+# Pylint flags per-app Alembic setup and its dynamically exposed context attributes.
+# pylint: disable=duplicate-code,no-member
+
 from __future__ import annotations
 
 import os

@@ -4,7 +4,7 @@ import logging
 import uuid
 from collections.abc import Callable, Hashable
 from functools import partial
-from typing import Any, NoReturn
+from typing import Any, NoReturn, TypeAlias
 
 from fastapi import HTTPException
 
@@ -12,7 +12,10 @@ from gen_epix.commondb.domain import command, model
 from gen_epix.fastapp import App, LogLevel, exc
 from gen_epix.fastapp.api import exc as api_exc
 
-http_exception_fmap: dict[int, Callable[..., HTTPException]] = {
+ExceptionHandler: TypeAlias = Callable[..., NoReturn]
+
+
+_HTTP_EXCEPTION_FMAP: dict[int, Callable[..., HTTPException]] = {
     400: api_exc.BadRequest400HTTPException,
     401: api_exc.UnauthorizedUser401HTTPException,
     403: api_exc.Forbidden403HTTPException,
@@ -22,6 +25,11 @@ http_exception_fmap: dict[int, Callable[..., HTTPException]] = {
     422: api_exc.UnprocessableEntity422HTTPException,
     500: api_exc.InternalServerError500HTTPException,
     503: api_exc.ServiceUnavailableError503HTTPException,
+}
+
+# For debugging purposes
+LAST_HANDLED_EXCEPTION: dict[str, Any] = {
+    "id": uuid.uuid4(),
 }
 
 
@@ -43,12 +51,6 @@ def get_logger_fmap(logger: logging.Logger) -> dict[LogLevel, Callable[..., None
         LogLevel.FATAL: logger.critical,
     }
     return logger_fmap
-
-
-# For debugging purposes
-LAST_HANDLED_EXCEPTION: dict[str, Any] = {
-    "id": uuid.uuid4(),
-}
 
 
 def handle_exception(
@@ -103,12 +105,76 @@ def handle_exception(
             # Other DomainError
             if logger:
                 logger.warning(log_message)
-            raise http_exception_fmap[422](detail=str(exception)) from exception
+            raise _HTTP_EXCEPTION_FMAP[422](detail=str(exception)) from exception
     else:
         # Any other error than a DomainError
         if logger:
             logger.error(log_message)
-        raise http_exception_fmap[500]() from exception
+        raise _HTTP_EXCEPTION_FMAP[500]() from exception
+
+
+def log_and_raise_invalid_ids_exception(
+    logger: logging.Logger | None,
+    exception: exc.IdsError,
+    log_message: str,
+    http_status_code: int,
+    invalid_ids: list[Hashable],
+) -> NoReturn:
+    """Log invalid IDs and raise an HTTP response with their public details.
+
+    Args:
+        logger: Optional logger that receives the invalid-ID message.
+        exception: ID exception that determines duplicate versus invalid wording.
+        log_message: Structured message describing the exception.
+        http_status_code: Status code for the HTTP response.
+        invalid_ids: IDs to expose in the response detail.
+
+    Raises:
+        HTTPException: Response with the provided status and invalid-ID detail.
+    """
+    if isinstance(exception, exc.DuplicateIdsError):
+        invalid_ids_str = ", ".join([f'"{x}"' for x in set(invalid_ids)])
+        detail = f"Duplicate ids(s) provided: {invalid_ids_str}"
+    else:
+        invalid_ids_str = ", ".join([f'"{x}"' for x in invalid_ids])
+        detail = f"Invalid ids(s) provided: {invalid_ids_str}"
+    if logger:
+        logger.info(log_message)
+    raise _HTTP_EXCEPTION_FMAP[http_status_code](detail=detail) from exception
+
+
+def handle_command(
+    app: App,
+    user: model.User,
+    exception_code: str,
+    input_command: command.Command,
+    input_handle_exception: ExceptionHandler | None,
+) -> Any:
+    """Dispatch a command and translate any exception through an API error handler.
+
+    Args:
+        app: Application that dispatches the command.
+        user: User associated with the command.
+        exception_code: Correlation ID used if command dispatch fails.
+        input_command: Command passed to the application dispatcher.
+        input_handle_exception: Optional exception adapter; defaults to this module's
+            handler.
+
+    Returns:
+        Result returned by the command handler.
+
+    Raises:
+        Exception: Re-raises the original exception after invoking the configured
+            exception handler.
+    """
+    try:
+        return app.handle(input_command)
+    except Exception as exception:
+        if input_handle_exception is None:
+            handle_exception(app, None, exception_code, user, exception)
+        else:
+            input_handle_exception(exception_code, user, exception)
+        raise
 
 
 def _is_caused_by_remote_service_error(exception: BaseException) -> bool:
@@ -150,7 +216,7 @@ def _handle_remote_service_error(
     """
     if logger:
         logger.error(log_message)
-    raise http_exception_fmap[500](detail="System unavailable") from exception
+    raise _HTTP_EXCEPTION_FMAP[500](detail="System unavailable") from exception
 
 
 def _handle_service_exception(
@@ -170,7 +236,7 @@ def _handle_service_exception(
     """
     if logger:
         logger.error(log_message)
-    raise http_exception_fmap[exception.get_http_status_code()](
+    raise _HTTP_EXCEPTION_FMAP[exception.get_http_status_code()](
         detail="System unavailable", **exception.get_http_other_props()
     ) from exception
 
@@ -193,7 +259,7 @@ def _handle_auth_exception(
     """
     if logger:
         logger.info(log_message)
-    raise http_exception_fmap[exception.get_http_status_code()](
+    raise _HTTP_EXCEPTION_FMAP[exception.get_http_status_code()](
         detail="Access denied", **exception.get_http_other_props()
     ) from exception
 
@@ -223,81 +289,17 @@ def _handle_invalid_ids_exception(
     if request_ids and exception.ids:
         # Compare ids received in request with those reported
         # as invalid in the DomainError
-        invalid_ids = __extract_invalid_ids(exception, request_ids)
+        invalid_ids = _extract_invalid_ids(exception, request_ids)
     if invalid_ids:
         log_and_raise_invalid_ids_exception(
             logger, exception, log_message, http_status_code, invalid_ids
         )
     if logger:
         logger.info(log_message)
-    raise http_exception_fmap[http_status_code]() from exception
+    raise _HTTP_EXCEPTION_FMAP[http_status_code]() from exception
 
 
-def log_and_raise_invalid_ids_exception(
-    logger: logging.Logger | None,
-    exception: exc.IdsError,
-    log_message: str,
-    http_status_code: int,
-    invalid_ids: list[Hashable],
-) -> NoReturn:
-    """Log invalid IDs and raise an HTTP response with their public details.
-
-    Args:
-        logger: Optional logger that receives the invalid-ID message.
-        exception: ID exception that determines duplicate versus invalid wording.
-        log_message: Structured message describing the exception.
-        http_status_code: Status code for the HTTP response.
-        invalid_ids: IDs to expose in the response detail.
-
-    Raises:
-        HTTPException: Response with the provided status and invalid-ID detail.
-    """
-    if isinstance(exception, exc.DuplicateIdsError):
-        invalid_ids_str = ", ".join([f'"{x}"' for x in set(invalid_ids)])
-        detail = f"Duplicate ids(s) provided: {invalid_ids_str}"
-    else:
-        invalid_ids_str = ", ".join([f'"{x}"' for x in invalid_ids])
-        detail = f"Invalid ids(s) provided: {invalid_ids_str}"
-    if logger:
-        logger.info(log_message)
-    raise http_exception_fmap[http_status_code](detail=detail) from exception
-
-
-def handle_command(
-    app: App,
-    user: model.User,
-    exception_code: str,
-    input_command: command.Command,
-    input_handle_exception: Callable[[str, Any, Exception], NoReturn] | None,
-) -> Any:
-    """Dispatch a command and translate any exception through an API error handler.
-
-    Args:
-        app: Application that dispatches the command.
-        user: User associated with the command.
-        exception_code: Correlation ID used if command dispatch fails.
-        input_command: Command passed to the application dispatcher.
-        input_handle_exception: Optional exception adapter; defaults to this module's
-            handler.
-
-    Returns:
-        Result returned by the command handler.
-
-    Raises:
-        Exception: Re-raises the original exception after invoking the configured
-            exception handler.
-    """
-    try:
-        return app.handle(input_command)
-    except Exception as exception:
-        if input_handle_exception is None:
-            handle_exception(app, None, exception_code, user, exception)
-        else:
-            input_handle_exception(exception_code, user, exception)
-        raise
-
-
-def __extract_invalid_ids(
+def _extract_invalid_ids(
     exception: exc.IdsError,
     request_ids: Hashable | list[Hashable],
 ) -> list[Hashable]:

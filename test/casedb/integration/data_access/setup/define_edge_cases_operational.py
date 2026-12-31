@@ -320,7 +320,7 @@ class EdgeCaseSpecOp:
             f"[{self.user_name}@{self.org_name}] {self.label}",
             f"  org_access=[{_fmt(self.org_access_policies)}]",
             f"  user_access=[{_fmt(self.user_access_policies)}]",
-            f"  → expected_cases={{"
+            "  → expected_cases={"
             + ", ".join(f"{c}: {cols}" for c, cols in self.expected_cases.items())
             + "}",
         ]

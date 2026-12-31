@@ -5,10 +5,28 @@ import pytest
 
 from gen_epix.seqdb.domain import model
 from gen_epix.seqdb.domain.model.seq.seq import Seq
+from test.seqdb.seq_codec_test_support import encode_dna_compact
 
 
 def convert(ref_seq: str, **nextclade_fields: str | int) -> str:
     return Seq.get_nucleotide_seq_from_nextclade_format(ref_seq, nextclade_fields)
+
+
+def test_seq_get_ref_seq_ids_deduplicates_embedded_references() -> None:
+    references = ["ACGT", "GGTT"]
+    seqs = ["AAAA", "CCCC", "TTTT"]
+    contigs = [
+        model.Contig(
+            seq=encode_dna_compact([seq], ref)[0],
+            seq_format=model.enum.SeqFormat.DNA_COMPACT_REF_BASED_B64,
+        )
+        for seq, ref in zip(seqs, [references[0], references[0], references[1]])
+    ]
+    seq = model.Seq(sample_id=uuid4(), contigs=contigs)
+    assert seq.get_ref_seq_ids() == {
+        model.BaseSeq.get_seq_hash(reference.lower()) for reference in references
+    }
+    assert model.Seq(sample_id=uuid4(), contigs=[]).get_ref_seq_ids() == set()
 
 
 class TestNextcladeSequenceConversion:
@@ -156,6 +174,19 @@ class TestModelSeq:
         assert len(seq.contigs) == 2
         assert seq.code == "test_seq"
         assert seq.is_available
+
+    def test_seq_accepts_contig_dicts_and_rejects_duplicates(self) -> None:
+        contig = self._create_valid_contig()
+        seq = model.Seq.model_validate(
+            {"sample_id": uuid4(), "contigs": [contig.model_dump()]}
+        )
+        assert seq.contigs == [contig]
+        duplicate_seq = {
+            "sample_id": uuid4(),
+            "contigs": [contig, contig.model_dump()],
+        }
+        with pytest.raises(ValueError, match="Duplicate contig"):
+            model.Seq.model_validate(duplicate_seq)
 
     def test_seq_without_contigs(self) -> None:
         """Test creating Seq without contigs (not available)."""

@@ -4,9 +4,7 @@ The module provides the case-service handler that authorizes and persists a case
 set and its requested links within one case repository unit of work.
 """
 
-import gen_epix.casedb.domain.command as command
-import gen_epix.casedb.domain.model as model
-from gen_epix.casedb.domain import exc
+from gen_epix.casedb.domain import command, exc, model
 from gen_epix.casedb.domain.policy import BasePolicyDecisionPoint
 from gen_epix.casedb.domain.service import BaseCaseService as DomainBaseCaseService
 from gen_epix.casedb.services.case.base import BaseCaseService
@@ -44,7 +42,7 @@ def case_service_create_case_set(
 
     # Create case set, case set data collection links, and optionally
     # case set members
-    with self.repository.uow() as uow:
+    with self.repository.uow():
         # Create case set, using the parent class method to avoid ABAC
         # restrictions
         case_set: model.CaseSet = super(DomainBaseCaseService, self).crud(  # type: ignore[assignment]
@@ -67,7 +65,7 @@ def case_service_create_case_set(
             ],
         )
         curr_cmd._policies.extend(cmd._policies)
-        case_set_data_collection_links = self.crud(curr_cmd)
+        self.crud(curr_cmd)
         # Associate case set with cases if necessary
         if cmd.case_ids:
             curr_cmd2: command.CaseSetMemberCrudCommand = (
@@ -81,5 +79,5 @@ def case_service_create_case_set(
                 )
             )
             curr_cmd2._policies.extend(cmd._policies)
-            case_set_members = self.crud(curr_cmd2)
+            self.crud(curr_cmd2)
     return case_set

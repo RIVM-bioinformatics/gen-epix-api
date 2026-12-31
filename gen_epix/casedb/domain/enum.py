@@ -5,6 +5,9 @@ case access, ontology metadata, column schemas, phylogenetic algorithms, and
 units. Set enums group related members for validation and policy checks.
 """
 
+# Same-name import aliases are kept explicit as a repository convention.
+# ruff: noqa: PLC0414
+
 # pylint: disable=wildcard-import, unused-import
 # because this is a package, and imported as such in other modules
 
@@ -205,7 +208,7 @@ class ConceptSetTypeSet(Enum):
             ConceptSetType.REGULAR_LANGUAGE,
         }
     )
-    STRING_SET = frozenset(
+    CONCEPT_SET = frozenset(
         {
             ConceptSetType.NOMINAL,
             ConceptSetType.ORDINAL,
@@ -328,13 +331,6 @@ class ColTypeSet(Enum):
             ColType.DECIMAL_6,
         }
     )
-    STRING_SET = frozenset(
-        {
-            ColType.NOMINAL,
-            ColType.ORDINAL,
-            ColType.INTERVAL,
-        }
-    )
     TIME = frozenset(
         {
             ColType.TIME_DAY,
@@ -378,7 +374,7 @@ class ColTypeSet(Enum):
             ColType.INTERVAL,
         }
     )
-    HAS_CONCEPT_SET = frozenset(
+    CONCEPT_SET = frozenset(
         {
             ColType.NOMINAL,
             ColType.ORDINAL,
@@ -388,12 +384,6 @@ class ColTypeSet(Enum):
     HAS_REGION_SET = frozenset({ColType.GEO_REGION})
     HAS_GENETIC_DISTANCE_PROTOCOL = frozenset({ColType.GENETIC_DISTANCE})
     HAS_REGEX = frozenset({ColType.REGULAR_LANGUAGE})
-    HAS_SCHEMA = frozenset(
-        {
-            ColType.CONTEXT_FREE_GRAMMAR_JSON,
-            ColType.CONTEXT_FREE_GRAMMAR_XML,
-        }
-    )
     COL_TYPES_STR_LIKE = frozenset(
         {
             ColType.TIME_WEEK,
@@ -440,7 +430,7 @@ class DimColTypeSet(Enum):
     TEXT = frozenset(
         ColTypeSet.LANGUAGE.value.union(
             {ColType.TEXT},
-            ColTypeSet.STRING_SET.value,
+            ColTypeSet.CONCEPT_SET.value,
             ColTypeSet.GENETIC.value,
         )
     )
@@ -454,7 +444,7 @@ class DimColTypeSet(Enum):
     OTHER = frozenset(
         ColTypeSet.LANGUAGE.value.union(
             {ColType.TEXT},
-            ColTypeSet.STRING_SET.value,
+            ColTypeSet.CONCEPT_SET.value,
             ColTypeSet.GENETIC.value,
             ColTypeSet.OTHER.value,
         )

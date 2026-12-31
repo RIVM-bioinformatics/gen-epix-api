@@ -390,9 +390,11 @@ class TestCaseRights:
 
     def test_case_rights_requires_col_ids(self) -> None:
         """Require read and write Col IDs for CaseRights."""
+        base_rights_kwargs = _base_rights_kwargs()
+        case_id = uuid4()
 
         with pytest.raises(ValidationError):
-            CaseRights(**_base_rights_kwargs(), case_id=uuid4())  # type: ignore
+            CaseRights(**base_rights_kwargs, case_id=case_id)  # type: ignore
 
     def test_case_set_rights(self) -> None:
         """Retain CaseSetRights fields and non-persistable metadata."""
@@ -412,9 +414,11 @@ class TestCaseRights:
 
     def test_case_set_rights_requires_flags(self) -> None:
         """Require read and write flags for CaseSetRights."""
+        base_rights_kwargs = _base_rights_kwargs()
+        case_set_id = uuid4()
 
         with pytest.raises(ValidationError):
-            CaseSetRights(**_base_rights_kwargs(), case_set_id=uuid4())  # type: ignore
+            CaseSetRights(**base_rights_kwargs, case_set_id=case_set_id)  # type: ignore
 
 
 class TestCaseQueryResult:

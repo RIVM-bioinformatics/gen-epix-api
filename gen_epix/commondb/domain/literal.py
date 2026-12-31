@@ -27,7 +27,7 @@ FLOAT_PATTERN = re.compile(
     re.IGNORECASE,
 )
 
-DECIMAL_PATTERN = re.compile(r"^[+-]?([0-9]*[.,])?[0-9]+$")
+DECIMAL_PATTERN = re.compile(r"^[+-]?(\d*[.,])?\d+$", re.ASCII)
 
 TIME_YEAR_PATTERN = re.compile(r"^\d{4}$")
 TIME_QUARTER_PATTERN = re.compile(r"^\d{4}-Q[1-4]$")

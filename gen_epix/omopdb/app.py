@@ -1,5 +1,8 @@
 """Compose the configured OmopDB application and its FastAPI transport layer."""
 
+# Pylint flags repeated app-specific FastAPI composition; keep each app entry point explicit.
+# pylint: disable=duplicate-code
+
 from gen_epix.commondb.app_setup import create_fast_api
 from gen_epix.omopdb.api.router import create_routers
 from gen_epix.omopdb.config import OmopdbAppCfg

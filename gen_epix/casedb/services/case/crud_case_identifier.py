@@ -3,9 +3,7 @@
 from typing import cast
 from uuid import UUID
 
-import gen_epix.casedb.domain.command as command
-import gen_epix.casedb.domain.model as model
-from gen_epix.casedb.domain import enum, exc
+from gen_epix.casedb.domain import command, enum, exc, model
 from gen_epix.casedb.domain.policy.pdp import BasePolicyDecisionPoint
 from gen_epix.casedb.services.case.base import BaseCaseService
 from gen_epix.casedb.services.case.crud_common import (
@@ -38,7 +36,7 @@ def case_service_crud_case_identifier(
 
 def _crud_case_identifier_without_abac(
     self: BaseCaseService,
-    uow: BaseUnitOfWork,
+    _uow: BaseUnitOfWork,
     cmd: command.CaseIdentifierCrudCommand,
 ) -> (
     list[model.CaseIdentifier]

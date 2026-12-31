@@ -100,7 +100,7 @@ def case_service_retrieve_cases_by_query(
             ref_cols = []
 
         # @ABAC: Retrieve all cases with read access, and content filtered on Col read access
-        cases, is_max_results_exceeded = self._retrieve_cases_with_content_right(
+        cases, _ = self._retrieve_cases_with_content_right(
             uow,
             user.id,
             case_abac,
@@ -300,7 +300,7 @@ def case_service_retrieve_cases_by_id(
     assert case_abac is not None
 
     with repository.uow() as uow:
-        cases, is_max_results_exceeded = self._retrieve_cases_with_content_right(
+        cases, _is_max_results_exceeded = self._retrieve_cases_with_content_right(
             uow,
             user.id,
             case_abac,
@@ -328,7 +328,7 @@ def case_service_retrieve_cases_by_id(
         # Apply max results limit
         _raw = case_type.props.read_max_n_cases
         max_n_cases = _raw if _raw > 0 else self._default_props.read_max_n_cases
-        if max_n_cases > 0 and len(cases) > max_n_cases:
+        if 0 < max_n_cases < len(cases):
             cases = cases[:max_n_cases]
 
     return cases

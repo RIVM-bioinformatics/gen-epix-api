@@ -8,7 +8,7 @@ from typing import Any
 
 from gen_epix.commondb.app_impl_details import AppImplDetails
 from gen_epix.commondb.domain import command, enum, model
-from gen_epix.commondb.domain.policy.permission import NO_RBAC_PERMISSIONS
+from gen_epix.commondb.domain.policy.permission import PermissionManager
 from gen_epix.commondb.domain.service import BaseRbacService
 from gen_epix.fastapp import Command, Permission
 from gen_epix.fastapp.app import App
@@ -34,7 +34,7 @@ class RbacService(BaseRbacService):
         self.guest_role = self.role_map[enum.Role.GUEST]
 
         # Register permissions without RBAC
-        for command_class, permission_type in NO_RBAC_PERMISSIONS:
+        for command_class, permission_type in PermissionManager.NO_RBAC_PERMISSIONS:
             permission = self.app.domain.get_permission(command_class, permission_type)
             self.register_permission_without_rbac(permission)
 

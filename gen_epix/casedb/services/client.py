@@ -11,7 +11,7 @@ from uuid import UUID
 
 from gen_epix.casedb import api
 from gen_epix.casedb.domain import DOMAIN, command, model
-from gen_epix.commondb.services import CommondbClient as CommondbClient
+from gen_epix.commondb.services import CommondbClient
 from gen_epix.fastapp.enum import HttpMethod
 from gen_epix.fastapp.model import Command
 from gen_epix.seqdb.domain import enum as seqdb_enum

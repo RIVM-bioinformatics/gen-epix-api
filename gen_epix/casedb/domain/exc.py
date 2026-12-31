@@ -5,6 +5,10 @@ to report command, validation, or API failures without depending directly on
 the underlying FastApp exception modules.
 """
 
+# Same-name aliases explicitly document the public exception re-exports.
+# ruff: noqa: PLC0414
+# Keep each app's public exception namespace independent.
+# pylint: disable=duplicate-code
 # pylint: disable=useless-import-alias
 from typing import TYPE_CHECKING
 
@@ -22,7 +26,7 @@ from gen_epix.fastapp.exc import (
     FeatureDisabledServiceError as FeatureDisabledServiceError,
 )
 from gen_epix.fastapp.exc import IdsError as IdsError
-from gen_epix.fastapp.exc import (  # pylint: disable=unused-import
+from gen_epix.fastapp.exc import (
     ImmutableFieldModificationError as ImmutableFieldModificationError,
 )
 from gen_epix.fastapp.exc import (
@@ -109,6 +113,48 @@ _LAZY_EXPORTS: dict[str, LazyExport] = exports_from(
     "NotImplemented501HTTPException",
     "ServiceUnavailableError503HTTPException",
 )
+
+__all__ = [
+    "AlreadyExistingIdsError",
+    "AuthException",
+    "BadRequest400HTTPException",
+    "ConcurrentModificationError",
+    "CredentialsAuthError",
+    "DataException",
+    "DomainException",
+    "DuplicateIdsError",
+    "FeatureDisabledServiceError",
+    "Forbidden403HTTPException",
+    "ForeignKeyConstraint409HTTPException",
+    "IdsError",
+    "ImmutableFieldModificationError",
+    "InitializationServiceError",
+    "InternalServerError500HTTPException",
+    "InvalidArgumentsError",
+    "InvalidIdsError",
+    "InvalidLinkIdsError",
+    "InvalidModelIdsError",
+    "LinkConstraintViolationError",
+    "MethodNotAllowed405HTTPException",
+    "NoResultsError",
+    "NotImplemented501HTTPException",
+    "NotNullConstraintViolationError",
+    "RemoteServiceError",
+    "RepositoryInitializationServiceError",
+    "RepositoryServiceError",
+    "RequestLimitExceededAuthError",
+    "ResourceConflict409HTTPException",
+    "ResourceNotFound404HTTPException",
+    "ServiceException",
+    "ServiceUnavailableError",
+    "ServiceUnavailableError503HTTPException",
+    "UnauthorizedAuthError",
+    "UnauthorizedUser401HTTPException",
+    "UniqueConstraintViolationError",
+    "UnprocessableEntity422HTTPException",
+    "UserAlreadyExistsAuthError",
+    "UserNotFoundAuthError",
+]
 
 if not TYPE_CHECKING:
     # Not visible to type checkers, which would otherwise accept any attribute

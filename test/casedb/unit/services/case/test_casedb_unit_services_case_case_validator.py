@@ -48,7 +48,7 @@ def _make_case_type(
         }
         if col_type in enum.ColTypeSet.NUMBER.value | {enum.ColType.INTERVAL}:
             ref_col_kwargs["unit"] = enum.Unit.YEAR
-        if col_type in enum.ColTypeSet.STRING_SET.value:
+        if col_type in enum.ColTypeSet.CONCEPT_SET.value:
             ref_col_kwargs["concept_set_id"] = uuid4()
         if col_type in enum.ColTypeSet.HAS_REGION_SET.value:
             ref_col_kwargs["region_set_id"] = uuid4()
@@ -872,12 +872,12 @@ def test_number_pairs_skip_untransformable_and_raise_for_missing_unit_multiplier
 
 
 def test_case_date_no_configured_dimension_and_null_case_are_skipped() -> None:
-    complete, col_ids, _ = _make_case_type([enum.ColType.TIME_DAY])
+    complete, _, _ = _make_case_type([enum.ColType.TIME_DAY])
     validator = _make_validator(complete)
     cmd, result = _make_upload(complete, None)
     validator.calculate_case_date(cmd, result, [None])
 
-    dated_complete, dated_col_ids, _ = _make_case_type(
+    dated_complete, _, _ = _make_case_type(
         [enum.ColType.TIME_DAY], enum.DimType.TIME, case_date=True
     )
     dated_validator = _make_validator(dated_complete)

@@ -1,3 +1,5 @@
+"""Tests for CommonDB unit policies test_commondb_unit_policies_update_user_policy."""
+
 from uuid import UUID, uuid4
 
 import pytest
@@ -108,7 +110,10 @@ def _set_permission_side_effect(
 
 @pytest.mark.scenario_ids("TC-SEC-30-02")
 class TestInitialChecks:
+    """Group tests for initial checks."""
+
     def test_user_none_returns_false(self) -> None:
+        """Verify expected behavior for user none returns false."""
         role_set_map: dict[enum.RoleSet, set[str]] = _make_role_set_map()
         abac_service: Mock = _make_abac_service(role_set_map)
         policy: UpdateUserPolicy = _make_policy(abac_service)
@@ -120,6 +125,7 @@ class TestInitialChecks:
         assert allowed is False
 
     def test_unrecognized_command_raises_not_implemented(self) -> None:
+        """Verify expected behavior for unrecognized command raises not implemented."""
         role_set_map: dict[enum.RoleSet, set[str]] = _make_role_set_map()
         abac_service: Mock = _make_abac_service(role_set_map)
         policy: UpdateUserPolicy = _make_policy(abac_service)
@@ -133,7 +139,10 @@ class TestInitialChecks:
 
 @pytest.mark.scenario_ids("TC-SEC-30-02")
 class TestInviteCommand:
+    """Group tests for invite command."""
+
     def test_root_can_invite_anyone(self) -> None:
+        """Verify expected behavior for root can invite anyone."""
         role_set_map: dict[enum.RoleSet, set[str]] = _make_role_set_map()
         abac_service: Mock = _make_abac_service(role_set_map)
         policy: UpdateUserPolicy = _make_policy(abac_service)
@@ -152,6 +161,7 @@ class TestInviteCommand:
         abac_service.app.user_manager.retrieve_user_by_id.assert_not_called()
 
     def test_invite_self_disallowed_even_for_root(self) -> None:
+        """Verify expected behavior for invite self disallowed even for root."""
         role_set_map: dict[enum.RoleSet, set[str]] = _make_role_set_map()
         abac_service: Mock = _make_abac_service(role_set_map)
         policy: UpdateUserPolicy = _make_policy(abac_service)
@@ -168,6 +178,8 @@ class TestInviteCommand:
         assert allowed is False
 
     def test_app_admin_invite_target_with_less_permissions_allowed(self) -> None:
+        """Verify expected behavior for app admin invite target with less permissions
+        allowed."""
         role_set_map: dict[enum.RoleSet, set[str]] = _make_role_set_map()
         abac_service: Mock = _make_abac_service(role_set_map)
         policy: UpdateUserPolicy = _make_policy(abac_service)
@@ -197,6 +209,8 @@ class TestInviteCommand:
         assert allowed is True
 
     def test_app_admin_invite_target_with_equal_permissions_disallowed(self) -> None:
+        """Verify expected behavior for app admin invite target with equal
+        permissions disallowed."""
         role_set_map: dict[enum.RoleSet, set[str]] = _make_role_set_map()
         abac_service: Mock = _make_abac_service(role_set_map)
         policy: UpdateUserPolicy = _make_policy(abac_service)
@@ -226,6 +240,7 @@ class TestInviteCommand:
         assert allowed is False
 
     def test_user_below_org_admin_cannot_invite(self) -> None:
+        """Verify expected behavior for user below org admin cannot invite."""
         role_set_map: dict[enum.RoleSet, set[str]] = _make_role_set_map()
         abac_service: Mock = _make_abac_service(role_set_map)
         policy: UpdateUserPolicy = _make_policy(abac_service)
@@ -244,7 +259,10 @@ class TestInviteCommand:
 
 @pytest.mark.scenario_ids("TC-SEC-30-02")
 class TestUpdateCommand:
+    """Group tests for update command."""
+
     def test_root_can_update_anyone(self) -> None:
+        """Verify expected behavior for root can update anyone."""
         role_set_map: dict[enum.RoleSet, set[str]] = _make_role_set_map()
         abac_service: Mock = _make_abac_service(role_set_map)
         policy: UpdateUserPolicy = _make_policy(abac_service)
@@ -266,6 +284,8 @@ class TestUpdateCommand:
         )
 
     def test_app_admin_update_target_with_less_permissions_allowed(self) -> None:
+        """Verify expected behavior for app admin update target with less permissions
+        allowed."""
         role_set_map: dict[enum.RoleSet, set[str]] = _make_role_set_map()
         abac_service: Mock = _make_abac_service(role_set_map)
         policy: UpdateUserPolicy = _make_policy(abac_service)
@@ -294,6 +314,8 @@ class TestUpdateCommand:
         assert abac_service.app.user_manager.retrieve_user_permissions.call_count == 2
 
     def test_app_admin_update_target_with_equal_permissions_disallowed(self) -> None:
+        """Verify expected behavior for app admin update target with equal
+        permissions disallowed."""
         role_set_map: dict[enum.RoleSet, set[str]] = _make_role_set_map()
         abac_service: Mock = _make_abac_service(role_set_map)
         policy: UpdateUserPolicy = _make_policy(abac_service)
@@ -321,6 +343,7 @@ class TestUpdateCommand:
         assert allowed is False
 
     def test_user_below_org_admin_cannot_update(self) -> None:
+        """Verify expected behavior for user below org admin cannot update."""
         role_set_map: dict[enum.RoleSet, set[str]] = _make_role_set_map()
         abac_service: Mock = _make_abac_service(role_set_map)
         policy: UpdateUserPolicy = _make_policy(abac_service)
@@ -339,6 +362,8 @@ class TestUpdateCommand:
         assert allowed is False
 
     def test_org_admin_update_target_with_non_org_roles_disallowed(self) -> None:
+        """Verify expected behavior for org admin update target with non org roles
+        disallowed."""
         role_set_map: dict[enum.RoleSet, set[str]] = _make_role_set_map()
         abac_service: Mock = _make_abac_service(role_set_map)
         policy: UpdateUserPolicy = _make_policy(abac_service)
@@ -359,6 +384,7 @@ class TestUpdateCommand:
         assert allowed is False
 
     def test_org_admin_cannot_change_organization(self) -> None:
+        """Verify expected behavior for org admin cannot change organization."""
         role_set_map: dict[enum.RoleSet, set[str]] = _make_role_set_map()
         abac_service: Mock = _make_abac_service(role_set_map)
         policy: UpdateUserPolicy = _make_policy(abac_service)
@@ -384,6 +410,8 @@ class TestUpdateCommand:
     def test_org_admin_update_only_allowed_within_admin_orgs_and_less_permissions(
         self,
     ) -> None:
+        """Verify expected behavior for org admin update only allowed within admin
+        orgs and less permissions."""
         role_set_map: dict[enum.RoleSet, set[str]] = _make_role_set_map()
         abac_service: Mock = _make_abac_service(role_set_map)
         policy: UpdateUserPolicy = _make_policy(abac_service)
@@ -422,6 +450,8 @@ class TestUpdateCommand:
         assert pdp_cmd.user == org_admin
 
     def test_org_admin_update_disallowed_when_not_admin_of_target_org(self) -> None:
+        """Verify expected behavior for org admin update disallowed when not admin of
+        target org."""
         role_set_map: dict[enum.RoleSet, set[str]] = _make_role_set_map()
         abac_service: Mock = _make_abac_service(role_set_map)
         policy: UpdateUserPolicy = _make_policy(abac_service)

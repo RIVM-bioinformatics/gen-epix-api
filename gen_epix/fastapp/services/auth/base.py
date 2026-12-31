@@ -19,6 +19,8 @@ class BaseAuthService(BaseService):
     This is a base class intended to be subclassed for specific authentication services.
     """
 
+    # Abstract auth callbacks intentionally retain their typed interface stubs.
+    # pylint: disable=duplicate-code
     def register_handlers(self) -> None:
         """Register handlers."""
         self.app.register_handler(

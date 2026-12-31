@@ -1,3 +1,5 @@
+"""Tests for CommonDB unit domain test_commondb_unit_domain_exc."""
+
 import pytest
 
 import gen_epix.commondb.domain.exc as commondb_exc

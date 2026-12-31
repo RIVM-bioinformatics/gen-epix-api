@@ -73,7 +73,7 @@ class BaseAnonymizer(ABC):
         offset_days = random.randint(
             self.min_days_offset, self.max_days_offset
         ) * random.choice([-1, 1])
-        today = datetime.today().date()
+        today = datetime.now().date()
         latest_date = max(
             datelike_values, key=lambda x: x.date() if isinstance(x, datetime) else x
         )
@@ -89,7 +89,7 @@ class BaseAnonymizer(ABC):
 
     def anonymize_text(self, text_values: Collection[str]) -> dict[str, str]:
         text_values = list(set(text_values))
-        mapped = dict()
+        mapped = {}
         for text_value in text_values:
             len_text = len(text_value)
             anon_text = "".join(random.choices(string.ascii_lowercase, k=len_text))
@@ -103,7 +103,7 @@ class BaseAnonymizer(ABC):
         with the same number of digits and same sign, minimum abs = 1
         """
         int_values = list(set(int_values))
-        mapped = dict()
+        mapped = {}
         for i in int_values:
             sign = 1 if i >= 0 else -1
             num_digits = len(str(abs(i)))
@@ -192,9 +192,10 @@ class ModelAnonymizer(BaseAnonymizer):
         categorical_locs = []
         for model_class in model_classes:
             for field_name, field in model_class.model_fields.items():
-                if jse := getattr(field, "json_schema_extra", None):
-                    if jse.get("anonymization_method") == AnonMethod.CATEGORICAL.value:
-                        categorical_locs.append((model_class, field_name))
+                if (jse := getattr(field, "json_schema_extra", None)) and jse.get(
+                    "anonymization_method"
+                ) == AnonMethod.CATEGORICAL.value:
+                    categorical_locs.append((model_class, field_name))
         # TODO: rework categorical_locs into a dict so we can group by model_class, so we only have to read each model once
         categorical_loc_values = defaultdict(lambda: defaultdict(set))
         for model_class, field_name in categorical_locs:
@@ -209,13 +210,11 @@ class ModelAnonymizer(BaseAnonymizer):
                 )
                 values = [t[0] for t in results.fetchall()]
                 value_counts = Counter(values)
-                values_culled = set(
-                    [
-                        val
-                        for val, ct in value_counts.items()
-                        if ct >= self._MIN_VALUES_REQUIRED
-                    ]
-                )
+                values_culled = {
+                    val
+                    for val, ct in value_counts.items()
+                    if ct >= self._MIN_VALUES_REQUIRED
+                }
                 categorical_loc_values[model_class][field_name] = values_culled
         return categorical_loc_values
 
@@ -528,7 +527,7 @@ class ModelAnonymizer(BaseAnonymizer):
                     out_str = comp_struct(item_a, item_b, out_str, new_path)
 
             else:
-                fmt_comp = f"{path[:_KEY_PAD]:<{_KEY_PAD}} | diff = {str(a != b):<6} | {str(a)[:_VALUE_PAD]:<{_VALUE_PAD}} | {str(b)[:_VALUE_PAD]}\n"
+                fmt_comp = f"{path[:_KEY_PAD]:<{_KEY_PAD}} | diff = {a != b!s:<6} | {str(a)[:_VALUE_PAD]:<{_VALUE_PAD}} | {str(b)[:_VALUE_PAD]}\n"
                 out_str += fmt_comp
 
             return out_str

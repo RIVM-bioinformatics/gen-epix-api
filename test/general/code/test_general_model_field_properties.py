@@ -1,3 +1,5 @@
+"""Tests for maximum lengths on iterable model fields."""
+
 from typing import Any
 
 import pytest
@@ -11,7 +13,8 @@ from gen_epix.omopdb import api as omopdb_api
 from gen_epix.omopdb.domain import model as omopdb_model
 from gen_epix.seqdb import api as seqdb_api
 from gen_epix.seqdb.domain import model as seqdb_model
-from test.general.docs.test_docs_model_field_descriptions import is_model_class
+
+from ..docs.test_docs_model_field_descriptions import is_model_class
 
 # set to false to only print the missing max_length fields without failing the test
 SHOULD_FAIL = True
@@ -21,6 +24,38 @@ def _is_iterable_type(field_type: Any) -> bool:
     """Check if the given field type is an iterable type (like List, Set, Tuple, etc.)"""
     origin = getattr(field_type, "__origin__", None)
     return origin in {list, set, tuple, frozenset}
+
+
+def _assert_model_class_fields_have_max_length(domain: Any, model_class: type) -> None:
+    """Require every iterable field in a model class to declare a positive limit."""
+    for field_name, field_info in model_class.model_fields.items():
+        if not _is_iterable_type(field_info.annotation):
+            continue
+
+        max_length = None
+        try:
+            max_lengths = [
+                metadata.max_length
+                for metadata in field_info.metadata
+                if hasattr(metadata, "max_length")
+            ]
+            if max_lengths:
+                max_length = max_lengths[0]
+        except AttributeError:
+            message: str = (
+                f"{domain.__name__}.{model_class.__name__}.{field_name} is an "
+                "iterable type but has no max_length defined in Field(...)"
+            )
+            if SHOULD_FAIL:
+                pytest.fail(message)
+            else:
+                print(message)
+
+        if max_length is not None:
+            assert max_length > 0, (
+                f"{domain.__name__}.{model_class.__name__}.{field_name} has invalid "
+                f"max_length={max_length}, must be > 0"
+            )
 
 
 @pytest.mark.scenario_ids("TC-SEC-28-08")
@@ -48,29 +83,4 @@ def test_model_field_properties() -> None:
             if not issubclass(model_class, BaseModel):
                 continue
 
-            for field_name, field_info in model_class.model_fields.items():
-                if _is_iterable_type(field_info.annotation):
-                    max_length = None
-                    try:
-                        max_lengths = [
-                            x.max_length
-                            for x in field_info.metadata
-                            if hasattr(x, "max_length")
-                        ]
-                        if max_lengths:
-                            max_length = max_lengths[0]
-                        else:
-                            max_length = None
-                    except AttributeError:
-                        message: str = f"{domain.__name__}.{model_class.__name__}.{field_name} is an iterable type but has no max_length defined in Field(...)"
-                        if SHOULD_FAIL:
-                            pytest.fail(message)
-                        else:
-                            print(message)
-                    if max_length is not None:
-                        assert max_length is not None, (
-                            f"{domain.__name__}.{model_class.__name__}.{field_name} is an iterable type but has no max_length defined in Field(...)"
-                        )
-                        assert max_length > 0, (
-                            f"{domain.__name__}.{model_class.__name__}.{field_name} has invalid max_length={max_length}, must be > 0"
-                        )
+            _assert_model_class_fields_have_max_length(domain, model_class)

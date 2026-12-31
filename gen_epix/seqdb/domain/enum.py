@@ -6,6 +6,9 @@ maps. Timestamp and identifier factories provide configured defaults to models
 and services, while format enums add readable names to generated JSON schemas.
 """
 
+# Same-name import aliases are kept explicit as a repository convention.
+# ruff: noqa: PLC0414
+
 # pylint: disable=wildcard-import, unused-import
 # because this is a package, and imported as such in other modules
 from __future__ import annotations
@@ -15,10 +18,17 @@ import uuid
 from enum import Enum, IntEnum
 from functools import partial
 from typing import TYPE_CHECKING, cast
+from uuid import UUID
 
 import ulid
 
 from gen_epix.commondb.domain.enum import RoleSet as RoleSet
+
+
+def _new_ulid_uuid() -> UUID:
+    """Return a UUID generated from a new ULID."""
+    return ulid.api.new().uuid
+
 
 if TYPE_CHECKING:
     from pydantic import GetJsonSchemaHandler
@@ -47,7 +57,7 @@ class TimestampFactory(Enum):
     """Encapsulates timestamp-generation strategies used by seqdb models."""
 
     DATETIME_NOW = partial(
-        datetime.datetime.now, tz=datetime.timezone.utc
+        datetime.datetime.now, tz=datetime.UTC
     )  # lambda function not used to avoid unnecessary-lambda-assignment flag
 
 
@@ -55,7 +65,7 @@ class IdFactory(Enum):
     """Encapsulates identifier-generation strategies used by seqdb models."""
 
     UUID4 = uuid.uuid4
-    ULID = lambda: ulid.api.new().uuid  # type: ignore[unnecessary-lambda-assignment]
+    ULID = _new_ulid_uuid
 
 
 class ServiceType(Enum):
@@ -330,37 +340,57 @@ class SeqFormat(IntEnumWithJsonSchemaMixin, IntEnum):
 
     HASH_ONLY = 1  # Only the hash code of the sequence is known or stored
     STR_DNA = 2  # String of IUPAC DNA characters without gaps
-    STR_DNA_INCL_GAP = 3  # String of IUPAC DNA characters including gaps
+    STR_DNA_INCL_GAP = 3  # Legacy format identifier; gaps are removed
     NEXTCLADE = 4
     STR_DNA_GZB64 = 5  # Gzip+base64 string of IUPAC DNA characters without gaps
-    STR_DNA_INCL_GAP_GZB64 = (
-        6  # Gzip+base64 string of IUPAC DNA characters including gaps
-    )
+    STR_DNA_INCL_GAP_GZB64 = 6  # Legacy gzip+base64; new content removes gaps
+    DNA_COMPACT_B64 = 7  # Base64-encoded reference-free DNA-COMPACT encoding
+    DNA_COMPACT_REF_BASED_B64 = 8  # Base64-encoded reference-based DNA-COMPACT encoding
+    JDNA_REF_BASED_B64 = 9  # Base64-encoded reference-based JDNA encoding
 
 
 class SeqFormatSet(Enum):
     """Encapsulates sequence formats grouped by their content and representation."""
 
-    DNA_AS_STR = frozenset(
+    UNCOMPRESSED = frozenset(
+        {
+            SeqFormat.STR_DNA,
+            SeqFormat.STR_DNA_INCL_GAP,
+        }
+    )
+
+    REF_FREE = frozenset(
         {
             SeqFormat.STR_DNA,
             SeqFormat.STR_DNA_INCL_GAP,
             SeqFormat.STR_DNA_GZB64,
             SeqFormat.STR_DNA_INCL_GAP_GZB64,
+            SeqFormat.DNA_COMPACT_B64,
         }
     )
-    GAP = frozenset(
+    REF_FREE_COMPRESSED = frozenset(
         {
-            SeqFormat.STR_DNA_INCL_GAP,
+            SeqFormat.STR_DNA_GZB64,
             SeqFormat.STR_DNA_INCL_GAP_GZB64,
+            SeqFormat.DNA_COMPACT_B64,
         }
     )
-    DNA_AS_STR_GZB64 = frozenset(
+    REF_BASED = frozenset(
+        {SeqFormat.DNA_COMPACT_REF_BASED_B64, SeqFormat.JDNA_REF_BASED_B64}
+    )
+    GZIP_BASE64 = frozenset(
         {
             SeqFormat.STR_DNA_GZB64,
             SeqFormat.STR_DNA_INCL_GAP_GZB64,
         }
     )
+    DNA_COMPACT_BASE64 = frozenset(
+        {
+            SeqFormat.DNA_COMPACT_B64,
+            SeqFormat.DNA_COMPACT_REF_BASED_B64,
+        }
+    )
+    SUPPORTS_GAPS = frozenset()  # type: ignore[var-annotated]
 
 
 class SeqProfileFormat(IntEnumWithJsonSchemaMixin, IntEnum):

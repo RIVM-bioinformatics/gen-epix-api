@@ -35,7 +35,7 @@ class PersonValidator:
         The method adds resulting ValidatedPersonForUpload to the upload result,
         including any data issues found during validation and transformation.
         """
-        data_issues_list = self._get_data_issues(cmd, batch_result)
+        data_issues_list = self._get_data_issues(batch_result)
         self.transform_individual_values(cmd, data_issues_list)
         self.transform_value_pairs(cmd, data_issues_list)
 
@@ -43,7 +43,6 @@ class PersonValidator:
 
     def _get_data_issues(
         self,
-        cmd: command.UploadPersonsCommand,
         batch_result: model.PersonBatchUploadResult,
     ) -> list[list[model.PersonDataIssue] | None]:
         """Return references to each person's data issues for in-place updates."""
@@ -60,7 +59,6 @@ class PersonValidator:
         data_issues_list: list[list[model.PersonDataIssue] | None],
     ) -> None:
         """Validate and transform individual values."""
-        pass
 
     def transform_value_pairs(
         self,
@@ -69,9 +67,7 @@ class PersonValidator:
     ) -> None:
         """Validate and transform pairs of values."""
         # TODO: implement
-        pass
 
     def _init_metadata(self) -> None:
         """Initialize metadata used by person validation and transformation."""
         # TODO: implement
-        pass

@@ -20,7 +20,7 @@ def validate_filter_behavior(
     orig_invert = filter.invert
 
     def _print_result() -> None:
-        print("")
+        print()
         print("Filter.match_row failed:")
         print(f"\tfilter class: {type(filter)}")
         print(f"\tfilter: {filter}")

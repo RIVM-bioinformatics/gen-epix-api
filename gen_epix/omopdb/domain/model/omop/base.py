@@ -21,7 +21,7 @@ class DataLineageMixin:
     ]
 
 
-def validate_str_key_args(data: Any, uuid_field_name: str, str_field_name: str) -> Any:
+def validate_str_key_args(data: Any, uuid_field_name: str, str_field_name: str) -> None:
     """Validate and synchronize string-based primary key arguments.
 
     Mutates ``data`` in place: derives ``uuid_field_name`` from
@@ -36,8 +36,6 @@ def validate_str_key_args(data: Any, uuid_field_name: str, str_field_name: str) 
     Raises:
         ValueError: If the input data is not a dictionary or if the primary key fields are invalid.
 
-    Returns:
-        The normalized input data after in-place primary-key synchronization.
     """
     if not isinstance(data, dict):
         raise ValueError("Input is not a dict")
@@ -64,7 +62,7 @@ def validate_str_key_args(data: Any, uuid_field_name: str, str_field_name: str) 
             raise ValueError(msg)
 
 
-def validate_int_key_args(data: Any, uuid_field_name: str, int_field_name: str) -> Any:
+def validate_int_key_args(data: Any, uuid_field_name: str, int_field_name: str) -> None:
     """Validate and synchronize integer-based primary key arguments.
 
     Mutates ``data`` in place: derives ``uuid_field_name`` from
@@ -79,8 +77,6 @@ def validate_int_key_args(data: Any, uuid_field_name: str, int_field_name: str) 
     Raises:
         ValueError: If the input data is not a dictionary or if the primary key fields are invalid.
 
-    Returns:
-        The normalized input data after in-place primary-key synchronization.
     """
     if not isinstance(data, dict):
         raise ValueError("Input is not a dict")
@@ -89,31 +85,34 @@ def validate_int_key_args(data: Any, uuid_field_name: str, int_field_name: str) 
     if isinstance(uuid_id, bool) or isinstance(int_id, bool):
         raise ValueError("Boolean values are not valid integer identifiers")
     if isinstance(uuid_id, int) and int_id is None:
-        # int_id provided as uuid_id -> switch
         int_id = uuid_id
         data[int_field_name] = int_id
         uuid_id = None
-    elif int_id is None and uuid_id is not None and not isinstance(uuid_id, int):
-        # UUID provided directly without an int_id → normalise to UUID object and accept
-        if isinstance(uuid_id, str):
-            data[uuid_field_name] = UUID(uuid_id)
-        elif not isinstance(uuid_id, UUID):
-            raise ValueError(f"{uuid_field_name} must be a UUID or UUID string")
+    elif int_id is None and uuid_id is not None:
+        _validate_uuid_only_key(data, uuid_field_name, uuid_id)
         return
     elif not isinstance(int_id, int):
         raise ValueError(f"{int_field_name} not provided or not an integer")
     if uuid_id is None:
-        # Derive uuid_id from int_id
         data[uuid_field_name] = int_to_uuid(int_id)
-    else:
-        # Verify uuid_id equal to computed one
-        computed_uuid_id = int_to_uuid(int_id)
-        msg = f"Provided {uuid_field_name} is not identical to the one derived from {int_field_name}"
-        if isinstance(uuid_id, str):
-            uuid_id = UUID(uuid_id)
-            data[uuid_field_name] = uuid_id
-        if uuid_id != computed_uuid_id:
-            raise ValueError(msg)
+        return
+    computed_uuid_id = int_to_uuid(int_id)
+    if isinstance(uuid_id, str):
+        uuid_id = UUID(uuid_id)
+        data[uuid_field_name] = uuid_id
+    if uuid_id != computed_uuid_id:
+        raise ValueError(
+            f"Provided {uuid_field_name} is not identical to the one derived "
+            f"from {int_field_name}"
+        )
+
+
+def _validate_uuid_only_key(data: Any, uuid_field_name: str, uuid_id: Any) -> None:
+    """Normalize a UUID field when no integer identifier was supplied."""
+    if isinstance(uuid_id, str):
+        data[uuid_field_name] = UUID(uuid_id)
+    elif not isinstance(uuid_id, UUID):
+        raise ValueError(f"{uuid_field_name} must be a UUID or UUID string")
 
 
 def validate_int_for_uuid_field(value: Any | None) -> UUID | None:
@@ -141,8 +140,7 @@ def validate_int_for_uuid_field(value: Any | None) -> UUID | None:
     if isinstance(value, str):
         if len(value) in {32, 36}:
             return UUID(value)
-        else:
-            return int_to_uuid(int(value))
+        return int_to_uuid(int(value))
     raise ValueError(
         f"Value must be a UUID, integer or a string: {value} (class {type(value)})"
     )

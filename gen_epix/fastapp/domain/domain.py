@@ -10,6 +10,7 @@ from gen_epix.fastapp.domain.entity import Entity
 from gen_epix.fastapp.domain.link import Link
 from gen_epix.fastapp.enum import (
     CrudOperation,
+    CrudOperationSet,
     OnException,
     PermissionType,
     PermissionTypeSet,
@@ -40,15 +41,7 @@ class Domain:
         PermissionType.CREATE: frozenset(
             {CrudOperation.CREATE_ONE, CrudOperation.CREATE_SOME}
         ),
-        PermissionType.READ: frozenset(
-            {
-                CrudOperation.READ_ALL,
-                CrudOperation.READ_SOME,
-                CrudOperation.READ_ONE,
-                CrudOperation.EXISTS_ONE,
-                CrudOperation.EXISTS_SOME,
-            }
-        ),
+        PermissionType.READ: CrudOperationSet.READ_OR_EXISTS.value,
         PermissionType.UPDATE: frozenset(
             {CrudOperation.UPDATE_ONE, CrudOperation.UPDATE_SOME}
         ),
@@ -457,13 +450,11 @@ class Domain:
         """Return permissions for command."""
         self._verify_command_exists(command_class)
         if permission_type_set:
-            permissions = set(
-                {
-                    x
-                    for x in self._permissions_for_command[command_class]
-                    if x.permission_type in permission_type_set.value
-                }
-            )
+            permissions = {
+                x
+                for x in self._permissions_for_command[command_class]
+                if x.permission_type in permission_type_set.value
+            }
             if frozen:
                 return frozenset(permissions)
             return permissions
@@ -617,9 +608,10 @@ class Domain:
         except CycleError as error:
             if on_cycle == OnException.RAISE:
                 cycle_nodes = [x for x in error.args[1] if x is not None]
-                cyclic_service_type = (
-                    cycle_nodes[0] if cycle_nodes else service_types_in_entity_order[0]
-                )
+                if cycle_nodes:
+                    cyclic_service_type = cycle_nodes[0]
+                else:
+                    cyclic_service_type = service_types_in_entity_order[0]
                 raise exc.DomainException(
                     "f8b2c94d",
                     f"Service type {cyclic_service_type} is part of a cycle in the entity DAG",
@@ -749,10 +741,9 @@ class Domain:
                         "a91b5baa",
                         f"Entity {entity.name} references unknown model {link.link_model_class} - add entities in DAG sorted order",
                     )
-                elif on_cycle == OnException.IGNORE:
+                if on_cycle == OnException.IGNORE:
                     continue
-                else:
-                    raise AssertionError(f"Unsupported on_cycle: {on_cycle.value}")
+                raise AssertionError(f"Unsupported on_cycle: {on_cycle.value}")
             link_entity = self.get_entity_for_model(link.link_model_class)  # type: ignore
             self._entity_dag[entity].append(link_entity)
         self._dag_sorted_entities.append(entity)

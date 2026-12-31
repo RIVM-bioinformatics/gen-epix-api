@@ -123,7 +123,8 @@ class TestValidateIntForUuidField:
 
     def test_consistent_int_conversion(self) -> None:
         """Converting the same integer twice should yield the same UUID."""
-        assert validate_int_for_uuid_field(42) == validate_int_for_uuid_field(42)
+        first_result = validate_int_for_uuid_field(42)
+        assert validate_int_for_uuid_field(42) == first_result
 
     def test_different_ints_produce_different_uuids(self) -> None:
         """Different integers should produce different UUIDs."""
@@ -195,9 +196,8 @@ class TestValidateStrForUuidField:
 
     def test_consistent_str_conversion(self) -> None:
         """Converting the same string twice should yield the same UUID."""
-        assert validate_str_for_uuid_field("hello") == validate_str_for_uuid_field(
-            "hello"
-        )
+        first_result = validate_str_for_uuid_field("hello")
+        assert validate_str_for_uuid_field("hello") == first_result
 
     def test_different_strs_produce_different_uuids(self) -> None:
         """Different strings should produce different UUIDs."""
@@ -229,8 +229,11 @@ class TestValidateStrPrimaryKeyArgs:
     @pytest.mark.parametrize("non_dict", [42, None, [], "string", True])
     def test_non_dict_types_raise_value_error(self, non_dict: object) -> None:
         """Various non-dict types should all raise ValueError."""
+        uuid_field_name = _uuid_field_name()
+        str_field_name = _str_field_name()
+
         with pytest.raises(ValueError, match="Input is not a dict"):
-            validate_str_key_args(non_dict, _uuid_field_name(), _str_field_name())
+            validate_str_key_args(non_dict, uuid_field_name, str_field_name)
 
     def test_str_id_provided_uuid_id_absent_derives_uuid(self) -> None:
         """When str_id is provided and uuid_id is absent, uuid_id should be
@@ -282,19 +285,25 @@ class TestValidateStrPrimaryKeyArgs:
         """When str_id is not provided and uuid_id is not a string, should
 
         raise ValueError."""
-        data: dict[str, object] = {_uuid_field_name(): uuid4()}
+        uuid_field_name = _uuid_field_name()
+        str_field_name = _str_field_name()
+        data: dict[str, object] = {uuid_field_name: uuid4()}
+
         with pytest.raises(
-            ValueError, match=f"{_str_field_name()} not provided or not a string"
+            ValueError, match=f"{str_field_name} not provided or not a string"
         ):
-            validate_str_key_args(data, _uuid_field_name(), _str_field_name())
+            validate_str_key_args(data, uuid_field_name, str_field_name)
 
     def test_str_id_non_string_raises_value_error(self) -> None:
         """When str_id is not a string (e.g. int), should raise ValueError."""
-        data: dict[str, object] = {_uuid_field_name(): None, _str_field_name(): 123}
+        uuid_field_name = _uuid_field_name()
+        str_field_name = _str_field_name()
+        data: dict[str, object] = {uuid_field_name: None, str_field_name: 123}
+
         with pytest.raises(
-            ValueError, match=f"{_str_field_name()} not provided or not a string"
+            ValueError, match=f"{str_field_name} not provided or not a string"
         ):
-            validate_str_key_args(data, _uuid_field_name(), _str_field_name())
+            validate_str_key_args(data, uuid_field_name, str_field_name)
 
     def test_matching_uuid_and_str_id_passes(self) -> None:
         """When uuid_id (as UUID) matches the one derived from str_id, no
@@ -315,14 +324,17 @@ class TestValidateStrPrimaryKeyArgs:
 
         ValueError should be raised."""
         wrong_uuid = uuid4()
+        uuid_field_name = _uuid_field_name()
+        str_field_name = _str_field_name()
         data: dict[str, object] = {
-            _uuid_field_name(): wrong_uuid,
-            _str_field_name(): SAMPLE_STR,
+            uuid_field_name: wrong_uuid,
+            str_field_name: SAMPLE_STR,
         }
+
         with pytest.raises(
             ValueError, match="is not identical to the one derived from"
         ):
-            validate_str_key_args(data, _uuid_field_name(), _str_field_name())
+            validate_str_key_args(data, uuid_field_name, str_field_name)
 
     def test_uuid_id_as_matching_string_passes(self) -> None:
         """When uuid_id is provided as a string representation that matches
@@ -365,8 +377,11 @@ class TestValidateIntPrimaryKeyArgs:
     @pytest.mark.parametrize("non_dict", [42, None, [], "string", True])
     def test_non_dict_types_raise_value_error(self, non_dict: object) -> None:
         """Various non-dict types should all raise ValueError."""
+        uuid_field_name = _uuid_field_name()
+        int_field_name = _int_field_name()
+
         with pytest.raises(ValueError, match="Input is not a dict"):
-            validate_int_key_args(non_dict, _uuid_field_name(), _int_field_name())
+            validate_int_key_args(non_dict, uuid_field_name, int_field_name)
 
     @pytest.mark.parametrize("int_id", [0, 1, 42, 999_999])
     def test_int_id_provided_uuid_id_absent_derives_uuid(self, int_id: int) -> None:
@@ -417,14 +432,17 @@ class TestValidateIntPrimaryKeyArgs:
 
     def test_int_id_non_int_raises_value_error(self) -> None:
         """When int_id is not an integer (e.g. str), should raise ValueError."""
+        uuid_field_name = _uuid_field_name()
+        int_field_name = _int_field_name()
         data: dict[str, object] = {
-            _uuid_field_name(): None,
-            _int_field_name(): "not_int",
+            uuid_field_name: None,
+            int_field_name: "not_int",
         }
+
         with pytest.raises(
-            ValueError, match=f"{_int_field_name()} not provided or not an integer"
+            ValueError, match=f"{int_field_name} not provided or not an integer"
         ):
-            validate_int_key_args(data, _uuid_field_name(), _int_field_name())
+            validate_int_key_args(data, uuid_field_name, int_field_name)
 
     def test_matching_uuid_and_int_id_passes(self) -> None:
         """When uuid_id (as UUID) matches the one derived from int_id, no
@@ -445,14 +463,17 @@ class TestValidateIntPrimaryKeyArgs:
 
         ValueError should be raised."""
         wrong_uuid = uuid4()
+        uuid_field_name = _uuid_field_name()
+        int_field_name = _int_field_name()
         data: dict[str, object] = {
-            _uuid_field_name(): wrong_uuid,
-            _int_field_name(): SAMPLE_INT,
+            uuid_field_name: wrong_uuid,
+            int_field_name: SAMPLE_INT,
         }
+
         with pytest.raises(
             ValueError, match="is not identical to the one derived from"
         ):
-            validate_int_key_args(data, _uuid_field_name(), _int_field_name())
+            validate_int_key_args(data, uuid_field_name, int_field_name)
 
     def test_uuid_id_as_matching_string_passes(self) -> None:
         """When uuid_id is provided as a string representation that matches
@@ -491,34 +512,41 @@ class TestValidateIntPrimaryKeyArgs:
 
     def test_invalid_uuid_string_without_int_id_raises(self) -> None:
         """An invalid direct UUID string should not pass key validation."""
-        data: dict[str, object] = {_uuid_field_name(): "not-a-uuid"}
+        uuid_field_name = _uuid_field_name()
+        int_field_name = _int_field_name()
+        data: dict[str, object] = {uuid_field_name: "not-a-uuid"}
 
         with pytest.raises(ValueError):
-            validate_int_key_args(data, _uuid_field_name(), _int_field_name())
+            validate_int_key_args(data, uuid_field_name, int_field_name)
 
     @pytest.mark.parametrize(
         "uuid_id", [3.14, [], {}, object()], ids=["float", "list", "dict", "object"]
     )
     def test_unsupported_direct_uuid_id_raises(self, uuid_id: object) -> None:
         """Unsupported direct UUID-field values should be rejected."""
-        data: dict[str, object] = {_uuid_field_name(): uuid_id}
+        uuid_field_name = _uuid_field_name()
+        int_field_name = _int_field_name()
+        data: dict[str, object] = {uuid_field_name: uuid_id}
 
         with pytest.raises(ValueError, match="must be a UUID or UUID string"):
-            validate_int_key_args(data, _uuid_field_name(), _int_field_name())
+            validate_int_key_args(data, uuid_field_name, int_field_name)
 
     def test_mismatching_uuid_string_and_int_id_raises_value_error(self) -> None:
         """When uuid_id is a string that does NOT match the derived UUID,
 
         ValueError should be raised at the first string comparison."""
         wrong_uuid = uuid4()
+        uuid_field_name = _uuid_field_name()
+        int_field_name = _int_field_name()
         data: dict[str, object] = {
-            _uuid_field_name(): str(wrong_uuid),
-            _int_field_name(): SAMPLE_INT,
+            uuid_field_name: str(wrong_uuid),
+            int_field_name: SAMPLE_INT,
         }
+
         with pytest.raises(
             ValueError, match="is not identical to the one derived from"
         ):
-            validate_int_key_args(data, _uuid_field_name(), _int_field_name())
+            validate_int_key_args(data, uuid_field_name, int_field_name)
 
     def test_data_mutated_in_place(self) -> None:
         """The function should mutate the input dict in place."""
@@ -544,10 +572,13 @@ class TestValidateIntPrimaryKeyArgs:
         ids=["true-int-id", "false-int-id", "true-uuid-id", "false-uuid-id"],
     )
     def test_bool_identifier_raises_value_error(self, data: dict[str, object]) -> None:
+        uuid_field_name = _uuid_field_name()
+        int_field_name = _int_field_name()
+
         with pytest.raises(
             ValueError, match="Boolean values are not valid integer identifiers"
         ):
-            validate_int_key_args(data, _uuid_field_name(), _int_field_name())
+            validate_int_key_args(data, uuid_field_name, int_field_name)
 
 
 # ---------------------------------------------------------------------------

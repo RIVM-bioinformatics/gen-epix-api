@@ -51,7 +51,7 @@ class CasedbEndpointTestClient(EndpointTestClient):
             organization_id=cmd.organization_id,
         )
         response = self.test_client.put(
-            route_prefix + f"/update_user_own_organization",
+            route_prefix + "/update_user_own_organization",
             headers=headers,
             json=json.loads(request_body.model_dump_json()),
         )
@@ -65,7 +65,7 @@ class CasedbEndpointTestClient(EndpointTestClient):
         headers: dict[str, str] | None,
     ) -> tuple[Any, Response]:
         response = self.test_client.post(
-            route_prefix + f"/retrieve/cases_by_ids",
+            route_prefix + "/retrieve/cases_by_ids",
             json=json.loads(cmd.model_dump_json())["case_ids"],
             headers=headers,
         )

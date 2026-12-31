@@ -206,9 +206,7 @@ class CommondbClient(Client):
 
         # Initialize IDP client if needed
         oauth_idp_client: OauthTokenClient | None = None
-        if auth_protocol == AuthProtocol.NONE:
-            pass
-        elif auth_protocol == AuthProtocol.OAUTH2:
+        if auth_protocol == AuthProtocol.OAUTH2:
             if oauth_discovery_url is None:
                 raise exc.InitializationServiceError(
                     "a1ad2a89",
@@ -238,7 +236,7 @@ class CommondbClient(Client):
                 logger=logger,
                 log_item_class=log_item_class,
             )
-        else:
+        elif auth_protocol != AuthProtocol.NONE:
             raise exc.InitializationServiceError(
                 "5a7ed32f", f"Auth protocol {auth_protocol} not supported"
             )
@@ -379,9 +377,8 @@ class CommondbClient(Client):
         try:
             return super()._handle_once(cmd)
         except exc.ServiceException as e:
-            if not (
-                isinstance(e, exc.RemoteServiceError)
-                and e.get_http_status_code() == 401
+            if not isinstance(e, exc.RemoteServiceError) or (
+                e.get_http_status_code() != 401
             ):
                 raise
         self._oauth_header_cache = None

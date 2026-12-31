@@ -16,10 +16,10 @@ from pydantic import (
 
 from gen_epix.commondb.domain.literal import NULL_ID
 from gen_epix.commondb.domain.model import Model
-from gen_epix.commondb.domain.model.base import Model, validate_int_enum_value_or_none
+from gen_epix.commondb.domain.model.base import validate_int_enum_value_or_none
 from gen_epix.commondb.domain.model.organization import BaseIdentifier
 from gen_epix.fastapp import Entity
-from gen_epix.fastapp.domain import Entity, create_keys, create_links
+from gen_epix.fastapp.domain import create_keys, create_links
 from gen_epix.fastapp.domain.util import create_multi_links
 from gen_epix.seqdb.domain import enum
 from gen_epix.seqdb.domain.model.file import File
@@ -153,6 +153,14 @@ class Seq(Model, HasSampleMixin, QualityMixin):
         description="The contigs that make up the sequence. No duplicate contigs are allowed. If zero contigs are provided, the sequence is considered to be not available yet.",
     )
 
+    def get_ref_seq_ids(self) -> set[UUID]:
+        """Return the distinct reference identifiers declared by the contigs."""
+        return {
+            ref_seq_id
+            for contig in self.contigs
+            if (ref_seq_id := contig.get_ref_seq_id()) is not None
+        }
+
     @computed_field(  # type: ignore[prop-decorator]
         description="Whether the sequence has its contigs processed and available."
     )
@@ -206,8 +214,7 @@ class Seq(Model, HasSampleMixin, QualityMixin):
         n = len(lengths)
         if n % 2 == 0:
             return (lengths[n // 2 - 1] + lengths[n // 2]) / 2
-        else:
-            return float(lengths[n // 2])
+        return float(lengths[n // 2])
 
     @computed_field(  # type: ignore[prop-decorator]
         description="The N50 of the sequence assembly. N50 is the length of the shortest contig such that the sum of contigs of this length or longer is at least 50% of the total assembly length. Zero if not available."
@@ -256,26 +263,27 @@ class Seq(Model, HasSampleMixin, QualityMixin):
 
     @field_validator("contigs", mode="before")
     @classmethod
-    def _validate_contigs(cls, value: list[Contig] | str) -> list[Contig]:
+    def _validate_contigs(
+        cls, value: list[Contig | dict[str, Any]] | str
+    ) -> list[Contig]:
         """Normalize JSON contigs and reject duplicate contig identifiers."""
+        contigs: list[Contig]
         if isinstance(value, str):
-            value = [Contig.model_validate(x) for x in json.loads(value)]
+            # Convert json list of dict objects to Contig model instances
+            contigs = [Contig.model_validate(x) for x in json.loads(value)]
         elif isinstance(value, list):
-            # Convert dict objects to Contig model instances if needed
-            converted_value = []
-            for item in value:
-                if isinstance(item, dict):
-                    converted_value.append(Contig.model_validate(item))
-                else:
-                    converted_value.append(item)
-            value = converted_value
+            contigs = [
+                Contig.model_validate(x) if isinstance(x, dict) else x for x in value
+            ]
+        else:
+            raise ValueError("Contigs must be a list or a JSON-encoded list")
         # Check for duplicate contig sequences
         seen_hashes = set()
-        for contig in value:
+        for contig in contigs:
             if contig.id in seen_hashes:
                 raise ValueError(f"Duplicate contig with hash/id {contig.id} found")
             seen_hashes.add(contig.id)
-        return value
+        return contigs
 
     @model_validator(mode="after")
     def _validate_state(self) -> Self:
@@ -345,11 +353,7 @@ def _apply_nextclade_substitutions(seq: list[str], substitutions: str | None) ->
         mutated_nucleotide = substitution[-1].lower()
         if seq[position - 1] != reference_nucleotide:
             raise ValueError(
-                "Provided reference sequence does not match with reference positions encoded in substitutions at position {:d}: {:s} provided, found {:s}".format(
-                    position,
-                    seq[position - 1].upper(),
-                    reference_nucleotide.upper(),
-                )
+                f"Provided reference sequence does not match with reference positions encoded in substitutions at position {position:d}: {seq[position - 1].upper():s} provided, found {reference_nucleotide.upper():s}"
             )
         seq[position - 1] = mutated_nucleotide.lower()
 

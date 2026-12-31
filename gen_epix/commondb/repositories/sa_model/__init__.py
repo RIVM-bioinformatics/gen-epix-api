@@ -98,9 +98,6 @@ from gen_epix.commondb.repositories.sa_model.util import (
 from gen_epix.commondb.repositories.sa_model.util import (
     set_entity_repository_model_classes,
 )
-from gen_epix.commondb.repositories.sa_model.util import (
-    set_entity_repository_model_classes as set_entity_repository_model_classes,
-)
 
 SA_MODELS_BY_SERVICE_TYPE: dict[enum.ServiceType, dict[type[model.Model], type]] = {
     enum.ServiceType.ABAC: {

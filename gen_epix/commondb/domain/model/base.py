@@ -13,7 +13,6 @@ from uuid import UUID
 from pydantic import Field
 
 from gen_epix import fastapp
-from gen_epix.etl.enum import EtlStatus as EtlStatus
 
 
 class ModelNoId(fastapp.Model):
@@ -71,7 +70,7 @@ class Model(ModelNoId):
 
 
 def validate_int_enum_value(
-    enum_class: type[IntEnum], value: int | str | float | IntEnum
+    enum_class: type[IntEnum], value: str | float | IntEnum
 ) -> IntEnum:
     """Normalize a value to a member of an integer enumeration.
 
@@ -101,7 +100,7 @@ def validate_int_enum_value(
 
 
 def validate_int_enum_value_or_none(
-    enum_class: type[IntEnum], value: int | str | float | IntEnum | None
+    enum_class: type[IntEnum], value: str | float | IntEnum | None
 ) -> IntEnum | None:
     """Normalize an optional value to a member of an integer enumeration.
 

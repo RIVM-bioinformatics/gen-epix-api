@@ -1121,9 +1121,7 @@ class TestClient:
         ):
             print(
                 f"{organizations[x.organization_id].name} / {x.key}: "
-                + ", ".join(
-                    [z for z in sorted(self.rev_role_map[y].name for y in x.roles)]
-                )
+                + ", ".join(sorted(self.rev_role_map[y].name for y in x.roles))
                 + f" ({x.id})"
             )
 
@@ -1137,7 +1135,7 @@ class TestClient:
         print(
             f"\nPermissions for user {user.name} (n_commands={len(command_permissions)}):"
         )
-        for x in sorted(list(user_permissions), key=lambda x: x.sort_key):
+        for x in sorted(user_permissions, key=lambda x: x.sort_key):
             print(f"{x}")
 
     def print_org_admin_policies(self) -> None:
@@ -1170,12 +1168,12 @@ class TestClient:
         ] = self.read_all(  # type: ignore[assignment]
             "root1_1", model.OrganizationIdentifierIssuerLink
         )
-        organization_ids = set(
+        organization_ids = {
             x.organization_id for x in organization_identifier_issuer_links
-        )
-        identifier_issuer_ids = set(
+        }
+        identifier_issuer_ids = {
             x.identifier_issuer_id for x in organization_identifier_issuer_links
-        )
+        }
         organizations: dict[UUID, model.Organization] = {
             x.id: x  # type: ignore[misc]
             for x in self.read_some("root1_1", model.Organization, organization_ids)

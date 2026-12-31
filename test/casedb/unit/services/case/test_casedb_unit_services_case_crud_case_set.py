@@ -228,7 +228,9 @@ class TestAdminPath(BaseCrudTestCase):
             cascade_mock.assert_called_once()
             # Ensure cascade received uow
             args, _ = cascade_mock.call_args
-            assert args[0] is self.service and args[1] is self.uow and args[2] is cmd
+            assert args[0] is self.service
+            assert args[1] is self.uow
+            assert args[2] is cmd
             self.service.app.pdp.is_exempted.assert_called_once_with(cmd)  # type: ignore[attr-defined]
 
 
@@ -702,7 +704,7 @@ class TestEdgeCasesReadWithoutFilter(BaseCrudTestCase):
 
             # 4. Verify - filter should be None in kwargs
             assert retval == case_sets[0]
-            args, kwargs = retrieve_mock.call_args
+            _, kwargs = retrieve_mock.call_args
             assert kwargs.get("filter") is None
             assert kwargs.get("case_set_ids") == ids
 
@@ -740,7 +742,7 @@ class TestEdgeCasesReadWithoutFilter(BaseCrudTestCase):
 
             # 4. Verify - filter should be None in kwargs
             assert retval == case_sets
-            args, kwargs = retrieve_mock.call_args
+            _, kwargs = retrieve_mock.call_args
             assert kwargs.get("filter") is None
             assert kwargs.get("case_set_ids") == ids
 

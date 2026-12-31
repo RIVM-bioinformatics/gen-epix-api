@@ -1,12 +1,16 @@
 """Casedb-specific configuration, layered on top of the shared AppCfg spine."""
 
+# Pylint flags repeated per-app configuration structure; each app retains its own settings.
+# pylint: disable=duplicate-code
+
 from typing import Any, ClassVar, cast
 
 from dynaconf import Validator
 
 from gen_epix.casedb.config import cfg_types as casedb_cfg_types
 from gen_epix.casedb.domain import enum as casedb_enum
-from gen_epix.commondb.config.cfg import AppCfg, convert_to_bool
+from gen_epix.commondb.config.cfg import AppCfg
+from gen_epix.util import convert_to_bool
 
 _MODULE = "gen_epix.casedb.services"
 _REPO_MODULE = "gen_epix.casedb.repositories"

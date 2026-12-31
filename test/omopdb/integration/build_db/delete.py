@@ -53,7 +53,7 @@ class TestDelete:
         with pytest.raises(exc.UnauthorizedAuthError):
             env.delete_object("root1_1", model.User, "root1_1")
         # All others: cannot delete any
-        tgt_user = env.invite_and_register_user("root1_1", f"guest1_99")
+        tgt_user = env.invite_and_register_user("root1_1", "guest1_99")
         for user in BELOW_ROOT_USERS:
             with pytest.raises(exc.UnauthorizedAuthError):
                 env.delete_object(user, model.User, tgt_user)

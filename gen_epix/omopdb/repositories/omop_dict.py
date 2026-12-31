@@ -93,7 +93,7 @@ class OmopDictRepository(DictRepository, BaseOmopRepository):
             + list(model.FullPerson.IDENTIFIER_CLASSES)
             + [model.PersonIdentifier]
         )
-        db: dict[model.Model, dict[UUID, list[model.Model]]] = {  # type: ignore[assignment]
+        db: dict[type[model.Model], dict[UUID, list[model.Model]]] = {
             x: {y: [] for y in person_ids}
             for x in model_classes  # type: ignore[misc]
         }
@@ -105,7 +105,7 @@ class OmopDictRepository(DictRepository, BaseOmopRepository):
         self,
         person_id_set: set[UUID],
         model_classes: list[type[model.Model]],
-        db: dict[model.Model, dict[UUID, list[model.Model]]],
+        db: dict[type[model.Model], dict[UUID, list[model.Model]]],
     ) -> None:
         # Group DATA_CLASSES and PersonIdentifier using their direct person_id / internal_id
         # fields, which both equal the person's UUID. IDENTIFIER_CLASSES that link via a
@@ -127,7 +127,7 @@ class OmopDictRepository(DictRepository, BaseOmopRepository):
                     objs_by_person[person_id].append(obj)  # type: ignore[arg-type]
 
     def _add_specimen_identifiers_by_person(
-        self, db: dict[model.Model, dict[UUID, list[model.Model]]]
+        self, db: dict[type[model.Model], dict[UUID, list[model.Model]]]
     ) -> None:
         # SpecimenIdentifier.internal_id is the specimen_id, not the person_id.
         # Build a reverse index from specimen_id → person_id using the already-grouped
@@ -146,25 +146,10 @@ class OmopDictRepository(DictRepository, BaseOmopRepository):
     def _create_full_persons(
         self,
         person_ids: list[UUID],
-        db: dict[model.Model, dict[UUID, list[model.Model]]],
+        db: dict[type[model.Model], dict[UUID, list[model.Model]]],
     ) -> list[model.FullPerson]:
-        # Create FullPersons
         full_persons: list[model.FullPerson] = []
-        class_field_map = (
-            model.FullPerson.DATA_CLASS_FIELD_MAP
-            | model.FullPerson.IDENTIFIER_FIELD_MAP
-            | {model.PersonIdentifier: "person_identifiers"}
-        )
         for person_id in person_ids:
             person: model.Person = self.db[model.Person][person_id]  # type: ignore[assignment]
-            full_person_kwargs = {}
-            for model_class, field_name in class_field_map.items():
-                full_person_kwargs[field_name] = db[model_class][person_id]  # type: ignore[index,arg-type]
-            full_persons.append(
-                model.FullPerson(
-                    id=person_id,
-                    person=person,
-                    **full_person_kwargs,  # type: ignore[arg-type]
-                )
-            )
+            full_persons.append(self._build_full_person(person_id, person, db))
         return full_persons

@@ -1,6 +1,6 @@
 import pytest
 
-import gen_epix.casedb.services.case.crud_case_set_status as crud_case_set_status
+from gen_epix.casedb.services.case import crud_case_set_status
 from gen_epix.fastapp import CrudOperation
 from test.casedb.unit.services.case.base import BaseCrudTestCase
 from test.util.mock_compat import patch

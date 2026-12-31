@@ -8,7 +8,7 @@ JWKS endpoints for token verification.
 
 import base64
 import hashlib
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 from typing import Any, cast
 
 import jwt
@@ -131,7 +131,7 @@ class JWKSManager:
         additional_claims: dict[str, Any] | None = None,
     ) -> str:
         """Create an OpenID Connect ID Token."""
-        now = datetime.now(timezone.utc)
+        now = datetime.now(UTC)
 
         payload = {
             "iss": issuer,

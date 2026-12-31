@@ -16,7 +16,7 @@ import ulid
 class TimestampFactory(Enum):
     """Encapsulates supported factories for timestamps assigned to new domain data."""
 
-    DATETIME_NOW = lambda: datetime.datetime.now(datetime.timezone.utc)
+    DATETIME_NOW = lambda: datetime.datetime.now(datetime.UTC)
 
 
 class IdFactory(Enum):

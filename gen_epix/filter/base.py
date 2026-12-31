@@ -32,6 +32,11 @@ class Filter(BaseModel):
     type: Literal[FilterType.BASE.value] = FilterType.BASE.value  # type: ignore[name-defined]
     _is_composite: bool = False
 
+    @classmethod
+    def return_self(cls, value: Any) -> Any:
+        """Return a value unchanged."""
+        return value
+
     @property
     def is_composite(self) -> bool:
         """Return whether this filter combines multiple child filters."""
@@ -63,11 +68,10 @@ class Filter(BaseModel):
             bool: True if the value matches the filter, False otherwise.
         """
         if not map_fn:
-            map_fn = lambda x: x
+            map_fn = self.return_self
         if na_values is None:
             return (value is not None and self._match(map_fn(value))) ^ self.invert
-        else:
-            return (value not in na_values and self._match(map_fn(value))) ^ self.invert
+        return (value not in na_values and self._match(map_fn(value))) ^ self.invert
 
     def match_column(
         self,
@@ -87,7 +91,7 @@ class Filter(BaseModel):
             bool: True if the value matches the filter, False otherwise.
         """
         if not map_fn:
-            map_fn = lambda x: x
+            map_fn = self.return_self
         if na_values is None:
             for value in values:
                 yield (value is not None and self._match(map_fn(value))) ^ self.invert
@@ -105,7 +109,7 @@ class Filter(BaseModel):
     ) -> Iterator[Any | None]:
         """Yield column values that match the filter."""
         if not map_fn:
-            map_fn = lambda x: x
+            map_fn = self.return_self
         if na_values is None:
             for value in values:
                 if (value is not None and self._match(map_fn(value))) ^ self.invert:
@@ -239,7 +243,7 @@ class Filter(BaseModel):
         if self.key is None:
             raise ValueError("Key must be set to apply filter to a row.")
         if not map_fn:
-            map_fn = lambda x: x
+            map_fn = self.return_self
         key = self.key
         return map_fn, key
 

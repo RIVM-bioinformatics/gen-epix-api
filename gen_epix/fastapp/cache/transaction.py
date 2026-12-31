@@ -13,7 +13,7 @@ from collections.abc import Callable, Iterator
 from contextlib import contextmanager
 from contextvars import ContextVar
 
-from gen_epix.fastapp.cache.invalidation import Invalidation
+from gen_epix.fastapp.cache.invalidation import Invalidation, InvalidationBus
 
 _CURRENT: ContextVar["InvalidationTransaction | None"] = ContextVar(
     "gen_epix_cache_invalidation_transaction", default=None
@@ -34,7 +34,7 @@ class InvalidationTransaction:
         sink: Callable applied to each request at commit time.
     """
 
-    __slots__ = ("sink", "_lock", "_pending", "_closed")
+    __slots__ = ("_closed", "_lock", "_pending", "sink")
 
     def __init__(self, sink: Callable[[Invalidation], None]):
         """Initialize an InvalidationTransaction instance."""
@@ -116,60 +116,80 @@ class InvalidationTransaction:
             self._pending.clear()
             self._closed = True
 
+    @classmethod
+    def current_transaction(
+        cls: type["InvalidationTransaction"],
+    ) -> "InvalidationTransaction | None":
+        """Return the transaction bound to the calling context, if any."""
+        return _CURRENT.get()
 
-def current_transaction() -> InvalidationTransaction | None:
-    """Return the transaction bound to the calling context, if any."""
-    return _CURRENT.get()
+    @classmethod
+    def enlist(
+        cls: type["InvalidationTransaction"], invalidation: Invalidation
+    ) -> bool:
+        """Buffer a request in the ambient transaction when one is open.
 
+        Args:
+            invalidation: The request to defer.
 
-def enlist(invalidation: Invalidation) -> bool:
-    """Buffer a request in the ambient transaction when one is open.
+        Returns:
+            Whether a transaction accepted the request. A caller that receives
+            False must apply the request immediately.
+        """
+        transaction = cls.current_transaction()
+        if transaction is None or transaction.is_closed:
+            return False
+        transaction.add(invalidation)
+        return True
 
-    Args:
-        invalidation: The request to defer.
+    @classmethod
+    def dispatch_invalidation(
+        cls: type["InvalidationTransaction"],
+        invalidation: Invalidation,
+        bus: InvalidationBus | None,
+        apply: Callable[[Invalidation], None],
+    ) -> None:
+        """Defer, publish, or immediately apply an invalidation request."""
+        if cls.enlist(invalidation):
+            return
+        if bus is not None:
+            bus.publish(invalidation)
+            return
+        apply(invalidation)
 
-    Returns:
-        Whether a transaction accepted the request. A caller that receives
-        False must apply the request immediately.
-    """
-    transaction = _CURRENT.get()
-    if transaction is None or transaction.is_closed:
-        return False
-    transaction.add(invalidation)
-    return True
+    @classmethod
+    @contextmanager
+    def invalidation_transaction(
+        cls: type["InvalidationTransaction"],
+        sink: Callable[[Invalidation], None],
+    ) -> Iterator["InvalidationTransaction"]:
+        """Open a transaction for the duration of the block.
 
+        Leaving the block normally commits the buffered requests; leaving it with
+        an exception rolls them back, so a failed unit of work leaves the cache
+        untouched.
 
-@contextmanager
-def invalidation_transaction(
-    sink: Callable[[Invalidation], None],
-) -> Iterator[InvalidationTransaction]:
-    """Open a transaction for the duration of the block.
+        Args:
+            sink: Callable applied to each request at commit time.
 
-    Leaving the block normally commits the buffered requests; leaving it with
-    an exception rolls them back, so a failed unit of work leaves the cache
-    untouched.
+        Returns:
+            A context manager that owns the transaction.
 
-    Args:
-        sink: Callable applied to each request at commit time.
+        Yields:
+            The transaction, mainly so that a caller can inspect `pending`.
 
-    Returns:
-        A context manager that owns the transaction.
-
-    Yields:
-        The transaction, mainly so that a caller can inspect `pending`.
-
-    Raises:
-        BaseException: Whatever the block raised, after the buffered requests
-            have been discarded.
-    """
-    transaction = InvalidationTransaction(sink)
-    token = _CURRENT.set(transaction)
-    try:
-        yield transaction
-    except BaseException:
-        transaction.rollback()
-        raise
-    else:
-        transaction.commit()
-    finally:
-        _CURRENT.reset(token)
+        Raises:
+            BaseException: Whatever the block raised, after the buffered requests
+                have been discarded.
+        """
+        transaction = cls(sink)
+        token = _CURRENT.set(transaction)
+        try:
+            yield transaction
+        except BaseException:
+            transaction.rollback()
+            raise
+        else:
+            transaction.commit()
+        finally:
+            _CURRENT.reset(token)

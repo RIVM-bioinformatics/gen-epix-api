@@ -374,7 +374,7 @@ class ServerManager:
         else:
             self.stop_uvicorn_server()
 
-    def __enter__(self) -> "ServerManager":
+    def __enter__(self) -> ServerManager:
         return self
 
     def __exit__(self, exc_type: Any, exc_val: Any, exc_tb: Any) -> None:

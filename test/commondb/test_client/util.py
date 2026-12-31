@@ -1,3 +1,5 @@
+"""Utilities for CommonDB tests."""
+
 import logging
 from collections.abc import Hashable
 from typing import Any
@@ -6,7 +8,7 @@ from gen_epix.commondb.api.exc import LAST_HANDLED_EXCEPTION
 from gen_epix.commondb.app_setup import create_fast_api
 from gen_epix.commondb.config import AppCfg
 from gen_epix.commondb.domain import enum
-from gen_epix.commondb.domain.policy.permission import RoleGenerator
+from gen_epix.commondb.domain.policy.permission import PermissionManager
 from gen_epix.commondb.env import AppComposer
 from gen_epix.commondb.test.endpoint_test_client import EndpointTestClient
 from gen_epix.commondb.test.test_client import TestClient
@@ -86,7 +88,7 @@ def get_test_client(
             app_cfg,
             app_composer,
             roles=set(enum.Role),
-            role_hierarchy=RoleGenerator.ROLE_HIERARCHY,  # type: ignore
+            role_hierarchy=PermissionManager.ROLE_HIERARCHY,  # type: ignore
             verbose=verbose,
             log_level=log_level,
             use_endpoints=use_endpoints,

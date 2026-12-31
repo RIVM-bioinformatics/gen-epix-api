@@ -9,6 +9,7 @@ so that a region or a decorator can be configured declaratively.
 
 import hashlib
 import inspect
+import string
 from collections.abc import Callable, Iterable, Mapping
 from dataclasses import dataclass, field
 from typing import Any, Protocol, runtime_checkable
@@ -229,8 +230,6 @@ def _template_field_names(template: str) -> set[str]:
         CacheConfigurationError: If the template uses positional fields, which
             cannot be resolved to parameter names.
     """
-    import string
-
     names: set[str] = set()
     for _, field_name, _, _ in string.Formatter().parse(template):
         if field_name is None:

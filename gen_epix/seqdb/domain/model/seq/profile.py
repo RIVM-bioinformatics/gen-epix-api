@@ -11,9 +11,7 @@ from pydantic import Field, field_serializer, field_validator, model_validator
 
 from gen_epix.commondb.domain.literal import NULL_ID
 from gen_epix.commondb.domain.model import Model, validate_int_enum_value
-from gen_epix.commondb.domain.model.base import Model
 from gen_epix.commondb.domain.model.organization import BaseIdentifier
-from gen_epix.fastapp import Entity
 from gen_epix.fastapp.domain import Entity, create_links
 from gen_epix.fastapp.domain.util import create_multi_links
 from gen_epix.seqdb.domain import enum
@@ -102,7 +100,7 @@ class SeqProfile(
     @field_validator("seq_profile_type", mode="before")
     @classmethod
     def _validate_seq_profile_type(
-        cls, value: str | int | float | enum.SeqProfileType
+        cls, value: str | float | enum.SeqProfileType
     ) -> enum.SeqProfileType:
         """Normalize the profile type from its accepted enum representation."""
         return validate_int_enum_value(enum.SeqProfileType, value)  # type: ignore[return-value]
@@ -139,7 +137,6 @@ class SeqProfile(
 
         # Validate
         # TODO: 3268 changed meaning of functions from "compute hash" to in general "validate profile", and returning the hash as a by-product for further use (OK for private method)
-        computed_content_hash = NULL_ID
         if self.seq_profile_type == enum.SeqProfileType.LOCUS:
             computed_content_hash = self._validate_locus_profile()
         elif self.seq_profile_type == enum.SeqProfileType.ALLELE:
@@ -254,12 +251,12 @@ class SeqProfile(
         return value.value
 
     def get_aligned_nucleotide_seq(
-        self, ref_seq_str: str | None = None, **kwargs: Any
+        self, ref_seq: str | None = None, **kwargs: Any
     ) -> str:
         """Return the lower-case aligned nucleotide sequence for an SNP profile.
 
         Args:
-            ref_seq_str: Reserved reference sequence input.
+            ref_seq: Reserved reference sequence input.
             **kwargs: Reserved compatibility arguments.
 
         Returns:
@@ -322,7 +319,7 @@ class SeqProfile(
         """
         # local import: numpy is in the server extra, and the base (client)
         # install must be able to import this model without it
-        import numpy as np
+        import numpy as np  # pylint: disable=import-outside-toplevel
 
         if self.seq_profile_type != enum.SeqProfileType.ALLELE:
             raise ValueError("Allele array can only be computed for allele profiles")
@@ -550,22 +547,6 @@ class SeqProfile(
             sha256.update(str(position).encode("ascii"))
             sha256.update(nucleotide.encode("ascii"))
         return UUID(sha256.digest()[:16].hex())
-
-    # def get_snp_profile_hash(nextclade_fields: dict[str, Any]) -> UUID:
-    #     """Compute a deterministic hash from the flat NextClade fields of a single
-    #     sample. Field names and values are iterated in sorted order."""
-    #     sha256 = hashlib.sha256()
-    #     for field_name in sorted(nextclade_fields.keys()):
-    #         value = nextclade_fields[field_name]
-    #         sha256.update(field_name.encode("ascii"))
-    #         if isinstance(value, str):
-    #             sha256.update(value.encode("ascii"))
-    #         elif isinstance(value, list):
-    #             for item in value:
-    #                 sha256.update(str(item).encode("ascii"))
-    #         elif value is not None:
-    #             sha256.update(str(value).encode("ascii"))
-    #     return UUID(sha256.digest()[:16].hex())
 
     @staticmethod
     def _raise_no_computable_hash() -> None:

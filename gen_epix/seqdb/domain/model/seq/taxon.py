@@ -53,7 +53,7 @@ class Taxon(Model):
 
     @field_validator("ncbi_taxid", mode="before")
     @classmethod
-    def _validate_ncbi_taxid(cls, value: int | float | str | None) -> int | None:
+    def _validate_ncbi_taxid(cls, value: float | str | None) -> int | None:
         """Normalize an NCBI taxon identifier, accepting its standard prefix."""
         if value is None:
             return None

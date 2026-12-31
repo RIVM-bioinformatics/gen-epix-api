@@ -8,8 +8,9 @@ import platform
 import re
 import subprocess
 import sys
+from collections.abc import Callable, Iterable
 from pathlib import Path
-from typing import Callable, Iterable, cast
+from typing import cast
 
 from .models import ROOT, Metadata, Options
 
@@ -77,7 +78,7 @@ def _resource_limits() -> dict[str, tuple[int, int] | None]:
             return None
         return cast(
             Callable[[int], tuple[int, int]],
-            getattr(resource_module, "getrlimit"),
+            resource_module.getrlimit,
         )(cast(int, getattr(resource_module, name)))
 
     return {

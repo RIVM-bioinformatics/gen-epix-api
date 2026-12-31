@@ -28,10 +28,10 @@ class _RepositoryStub:
         self.protocol_id = protocol_id
         self.user_id = user_id
 
-    def uow(self) -> "_RepositoryStub":
+    def uow(self) -> _RepositoryStub:
         return self
 
-    def __enter__(self) -> "_RepositoryStub":
+    def __enter__(self) -> _RepositoryStub:
         return self
 
     def __exit__(self, *_args: object) -> None:

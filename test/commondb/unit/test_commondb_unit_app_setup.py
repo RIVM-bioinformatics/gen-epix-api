@@ -1,11 +1,38 @@
 """Verify FastAPI setup: OpenAPI options, validation errors and response headers."""
 
+import asyncio
 import copy
 
 import pytest
 
 from gen_epix.commondb import app_setup
 from test.util.mock_compat import Mock
+
+
+def test_create_fast_api_logs_shutdown_when_lifespan_exits_with_error() -> None:
+    """Log the shutdown event when the lifespan exits exceptionally."""
+    app = Mock(cfg={"api": {"default_route": "/v1", "route": {"v1": "/v1"}}})
+    setup_logger = Mock()
+    fast_api = app_setup.create_fast_api(
+        app=app,
+        create_routers_fn=lambda **kwargs: [],
+        handle_exception=Mock(),
+        setup_logger=setup_logger,
+        debug=True,
+    )
+
+    async def fail_during_lifespan() -> None:
+        async with fast_api.router.lifespan_context(fast_api):
+            raise RuntimeError("lifespan failed")
+
+    lifespan = fail_during_lifespan()
+    with pytest.raises(RuntimeError, match="lifespan failed"):
+        asyncio.run(lifespan)
+
+    assert setup_logger.info.call_count == 2
+    assert app.create_log_message.call_args_list[-1].args[1] == {
+        "status": "STOPPING_APP"
+    }
 
 
 def test_create_fast_api_does_not_mutate_openapi_kwargs(
