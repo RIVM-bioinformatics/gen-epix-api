@@ -5,16 +5,17 @@ metadata and declares the retrieval, association, and validation operations used
 by the case service implementation modules.
 """
 
+# Pylint flags the established domain parameter name `filter` as shadowing a builtin.
+# pylint: disable=redefined-builtin
+
 from abc import abstractmethod
-from collections.abc import Iterable, Set
+from collections.abc import Iterable
 from typing import Any, ClassVar
 from uuid import UUID
 
 from cachetools import TTLCache
 
-import gen_epix.casedb.domain.command as command
-import gen_epix.casedb.domain.enum as enum
-import gen_epix.casedb.domain.model as model
+from gen_epix.casedb.domain import command, enum, model
 from gen_epix.casedb.domain.policy.pdp import BasePolicyDecisionPoint
 from gen_epix.casedb.domain.service import BaseCaseService as DomainBaseCaseService
 from gen_epix.commondb.app_impl_details import AppImplDetails
@@ -33,11 +34,13 @@ class BaseCaseService(DomainBaseCaseService):
         role_set_map: Mapping of application role sets by identifier.
     """
 
+    # Keep the split case-service interface and typed abstract operations.
+    # pylint: disable=duplicate-code
     _RETRIEVE_COMPLETE_CASE_TYPE_CACHE: ClassVar[TTLCache] = TTLCache(
         maxsize=1024, ttl=300
     )
 
-    _VALUE_TO_STR = {
+    _VALUE_TO_STR: ClassVar[dict] = {
         enum.ColType.TIME_DAY: lambda x: None if not x else f"{x}",
         enum.ColType.TIME_WEEK: lambda x: None if not x else f"{x}",
         enum.ColType.TIME_MONTH: lambda x: None if not x else f"{x}",
@@ -52,25 +55,25 @@ class BaseCaseService(DomainBaseCaseService):
         enum.ColType.ID_GENETIC_SEQUENCE: lambda x: None if not x else f"{x}",
         enum.ColType.OTHER: lambda x: None if not x else f"{x}",
         enum.ColType.DECIMAL_0: lambda x: (
-            None if x is None else (x if isinstance(x, str) else f"{x:.0f}")
+            x if x is None or isinstance(x, str) else f"{x:.0f}"
         ),
         enum.ColType.DECIMAL_1: lambda x: (
-            None if x is None else (x if isinstance(x, str) else f"{x:.1f}")
+            x if x is None or isinstance(x, str) else f"{x:.1f}"
         ),
         enum.ColType.DECIMAL_2: lambda x: (
-            None if x is None else (x if isinstance(x, str) else f"{x:.2f}")
+            x if x is None or isinstance(x, str) else f"{x:.2f}"
         ),
         enum.ColType.DECIMAL_3: lambda x: (
-            None if x is None else (x if isinstance(x, str) else f"{x:.3f}")
+            x if x is None or isinstance(x, str) else f"{x:.3f}"
         ),
         enum.ColType.DECIMAL_4: lambda x: (
-            None if x is None else (x if isinstance(x, str) else f"{x:.4f}")
+            x if x is None or isinstance(x, str) else f"{x:.4f}"
         ),
         enum.ColType.DECIMAL_5: lambda x: (
-            None if x is None else (x if isinstance(x, str) else f"{x:.5f}")
+            x if x is None or isinstance(x, str) else f"{x:.5f}"
         ),
         enum.ColType.DECIMAL_6: lambda x: (
-            None if x is None else (x if isinstance(x, str) else f"{x:.6f}")
+            x if x is None or isinstance(x, str) else f"{x:.6f}"
         ),
     }
 
@@ -203,7 +206,7 @@ class BaseCaseService(DomainBaseCaseService):
         case_ids: Iterable[UUID] | None = None,
         data_collection_ids: Iterable[UUID] | None = None,
         frozen: bool = False,
-    ) -> dict[UUID, Set[UUID]]:
+    ) -> dict[UUID, set[UUID]]:
         """Retrieve the data collections linked to cases.
 
         Args:
@@ -230,7 +233,7 @@ class BaseCaseService(DomainBaseCaseService):
         case_set_ids: Iterable[UUID] | None = None,
         data_collection_ids: Iterable[UUID] | None = None,
         frozen: bool = False,
-    ) -> dict[UUID, Set[UUID]]:
+    ) -> dict[UUID, set[UUID]]:
         """Retrieve the data collections linked to case sets.
 
         Args:
@@ -256,7 +259,7 @@ class BaseCaseService(DomainBaseCaseService):
         user_id: UUID,
         case_ids: Iterable[UUID] | None = None,
         case_set_ids: Iterable[UUID] | None = None,
-    ) -> dict[UUID, Set[UUID]]:
+    ) -> dict[UUID, set[UUID]]:
         """Retrieve the case sets linked to cases.
 
         Args:
@@ -284,7 +287,7 @@ class BaseCaseService(DomainBaseCaseService):
         obj_ids1: frozenset[UUID] | None = None,
         obj_ids2: frozenset[UUID] | None = None,
         frozen: bool = False,
-    ) -> dict[UUID, Set[UUID]]:
+    ) -> dict[UUID, set[UUID]]:
         """Retrieve linked identifiers grouped by the first association endpoint.
 
         Args:

@@ -1,3 +1,5 @@
+"""CommonDB test support for integration build_db delete."""
+
 import pytest
 
 from gen_epix.commondb.domain import exc, model
@@ -13,14 +15,18 @@ from test.commondb.integration.build_db.base import (
     "TC-RBAC-01-19", "TC-RBAC-02-10", "TC-RBAC-02-12", "TC-RBAC-03-05", "TC-RBAC-03-07"
 )
 class TestDelete:
+    """Group tests for delete."""
+
     def test_delete_organization(self, env: Env) -> None:
         # Root: delete any organization except own is allowed
+        """Verify expected behavior for delete organization."""
         env.create_organization("root1_1", "org99")
         env.delete_object("root1_1", model.Organization, "org99")
 
     @pytest.mark.skipif(SKIP_RAISE, reason="Skipped to facilitate debugging")
     def test_delete_organization_raise(self, env: Env) -> None:
         # Root: cannot delete own organization
+        """Verify expected behavior for delete organization raise."""
         with pytest.raises(exc.UnauthorizedAuthError):
             env.delete_object("root1_1", model.Organization, "org1")
         # All others: cannot delete any
@@ -52,10 +58,11 @@ class TestDelete:
     @pytest.mark.skipif(SKIP_RAISE, reason="Skipped to facilitate debugging")
     def test_delete_user_raise(self, env: Env) -> None:
         # Root: cannot delete self
+        """Verify expected behavior for delete user raise."""
         with pytest.raises(exc.UnauthorizedAuthError):
             env.delete_object("root1_1", model.User, "root1_1")
         # All others: cannot delete any
-        tgt_user = env.invite_and_register_user("root1_1", f"guest1_99")
+        tgt_user = env.invite_and_register_user("root1_1", "guest1_99")
         for user in BELOW_ROOT_USERS:
             with pytest.raises(exc.UnauthorizedAuthError):
                 env.delete_object(user, model.User, tgt_user)

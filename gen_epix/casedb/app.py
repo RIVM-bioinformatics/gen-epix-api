@@ -12,6 +12,9 @@ policies, creates authentication dependencies, and constructs ``FAST_API``. The
 ``app`` alias exposes the same FastAPI instance for compatible startup imports.
 """
 
+# Pylint flags repeated app-specific FastAPI composition; keep each app entry point explicit.
+# pylint: disable=duplicate-code
+
 from gen_epix.casedb.api.router import create_routers
 from gen_epix.casedb.config import CasedbAppCfg
 from gen_epix.casedb.domain import enum

@@ -1,8 +1,12 @@
+"""Tests for CommonDB unit repositories sa_model
+test_commondb_unit_repositories_sa_model_system."""
+
 from gen_epix.commondb.domain import model
 from gen_epix.commondb.repositories.sa_model.system import Outage
 
 
 def test_outage_table_matches_domain_model() -> None:
+    """Verify expected behavior for outage table matches domain model."""
     columns = Outage.__table__.columns
 
     assert Outage.__tablename__ == model.Outage.ENTITY.table_name

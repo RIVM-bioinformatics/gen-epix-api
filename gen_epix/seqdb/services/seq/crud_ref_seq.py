@@ -22,8 +22,6 @@ def seq_service_crud_ref_seq(
     Raises:
         AssertionError: The command operation is unsupported.
     """
-    user_id = cmd.user.id if cmd.user else None
-    ref_seqs: list[model.RefSeq] = cmd.get_objs()  # type: ignore[assignment]
     if cmd.operation in {CrudOperation.UPSERT_ONE, CrudOperation.UPSERT_SOME}:
         raise ValueError("Reference sequences do not support upsert operations.")
 

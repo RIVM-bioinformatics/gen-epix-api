@@ -206,7 +206,8 @@ class SeqCodec(ABC):  # pylint: disable=too-many-public-methods
         """Open or wrap a FASTA source as text, registering owned streams."""
         if isinstance(file, (str, Path)):
             # The local CLI intentionally supports operator-selected files.
-            binary = stack.enter_context(open(file, "rb"))  # NOSONAR
+            # ExitStack owns the stream through the parser's complete lifecycle.
+            binary = stack.enter_context(open(file, "rb"))  # NOSONAR  # pylint: disable=consider-using-with
             text_stream = (
                 gzip_open(binary, "rt", encoding=encoding)
                 if binary.peek(2).startswith(b"\x1f\x8b")

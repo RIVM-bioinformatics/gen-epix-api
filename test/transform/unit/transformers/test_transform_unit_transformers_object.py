@@ -25,8 +25,10 @@ def test_transform_propagates_callback_error() -> None:
     """Propagate failures raised by the replacement function."""
     original = {"value": 1}
     transform_fn = Mock(side_effect=ValueError("invalid object"))
+    adapter = ObjectAdapter(original)
+    transformer = ObjectTransformer(transform_fn)
 
     with pytest.raises(ValueError, match="invalid object"):
-        ObjectTransformer(transform_fn).transform(ObjectAdapter(original))
+        transformer.transform(adapter)
 
     transform_fn.assert_called_once_with(original)

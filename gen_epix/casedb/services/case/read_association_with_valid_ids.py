@@ -54,14 +54,11 @@ def _create_association_filter(
     # Create filter
     ids1 = frozenset(valid_ids1) if valid_ids1 is not None else None
     ids2 = frozenset(valid_ids2) if valid_ids2 is not None else None
+    if (ids1 is not None and not ids1) or (ids2 is not None and not ids2):
+        # An empty set of valid values cannot match any association.
+        return None, _empty_association_result(return_type)
     if ids1 is not None:
-        if not ids1:
-            # Empty set of valid values -> no matches
-            return None, _empty_association_result(return_type)
         if ids2 is not None:
-            if not ids2:
-                # Empty set of valid values -> no matches
-                return None, _empty_association_result(return_type)
             return (
                 CompositeFilter(
                     filters=[
@@ -76,9 +73,6 @@ def _create_association_filter(
             raise ValueError("match_all2 must be False if valid_ids2 is None")
         return UuidSetFilter(key=field_name1, members=ids1), None
     if ids2 is not None:
-        if not ids2:
-            # Empty set of valid values -> no matches
-            return None, _empty_association_result(return_type)
         if match_all1:
             raise ValueError("match_all1 must be False if valid_ids1 is None")
         return UuidSetFilter(key=field_name2, members=ids2), None
@@ -230,7 +224,7 @@ def case_service_read_association_with_valid_ids(
     id_map12, id_map21 = _validate_read_association_args(
         return_type, match_all1, match_all2
     )
-    filter, empty_result = _create_association_filter(
+    association_filter, empty_result = _create_association_filter(
         field_name1,
         field_name2,
         valid_ids1,
@@ -243,14 +237,14 @@ def case_service_read_association_with_valid_ids(
         return empty_result
     # Query repository
     cmd = command_class(
-        user=user, operation=CrudOperation.READ_ALL, query_filter=filter
+        user=user, operation=CrudOperation.READ_ALL, query_filter=association_filter
     )
     objs: list[model.Model]
     if uow:
         objs = self.crud_repository(uow, cmd)  # type: ignore[assignment]
     else:
-        with self.repository.uow() as uow:
-            objs = self.crud_repository(uow, cmd)  # type: ignore[assignment]
+        with self.repository.uow() as current_uow:
+            objs = self.crud_repository(current_uow, cmd)  # type: ignore[assignment]
     ids1 = [getattr(x, field_name1) for x in objs]
     ids2 = [getattr(x, field_name2) for x in objs]
     return _format_association_result(

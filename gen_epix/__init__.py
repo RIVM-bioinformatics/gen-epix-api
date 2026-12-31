@@ -16,6 +16,9 @@ SEQDB exports include ``SEQDB_DOMAIN``, ``SeqdbAppComposer``, ``SeqdbClient``,
 ``seqdb_service``.
 """
 
+# Pylint flags the public `filter` package export as shadowing the builtin.
+# pylint: disable=redefined-builtin
+
 from typing import TYPE_CHECKING
 
 from gen_epix._lazy import LazyExport, exports_from, lazy_exports

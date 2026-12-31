@@ -255,6 +255,7 @@ class RetrieveSamplesByIdCommand(Command):
     )
 
     @field_validator("sample_ids", mode="after")
+    @classmethod
     def _validate_sample_ids(cls, sample_ids: list[UUID]) -> list[UUID]:
         """Require every requested sample identifier to occur at most once."""
         if len(set(sample_ids)) != len(sample_ids):
@@ -289,6 +290,7 @@ class RetrieveSampleIdentifiersByIdCommand(Command):
     )
 
     @field_validator("sample_ids", mode="after")
+    @classmethod
     def _validate_sample_ids(cls, sample_ids: list[UUID]) -> list[UUID]:
         """Require every requested sample identifier to occur at most once."""
         if len(set(sample_ids)) != len(sample_ids):
@@ -312,6 +314,7 @@ class RetrieveSeqDistancesBySeqProfilesCommand(Command):
     )
 
     @field_validator("seq_profile_ids", mode="after")
+    @classmethod
     def _validate_profile_ids(cls, seq_profile_ids: list[UUID]) -> list[UUID]:
         """Require every requested profile identifier to occur at most once."""
         if len(set(seq_profile_ids)) != len(seq_profile_ids):

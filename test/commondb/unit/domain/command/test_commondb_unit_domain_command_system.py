@@ -1,3 +1,5 @@
+"""Tests for CommonDB unit domain command test_commondb_unit_domain_command_system."""
+
 import datetime
 
 import pytest
@@ -27,6 +29,7 @@ from gen_epix.commondb.domain.command.base import Command, CrudCommand
 def test_system_command_uses_shared_command_base(
     command_class: type[Command],
 ) -> None:
+    """Verify expected behavior for system command uses shared command base."""
     command = command_class()
 
     assert isinstance(command, Command)
@@ -34,6 +37,8 @@ def test_system_command_uses_shared_command_base(
 
 
 def test_command_created_at_is_utc_aware_and_serialized_with_offset() -> None:
+    """Verify expected behavior for command created at is utc aware and serialized
+    with offset."""
     command = Command()
 
     assert command.created_at.utcoffset() == datetime.timedelta(0)
@@ -41,13 +46,15 @@ def test_command_created_at_is_utc_aware_and_serialized_with_offset() -> None:
 
 
 def test_delete_all_commands_defer_model_selection_to_application() -> None:
-    assert (
+    """Verify expected behavior for delete all commands defer model selection to
+    application."""
+    assert not (
         system.DeleteAllOperationalDataCommand.SORTED_OPERATIONAL_DATA_MODEL_CLASSES
-        == []
     )
-    assert system.DeleteAllRefDataCommand.SORTED_REF_DATA_MODEL_CLASSES == []
+    assert not system.DeleteAllRefDataCommand.SORTED_REF_DATA_MODEL_CLASSES
 
 
 def test_outage_crud_command_targets_outage_model() -> None:
+    """Verify expected behavior for outage crud command targets outage model."""
     assert issubclass(system.OutageCrudCommand, CrudCommand)
     assert system.OutageCrudCommand.MODEL_CLASS is model.Outage

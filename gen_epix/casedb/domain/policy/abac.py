@@ -8,6 +8,8 @@ from gen_epix.fastapp.model import Policy
 
 
 class BaseCaseAbacPolicy(Policy):
+    # Policy hooks are optional; subclasses override only the hooks they need.
+    # pylint: disable=abstract-method
     """Encapsulates command-scoped case and reference-data access resolution.
 
     Policy implementations use the configured ABAC service to compute access

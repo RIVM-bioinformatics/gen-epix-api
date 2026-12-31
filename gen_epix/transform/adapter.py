@@ -4,6 +4,7 @@ The adapters let transformers read, update, and inspect dictionaries, Pydantic
 models, and Polars-like objects without depending on one concrete representation.
 """
 
+import importlib
 from collections.abc import Hashable, Iterator
 from typing import Any, Protocol, runtime_checkable
 
@@ -12,6 +13,8 @@ from pydantic import BaseModel
 
 @runtime_checkable
 class RowLike(Protocol):
+    # Pylint flags structural protocol stubs duplicated by separate interfaces.
+    # pylint: disable=duplicate-code
     """Encapsulates the structural interface for row-oriented transformations."""
 
     def get(self, key: Hashable, default: Any = None) -> Any:
@@ -107,6 +110,10 @@ class DictAdapter:
         """Get all keys."""
         return iter(self._obj.keys())
 
+    def unwrap(self) -> dict:
+        """Return the wrapped dictionary."""
+        return self._obj
+
 
 class PydanticAdapter:
     """Encapsulates adapting a Pydantic model to the field interface."""
@@ -131,6 +138,10 @@ class PydanticAdapter:
         """Get all keys."""
         return iter(self._obj.model_fields.keys())
 
+    def unwrap(self) -> BaseModel:
+        """Return the wrapped Pydantic model."""
+        return self._obj
+
 
 class PolarsAdapter:
     """Encapsulates adapting a Polars-like object to the field interface."""
@@ -148,9 +159,8 @@ class PolarsAdapter:
 
     def set(self, key: Hashable, value: Any) -> None:
         """Set value by key."""
-        import polars as pl
-
-        self._obj = self._obj.with_columns(pl.Series(str(key), value))
+        polars = importlib.import_module("polars")
+        self._obj = self._obj.with_columns(polars.Series(str(key), value))
 
     def has_key(self, key: Hashable) -> bool:
         """Check if key exists."""
@@ -159,6 +169,10 @@ class PolarsAdapter:
     def keys(self) -> Iterator[Hashable]:
         """Get all keys."""
         return iter(self._obj.columns)
+
+    def unwrap(self) -> Any:
+        """Return the wrapped dataframe, including any adapter-applied updates."""
+        return self._obj
 
 
 class ObjectAdapter:
@@ -173,7 +187,6 @@ class ObjectAdapter:
 
     def __init__(self, obj: dict | BaseModel | Any):
         """Select the concrete adapter for the wrapped object."""
-        self._obj = obj
         self._adapter = self._create_adapter(obj)
 
     def _create_adapter(
@@ -196,14 +209,11 @@ class ObjectAdapter:
         """
         if isinstance(obj, dict):
             return DictAdapter(obj)
-        elif isinstance(obj, BaseModel):
+        if isinstance(obj, BaseModel):
             return PydanticAdapter(obj)
-        elif hasattr(obj, "__dataframe__") or hasattr(
-            obj, "columns"
-        ):  # Polars detection
+        if hasattr(obj, "__dataframe__") or hasattr(obj, "columns"):  # Polars detection
             return PolarsAdapter(obj)
-        else:
-            raise ValueError(f"Unsupported object type: {type(obj)}")
+        raise ValueError(f"Unsupported object type: {type(obj)}")
 
     def get(self, key: Hashable, default: Any = None) -> Any:
         """Get value by key with optional default."""
@@ -223,6 +233,4 @@ class ObjectAdapter:
 
     def unwrap(self) -> Any:
         """Return the wrapped object, including any adapter-applied updates."""
-        if isinstance(self._adapter, PolarsAdapter):
-            return self._adapter._obj
-        return self._obj
+        return self._adapter.unwrap()

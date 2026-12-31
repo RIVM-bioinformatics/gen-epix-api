@@ -1,5 +1,8 @@
 """OAuth and OpenID Connect identity-provider client."""
 
+# Pylint flags the identity-provider identifier parameter `id` as shadowing a builtin.
+# pylint: disable=redefined-builtin
+
 import json
 import logging
 import ssl
@@ -12,8 +15,6 @@ import jwt
 from fastapi import Request
 from fastapi.openapi.models import OAuthFlowAuthorizationCode, OAuthFlows, SecurityBase
 from fastapi.security import OAuth2
-
-# from fastapi.openapi.models import OAuth2, OAuthFlowAuthorizationCode, OAuthFlows
 from fastapi.security.open_id_connect_url import OpenIdConnect
 from fastapi.security.utils import get_authorization_scheme_param
 
@@ -41,7 +42,8 @@ class OauthIdpClient(OauthTokenClient, IdpClient, OpenIdConnect):
     DEFAULT_INTROSPECTION_AUTH_METHOD: ClassVar[str] = "client_secret_basic"
     DEFAULT_ALLOWED_SIGNING_ALGORITHMS: ClassVar[list[str]] = ["RS256"]
 
-    def __init__(
+    # This initializer explicitly sets the shared state without invoking each mixin initializer.
+    def __init__(  # pylint: disable=super-init-not-called
         self,
         server_cfg: OidcServerCfg,
         token_name: str | None = None,

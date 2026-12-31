@@ -1,3 +1,6 @@
+"""Tests for CommonDB unit repositories sa_alembic
+test_commondb_unit_repositories_sa_alembic_metadata."""
+
 from types import SimpleNamespace
 
 import sqlalchemy as sa
@@ -6,22 +9,33 @@ import gen_epix.commondb.repositories.sa_alembic.metadata as metadata_module
 
 
 def test_get_target_metadata_deduplicates_shared_metadata(monkeypatch):
+    """Verify expected behavior for get target metadata deduplicates shared metadata."""
     shared_metadata = sa.MetaData()
     other_metadata = sa.MetaData()
 
     class FirstModel:
+        """Support tests involving first model."""
+
         metadata = shared_metadata
 
     class AnotherSharedModel:
+        """Support tests involving another shared model."""
+
         metadata = shared_metadata
 
     class OtherModel:
+        """Support tests involving other model."""
+
         metadata = other_metadata
 
     class ModelWithoutMetadata:
+        """Support tests involving model without metadata."""
+
         metadata = None
 
     class ModelWithInvalidMetadata:
+        """Support tests involving model with invalid metadata."""
+
         metadata = object()
 
     monkeypatch.setattr(
@@ -46,7 +60,12 @@ def test_get_target_metadata_deduplicates_shared_metadata(monkeypatch):
 
 
 def test_get_target_metadata_returns_empty_tuple_without_metadata_classes(monkeypatch):
+    """Verify expected behavior for get target metadata returns empty tuple without
+    metadata classes."""
+
     class ModelWithoutMetadata:
+        """Support tests involving model without metadata."""
+
         metadata = None
 
     monkeypatch.setattr(
@@ -58,4 +77,4 @@ def test_get_target_metadata_returns_empty_tuple_without_metadata_classes(monkey
         ),
     )
 
-    assert metadata_module._get_target_metadata() == ()
+    assert not metadata_module._get_target_metadata()

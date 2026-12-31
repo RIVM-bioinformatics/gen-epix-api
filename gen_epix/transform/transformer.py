@@ -24,7 +24,6 @@ class Transformer(ABC):
         Returns:
             The transformed object adapter.
         """
-        pass
 
     def __call__(self, obj: Any) -> TransformResult:
         """Adapt and transform an object, returning failures as `TransformResult`.

@@ -48,7 +48,7 @@ class SeqdbEndpointTestClient(EndpointTestClient):
             organization_id=cmd.organization_id,
         )
         response = self.test_client.put(
-            route_prefix + f"/update_user_own_organization",
+            route_prefix + "/update_user_own_organization",
             headers=headers,
             json=json.loads(request_body.model_dump_json()),
         )

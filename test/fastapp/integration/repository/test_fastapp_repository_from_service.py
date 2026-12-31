@@ -1,13 +1,15 @@
+"""Integration tests for repository operations through FastApp services."""
+
 import pytest
 
 from gen_epix.fastapp.enum import CrudOperation
 from gen_epix.fastapp.repositories.dict.repository import DictRepository
 from gen_epix.fastapp.repositories.sa.repository import SARepository
 from test.fastapp.command import (
-    Model1_1CrudCommand,
-    Model1_2CrudCommand,
-    Model2_1CrudCommand,
-    Model2_2CrudCommand,
+    ModelOneOneCrudCommand,
+    ModelOneTwoCrudCommand,
+    ModelTwoOneCrudCommand,
+    ModelTwoTwoCrudCommand,
 )
 from test.fastapp.enum import TestType as EnumTestType  # to avoid PyTest warning
 from test.fastapp.model import DOMAIN, Model1_1, Model1_2, Model2_1, Model2_2
@@ -16,6 +18,7 @@ from test.fastapp.service_test_client import ServiceTestClient as Env
 
 @pytest.fixture(params=[DictRepository, SARepository])
 def env(request: pytest.FixtureRequest) -> Env:
+    """Build a service test client for each repository implementation."""
     return Env.get_test_client(
         request.param,
         domain=DOMAIN,
@@ -25,7 +28,10 @@ def env(request: pytest.FixtureRequest) -> Env:
 
 @pytest.mark.scenario_ids("TC-SEC-28-04")
 class TestRepository:
+    """Exercise repository operations through the application service layer."""
+
     def test_to_from_sql(self, env: Env) -> None:
+        """Round-trip model instances through the SQL repository mapping."""
         props = [
             (Model1_1, env.repository1),
             (Model1_2, env.repository1),
@@ -45,111 +51,114 @@ class TestRepository:
             assert model_instance == model_converted
 
     def test_create_one(self, env: Env) -> None:
+        """Create related model instances one at a time."""
         model1_1: Model1_1 = env.get_model_instance_for_class(Model1_1, set_id=False)  # type: ignore[assignment]
         model1_1_created = env.app.handle(
-            Model1_1CrudCommand(objs=model1_1, operation=CrudOperation.CREATE_ONE)
+            ModelOneOneCrudCommand(objs=model1_1, operation=CrudOperation.CREATE_ONE)
         )
         assert model1_1 == model1_1_created
 
         model1_2: Model1_2 = env.get_model_instance_for_class(Model1_2, set_id=False)  # type: ignore[assignment]
         model1_2.model1_1_id = model1_1_created.id
         model1_2_created = env.app.handle(
-            Model1_2CrudCommand(objs=model1_2, operation=CrudOperation.CREATE_ONE)
+            ModelOneTwoCrudCommand(objs=model1_2, operation=CrudOperation.CREATE_ONE)
         )
         assert model1_2 == model1_2_created
 
         model2_1: Model2_1 = env.get_model_instance_for_class(Model2_1, set_id=False)  # type: ignore[assignment]
         model2_1.model1_2_id = model1_2_created.id
         model2_1_created = env.app.handle(
-            Model2_1CrudCommand(objs=model2_1, operation=CrudOperation.CREATE_ONE)
+            ModelTwoOneCrudCommand(objs=model2_1, operation=CrudOperation.CREATE_ONE)
         )
         assert model2_1 == model2_1_created
 
         model2_2: Model2_2 = env.get_model_instance_for_class(Model2_2, set_id=False)  # type: ignore[assignment]
         model2_2.model2_1_id = model2_1_created.id
         model2_2_created = env.app.handle(
-            Model2_2CrudCommand(objs=model2_2, operation=CrudOperation.CREATE_ONE)
+            ModelTwoTwoCrudCommand(objs=model2_2, operation=CrudOperation.CREATE_ONE)
         )
         assert model2_2 == model2_2_created
 
     def test_create_some(self, env: Env) -> None:
+        """Create all fixture model instances in batches."""
         env.create_all_model_instances()
 
     def test_read(self, env: Env) -> None:
+        """Read each model individually, in batches, and all at once."""
         models1_1, models1_2, models2_1, models2_2 = env.create_all_model_instances()
         # Read one, read some and read all
         # 1_1
         model1_1_read = env.app.handle(
-            Model1_1CrudCommand(
+            ModelOneOneCrudCommand(
                 operation=CrudOperation.READ_ONE, obj_ids=models1_1[0].id
             )
         )
         assert models1_1[0] == model1_1_read
         models1_1_read = env.app.handle(
-            Model1_1CrudCommand(
+            ModelOneOneCrudCommand(
                 operation=CrudOperation.READ_SOME, obj_ids=[x.id for x in models1_1]
             )
         )
-        assert all([x == y for x, y in zip(models1_1, models1_1_read)])
+        assert all(x == y for x, y in zip(models1_1, models1_1_read))
         models1_1_read_all = env.app.handle(
-            Model1_1CrudCommand(operation=CrudOperation.READ_ALL)
+            ModelOneOneCrudCommand(operation=CrudOperation.READ_ALL)
         )
         models1_1_read_all = {x.id: x for x in models1_1_read_all}
-        assert all([x == models1_1_read_all[x.id] for x in models1_1])
+        assert all(x == models1_1_read_all[x.id] for x in models1_1)
         # 1_2
         model1_2_read = env.app.handle(
-            Model1_2CrudCommand(
+            ModelOneTwoCrudCommand(
                 operation=CrudOperation.READ_ONE, obj_ids=models1_2[0].id
             )
         )
         assert models1_2[0] == model1_2_read
         models1_2_read = env.app.handle(
-            Model1_2CrudCommand(
+            ModelOneTwoCrudCommand(
                 operation=CrudOperation.READ_SOME,
                 obj_ids=[x.id for x in models1_2],
             )
         )
-        assert all([x == y for x, y in zip(models1_2, models1_2_read)])
+        assert all(x == y for x, y in zip(models1_2, models1_2_read))
         model1_2_read_all = env.app.handle(
-            Model1_2CrudCommand(operation=CrudOperation.READ_ALL)
+            ModelOneTwoCrudCommand(operation=CrudOperation.READ_ALL)
         )
         model1_2_read_all = {x.id: x for x in model1_2_read_all}
-        assert all([x == model1_2_read_all[x.id] for x in models1_2])
+        assert all(x == model1_2_read_all[x.id] for x in models1_2)
         # 2_1
         model2_1_read = env.app.handle(
-            Model2_1CrudCommand(
+            ModelTwoOneCrudCommand(
                 operation=CrudOperation.READ_ONE, obj_ids=models2_1[0].id
             )
         )
         assert models2_1[0] == model2_1_read
         models2_1_read = env.app.handle(
-            Model2_1CrudCommand(
+            ModelTwoOneCrudCommand(
                 operation=CrudOperation.READ_SOME,
                 obj_ids=[x.id for x in models2_1],
             )
         )
-        assert all([x == y for x, y in zip(models2_1, models2_1_read)])
+        assert all(x == y for x, y in zip(models2_1, models2_1_read))
         model2_1_read_all = env.app.handle(
-            Model2_1CrudCommand(operation=CrudOperation.READ_ALL)
+            ModelTwoOneCrudCommand(operation=CrudOperation.READ_ALL)
         )
         model2_1_read_all = {x.id: x for x in model2_1_read_all}
-        assert all([x == model2_1_read_all[x.id] for x in models2_1])
+        assert all(x == model2_1_read_all[x.id] for x in models2_1)
         # 2_2
         model2_2_read = env.app.handle(
-            Model2_2CrudCommand(
+            ModelTwoTwoCrudCommand(
                 operation=CrudOperation.READ_ONE, obj_ids=models2_2[0].id
             )
         )
         assert models2_2[0] == model2_2_read
         models2_2_read = env.app.handle(
-            Model2_2CrudCommand(
+            ModelTwoTwoCrudCommand(
                 operation=CrudOperation.READ_SOME,
                 obj_ids=[x.id for x in models2_2],
             )
         )
-        assert all([x == y for x, y in zip(models2_2, models2_2_read)])
+        assert all(x == y for x, y in zip(models2_2, models2_2_read))
         model2_2_read_all = env.app.handle(
-            Model2_2CrudCommand(operation=CrudOperation.READ_ALL)
+            ModelTwoTwoCrudCommand(operation=CrudOperation.READ_ALL)
         )
         model2_2_read_all = {x.id: x for x in model2_2_read_all}
-        assert all([x == model2_2_read_all[x.id] for x in models2_2])
+        assert all(x == model2_2_read_all[x.id] for x in models2_2)

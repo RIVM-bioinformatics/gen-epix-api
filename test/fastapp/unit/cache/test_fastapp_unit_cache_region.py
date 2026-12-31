@@ -32,7 +32,7 @@ from gen_epix.fastapp.cache.resilience import FailurePolicy
 from gen_epix.fastapp.cache.scope import ContextVarScopeProvider, RequestScope
 from gen_epix.fastapp.cache.serializer import DeepCopySerializer, Serializer
 from gen_epix.fastapp.cache.stats import RecordingListener
-from gen_epix.fastapp.cache.transaction import invalidation_transaction
+from gen_epix.fastapp.cache.transaction import InvalidationTransaction
 
 
 class BrokenBackend(CacheBackend):
@@ -159,7 +159,6 @@ def test_a_cached_none_is_distinguishable_from_a_miss() -> None:
     def load() -> None:
         """Count invocations and return an absent result."""
         calls.append(1)
-        return None
 
     assert region.get_or_create("k", load) is None
     assert region.get_or_create("k", load) is None
@@ -174,7 +173,6 @@ def test_absent_results_are_not_cached_when_configured() -> None:
     def load() -> None:
         """Count invocations and return an absent result."""
         calls.append(1)
-        return None
 
     region.get_or_create("k", load)
     region.get_or_create("k", load)
@@ -189,7 +187,6 @@ def test_a_negative_result_can_expire_sooner_than_a_positive_one() -> None:
     def load() -> None:
         """Count invocations and return an absent result."""
         calls.append(1)
-        return None
 
     region.get_or_create("k", load)
     clock.advance(6)
@@ -785,7 +782,7 @@ def test_transaction_defers_key_invalidation_until_commit() -> None:
     region, _, _ = make_region()
     region.set("key", "before")
 
-    with invalidation_transaction(region.apply):
+    with InvalidationTransaction.invalidation_transaction(region.apply):
         region.invalidate_keys("key")
         assert region.get("key") == "before"
 

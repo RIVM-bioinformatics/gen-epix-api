@@ -3,7 +3,7 @@ import pytest
 from gen_epix.fastapp.enum import PermissionType, PermissionTypeSet
 from gen_epix.omopdb.domain import command
 from gen_epix.omopdb.domain.enum import Role, ServiceType
-from gen_epix.omopdb.domain.policy.permission import RoleGenerator
+from gen_epix.omopdb.domain.policy.permission import PermissionManager
 
 
 @pytest.mark.parametrize(
@@ -56,7 +56,9 @@ def test_local_role_permission_sets(
     """Keep representative OMOP-specific role grants and action sets exact."""
     actual_permissions = {
         permission_type
-        for mapped_command, permission_set in RoleGenerator.ROLE_PERMISSION_SETS[role]
+        for mapped_command, permission_set in PermissionManager.ROLE_PERMISSION_SETS[
+            role
+        ]
         if mapped_command is command_class
         for permission_type in permission_set.value
     }
@@ -69,13 +71,13 @@ def test_common_role_permissions_are_mapped_to_omop_commands() -> None:
     assert (
         command.OrganizationCrudCommand,
         PermissionTypeSet.R,
-    ) in RoleGenerator.ROLE_PERMISSION_SETS[Role.ORG_USER]
+    ) in PermissionManager.ROLE_PERMISSION_SETS[Role.ORG_USER]
 
 
 def test_all_omop_service_commands_have_role_permissions() -> None:
     mapped_commands = {
         command_class
-        for role_permissions in RoleGenerator.ROLE_PERMISSION_SETS.values()
+        for role_permissions in PermissionManager.ROLE_PERMISSION_SETS.values()
         for command_class, _ in role_permissions
     }
 
@@ -84,7 +86,7 @@ def test_all_omop_service_commands_have_role_permissions() -> None:
 
 def test_hierarchical_roles_include_permissions_of_subroles() -> None:
     """Include every sub-role's expanded permissions in each parent role."""
-    role_permissions = RoleGenerator.ROLE_PERMISSIONS
+    role_permissions = PermissionManager.ROLE_PERMISSIONS
 
     assert role_permissions[Role.ORG_USER] <= role_permissions[Role.ORG_ADMIN]
     assert role_permissions[Role.ORG_ADMIN] <= role_permissions[Role.APP_ADMIN]

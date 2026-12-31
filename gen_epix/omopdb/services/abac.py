@@ -11,4 +11,4 @@ from gen_epix.omopdb.domain.service import BaseAbacService
 class AbacService(BaseAbacService):
     """Encapsulates the OmopDB ABAC service with no extra cache invalidation commands."""
 
-    CACHE_INVALIDATION_COMMANDS: ClassVar[tuple[type[Command], ...]] = tuple()
+    CACHE_INVALIDATION_COMMANDS: ClassVar[tuple[type[Command], ...]] = ()

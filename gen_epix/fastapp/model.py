@@ -16,7 +16,6 @@ from pydantic import (
     field_serializer,
     model_validator,
 )
-from pydantic import BaseModel as PydanticBaseModel
 
 from gen_epix.fastapp import exc
 from gen_epix.fastapp.domain.entity import Entity
@@ -32,7 +31,7 @@ from gen_epix.filter.base import Filter
 _POLICY_METHOD_NOT_IMPLEMENTED = "Method is not implemented for this policy"
 
 
-class Model(PydanticBaseModel):
+class Model(BaseModel):
     """
     Represents a domain model in an application. Models are used to represent the
     state of the application and are often persisted in a database. Models can also
@@ -111,7 +110,7 @@ class Model(PydanticBaseModel):
         return id_
 
 
-class User(PydanticBaseModel):
+class User(BaseModel):
     """
     Represents a user of the application. This can represent an actual user, or a service
     account, or any other type of principal that can be authenticated and authorized to
@@ -133,12 +132,8 @@ class User(PydanticBaseModel):
         """
         return str(self.id)
 
-    # @field_serializer("id", mode="plain")
-    # def _serialize_id(self, value: Hashable) -> str:
-    #     return str(value)
 
-
-class Permission(PydanticBaseModel, frozen=True):
+class Permission(BaseModel, frozen=True):
     """
     Represents a permission as a combination of (command_name, permission_type).
     The command_name is a string rather than the class of the command, to avoid
@@ -242,7 +237,7 @@ class Policy(abc.ABC):
         raise NotImplementedError(_POLICY_METHOD_NOT_IMPLEMENTED)
 
 
-class Command(PydanticBaseModel):
+class Command(BaseModel):
     """
     Represents a command that an action to be performed in the application. The logic for
     executing commands is typically implemented by services in the application, which
@@ -259,10 +254,6 @@ class Command(PydanticBaseModel):
     )
     user: User | None = None
     _policies: list[Policy] = PrivateAttr(default_factory=list)
-
-    # @field_serializer("id", mode="plain")
-    # def _serialize_id(self, value: Hashable) -> str | None:
-    #     return serialize_id(value)
 
     def get_user_id(self, raise_on_missing: bool = False) -> Hashable | None:
         """Get the ID of the user associated with this command."""
@@ -569,7 +560,7 @@ class UpdateAssociationCommand(Command):
         association_objs = self.association_objs
         if obj_id1 and obj_id2:
             raise exc.DomainException(
-                "0a32d30f", f"Invalid state: obj_id1 and obj_id2 are both present"
+                "0a32d30f", "Invalid state: obj_id1 and obj_id2 are both present"
             )
         if association_objs:
             if obj_id1 and not all(
@@ -577,25 +568,25 @@ class UpdateAssociationCommand(Command):
             ):
                 raise exc.DomainException(
                     "452a83cd",
-                    f"Invalid state: obj_id1 and association_objs not matching",
+                    "Invalid state: obj_id1 and association_objs not matching",
                 )
             if obj_id2 and not all(
                 getattr(x, self.LINK_FIELD_NAME2) == obj_id2 for x in association_objs
             ):
                 raise exc.DomainException(
                     "39d1a376",
-                    f"Invalid state: obj_id2 and association_objs not matching",
+                    "Invalid state: obj_id2 and association_objs not matching",
                 )
         else:
             if not obj_id1 and not obj_id2:
                 raise exc.DomainException(
                     "448b90b2",
-                    f"Invalid state: association_objs, obj_id1 and obj_id2 all empty",
+                    "Invalid state: association_objs, obj_id1 and obj_id2 all empty",
                 )
         return self
 
 
-class Role(PydanticBaseModel):
+class Role(BaseModel):
     """
     Represents a role that defines a set of permissions that can be assigned to users e.g. for
     implementing role-based access control (RBAC).

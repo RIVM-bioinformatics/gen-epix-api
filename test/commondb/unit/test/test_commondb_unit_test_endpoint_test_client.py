@@ -17,8 +17,8 @@ from gen_epix.filter.equals_string import EqualsStringFilter
 from test.util.mock_compat import Mock
 
 
-@pytest.fixture
-def endpoint_client() -> EndpointTestClient:
+@pytest.fixture(name="endpoint_client")
+def _endpoint_client_fixture() -> EndpointTestClient:
     """Build the endpoint client around a mocked HTTP transport."""
     client = object.__new__(EndpointTestClient)
     client.route_prefix = "/v1"
@@ -38,8 +38,8 @@ def endpoint_client() -> EndpointTestClient:
     return client
 
 
-@pytest.fixture
-def organization() -> model.Organization:
+@pytest.fixture(name="organization")
+def _organization_fixture() -> model.Organization:
     """Return a valid organization with a stable identifier for one test."""
     return model.Organization(id=uuid4(), code="org", name="Organization")
 
@@ -224,14 +224,12 @@ def test_get_headers_handles_absent_and_email_fallback_users(
     )
     assert claims["__key__"] == "fallback@example.org"
 
+    user = EmailOnlyUser(
+        id=uuid4(), email="", roles={"reader"}, organization_id=uuid4()
+    )
+    cmd = Command(user=user)
     with pytest.raises(ValueError, match="neither key nor email"):
-        endpoint_client.get_headers(
-            Command(
-                user=EmailOnlyUser(
-                    id=uuid4(), email="", roles={"reader"}, organization_id=uuid4()
-                )
-            )
-        )
+        endpoint_client.get_headers(cmd)
 
 
 def test_dummy_jwt_supports_custom_claims_and_explicit_zero_expiry(
@@ -360,9 +358,7 @@ def test_handle_crud_command_maps_supported_operations(
         command_args = args
     cmd = command.OrganizationCrudCommand(operation=operation, **command_args)
 
-    if path == "id-path":
-        path = f"/v2/organizations/{identifier}"
-    elif path == "object-path":
+    if path == "id-path" or path == "object-path":
         path = f"/v2/organizations/{identifier}"
 
     result, response = endpoint_client.handle_crud_command(cmd, "/v2", None)

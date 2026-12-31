@@ -21,6 +21,7 @@ from gen_epix.fastapp.cache.backend.base import CacheBackend
 from gen_epix.fastapp.cache.backend.layered import LayeredBackend
 from gen_epix.fastapp.cache.backend.memory import MemoryBackend
 from gen_epix.fastapp.cache.clock import Clock, SystemClock
+from gen_epix.fastapp.cache.decorator import make_cached_function
 from gen_epix.fastapp.cache.enum import (
     CacheOperation,
     InvalidationMode,
@@ -58,7 +59,7 @@ from gen_epix.fastapp.cache.stats import (
     StatsRecorder,
 )
 from gen_epix.fastapp.cache.tag import MemoryTagIndex, TagIndex
-from gen_epix.fastapp.cache.transaction import enlist
+from gen_epix.fastapp.cache.transaction import InvalidationTransaction
 from gen_epix.fastapp.cache.version import MemoryVersionStore, VersionStore
 
 _DISABLED_REGIONS: ContextVar[frozenset[str]] = ContextVar(
@@ -597,7 +598,6 @@ class CacheRegion:
         Returns:
             A decorator producing a `CachedFunction` or `AsyncCachedFunction`.
         """
-        from gen_epix.fastapp.cache.decorator import make_cached_function
 
         def decorate(fn: Callable[..., Any]) -> Any:
             """Wrap one function in a cached callable."""
@@ -1115,12 +1115,9 @@ class CacheRegion:
         Args:
             invalidation: The request to route.
         """
-        if enlist(invalidation):
-            return
-        if self._bus is not None:
-            self._bus.publish(invalidation)
-            return
-        self.apply(invalidation)
+        InvalidationTransaction.dispatch_invalidation(
+            invalidation, self._bus, self.apply
+        )
 
     def _emit(
         self,

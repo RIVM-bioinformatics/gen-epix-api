@@ -14,7 +14,7 @@ def _create_command(operation: str) -> SimpleNamespace:
     return SimpleNamespace(
         operation=SimpleNamespace(value=operation),
         user=None,
-        get_objs=lambda: [],
+        get_objs=list,
         is_create=lambda: operation == "create",
         is_read=lambda: operation == "read",
         is_update=lambda: operation == "update",

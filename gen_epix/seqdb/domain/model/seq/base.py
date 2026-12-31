@@ -33,7 +33,7 @@ from gen_epix.seqdb.domain import enum
 from gen_epix.seqdb.domain.literal import NEXTCLADE_REQUIRED_SEQ_KEYS
 
 
-class ContentMixin[FormatType: IntEnum]:
+class ContentMixin[FormatType: IntEnum]:  # pylint: disable=invalid-name
     """Encapsulates formatted content and a content hash for a model.
 
     Model validation: Subclasses must validate the relationship between their
@@ -77,7 +77,7 @@ class ContentMixin[FormatType: IntEnum]:
             for base in getattr(cls, "__orig_bases__", []):  # type: ignore[unreachable]
                 if typing.get_origin(base) is not ContentMixin:
                     continue
-                cls._FORMAT_TYPE_CLASS = format_class = typing.get_args(base)[0]  # type: ignore[assigment]
+                cls._FORMAT_TYPE_CLASS = typing.get_args(base)[0]  # type: ignore[assigment]
         return validate_int_enum_value(cls._FORMAT_TYPE_CLASS, value)  # type: ignore[return-value]
 
     # TODO: discuss and implement content hash validation per format
@@ -499,7 +499,6 @@ class BaseSeq(Model):
             raise NotImplementedError(
                 "Handling of insertions, deletions, alignment start/end and non-ACTGN characters is not implemented yet for getting the nucleotide sequence from NEXTCLADE format"
             )
-            return "".join(seq_list)
         raise NotImplementedError(
             f"Getting the nucleotide sequence is not implemented for format {self.seq_format}"
         )

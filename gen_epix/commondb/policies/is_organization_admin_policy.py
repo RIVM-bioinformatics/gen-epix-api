@@ -12,6 +12,8 @@ from gen_epix.fastapp import CrudOperation, exc
 
 
 class IsOrganizationAdminPolicy(BaseIsOrganizationAdminPolicy):
+    # Policy hooks are optional; subclasses override only the hooks they need.
+    # pylint: disable=abstract-method
     """Encapsulates organization-administrator ABAC checks before command execution."""
 
     def __init__(self, abac_service: BaseAbacService, **kwargs: Any):
@@ -131,7 +133,7 @@ class IsOrganizationAdminPolicy(BaseIsOrganizationAdminPolicy):
             command.SiteCrudCommand(
                 user=cmd.user,
                 objs=None,
-                obj_ids=list(set(x.site_id for x in contacts if x.site_id)),
+                obj_ids=list({x.site_id for x in contacts if x.site_id}),
                 operation=CrudOperation.READ_SOME,
             )
         )

@@ -50,7 +50,7 @@ _DC_TO_DATA_COLLECTION: dict[str, str] = {
 @pytest.fixture(scope="module")
 def setup_case_data_operational(
     env: Env,
-    setup_test_users_and_organizations_operational: None,  # noqa: ARG001
+    setup_test_users_and_organizations_operational: None,
 ) -> None:
     """
     Create case types, col infrastructure, data collections, cases, and access

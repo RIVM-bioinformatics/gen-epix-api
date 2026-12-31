@@ -9,8 +9,8 @@ import datetime
 import graphlib
 import logging
 import uuid
-from collections.abc import Iterable, Sequence
-from typing import Annotated, Any, Callable, ClassVar, Self
+from collections.abc import Callable, Iterable, Sequence
+from typing import Annotated, Any, ClassVar, Self
 from uuid import UUID
 
 from pydantic import BaseModel as PydanticBaseModel
@@ -30,7 +30,6 @@ from gen_epix.etl.model import (
 )
 from gen_epix.fastapp import Model
 from gen_epix.fastapp.domain import Entity
-from gen_epix.fastapp.domain.entity import Entity
 from gen_epix.fastapp.enum import LogLevelSet
 
 # Backward-compatible alias: UploadLogItem is now ResultLogItem.
@@ -630,7 +629,7 @@ class ParentUploadResult(UploadResultWithIdentifiers):
         Returns:
             A count for every ETL status.
         """
-        status_count_map: dict[EtlStatus, int] = {x: 0 for x in EtlStatus}
+        status_count_map: dict[EtlStatus, int] = dict.fromkeys(EtlStatus, 0)
         if include_self:
             status_count_map[self.status] += 1
         for field_name in self.get_child_results_field_names():
@@ -806,7 +805,7 @@ class BaseBatchForUpload(Model):
         description="Unique upload batch identifier, serialized as a string UUID.",
     )
     created_at: datetime.datetime = Field(
-        default_factory=lambda: datetime.datetime.now(datetime.timezone.utc),
+        default_factory=lambda: datetime.datetime.now(datetime.UTC),
         description="The UTC timestamp when the upload batch was created.",
     )
 
@@ -836,9 +835,7 @@ class BaseBatchForUpload(Model):
             x.id for x in parents_for_upload if x.id is not None and x.id != NULL_ID
         ]
         if len(parent_ids) != len(set(parent_ids)):
-            duplicate_ids = sorted(
-                set(x for x in parent_ids if parent_ids.count(x) > 1)
-            )
+            duplicate_ids = sorted({x for x in parent_ids if parent_ids.count(x) > 1})
             duplicate_ids_str = ", ".join(str(x) for x in duplicate_ids)
             raise ValueError(
                 f"Duplicate parent IDs found in batch: {duplicate_ids_str}"
@@ -1085,9 +1082,7 @@ class BaseBatchForUpload(Model):
         kwargs[self.PARENTS_FOR_UPLOAD_FIELD_NAME] = parents
         kwargs["id"] = uuid.uuid4() if id is None else id
         kwargs["created_at"] = (
-            datetime.datetime.now(datetime.timezone.utc)
-            if created_at is None
-            else created_at
+            datetime.datetime.now(datetime.UTC) if created_at is None else created_at
         )
         result = type(self)(**kwargs)
         # type(self)(**kwargs) passes every field explicitly, so pydantic
@@ -1231,7 +1226,7 @@ class BaseBatchUploadResult(UploadResult):
         Returns:
             A count for every ETL status.
         """
-        status_count_map: dict[EtlStatus, int] = {x: 0 for x in EtlStatus}
+        status_count_map: dict[EtlStatus, int] = dict.fromkeys(EtlStatus, 0)
         if include_self:
             status_count_map[self.status] += 1
         for parent_result in self.get_parent_results():

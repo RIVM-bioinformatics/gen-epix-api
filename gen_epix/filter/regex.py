@@ -3,7 +3,7 @@
 import re
 from typing import Any, Literal, Self
 
-from pydantic import Field, model_validator
+from pydantic import Field, PrivateAttr, model_validator
 
 from gen_epix.filter.base import Filter
 from gen_epix.filter.enum import FilterType
@@ -19,6 +19,7 @@ class RegexFilter(Filter):
     type: Literal[FilterType.REGEX.value] = FilterType.REGEX.value  # type: ignore[name-defined]
 
     pattern: str = Field(description="The regular expression to match.", frozen=True)
+    _pattern: re.Pattern[str] = PrivateAttr()
 
     @model_validator(mode="after")
     def _validate_state(self) -> Self:

@@ -236,7 +236,7 @@ class CountMinSketch:
         sample_size: Number of increments after which counters are halved.
     """
 
-    __slots__ = ("width", "depth", "sample_size", "_rows", "_additions")
+    __slots__ = ("_additions", "_rows", "depth", "sample_size", "width")
 
     def __init__(self, width: int = 1024, depth: int = 4, sample_size: int = 8192):
         """Initialize a CountMinSketch instance.

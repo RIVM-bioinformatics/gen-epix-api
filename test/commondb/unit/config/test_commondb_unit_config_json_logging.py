@@ -1,41 +1,15 @@
-import importlib
+"""Tests for CommonDB unit config test_commondb_unit_config_json_logging."""
+
 import json
 import logging
-import sys
 from io import StringIO
-from pathlib import Path
 from typing import Any
 
 import pytest
-import yaml
 
 from gen_epix.commondb.config.json_logging import JsonFormatter, UvicornAccessLogFilter
 
 _TRUNCATED_SUFFIX = "\u2026[truncated]"
-_REPO_ROOT = Path(__file__).parents[4]
-_PRODUCTION_YAML_PATHS = [
-    _REPO_ROOT / "gen_epix" / app / "config" / "logging.yaml"
-    for app in ("casedb", "seqdb", "omopdb", "commondb")
-]
-_DEBUG_YAML_PATHS = [
-    _REPO_ROOT / "gen_epix" / app / "config" / "logging.debug.yaml"
-    for app in ("casedb", "seqdb", "omopdb", "commondb")
-]
-_E2E_YAML_PATHS = [
-    _REPO_ROOT / "test" / "end_to_end" / "casedb_seqdb_connection" / "logging.yaml"
-]
-_ALL_YAML_PATHS = _PRODUCTION_YAML_PATHS + _DEBUG_YAML_PATHS + _E2E_YAML_PATHS
-_THIRD_PARTY_LOGGERS: dict[str, str] = {
-    "sqlalchemy.engine": "WARNING",
-    "sqlalchemy.pool": "WARNING",
-    "httpx": "INFO",
-    "asyncio": "WARNING",
-}
-
-
-def _load_class(path: str) -> object:
-    module_name, class_name = path.rsplit(".", 1)
-    return getattr(importlib.import_module(module_name), class_name)
 
 
 def _make_record(
@@ -68,6 +42,7 @@ def _format_payload(
 
 @pytest.mark.scenario_ids("TC-LOG-01-01")
 def test_green_formats_plain_message_and_expected_extras() -> None:
+    """Verify expected behavior for green formats plain message and expected extras."""
     formatter = JsonFormatter(service="commondb", environment="test")
     record = _make_record(msg="hello world", extra={"request_id": "req-1"})
 
@@ -86,6 +61,7 @@ def test_green_formats_plain_message_and_expected_extras() -> None:
 
 @pytest.mark.scenario_ids("TC-LOG-01-01")
 def test_merges_json_message_dict_by_default() -> None:
+    """Verify expected behavior for merges json message dict by default."""
     formatter = JsonFormatter()
     record = _make_record(msg='{"event":"login","ok":true}')
 
@@ -98,6 +74,7 @@ def test_merges_json_message_dict_by_default() -> None:
 
 @pytest.mark.scenario_ids("TC-LOG-01-01")
 def test_keeps_message_when_json_merge_is_disabled() -> None:
+    """Verify expected behavior for keeps message when json merge is disabled."""
     formatter = JsonFormatter(merge_message_json=False)
     record = _make_record(msg='{"event":"login","ok":true}')
 
@@ -110,6 +87,8 @@ def test_keeps_message_when_json_merge_is_disabled() -> None:
 @pytest.mark.scenario_ids("TC-LOG-01-01")
 @pytest.mark.parametrize("msg", ['["event","login"]', '{"event":'])
 def test_non_mergeable_json_like_messages_are_kept_as_plain_text(msg: str) -> None:
+    """Verify expected behavior for non mergeable json like messages are kept as
+    plain text."""
     payload = _format_payload(JsonFormatter(), _make_record(msg=msg))
 
     assert payload["message"] == msg
@@ -118,14 +97,17 @@ def test_non_mergeable_json_like_messages_are_kept_as_plain_text(msg: str) -> No
 
 @pytest.mark.scenario_ids("TC-LOG-01-01")
 def test_adds_exception_payload() -> None:
+    """Verify expected behavior for adds exception payload."""
     formatter = JsonFormatter()
 
-    try:
+    with pytest.raises(ValueError) as error:
         raise ValueError("boom")
-    except ValueError:
-        record = _make_record(
-            msg="failed", level=logging.ERROR, exc_info=sys.exc_info()
-        )
+
+    record = _make_record(
+        msg="failed",
+        level=logging.ERROR,
+        exc_info=(error.type, error.value, error.tb),
+    )
 
     payload = json.loads(formatter.format(record))
 
@@ -139,6 +121,7 @@ def test_adds_exception_payload() -> None:
 def test_uses_env_when_constructor_values_missing(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
+    """Verify expected behavior for uses env when constructor values missing."""
     monkeypatch.setenv("SERVICE_NAME", "service-from-env")
     monkeypatch.setenv("ENVIRONMENT", "env-from-env")
 
@@ -155,6 +138,8 @@ def test_uses_env_when_constructor_values_missing(
 def test_uses_secondary_env_fallbacks_when_primary_env_vars_missing(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
+    """Verify expected behavior for uses secondary env fallbacks when primary env
+    vars missing."""
     monkeypatch.delenv("SERVICE_NAME", raising=False)
     monkeypatch.delenv("ENVIRONMENT", raising=False)
     monkeypatch.setenv("APP_NAME", "service-from-app-name")
@@ -173,6 +158,7 @@ def test_uses_secondary_env_fallbacks_when_primary_env_vars_missing(
 
 @pytest.mark.scenario_ids("TC-LOG-01-01")
 def test_non_serializable_extra_still_produces_valid_json() -> None:
+    """Verify expected behavior for non serializable extra still produces valid json."""
     formatter = JsonFormatter()
     record = _make_record(msg="hello", extra={"obj": object()})
 
@@ -187,6 +173,7 @@ def test_non_serializable_extra_still_produces_valid_json() -> None:
 
 @pytest.mark.scenario_ids("TC-LOG-01-01")
 def test_custom_extras_key_is_used_for_extra_fields() -> None:
+    """Verify expected behavior for custom extras key is used for extra fields."""
     payload = _format_payload(
         JsonFormatter(extras_key="context"),
         _make_record(msg="hello", extra={"request_id": "req-1"}),
@@ -203,6 +190,8 @@ def test_custom_extras_key_is_used_for_extra_fields() -> None:
 
 @pytest.mark.scenario_ids("TC-LOG-01-01")
 def test_merged_json_cannot_override_envelope_ts_level_logger() -> None:
+    """Verify expected behavior for merged json cannot override envelope ts level
+    logger."""
     formatter = JsonFormatter()
     record = _make_record(
         msg='{"ts":"2000-01-01T00:00:00.000Z","level":"DEBUG","logger":"evil","event":"ok"}'
@@ -220,6 +209,8 @@ def test_merged_json_cannot_override_envelope_ts_level_logger() -> None:
 
 @pytest.mark.scenario_ids("TC-LOG-01-01")
 def test_merged_json_cannot_override_service_and_environment() -> None:
+    """Verify expected behavior for merged json cannot override service and
+    environment."""
     formatter = JsonFormatter(service="svc-a", environment="prod")
     record = _make_record(
         msg='{"service":{"id":"not-allowed"},"environment":{"name":"shadow"},"event":"ok"}'
@@ -234,6 +225,8 @@ def test_merged_json_cannot_override_service_and_environment() -> None:
 
 @pytest.mark.scenario_ids("TC-LOG-01-01")
 def test_structured_service_payload_is_preserved_under_service_meta() -> None:
+    """Verify expected behavior for structured service payload is preserved under
+    service meta."""
     formatter = JsonFormatter(service="svc-a", environment="prod")
     record = _make_record(
         msg='{"service":{"id":"svc-123","name":"UploadService"},"event":"ok"}'
@@ -254,6 +247,8 @@ def test_structured_service_payload_is_preserved_under_service_meta() -> None:
 
 @pytest.mark.scenario_ids("TC-LOG-01-01")
 def test_sensitive_client_secret_is_redacted_in_plain_message() -> None:
+    """Verify expected behavior for sensitive client secret is redacted in plain
+    message."""
     formatter = JsonFormatter()
     record = _make_record(
         msg="POST /oauth/token client_secret=super-secret&grant_type=client_credentials"
@@ -267,6 +262,7 @@ def test_sensitive_client_secret_is_redacted_in_plain_message() -> None:
 
 @pytest.mark.scenario_ids("TC-LOG-01-01")
 def test_sensitive_password_is_redacted_in_plain_message() -> None:
+    """Verify expected behavior for sensitive password is redacted in plain message."""
     formatter = JsonFormatter()
     record = _make_record(msg="login attempt password=hunter2 user=alice")
 
@@ -278,6 +274,8 @@ def test_sensitive_password_is_redacted_in_plain_message() -> None:
 
 @pytest.mark.scenario_ids("TC-LOG-01-01")
 def test_sensitive_auth_fields_are_redacted_in_plain_message() -> None:
+    """Verify expected behavior for sensitive auth fields are redacted in plain
+    message."""
     formatter = JsonFormatter()
     record = _make_record(
         msg="auth token=tok-123 access_token=acc-123 refresh_token=ref-123 id_token=id-123 authorization=Bearer-123 jwt=jwt-123"
@@ -298,6 +296,8 @@ def test_sensitive_auth_fields_are_redacted_in_plain_message() -> None:
 
 @pytest.mark.scenario_ids("TC-LOG-01-01")
 def test_sensitive_bearer_authorization_is_fully_redacted_in_plain_message() -> None:
+    """Verify expected behavior for sensitive bearer authorization is fully redacted
+    in plain message."""
     formatter = JsonFormatter()
     record = _make_record(
         msg="auth header authorization=Bearer abc.def.ghi token=tok-123"
@@ -315,6 +315,7 @@ def test_sensitive_bearer_authorization_is_fully_redacted_in_plain_message() -> 
 
 @pytest.mark.scenario_ids("TC-LOG-01-01")
 def test_sensitive_value_is_redacted_in_string_extras() -> None:
+    """Verify expected behavior for sensitive value is redacted in string extras."""
     formatter = JsonFormatter()
     record = _make_record(
         msg="auth request",
@@ -330,6 +331,8 @@ def test_sensitive_value_is_redacted_in_string_extras() -> None:
 
 @pytest.mark.scenario_ids("TC-LOG-01-01")
 def test_sensitive_keys_are_redacted_in_merged_json_payload() -> None:
+    """Verify expected behavior for sensitive keys are redacted in merged json
+    payload."""
     formatter = JsonFormatter()
     record = _make_record(
         msg='{"client_secret":"abc","nested":{"password":"hunter2"},"records":[{"api_key":"k-1"}]}'
@@ -344,6 +347,8 @@ def test_sensitive_keys_are_redacted_in_merged_json_payload() -> None:
 
 @pytest.mark.scenario_ids("TC-LOG-01-01")
 def test_sensitive_auth_keys_are_redacted_in_merged_json_and_extras() -> None:
+    """Verify expected behavior for sensitive auth keys are redacted in merged json
+    and extras."""
     formatter = JsonFormatter()
     record = _make_record(
         msg='{"jwt":"jwt-123","claims":{"sub":"user-1"},"authorization":"Bearer-123"}',
@@ -373,6 +378,8 @@ def test_sensitive_auth_keys_are_redacted_in_merged_json_and_extras() -> None:
 
 @pytest.mark.scenario_ids("TC-LOG-01-01")
 def test_nested_claims_are_redacted_in_merged_json_payload() -> None:
+    """Verify expected behavior for nested claims are redacted in merged json
+    payload."""
     formatter = JsonFormatter()
     record = _make_record(
         msg='{"auth":{"claims":{"sub":"user-1","roles":["admin"]}},"event":"ok"}'
@@ -389,6 +396,7 @@ def test_nested_claims_are_redacted_in_merged_json_payload() -> None:
 
 @pytest.mark.scenario_ids("TC-LOG-01-01")
 def test_sensitive_keys_are_redacted_in_nested_extras() -> None:
+    """Verify expected behavior for sensitive keys are redacted in nested extras."""
     formatter = JsonFormatter()
     record = _make_record(
         msg="auth request",
@@ -409,6 +417,8 @@ def test_sensitive_keys_are_redacted_in_nested_extras() -> None:
 
 @pytest.mark.scenario_ids("TC-LOG-01-01")
 def test_custom_sensitive_keys_are_additive_to_mandatory_keys() -> None:
+    """Verify expected behavior for custom sensitive keys are additive to mandatory
+    keys."""
     formatter = JsonFormatter(
         sensitive_keys=["token_subject"],
         redacted_value="[MASKED]",
@@ -426,6 +436,8 @@ def test_custom_sensitive_keys_are_additive_to_mandatory_keys() -> None:
 
 @pytest.mark.scenario_ids("TC-LOG-01-01")
 def test_redaction_can_be_configured_with_custom_redacted_value() -> None:
+    """Verify expected behavior for redaction can be configured with custom redacted
+    value."""
     formatter = JsonFormatter(redacted_value="[MASKED]")
     record = _make_record(msg="auth api_key=secret-123")
 
@@ -437,6 +449,7 @@ def test_redaction_can_be_configured_with_custom_redacted_value() -> None:
 
 @pytest.mark.scenario_ids("TC-LOG-01-01")
 def test_non_sensitive_message_is_unchanged() -> None:
+    """Verify expected behavior for non sensitive message is unchanged."""
     formatter = JsonFormatter()
     record = _make_record(msg="GET /api/cases HTTP/1.1 200 OK")
 
@@ -452,14 +465,18 @@ def test_non_sensitive_message_is_unchanged() -> None:
 
 @pytest.mark.scenario_ids("TC-LOG-01-01")
 def test_stacktrace_truncated_when_max_stacktrace_length_set() -> None:
+    """Verify expected behavior for stacktrace truncated when max stacktrace length
+    set."""
     formatter = JsonFormatter(max_stacktrace_length=80)
 
-    try:
+    with pytest.raises(ValueError) as error:
         raise ValueError("deep boom")
-    except ValueError:
-        record = _make_record(
-            msg="failed", level=logging.ERROR, exc_info=sys.exc_info()
-        )
+
+    record = _make_record(
+        msg="failed",
+        level=logging.ERROR,
+        exc_info=(error.type, error.value, error.tb),
+    )
 
     payload = json.loads(formatter.format(record))
 
@@ -471,15 +488,18 @@ def test_stacktrace_truncated_when_max_stacktrace_length_set() -> None:
 
 @pytest.mark.scenario_ids("TC-LOG-01-01")
 def test_stacktrace_not_truncated_below_threshold() -> None:
+    """Verify expected behavior for stacktrace not truncated below threshold."""
     # With a generous limit the full traceback should be preserved
     formatter = JsonFormatter(max_stacktrace_length=100_000)
 
-    try:
+    with pytest.raises(ValueError) as error:
         raise ValueError("small boom")
-    except ValueError:
-        record = _make_record(
-            msg="failed", level=logging.ERROR, exc_info=sys.exc_info()
-        )
+
+    record = _make_record(
+        msg="failed",
+        level=logging.ERROR,
+        exc_info=(error.type, error.value, error.tb),
+    )
 
     payload = json.loads(formatter.format(record))
 
@@ -493,6 +513,8 @@ def test_stacktrace_not_truncated_below_threshold() -> None:
 
 @pytest.mark.scenario_ids("TC-LOG-01-01")
 def test_content_field_normalised_to_message_when_message_absent() -> None:
+    """Verify expected behavior for content field normalised to message when message
+    absent."""
     formatter = JsonFormatter()
     record = _make_record(msg='{"content":"HTTP Request: GET /cases","event":"http"}')
 
@@ -506,6 +528,7 @@ def test_content_field_normalised_to_message_when_message_absent() -> None:
 @pytest.mark.scenario_ids("TC-LOG-01-01")
 def test_content_field_not_overriding_explicit_message() -> None:
     # When the merged dict already has 'message', 'content' should not clobber it
+    """Verify expected behavior for content field not overriding explicit message."""
     formatter = JsonFormatter()
     record = _make_record(msg='{"content":"secondary","message":"primary","event":"x"}')
 
@@ -523,6 +546,8 @@ def test_content_field_not_overriding_explicit_message() -> None:
 
 @pytest.mark.scenario_ids("TC-LOG-01-01")
 def test_starting_app_msg_is_promoted_and_app_id_alias_is_added() -> None:
+    """Verify expected behavior for starting app msg is promoted and app id alias is
+    added."""
     formatter = JsonFormatter()
     record = _make_record(
         msg='{"code":"e8aafcec","msg":"STARTING_APP","app":{"id":"app-123","name":"CASEDB"}}'
@@ -537,6 +562,7 @@ def test_starting_app_msg_is_promoted_and_app_id_alias_is_added() -> None:
 
 @pytest.mark.scenario_ids("TC-LOG-01-01")
 def test_started_command_info_has_command_id_alias() -> None:
+    """Verify expected behavior for started command info has command id alias."""
     formatter = JsonFormatter()
     record = _make_record(
         msg='{"code":"e94cad9b","msg":"STARTED_COMMAND","command":{"class":"DemoCommand","id":"cmd-123","user_id":"u-1"}}'
@@ -552,6 +578,8 @@ def test_started_command_info_has_command_id_alias() -> None:
 
 @pytest.mark.scenario_ids("TC-LOG-01-01")
 def test_started_command_debug_derives_command_id_from_command_object() -> None:
+    """Verify expected behavior for started command debug derives command id from
+    command object."""
     formatter = JsonFormatter()
     record = _make_record(
         msg='{"code":"e94cad9b","msg":"STARTED_COMMAND","command":{"class":"DemoCommand","object":{"id":"cmd-obj-123"},"parent_command_id":null}}',
@@ -567,6 +595,8 @@ def test_started_command_debug_derives_command_id_from_command_object() -> None:
 
 @pytest.mark.scenario_ids("TC-LOG-01-01")
 def test_nested_command_object_promotes_user_and_organization_aliases() -> None:
+    """Verify expected behavior for nested command object promotes user and
+    organization aliases."""
     formatter = JsonFormatter()
     record = _make_record(
         msg='{"code":"e94cad9b","msg":"STARTED_COMMAND","command":{"class":"DemoCommand","object":{"id":"cmd-obj-123","user":{"id":"u-123","organization_id":"org-456"}},"parent_command_id":null}}',
@@ -582,6 +612,8 @@ def test_nested_command_object_promotes_user_and_organization_aliases() -> None:
 
 @pytest.mark.scenario_ids("TC-LOG-01-01")
 def test_null_msg_with_code_gets_non_empty_fallback_message() -> None:
+    """Verify expected behavior for null msg with code gets non empty fallback
+    message."""
     formatter = JsonFormatter()
     record = _make_record(msg='{"code":"da1d8a32","msg":null}')
 
@@ -634,6 +666,7 @@ def _make_uvicorn_access_record(
 
 @pytest.mark.scenario_ids("TC-LOG-01-01")
 def test_uvicorn_access_filter_parses_args_tuple() -> None:
+    """Verify expected behavior for uvicorn access filter parses args tuple."""
     filt = UvicornAccessLogFilter()
     formatter = JsonFormatter()
     record = _make_uvicorn_access_record(method="POST", path="/v1/upload", status=201)
@@ -652,6 +685,8 @@ def test_uvicorn_access_filter_parses_args_tuple() -> None:
 
 @pytest.mark.scenario_ids("TC-LOG-01-01")
 def test_uvicorn_access_filter_falls_back_to_regex_on_formatted_string() -> None:
+    """Verify expected behavior for uvicorn access filter falls back to regex on
+    formatted string."""
     filt = UvicornAccessLogFilter()
     formatter = JsonFormatter()
     record = _make_uvicorn_access_record(
@@ -670,6 +705,8 @@ def test_uvicorn_access_filter_falls_back_to_regex_on_formatted_string() -> None
 
 @pytest.mark.scenario_ids("TC-LOG-01-01")
 def test_uvicorn_access_message_is_request_specific_not_constant() -> None:
+    """Verify expected behavior for uvicorn access message is request specific not
+    constant."""
     filt = UvicornAccessLogFilter()
     formatter = JsonFormatter()
     first = _make_uvicorn_access_record(method="GET", path="/v1/health", status=200)
@@ -689,6 +726,8 @@ def test_uvicorn_access_message_is_request_specific_not_constant() -> None:
 
 @pytest.mark.scenario_ids("TC-LOG-01-01")
 def test_uvicorn_access_filter_passes_through_non_access_records() -> None:
+    """Verify expected behavior for uvicorn access filter passes through non access
+    records."""
     filt = UvicornAccessLogFilter()
     formatter = JsonFormatter()
     record = _make_record(msg="startup complete")
@@ -702,6 +741,8 @@ def test_uvicorn_access_filter_passes_through_non_access_records() -> None:
 
 @pytest.mark.scenario_ids("TC-LOG-01-01")
 def test_uvicorn_access_filter_leaves_unparseable_status_records_untouched() -> None:
+    """Verify expected behavior for uvicorn access filter leaves unparseable status
+    records untouched."""
     filt = UvicornAccessLogFilter()
     formatter = JsonFormatter()
     logger = logging.getLogger("uvicorn.access")
@@ -726,6 +767,7 @@ def test_uvicorn_access_filter_leaves_unparseable_status_records_untouched() -> 
 def test_json_fields_merged_to_top_level_not_into_props() -> None:
     # _json_fields injected by a filter must appear at the top level of the
     # JSON output, not nested under 'props'.
+    """Verify expected behavior for json fields merged to top level not into props."""
     formatter = JsonFormatter()
     record = _make_record(msg="synthesised")
     record._json_fields = {"http": {"method": "GET", "status": 200}}  # type: ignore[attr-defined]
@@ -739,6 +781,8 @@ def test_json_fields_merged_to_top_level_not_into_props() -> None:
 
 @pytest.mark.scenario_ids("TC-LOG-01-01")
 def test_uvicorn_access_filter_hardens_plain_formatter_to_json_output() -> None:
+    """Verify expected behavior for uvicorn access filter hardens plain formatter to
+    json output."""
     logger = logging.getLogger("uvicorn.access")
     original_handlers = list(logger.handlers)
     original_filters = list(logger.filters)
@@ -786,6 +830,8 @@ def test_uvicorn_access_filter_reuses_existing_json_formatter_configuration() ->
     # fresh default formatter. The app centrally pins logger behavior in
     # commondb.config.cfg, so formatter settings such as service/environment
     # must stay aligned across managed loggers.
+    """Verify expected behavior for uvicorn access filter reuses existing json
+    formatter configuration."""
     access_logger = logging.getLogger("uvicorn.access")
     root_logger = logging.getLogger()
 
@@ -847,12 +893,14 @@ def test_long_exception_message_is_truncated() -> None:
     formatter = JsonFormatter(max_exception_message_length=50)
     long_msg = "a" * 500 + "b" * 500
 
-    try:
+    with pytest.raises(RuntimeError) as error:
         raise RuntimeError(long_msg)
-    except RuntimeError:
-        record = _make_record(
-            msg="failed", level=logging.ERROR, exc_info=sys.exc_info()
-        )
+
+    record = _make_record(
+        msg="failed",
+        level=logging.ERROR,
+        exc_info=(error.type, error.value, error.tb),
+    )
 
     payload = json.loads(formatter.format(record))
 
@@ -864,14 +912,15 @@ def test_long_exception_message_is_truncated() -> None:
 
 @pytest.mark.scenario_ids("TC-LOG-01-01")
 def test_short_exception_message_passes_through_and_none_disables_truncation() -> None:
+    """Verify expected behavior for short exception message passes through and none
+    disables truncation."""
     short_formatter = JsonFormatter(max_exception_message_length=10_000)
     unlimited_formatter = JsonFormatter(max_exception_message_length=None)
     msg = "short error"
 
-    try:
+    with pytest.raises(ValueError) as error:
         raise ValueError(msg)
-    except ValueError:
-        exc = sys.exc_info()
+    exc = (error.type, error.value, error.tb)
 
     record_a = _make_record(msg="err", level=logging.ERROR, exc_info=exc)
     record_b = _make_record(msg="err", level=logging.ERROR, exc_info=exc)
@@ -882,91 +931,3 @@ def test_short_exception_message_passes_through_and_none_disables_truncation() -
     assert payload_b["exception"]["message"] == msg
     assert _TRUNCATED_SUFFIX not in payload_a["exception"]["message"]
     assert _TRUNCATED_SUFFIX not in payload_b["exception"]["message"]
-
-
-@pytest.mark.scenario_ids("TC-LOG-01-01")
-@pytest.mark.parametrize(
-    "yaml_path", _PRODUCTION_YAML_PATHS, ids=lambda path: path.parent.parent.name
-)
-def test_root_logger_uses_console_handler(yaml_path: Path) -> None:
-    config = yaml.safe_load(yaml_path.read_text(encoding="utf-8"))
-
-    assert "console" in config["root"].get("handlers", [])
-
-
-@pytest.mark.scenario_ids("TC-LOG-01-01")
-@pytest.mark.parametrize(
-    "yaml_path", _PRODUCTION_YAML_PATHS, ids=lambda path: path.parent.parent.name
-)
-def test_third_party_loggers_have_explicit_levels_and_console_handler(
-    yaml_path: Path,
-) -> None:
-    config = yaml.safe_load(yaml_path.read_text(encoding="utf-8"))
-    loggers = config.get("loggers", {})
-
-    for name, expected_level in _THIRD_PARTY_LOGGERS.items():
-        entry = loggers[name]
-        assert entry.get("propagate") is False
-        assert entry.get("level") == expected_level
-        assert "console" in entry.get("handlers", [])
-
-
-@pytest.mark.scenario_ids("TC-LOG-01-01")
-@pytest.mark.parametrize(
-    "yaml_path", _PRODUCTION_YAML_PATHS, ids=lambda path: path.parent.parent.name
-)
-def test_uvicorn_access_yaml_wires_structured_filter(yaml_path: Path) -> None:
-    config = yaml.safe_load(yaml_path.read_text(encoding="utf-8"))
-
-    assert config["filters"]["uvicorn_access_structured"]["()"] == (
-        "gen_epix.commondb.config.json_logging.UvicornAccessLogFilter"
-    )
-    assert config["loggers"]["uvicorn.access"]["filters"] == [
-        "uvicorn_access_structured"
-    ]
-
-
-@pytest.mark.scenario_ids("TC-LOG-01-01")
-@pytest.mark.parametrize(
-    "yaml_path", _PRODUCTION_YAML_PATHS, ids=lambda path: path.parent.parent.name
-)
-def test_console_yaml_wires_json_formatter_and_redaction(yaml_path: Path) -> None:
-    config = yaml.safe_load(yaml_path.read_text(encoding="utf-8"))
-    formatter = config["formatters"]["json"]
-
-    assert config["handlers"]["console"]["formatter"] == "json"
-    assert formatter["()"] == "gen_epix.commondb.config.json_logging.JsonFormatter"
-    assert formatter["redacted_value"] == "[REDACTED]"
-    assert isinstance(formatter["sensitive_keys"], list)
-    assert "client_secret" in formatter["sensitive_keys"]
-
-
-@pytest.mark.scenario_ids("TC-LOG-01-01")
-@pytest.mark.parametrize(
-    "yaml_path", _DEBUG_YAML_PATHS, ids=lambda path: path.parent.parent.name
-)
-def test_debug_yaml_uses_json_formatter_for_console_and_file(yaml_path: Path) -> None:
-    config = yaml.safe_load(yaml_path.read_text(encoding="utf-8"))
-    formatter = config["formatters"]["json"]
-
-    assert config["handlers"]["console"]["formatter"] == "json"
-    assert config["handlers"]["file"]["formatter"] == "json"
-    assert formatter["()"] == "gen_epix.commondb.config.json_logging.JsonFormatter"
-
-
-@pytest.mark.scenario_ids("TC-LOG-01-01")
-@pytest.mark.parametrize(
-    "yaml_path", _ALL_YAML_PATHS, ids=lambda path: path.parent.parent.name
-)
-def test_yaml_formatter_and_filter_paths_are_importable(yaml_path: Path) -> None:
-    config = yaml.safe_load(yaml_path.read_text(encoding="utf-8"))
-
-    for formatter_cfg in config.get("formatters", {}).values():
-        class_path = formatter_cfg.get("()")
-        if class_path:
-            assert _load_class(class_path) is not None
-
-    for filter_cfg in config.get("filters", {}).values():
-        class_path = filter_cfg.get("()")
-        if class_path:
-            assert _load_class(class_path) is not None

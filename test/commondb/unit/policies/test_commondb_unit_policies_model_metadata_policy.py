@@ -63,15 +63,16 @@ def _make_cmd(
 
 @pytest.mark.scenario_ids("TC-SEC-META-02", "TC-SEC-30-02")
 class TestModelMetadataPolicy:
+    """Group tests for model metadata policy."""
+
     def setup_method(self) -> None:
+        """Support setup method in the test suite."""
         self.policy = ModelMetadataPolicy(_PRIVILEGED_ROLES_READ)
         self.regular_user = _make_user({Role.ORG_USER.value})
         self.admin_user = _make_user({Role.APP_ADMIN.value})
         self.root_user = _make_user({Role.ROOT.value})
 
     def _obj_with_metadata(self) -> ModelNoId:
-        from datetime import UTC
-
         return ModelNoId(
             created_at=DEFAULT_CREATED_AT,
             modified_at=DEFAULT_MODIFIED_AT,
@@ -81,6 +82,7 @@ class TestModelMetadataPolicy:
     # --- Non-privileged user: fields are nulled ---
 
     def test_regular_user_gets_fields_nulled_single(self) -> None:
+        """Verify expected behavior for regular user gets fields nulled single."""
         obj = self._obj_with_metadata()
         cmd = _make_cmd(self.regular_user, CrudOperation.READ_ONE)
         result = self.policy.filter(cmd, obj)
@@ -91,6 +93,7 @@ class TestModelMetadataPolicy:
         assert result is obj
 
     def test_regular_user_gets_fields_nulled_list(self) -> None:
+        """Verify expected behavior for regular user gets fields nulled list."""
         objs = [self._obj_with_metadata(), self._obj_with_metadata()]
         cmd = _make_cmd(self.regular_user, CrudOperation.READ_ALL)
         result = self.policy.filter(cmd, objs)
@@ -104,6 +107,7 @@ class TestModelMetadataPolicy:
     # --- Privileged users: fields are preserved ---
 
     def test_app_admin_fields_are_not_nulled(self) -> None:
+        """Verify expected behavior for app admin fields are not nulled."""
         obj = self._obj_with_metadata()
         original_created = obj.created_at
         cmd = _make_cmd(self.admin_user, CrudOperation.READ_ONE)
@@ -112,6 +116,7 @@ class TestModelMetadataPolicy:
         assert obj.created_at == original_created
 
     def test_root_user_fields_are_not_nulled(self) -> None:
+        """Verify expected behavior for root user fields are not nulled."""
         obj = self._obj_with_metadata()
         original_created = obj.created_at
         cmd = _make_cmd(self.root_user, CrudOperation.READ_ONE)
@@ -122,6 +127,7 @@ class TestModelMetadataPolicy:
     # --- None user bypasses ---
 
     def test_none_user_bypasses_masking(self) -> None:
+        """Verify expected behavior for none user bypasses masking."""
         obj = self._obj_with_metadata()
         original_created = obj.created_at
         cmd = _make_cmd(None, CrudOperation.READ_ONE)
@@ -132,6 +138,7 @@ class TestModelMetadataPolicy:
     # --- None retval passes through ---
 
     def test_none_retval_passes_through(self) -> None:
+        """Verify expected behavior for none retval passes through."""
         cmd = _make_cmd(self.regular_user, CrudOperation.READ_ONE)
         result = self.policy.filter(cmd, None)
 
@@ -140,6 +147,7 @@ class TestModelMetadataPolicy:
     # --- Non-ModelNoId objects in list are skipped ---
 
     def test_non_model_noid_objects_in_list_are_skipped(self) -> None:
+        """Verify expected behavior for non model noid objects in list are skipped."""
         from gen_epix.fastapp.model import Model
 
         non_model = Model()

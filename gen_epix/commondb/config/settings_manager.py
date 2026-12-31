@@ -94,9 +94,7 @@ class SettingsManager:
                 settings_files = SettingsManager.parse_settings_files_from_string(
                     settings_files
                 )
-        elif isinstance(settings_files, list):
-            pass
-        else:
+        elif not isinstance(settings_files, list):
             settings_files = SettingsManager.parse_settings_files_from_string(
                 settings_files
             )

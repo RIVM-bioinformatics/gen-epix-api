@@ -6,10 +6,7 @@ This is a simple metadata entity with no ABAC restrictions.
 from typing import cast
 from uuid import UUID
 
-import gen_epix.casedb.domain.command as command
-import gen_epix.casedb.domain.enum as enum
-import gen_epix.casedb.domain.model as model
-from gen_epix.casedb.domain import exc
+from gen_epix.casedb.domain import command, enum, exc, model
 from gen_epix.casedb.policies.pdp import PolicyDecisionPoint
 from gen_epix.casedb.services.case.base import BaseCaseService
 from gen_epix.casedb.services.case.crud_common import (

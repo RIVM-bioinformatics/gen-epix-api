@@ -24,7 +24,7 @@ Base: Any = declarative_base()
 
 class HelperRow(Base):
     __tablename__ = "where_clause_helper_row"
-    __table_args__: ClassVar[tuple[Any, ...]] = tuple()
+    __table_args__: ClassVar[tuple[Any, ...]] = ()
 
     id = sa.Column(sa.Integer, primary_key=True)
     score = sa.Column(sa.Integer, nullable=False)

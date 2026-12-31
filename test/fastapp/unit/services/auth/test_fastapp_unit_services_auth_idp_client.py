@@ -27,9 +27,6 @@ class DummyIdpClient(IdpClient):
     ) -> Any:  # pragma: no cover - behavior tested via base
         return super().get_identity_provider()  # type: ignore[safe-super]
 
-    async def get_claims_from_jwt(self, jwt_token: str) -> Any:
-        return await IdpClient.get_claims_from_jwt(self, jwt_token)  # type: ignore[safe-super]
-
     def get_claims_from_userinfo(self, access_token: str) -> Any:
         return super().get_claims_from_userinfo(access_token)  # type: ignore[safe-super]
 
@@ -128,8 +125,9 @@ class TestIdpClientAbstractMethods:
         # 2. Set up mocks - none
 
         # 3. Execute & 4. Verify
+        coroutine = self.client.get_claims_from_jwt(token)
         with pytest.raises(NotImplementedError):
-            asyncio.run(self.client.get_claims_from_jwt(token))
+            asyncio.run(coroutine)
 
     def test_get_claims_from_userinfo_raises_not_implemented(self) -> None:
         # 1. Create input data
@@ -148,5 +146,6 @@ class TestIdpClientAbstractMethods:
         # 2. Set up mocks - none
 
         # 3. Execute & 4. Verify
+        coroutine = self.client(request)
         with pytest.raises(NotImplementedError):
-            asyncio.run(self.client(request))
+            asyncio.run(coroutine)

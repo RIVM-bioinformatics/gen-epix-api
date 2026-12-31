@@ -61,11 +61,11 @@ class BaseRbacService(BaseService):
 
     def register_handlers(self) -> None:
         """No handlers to register in base implementation. Override as needed."""
-        pass
+        return
 
     def register_policies(self) -> None:
         """No policies to register in base implementation. Override as needed."""
-        pass
+        return
 
     def register_permission_without_rbac(self, permission: Permission) -> None:
         """
@@ -338,7 +338,7 @@ class BaseRbacService(BaseService):
         # Create arguments for the RBAC policy constructor
         get_permission_for_command = kwargs.get(
             "get_permission_for_command",
-            lambda x: self.app.domain.get_permission_for_command_instance(x),
+            self.app.domain.get_permission_for_command_instance,
         )
         get_permission_has_rbac = kwargs.get(
             "get_permission_has_rbac", lambda x: x not in self._permissions_without_rbac
@@ -347,14 +347,14 @@ class BaseRbacService(BaseService):
             "get_roles_by_permission", lambda x: self._roles_by_permission[x]
         )
         retrieve_user_roles = kwargs.get(
-            "retrieve_user_roles", lambda x: self.retrieve_user_roles(x)
+            "retrieve_user_roles", self.retrieve_user_roles
         )
         retrieve_user_is_non_rbac_authorized = kwargs.get(
             "retrieve_user_is_non_rbac_authorized",
-            lambda x: self.retrieve_user_is_non_rbac_authorized(x),
+            self.retrieve_user_is_non_rbac_authorized,
         )
         retrieve_user_is_root = kwargs.get(
-            "retrieve_user_is_root", lambda x: self.retrieve_user_is_root(x)
+            "retrieve_user_is_root", self.retrieve_user_is_root
         )
         # Create a single RBAC policy with the provided functions
         rbac_policy = RbacPolicy(
@@ -390,7 +390,7 @@ class BaseRbacService(BaseService):
                         "ba2ba818",
                         f"Root role {root_role} is missing permissions: {missing_permissions_str}",
                     )
-                elif on_missing_root_permissions == "add":
+                if on_missing_root_permissions == "add":
                     # Add all missing permissions
                     permissions = all_permissions
                 else:

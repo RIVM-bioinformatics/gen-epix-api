@@ -4,7 +4,6 @@
 over HTTP without depending on the application's inbound authentication layer.
 """
 
-import base64
 import logging
 import math
 import ssl
@@ -17,6 +16,7 @@ import httpx
 from gen_epix.fastapp import exc
 from gen_epix.fastapp.log import BaseLogItem, LogItem
 from gen_epix.fastapp.services.auth.model import OidcServerCfg
+from gen_epix.fastapp.services.auth.util import set_client_secret_basic_auth_header
 
 
 class OauthTokenClient:
@@ -197,10 +197,7 @@ class OauthTokenClient:
                     f"OIDC configuration from discovery URL is not valid. Invalid fields: {invalid_fields}",
                 )
         except httpx.TimeoutException as exception:
-            msg = (
-                "Timed out accessing discovery URL "
-                f"(HTTP timeout: {self.discovery_timeout} seconds)"
-            )
+            msg = f"Timed out accessing discovery URL (HTTP timeout: {self.discovery_timeout} seconds)"
             if self.logger:
                 self.logger.error(
                     self._log_item_class(
@@ -393,11 +390,10 @@ class OauthTokenClient:
 
     def _set_authorization_header(self, headers: dict[str, str]) -> None:
         """Set HTTP Basic client authentication in the supplied headers in place."""
-        headers["Authorization"] = (
-            "Basic "
-            + base64.b64encode(
-                f"{self.server_cfg.client_id}:{self.server_cfg.client_secret}".encode()
-            ).decode()
+        set_client_secret_basic_auth_header(
+            headers,
+            self.server_cfg.client_id,
+            self.server_cfg.client_secret,
         )
 
     def _get_token_endpoint(self) -> str:

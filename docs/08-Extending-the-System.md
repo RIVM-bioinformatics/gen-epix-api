@@ -56,14 +56,14 @@ For non-CRUD commands, the minimum observed wiring is:
 
 ### Evidenced in Repository
 
-- RBAC permissions are declared in `RoleGenerator.ROLE_PERMISSION_SETS` and `ROLE_HIERARCHY`, then expanded to `ROLE_PERMISSIONS`. (Source: `gen_epix/commondb/domain/policy/permission.py#L35-L139`)
+- RBAC permissions are declared in `PermissionManager.ROLE_PERMISSION_SETS` and `ROLE_HIERARCHY`, then expanded to `ROLE_PERMISSIONS`. (Source: `gen_epix/commondb/domain/policy/permission.py#L35-L139`)
 - Domain-specific apps extend the common role generator and add app-specific command permissions. (Source: `gen_epix/casedb/domain/policy/permission.py#L15-L27`; Source: `gen_epix/seqdb/domain/policy/permission.py#L21-L33`; Source: `gen_epix/omopdb/domain/policy/permission.py#L20-L27`)
 - Composition registers roles and RBAC policies during startup. (Source: `gen_epix/commondb/env.py#L147-L150`; Source: `gen_epix/commondb/env.py#L175-L177`; Source: `gen_epix/fastapp/services/rbac/service.py#L327-L375`)
-- No-RBAC exceptions are explicit via `NO_RBAC_PERMISSIONS`. (Source: `gen_epix/commondb/domain/policy/permission.py#L10-L26`)
+- No-RBAC exceptions are explicit via `PermissionManager.NO_RBAC_PERMISSIONS`. (Source: `gen_epix/commondb/domain/policy/permission.py#L16`)
 
 ### Key Insight
 
-Adding a new RBAC rule is primarily a `RoleGenerator` change. No separate declarative RBAC config file is evidenced; the permission model is code-driven.
+Adding a new RBAC rule is primarily a `PermissionManager` change. No separate declarative RBAC config file is evidenced; the permission model is code-driven.
 
 ---
 

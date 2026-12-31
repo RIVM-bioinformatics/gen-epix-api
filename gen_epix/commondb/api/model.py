@@ -12,20 +12,62 @@ from pydantic import Field
 
 from gen_epix.commondb.domain import DOMAIN, command, model
 from gen_epix.commondb.domain.literal import MAX_REQUEST_BODY_ITERABLE_FIELD_LENGTH
-from gen_epix.fastapp.enum import PermissionType
-from gen_epix.fastapp.model import Permission
+from gen_epix.fastapp import LogLevel, Permission, PermissionType
 from gen_epix.util import copy_model_field
 
-CommandName = Enum("CommandName", {x: x for x in DOMAIN.command_names})  # type: ignore[misc] # Dynamic Enum required
+CommandName = Enum("CommandName", {x: x for x in DOMAIN.command_names})  # type:ignore[misc]
 
 
 class ApiPermission(PydanticBaseModel, frozen=True):
     """Represents a domain permission in API request and response schemas."""
 
-    command_name: CommandName = (  # pyright: ignore[reportInvalidTypeForm]
+    command_name: CommandName = (  # pyright: ignore[valid-type]
         copy_model_field(Permission, "command_name")
     )
     permission_type: PermissionType = copy_model_field(Permission, "permission_type")
+
+
+class HealthStatus(Enum):
+    """Encapsulates the externally reported application health state."""
+
+    HEALTHY = "HEALTHY"
+    UNHEALTHY = "UNHEALTHY"
+
+
+class HealthResponseBody(PydanticBaseModel):
+    """Represents the current application health state."""
+
+    status: HealthStatus
+
+
+class FeatureFlagsResponseBody(PydanticBaseModel):
+    """Represents configured feature flags keyed by their public names."""
+
+    feature_flags: dict[str, bool]
+
+
+class ExternalLogItem(PydanticBaseModel):
+    """Represents one externally submitted structured application log item."""
+
+    level: LogLevel
+    command_id: str
+    timestamp: str
+    duration: float | None = None
+    software_version: str
+    topic: str
+    detail: str | dict | None = None
+
+
+class LogRequestBody(PydanticBaseModel):
+    """Represents structured log items submitted to the commondb logging endpoint."""
+
+    log_items: list[ExternalLogItem]
+
+
+class LicensesResponseBody(PydanticBaseModel):
+    """Represents metadata for application and dependency package licenses."""
+
+    packages: list[model.PackageMetadata]
 
 
 class InviteUserRequestBody(PydanticBaseModel):
@@ -105,4 +147,12 @@ class RetrieveOrganizationContactsRequestBody(PydanticBaseModel):
     organization_id: UUID = copy_model_field(
         command.RetrieveOrganizationContactsCommand,
         "organization_id",
+    )
+
+
+class AddTracesRequestBody(PydanticBaseModel):
+    """Represents the trace entries to add, per object ID and trace field."""
+
+    traces: dict[UUID, dict[str, dict[UUID, UUID]]] = copy_model_field(
+        command.AddTracesCommand, "traces"
     )

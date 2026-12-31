@@ -1,5 +1,8 @@
 """Expose seqdb api.router API adapters and request representations."""
 
+# Pylint flags repeated app-specific router registrations; these lists are domain-specific.
+# pylint: disable=duplicate-code
+
 from collections.abc import Callable
 from typing import Any, NoReturn
 
@@ -13,7 +16,7 @@ from gen_epix.commondb.api.system import create_system_endpoints
 from gen_epix.fastapp import App
 from gen_epix.fastapp.api.router import RouterData
 from gen_epix.seqdb.api.file import create_file_endpoints
-from gen_epix.seqdb.api.organization import ApiPermission
+from gen_epix.seqdb.api.model import ApiPermission
 from gen_epix.seqdb.api.seq import create_seq_endpoints
 from gen_epix.seqdb.domain import command, enum
 
@@ -24,7 +27,7 @@ def create_routers(
     new_user_dependency: Callable | None = None,
     idp_user_dependency: Callable | None = None,
     handle_exception: Callable[[str, Any, Exception], NoReturn] | None = None,
-    router_kwargs: dict = {},
+    router_kwargs: dict | None = None,
 ) -> list[APIRouter]:
     """Create the commondb and seqdb routers for an application instance.
 
@@ -40,6 +43,7 @@ def create_routers(
         Routers configured with commondb and seqdb endpoint factories.
     """
     assert app
+    router_kwargs = {} if router_kwargs is None else router_kwargs
     router_data: list[RouterData] = [
         # Common routers
         {

@@ -1,5 +1,8 @@
 """SQLAlchemy repository implementation."""
 
+# Pylint flags the repository API parameter name `filter` as shadowing a builtin.
+# pylint: disable=redefined-builtin
+
 import json
 import re
 import uuid
@@ -102,9 +105,7 @@ class SARepository(BaseRepository):
         skipped because a stale version row is still on record.
         """
         alembic_schema: str | None = kwargs.pop("alembic_schema", None)
-        entities, connection_string, remaining_kwargs = cls._process_repository_params(
-            kwargs
-        )
+        entities, connection_string, _ = cls._process_repository_params(kwargs)
         if connection_string is None:
             raise ValueError("connection_string is required to clear an SARepository")
         # Get engine
@@ -965,7 +966,6 @@ class SARepository(BaseRepository):
         flush = kwargs.get("flush", True)
         # Retrieve row
         mapper = self.get_mapper(model_class)
-        row_class = mapper.row_class
         SARepository._verify_duplicate_ids(
             model_class, [mapper.get_id(obj) for obj in objs]
         )
@@ -1022,7 +1022,6 @@ class SARepository(BaseRepository):
             raise ValueError(f"Not all objs are of type {model_class.__name__}")
 
         mapper = self.get_mapper(model_class)
-        row_class = mapper.row_class
         SARepository._verify_duplicate_ids(
             model_class, [mapper.get_id(obj) for obj in objs]
         )
@@ -1280,7 +1279,6 @@ class SARepository(BaseRepository):
         session: Session = kwargs.get("session")  # type: ignore[assignment]
 
         mapper = self.get_mapper(model_class)
-        row_class = mapper.row_class
         obj_ids = obj_ids if isinstance(obj_ids, list) else list(obj_ids)
         SARepository._verify_duplicate_ids(model_class, obj_ids)
 

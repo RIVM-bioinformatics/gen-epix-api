@@ -1,3 +1,5 @@
+"""Tests for CommonDB integration sql_injection test_commondb_sql_injection."""
+
 import logging
 
 import pytest
@@ -32,6 +34,7 @@ APP_CFGS = get_app_cfgs(
 
 @pytest.fixture(scope="module", name="env")
 def get_test_client() -> Env:
+    """Provide the get test client fixture."""
     return commondb_get_test_client(
         test_type=TEST_TYPE.value,
         app_cfg=APP_CFGS[f"{TEST_TYPE.value}__{DEV_REPOSITORY_CONFIG.value}"],
@@ -43,14 +46,18 @@ def get_test_client() -> Env:
 
 @pytest.mark.scenario_ids("OWA-03-01")
 class TestSQLInjection:
+    """Group tests for s q l injection."""
+
     @pytest.fixture(scope="module")
     def session(self, env: Env) -> Session:
+        """Provide the session fixture."""
         return env.app.impl.repositories[  # type: ignore[no-any-return]
             enum.ServiceType.ORGANIZATION
         ].get_session()
 
     def test_sql_injection_orm_where_clause(self, session: Session) -> None:
         # Arrange
+        """Verify expected behavior for sql injection orm where clause."""
         malicious_input = "'; DROP TABLE users; --"
 
         # Act - ORM parameterizes the value; the string is passed as a bind parameter,
@@ -63,6 +70,7 @@ class TestSQLInjection:
 
     def test_sql_injection_tautology_bypass(self, session: Session) -> None:
         # Arrange - tautology attempts to make the WHERE clause always evaluate to true
+        """Verify expected behavior for sql injection tautology bypass."""
         tautology_input = "' OR '1'='1"
 
         # Act - ORM parameterizes the value, preventing the tautology from being
@@ -76,6 +84,7 @@ class TestSQLInjection:
         self, env: Env, session: Session
     ) -> None:
         # Arrange
+        """Verify expected behavior for sql injection is existing user by key."""
         malicious_input = "'; DROP TABLE users; --"
         repository = env.app.impl.repositories[enum.ServiceType.ORGANIZATION]
         uow = SAUnitOfWork(session)

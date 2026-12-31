@@ -16,7 +16,7 @@ from gen_epix.commondb.base_env import BaseAppComposer
 from gen_epix.commondb.config import AppCfg
 from gen_epix.commondb.domain import DOMAIN, enum, exc, model
 from gen_epix.commondb.domain.model import SORTED_SERVICE_TYPES
-from gen_epix.commondb.domain.policy import BasePolicyDecisionPoint, RoleGenerator
+from gen_epix.commondb.domain.policy import BasePolicyDecisionPoint, PermissionManager
 from gen_epix.commondb.domain.service import (
     BaseAbacService,
     BaseAuthService,
@@ -31,7 +31,7 @@ from gen_epix.commondb.repositories.sa_mapper import CommondbSAMapperFactory
 from gen_epix.commondb.services import UserManager
 from gen_epix.fastapp import BaseRepository, BaseService, Domain, create_ssl_context
 from gen_epix.fastapp.repositories import DictRepository, SARepository
-from gen_epix.util import convert_to_bool as _convert_to_bool
+from gen_epix.util import convert_to_bool
 
 
 class App(fastapp.App):
@@ -54,7 +54,7 @@ class AppComposer(BaseAppComposer):
         app_cfg: AppCfg,
         domain: Domain | None = None,
         sorted_service_types: tuple[Enum, ...] | None = None,
-        role_generator_class: type[RoleGenerator] | None = None,
+        permission_manager_class: type[PermissionManager] | None = None,
         user_manager_class: type[BaseUserManager] | None = None,
         pdp_class: type[BasePolicyDecisionPoint] | None = None,
         model_class_map: dict[type[fastapp.Model], type[fastapp.Model]] | None = None,
@@ -75,7 +75,7 @@ class AppComposer(BaseAppComposer):
             app_cfg: Resolved configuration used to compose the application.
             domain: Optional domain registration replacing the default commondb domain.
             sorted_service_types: Optional service initialization order.
-            role_generator_class: Optional class that derives roles and permissions.
+            permission_manager_class: Optional class that derives roles and permissions.
             rbac_service_class: Optional RBAC service implementation.
             abac_service_class: Optional ABAC service implementation.
             user_manager_class: Optional user-manager implementation.
@@ -100,7 +100,7 @@ class AppComposer(BaseAppComposer):
         self._cfg = app_cfg.cfg
         self._domain = domain or DOMAIN
         self._sorted_service_types = sorted_service_types or SORTED_SERVICE_TYPES
-        self._role_generator_class = role_generator_class or RoleGenerator
+        self._permission_manager_class = permission_manager_class or PermissionManager
         self._user_manager_class = user_manager_class or UserManager
         self._pdp_class = pdp_class or PolicyDecisionPoint
         self._model_class_map = model_class_map or {}
@@ -120,10 +120,10 @@ class AppComposer(BaseAppComposer):
         self._app_logger = self._app_cfg.app_logger
         self._service_logger = self._app_cfg.service_logger
         self._repository_logger = self._app_cfg.repository_logger
-        self._role_map = self._role_generator_class.get_role_map()
-        self._role_set_map = self._role_generator_class.get_role_set_map()
+        self._role_map = self._permission_manager_class.get_role_map()
+        self._role_set_map = self._permission_manager_class.get_role_set_map()
         self._role_permissions_map = (
-            self._role_generator_class.get_role_permissions_map()
+            self._permission_manager_class.get_role_permissions_map()
         )
 
         # Compose application
@@ -559,7 +559,7 @@ class AppComposer(BaseAppComposer):
             # Skip None as the value may be optional
             return True, value
         if content_type is bool:
-            is_bool, converted_value = AppComposer.convert_to_bool(value)
+            is_bool, converted_value = convert_to_bool(value)
             return is_bool, converted_value
         elif content_type is int:
             int_value = int(value)
@@ -586,17 +586,6 @@ class AppComposer(BaseAppComposer):
             if enum_item.name == name:
                 return enum_item
         raise ValueError(f"Enum with name {name} not found")
-
-    @staticmethod
-    def convert_to_bool(value: Any) -> tuple[bool, bool]:
-        """Convert a value to boolean when possible.
-
-        Delegates to `gen_epix.util.convert_to_bool`, which the config
-        validators also use, so both accept the same values.
-
-        Returns a tuple of ``(success, converted_value)``.
-        """
-        return _convert_to_bool(value)
 
 
 class NoAppComposer(AppComposer):

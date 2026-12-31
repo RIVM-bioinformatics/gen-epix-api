@@ -2,7 +2,7 @@
 
 import datetime
 from abc import abstractmethod
-from typing import Callable
+from collections.abc import Callable
 from uuid import UUID
 
 from gen_epix.casedb.domain import enum, model

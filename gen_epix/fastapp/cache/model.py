@@ -269,7 +269,7 @@ class RegionConfig:
         Returns:
             The jittered time to live, or None when `ttl` is None.
         """
-        if ttl is None or self.jitter_ratio == 0.0:
+        if ttl is None or not self.jitter_ratio:
             return ttl
         source = rng if rng is not None else random
         return ttl * (1.0 - source.random() * self.jitter_ratio)

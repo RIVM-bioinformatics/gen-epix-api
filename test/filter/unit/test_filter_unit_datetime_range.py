@@ -12,10 +12,10 @@ from gen_epix.filter.datetime_range import DatetimeRangeFilter
     [
         (
             datetime.datetime(2024, 1, 1),
-            datetime.datetime(2024, 1, 2, tzinfo=datetime.timezone.utc),
+            datetime.datetime(2024, 1, 2, tzinfo=datetime.UTC),
         ),
         (
-            datetime.datetime(2024, 1, 1, tzinfo=datetime.timezone.utc),
+            datetime.datetime(2024, 1, 1, tzinfo=datetime.UTC),
             datetime.datetime(2024, 1, 2),
         ),
     ],
@@ -35,10 +35,10 @@ def test_datetime_range_rejects_mixed_bound_awareness(
     [
         (
             datetime.datetime(2024, 1, 1),
-            datetime.datetime(2024, 1, 1, tzinfo=datetime.timezone.utc),
+            datetime.datetime(2024, 1, 1, tzinfo=datetime.UTC),
         ),
         (
-            datetime.datetime(2024, 1, 1, tzinfo=datetime.timezone.utc),
+            datetime.datetime(2024, 1, 1, tzinfo=datetime.UTC),
             datetime.datetime(2024, 1, 1),
         ),
     ],
@@ -56,8 +56,8 @@ def test_datetime_range_rejects_candidate_with_mixed_awareness(
 def test_datetime_range_compares_aware_values_across_offsets() -> None:
     """Compare aware values by instant even when their UTC offsets differ."""
     date_filter = DatetimeRangeFilter(
-        lower_bound=datetime.datetime(2024, 1, 1, tzinfo=datetime.timezone.utc),
-        upper_bound=datetime.datetime(2024, 1, 2, tzinfo=datetime.timezone.utc),
+        lower_bound=datetime.datetime(2024, 1, 1, tzinfo=datetime.UTC),
+        upper_bound=datetime.datetime(2024, 1, 2, tzinfo=datetime.UTC),
     )
 
     assert date_filter.match_value(

@@ -44,7 +44,7 @@ import logging
 import os
 import re
 from collections.abc import Callable
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from typing import Any
 
 _ISO8601_Z_RE = re.compile(r"\+00:00$")
@@ -106,7 +106,7 @@ def _utc_iso(ts: float) -> str:
     Returns:
         UTC timestamp with a ``Z`` suffix.
     """
-    s = datetime.fromtimestamp(ts, tz=timezone.utc).isoformat(timespec="milliseconds")
+    s = datetime.fromtimestamp(ts, tz=UTC).isoformat(timespec="milliseconds")
     return _ISO8601_Z_RE.sub("Z", s)
 
 
@@ -122,7 +122,7 @@ def _safe_json_loads(s: str) -> Any:
     s = s.strip()
     if not s:
         return None
-    if not (s.startswith("{") or s.startswith("[")):
+    if not s.startswith(("{", "[")):
         return None
     try:
         return json.loads(s)

@@ -13,7 +13,7 @@ Run tests with:
 
 import os
 import sys
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 
 import pytest
 
@@ -269,7 +269,7 @@ class TestOIDCProvider:
 
         with patch("test.test_client.oauth.oidc_provider.datetime") as mock_datetime:
             # Mock current time
-            mock_now = datetime(2023, 1, 1, 12, 0, 0, tzinfo=timezone.utc)
+            mock_now = datetime(2023, 1, 1, 12, 0, 0, tzinfo=UTC)
             mock_datetime.now.return_value = mock_now
             mock_datetime.side_effect = lambda *args, **kw: datetime(*args, **kw)
 
@@ -596,7 +596,7 @@ class TestOIDCProvider:
         assert "redirect_uri" not in response
 
         # Verify timestamp format
-        timestamp = datetime.fromisoformat(response["timestamp"].replace("Z", "+00:00"))
+        timestamp = datetime.fromisoformat(response["timestamp"])
         assert isinstance(timestamp, datetime)
 
     def test_create_logout_response_with_redirect_uri(self) -> None:
@@ -745,14 +745,10 @@ class TestOIDCProviderIntegration:
         assert response2["redirect_uri"] == redirect_uri
 
         # Verify timestamps are valid and recent
-        timestamp1 = datetime.fromisoformat(
-            response1["timestamp"].replace("Z", "+00:00")
-        )
-        timestamp2 = datetime.fromisoformat(
-            response2["timestamp"].replace("Z", "+00:00")
-        )
+        timestamp1 = datetime.fromisoformat(response1["timestamp"])
+        timestamp2 = datetime.fromisoformat(response2["timestamp"])
 
-        now = datetime.now(timezone.utc)
+        now = datetime.now(UTC)
         assert (now - timestamp1).total_seconds() < 5  # Should be very recent
         assert (now - timestamp2).total_seconds() < 5  # Should be very recent
 

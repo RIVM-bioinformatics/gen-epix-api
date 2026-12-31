@@ -67,7 +67,7 @@ the OMOP person domain:
 9.3.3 Both identifier issuer ID (any except NULL_ID) and code provided and do not match: error
 """
 
-from datetime import date, datetime, timezone
+from datetime import UTC, date, datetime
 from uuid import UUID, uuid4
 
 import pytest
@@ -328,7 +328,7 @@ class BasePersonUploadTestCase:
             observation_type_concept_int_id=observation_type_concept_int_id,
             observation_date=observation_date or date(2024, 1, 15),
             observation_datetime=observation_datetime
-            or datetime(2024, 1, 15, tzinfo=timezone.utc),
+            or datetime(2024, 1, 15, tzinfo=UTC),
             observation_source_concept_id=uuid4(),
             observation_source_concept_int_id=0,
             value_as_concept_int_id=0,
@@ -838,15 +838,13 @@ class Test5FieldMutability(BasePersonUploadTestCase):
 
     def test_5_2_1_mutable_if_empty_stored_empty_updated(self) -> None:
         """Test 5.2.1: Mutable if empty field - stored value is empty, should succeed."""
-        pass  # Implementation would depend on the actual update logic
+        # Implementation would depend on the actual update logic
 
     def test_5_2_2_mutable_if_empty_stored_not_empty_new_empty(self) -> None:
         """Test 5.2.2: Mutable if empty field - stored not empty, new empty, should succeed."""
-        pass
 
     def test_5_2_3_mutable_if_empty_stored_not_empty_new_not_empty_fails(self) -> None:
         """Test 5.2.3: Mutable if empty field - stored not empty, new not empty, should fail."""
-        pass
 
 
 # ---------------------------------------------------------------------------

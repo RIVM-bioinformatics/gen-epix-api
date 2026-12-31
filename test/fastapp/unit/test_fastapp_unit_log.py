@@ -9,6 +9,7 @@ from gen_epix.fastapp.log import LogItem
 
 
 def test_dumps_includes_code_message_and_context() -> None:
+    """Serialize the log code, message, and request context."""
     item = LogItem(code="LSP-3893", msg="created", request_id="request-1")
 
     assert json.loads(item.dumps()) == {
@@ -19,6 +20,7 @@ def test_dumps_includes_code_message_and_context() -> None:
 
 
 def test_dumps_passes_formatting_options_to_json_encoder() -> None:
+    """Forward JSON formatting options to the encoder."""
     item = LogItem(code="event", msg="created")
 
     assert item.dumps(indent=2, separators=(",", ": ")) == json.dumps(
@@ -40,6 +42,7 @@ def test_dumps_passes_formatting_options_to_json_encoder() -> None:
 def test_dumps_stringifies_unsupported_context_values(
     value: object, expected: str | None
 ) -> None:
+    """Convert unsupported context values to their string representation."""
     item = LogItem(code="event", msg="created", value=value)
 
     result = json.loads(item.dumps())

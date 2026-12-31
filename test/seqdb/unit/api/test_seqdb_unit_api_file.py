@@ -7,7 +7,7 @@ from fastapi import APIRouter, Depends
 from fastapi.routing import APIRoute
 
 from gen_epix.seqdb.api import file as file_api
-from gen_epix.seqdb.api.file_schema import CreateFileRequestBody
+from gen_epix.seqdb.api.model import CreateFileRequestBody
 from gen_epix.seqdb.domain import enum
 from test.util.mock_compat import Mock
 

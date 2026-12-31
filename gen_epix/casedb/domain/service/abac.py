@@ -10,6 +10,8 @@ from gen_epix.commondb.services import AbacService as CommonAbacService
 
 
 class BaseAbacService(CommonAbacService):
+    # Pylint flags app-specific command adapters; each domain maps its own command types.
+    # pylint: disable=duplicate-code
     """Encapsulates Casedb access resolution and command scope metadata.
 
     The command sets extend shared Commondb ABAC classifications with Casedb
@@ -74,13 +76,10 @@ class BaseAbacService(CommonAbacService):
         command.CaseIdentifierCrudCommand,
         command.CreateFileForReadSetCommand,
         command.CreateFileForSeqCommand,
-        # command.CaseDataCollectionUpdateAssociationCommand,
         command.CreateCaseSetCommand,
         command.UploadCasesCommand,
         command.CaseSetCrudCommand,
         command.CaseSetMemberCrudCommand,
-        # command.CaseSetCaseUpdateAssociationCommand,
-        # command.CaseSetDataCollectionUpdateAssociationCommand,
         command.CaseDataCollectionLinkCrudCommand,
         command.CaseSetDataCollectionLinkCrudCommand,
         command.DataCollectionCrudCommand,
@@ -113,13 +112,10 @@ class BaseAbacService(CommonAbacService):
         command.CaseIdentifierCrudCommand: enum.RoleSet.GE_APP_ADMIN,
         command.CreateFileForReadSetCommand: enum.RoleSet.GE_APP_ADMIN,
         command.CreateFileForSeqCommand: enum.RoleSet.GE_APP_ADMIN,
-        # command.CaseDataCollectionUpdateAssociationCommand,
         command.CreateCaseSetCommand: enum.RoleSet.GE_APP_ADMIN,
         command.UploadCasesCommand: enum.RoleSet.GE_APP_ADMIN,
         command.CaseSetCrudCommand: enum.RoleSet.GE_APP_ADMIN,
         command.CaseSetMemberCrudCommand: enum.RoleSet.GE_APP_ADMIN,
-        # command.CaseSetCaseUpdateAssociationCommand,
-        # command.CaseSetDataCollectionUpdateAssociationCommand,
         command.CaseDataCollectionLinkCrudCommand: enum.RoleSet.GE_APP_ADMIN,
         command.CaseSetDataCollectionLinkCrudCommand: enum.RoleSet.GE_APP_ADMIN,
         command.DataCollectionCrudCommand: enum.RoleSet.GE_REFDATA_ADMIN,

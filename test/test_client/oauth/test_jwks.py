@@ -8,7 +8,7 @@ covering JWT token creation, verification, key management, and JWKS operations.
 import base64
 import json
 import time
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 from typing import Any
 
 import jwt
@@ -245,11 +245,11 @@ class TestJWKSManager:
         manager = JWKSManager()
         expires_in = 1800  # 30 minutes
 
-        before_creation = datetime.now(timezone.utc)
+        before_creation = datetime.now(UTC)
         id_token = manager.create_id_token(
             "user123", "client123", "https://auth.example.com", expires_in=expires_in
         )
-        after_creation = datetime.now(timezone.utc)
+        after_creation = datetime.now(UTC)
 
         decoded = manager.decode_token_payload(id_token)
 
@@ -390,7 +390,7 @@ class TestJWKSManagerIntegration:
         manager = JWKSManager()
 
         # Create payload with various claims (no audience to avoid validation issues)
-        now = datetime.now(timezone.utc)
+        now = datetime.now(UTC)
         payload: dict[str, Any] = {
             "sub": "user123",
             "iss": "https://auth.example.com",

@@ -1,5 +1,8 @@
 """Helpers for building and preparing SQLAlchemy where clauses."""
 
+# Pylint flags the repository API parameter name `filter` as shadowing a builtin.
+# pylint: disable=redefined-builtin
+
 import math
 import sqlite3
 import uuid
@@ -117,7 +120,8 @@ class SAWhereClauseHelper:
                 filter, result_column, invert, session, get_in_clause
             )
         if isinstance(filter, ExistsFilter):
-            return result_column != None if not invert else result_column == None
+            # SQLAlchemy overloads equality to build IS [NOT] NULL expressions.
+            return result_column != None if not invert else result_column == None  # pylint: disable=singleton-comparison
         if isinstance(filter, EqualsFilter):
             return (
                 result_column == filter.value

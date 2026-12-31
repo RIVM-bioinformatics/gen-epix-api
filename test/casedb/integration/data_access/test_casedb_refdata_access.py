@@ -208,9 +208,12 @@ class TestcasedbEdgeCasesRefDataAccess:
         missing = expected - actual
         unexpected = actual - expected
 
-        assert not missing and not unexpected, (
+        assert not missing, (
             f"\n{spec.description}"
             f"\n  Missing access:    {sorted(missing) if missing else '∅'}"
+        )
+        assert not unexpected, (
+            f"\n{spec.description}"
             f"\n  Unexpected access: {sorted(unexpected) if unexpected else '∅'}"
         )
 
@@ -245,9 +248,12 @@ class TestcasedbEdgeCasesRefDataAccess:
         missing = expected - actual
         unexpected = actual - expected
 
-        assert not missing and not unexpected, (
+        assert not missing, (
             f"\n{spec.description}"
             f"\n  Missing access:    {sorted(missing) if missing else '∅'}"
+        )
+        assert not unexpected, (
+            f"\n{spec.description}"
             f"\n  Unexpected access: {sorted(unexpected) if unexpected else '∅'}"
         )
 
@@ -387,9 +393,12 @@ class TestcasedbEdgeCasesRefDataAccess:
         missing = expected - actual
         unexpected = actual - expected
 
-        assert not missing and not unexpected, (
+        assert not missing, (
             f"\n{spec.description}"
             f"\n  Missing access:    {sorted(missing) if missing else '∅'}"
+        )
+        assert not unexpected, (
+            f"\n{spec.description}"
             f"\n  Unexpected access: {sorted(unexpected) if unexpected else '∅'}"
         )
 
@@ -423,9 +432,12 @@ class TestcasedbEdgeCasesRefDataAccess:
         missing = expected - actual
         unexpected = actual - expected
 
-        assert not missing and not unexpected, (
+        assert not missing, (
             f"\n{spec.description}"
             f"\n  Missing access:    {sorted(missing) if missing else '∅'}"
+        )
+        assert not unexpected, (
+            f"\n{spec.description}"
             f"\n  Unexpected access: {sorted(unexpected) if unexpected else '∅'}"
         )
 
@@ -550,8 +562,11 @@ class TestcasedbEdgeCasesRefDataAccess:
         missing = expected - actual
         unexpected = actual - expected
 
-        assert not missing and not unexpected, (
+        assert not missing, (
             f"\n{spec.description}"
             f"\n  Missing access:    {sorted(missing) if missing else '∅'}"
+        )
+        assert not unexpected, (
+            f"\n{spec.description}"
             f"\n  Unexpected access: {sorted(unexpected) if unexpected else '∅'}"
         )

@@ -1,9 +1,11 @@
+# pylint: disable=duplicate-code
+# Pylint reports cross-module test duplicates against this module's line one.
+# Keep the independent FastApp expectations in their owning tests.
 """Unit tests for the omopdb application composers."""
 
-# pylint: disable=duplicate-code
-
 from gen_epix.omopdb import env
-from test.util.mock_compat import Mock, patch
+
+from ...util.mock_compat import Mock, patch
 
 
 def _assert_composer_forwards_configuration(
@@ -22,7 +24,7 @@ def _assert_composer_forwards_configuration(
         model_class_map=env.model.COMMON_MODEL_MAP,
         command_class_map=env.command.COMMON_COMMAND_MAP,
         policy_class_map=env.COMMON_POLICY_MAP,
-        role_generator_class=env.RoleGenerator,
+        permission_manager_class=env.PermissionManager,
         rbac_service_class=env.RbacService,
         feature_flag_enum_classes=(env.CommonFeatureFlag, env.enum.FeatureFlag),
         custom_option="value",

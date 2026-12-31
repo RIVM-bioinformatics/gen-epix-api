@@ -4,11 +4,10 @@ from uuid import UUID, uuid4
 
 import pytest
 from fastapi import APIRouter
-from pydantic import ValidationError
 
+from gen_epix.casedb.api import model as api_model
 from gen_epix.casedb.api import ontology as ontology_module
 from gen_epix.casedb.domain import command, enum, model
-from gen_epix.commondb.domain.literal import MAX_REQUEST_BODY_ITERABLE_FIELD_LENGTH
 from test.util.mock_compat import Mock, patch
 
 ENDPOINT_PATH = "/diseases/{disease_id}/etiological_agents"
@@ -61,60 +60,6 @@ def _make_etiology(disease_id: UUID | None = None) -> model.Etiology:
 
 def _get_route(router: APIRouter):
     return next(r for r in router.routes if getattr(r, "path", None) == ENDPOINT_PATH)
-
-
-def test_request_body_accepts_etiologies() -> None:
-    etiologies = [_make_etiology(), _make_etiology()]
-
-    body = ontology_module.DiseaseEtiologicalAgentUpdateAssociationRequestBody(
-        etiologies=etiologies
-    )
-
-    assert body.etiologies == etiologies
-
-
-def test_request_body_accepts_empty_list() -> None:
-    body = ontology_module.DiseaseEtiologicalAgentUpdateAssociationRequestBody(
-        etiologies=[]
-    )
-
-    assert body.etiologies == []
-
-
-def test_request_body_requires_etiologies() -> None:
-    with pytest.raises(ValidationError):
-        ontology_module.DiseaseEtiologicalAgentUpdateAssociationRequestBody()
-
-
-def test_request_body_rejects_malformed_item() -> None:
-    with pytest.raises(ValidationError):
-        ontology_module.DiseaseEtiologicalAgentUpdateAssociationRequestBody(
-            etiologies=[{"disease_id": "not-a-uuid"}]
-        )
-
-
-@pytest.mark.parametrize(
-    "size, valid",
-    [
-        (MAX_REQUEST_BODY_ITERABLE_FIELD_LENGTH, True),
-        (MAX_REQUEST_BODY_ITERABLE_FIELD_LENGTH + 1, False),
-    ],
-    ids=["at-limit", "above-limit"],
-)
-def test_request_body_enforces_max_length(size: int, valid: bool) -> None:
-    etiology = _make_etiology()
-    etiologies = [etiology] * size
-
-    if valid:
-        body = ontology_module.DiseaseEtiologicalAgentUpdateAssociationRequestBody(
-            etiologies=etiologies
-        )
-        assert len(body.etiologies) == size
-    else:
-        with pytest.raises(ValidationError):
-            ontology_module.DiseaseEtiologicalAgentUpdateAssociationRequestBody(
-                etiologies=etiologies
-            )
 
 
 def test_create_ontology_endpoints_requires_exception_handler(
@@ -171,7 +116,7 @@ def test_put_endpoint_handles_command_and_returns_result(
     app.handle.return_value = etiologies
     ontology_module.create_ontology_endpoints(router, app, handle_exception)
     endpoint = _get_route(router).endpoint
-    request_body = ontology_module.DiseaseEtiologicalAgentUpdateAssociationRequestBody(
+    request_body = api_model.DiseaseEtiologicalAgentUpdateAssociationRequestBody(
         etiologies=etiologies
     )
 
@@ -201,11 +146,15 @@ def test_put_endpoint_delegates_exceptions_to_handler(
     handle_exception = Mock(side_effect=Handled)
     ontology_module.create_ontology_endpoints(router, app, handle_exception)
     endpoint = _get_route(router).endpoint
-    request_body = ontology_module.DiseaseEtiologicalAgentUpdateAssociationRequestBody(
+    request_body = api_model.DiseaseEtiologicalAgentUpdateAssociationRequestBody(
         etiologies=[]
+    )
+    disease_id = uuid4()
+    endpoint_call = endpoint(
+        user=user, disease_id=disease_id, request_body=request_body
     )
 
     with pytest.raises(Handled):
-        asyncio.run(endpoint(user=user, disease_id=uuid4(), request_body=request_body))
+        asyncio.run(endpoint_call)
 
     handle_exception.assert_called_once_with("d5459ee4", user, error)

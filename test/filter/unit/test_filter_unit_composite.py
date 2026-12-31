@@ -117,7 +117,26 @@ def test_logical_operator_sets_partition_all_operators() -> None:
     }
     assert multary == {LogicalOperator.AND, LogicalOperator.OR}
     assert unary | binary | multary == set(LogicalOperator)
-    assert not (unary & binary or unary & multary or binary & multary)
+    assert unary.isdisjoint(binary)
+    assert unary.isdisjoint(multary)
+    assert binary.isdisjoint(multary)
+
+
+@pytest.mark.parametrize(
+    ("row", "key", "expected"),
+    [
+        pytest.param({}, False, None, id="false-sentinel"),
+        pytest.param({0: "zero"}, 0, "zero", id="integer-zero-key"),
+        pytest.param({}, "missing", None, id="missing-key"),
+    ],
+)
+def test_get_row_value_distinguishes_false_sentinel_and_missing_keys(
+    row: dict[Hashable, Any], key: Hashable, expected: Any
+) -> None:
+    """Treat False as the absent-key sentinel without losing other hashable keys."""
+    composite_filter = CompositeFilter(filters=[ExistsFilter(key="value")])
+
+    assert composite_filter._get_row_value(row, key, is_model=False) == expected
 
 
 @pytest.mark.parametrize(
@@ -128,11 +147,10 @@ def test_unary_composite_operators_require_one_child(
     operator: LogicalOperator, child_count: int
 ) -> None:
     """Reject unary operators with a child count other than one."""
+    filters = [ExistsFilter() for _ in range(child_count)]
+
     with pytest.raises(ValueError):
-        CompositeFilter(
-            filters=[ExistsFilter() for _ in range(child_count)],
-            operator=operator,
-        )
+        CompositeFilter(filters=filters, operator=operator)
 
 
 @pytest.mark.parametrize(
@@ -143,11 +161,10 @@ def test_binary_composite_operators_require_two_children(
     operator: LogicalOperator, child_count: int
 ) -> None:
     """Reject binary operators with a child count other than two."""
+    filters = [ExistsFilter() for _ in range(child_count)]
+
     with pytest.raises(ValueError, match="Exactly two filters"):
-        CompositeFilter(
-            filters=[ExistsFilter() for _ in range(child_count)],
-            operator=operator,
-        )
+        CompositeFilter(filters=filters, operator=operator)
 
 
 @pytest.mark.parametrize(

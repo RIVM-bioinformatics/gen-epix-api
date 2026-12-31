@@ -1,6 +1,6 @@
 import json
 from collections.abc import Callable, Iterator
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from typing import Any, cast
 from uuid import UUID, uuid4
 
@@ -28,6 +28,7 @@ from gen_epix.seqdb.services.seq.calculate_seq_distance import (
     _hamming_allele_int32_batch,
     _hamming_allele_numpy,
     _hamming_allele_numpy_batch,
+    _NewProfileDistanceInputs,
     _nextclade_position_state,
     _parse_nextclade_profile,
     _parse_nextclade_profile_content,
@@ -235,7 +236,7 @@ def _iterable(items: list[model.SeqDistance]) -> Iterator[model.SeqDistance]:
 def _setup_distance_mocks(
     service_mock: Mock,
     existing_distances: list[model.SeqDistance],
-    recorder: "_CrudRecorder | None" = None,
+    recorder: _CrudRecorder | None = None,
 ) -> None:
     """
     Set up mocks for iter_seq_distances,
@@ -1256,7 +1257,7 @@ class TestConcurrentModificationCheck(
                 2025,
                 1,
                 1,
-                tzinfo=timezone.utc,
+                tzinfo=UTC,
             ),
         )
         protocol = _make_seq_distance_protocol_for_locus_set(
@@ -1277,7 +1278,7 @@ class TestConcurrentModificationCheck(
                 2025,
                 6,
                 1,
-                tzinfo=timezone.utc,
+                tzinfo=UTC,
             ),
         )
 
@@ -1307,7 +1308,7 @@ class TestConcurrentModificationCheck(
                 2025,
                 6,
                 1,
-                tzinfo=timezone.utc,
+                tzinfo=UTC,
             ),
         )
         protocol = _make_seq_distance_protocol_for_locus_set(
@@ -1327,7 +1328,7 @@ class TestConcurrentModificationCheck(
                 2025,
                 1,
                 1,
-                tzinfo=timezone.utc,
+                tzinfo=UTC,
             ),
         )
 
@@ -2272,7 +2273,7 @@ class TestNumpyAlleleIntegration:
 
 class TestSequenceDistanceCoverageEdges(BaseCalculateSeqDistanceTestCase):
     def test_retrieve_last_modified_for_distance_protocol(self) -> None:
-        modified_at = datetime.now(timezone.utc)
+        modified_at = datetime.now(UTC)
         protocol = _make_seq_distance_protocol_for_snp(
             protocol_id=self.protocol_id,
             ref_seq_id=self.ref_seq_id,
@@ -2367,13 +2368,14 @@ class TestSequenceDistanceCoverageEdges(BaseCalculateSeqDistanceTestCase):
                 enum.SeqProfileType.ALLELE,
                 [],
                 [],
-                None,
-                None,
-                False,
+                _NewProfileDistanceInputs(
+                    new_matrix=None,
+                    null_new=None,
+                    use_int32_vocab=False,
+                ),
                 100.0,
                 {},
                 None,
-                0.0,
             )
             == []
         )

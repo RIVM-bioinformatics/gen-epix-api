@@ -2,9 +2,7 @@
 
 from collections.abc import Callable
 from types import NoneType, UnionType
-from typing import Any, Union
-
-from typing_extensions import Annotated, get_args, get_origin
+from typing import Annotated, Any, Union, get_args, get_origin
 
 from gen_epix.fastapp.domain.key import Key
 from gen_epix.fastapp.domain.link import Link, MultiLink
@@ -63,7 +61,7 @@ def get_type_from_annotation(
     origin = get_origin(annotation)
     if origin is None:
         return annotation
-    elif origin is Annotated:
+    if origin is Annotated:
         return get_type_from_annotation(get_args(annotation)[0])
     if origin is UnionType or origin is Union:
         bases = get_args(annotation)

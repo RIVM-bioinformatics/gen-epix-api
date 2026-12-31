@@ -2,6 +2,7 @@
 
 import json
 import time
+from dataclasses import dataclass
 from datetime import datetime
 from functools import lru_cache
 from typing import Any, cast
@@ -39,6 +40,15 @@ class _ParsedNextcladeProfile(BaseModel):
     variant_states: dict[int, tuple[str, str | None]]
     alignment_start: int
     alignment_end: int
+
+
+@dataclass(frozen=True, slots=True)
+class _NewProfileDistanceInputs:
+    """Hold shared arrays and encoding mode for existing-profile distance batches."""
+
+    new_matrix: np.ndarray | None
+    null_new: np.ndarray | None
+    use_int32_vocab: bool
 
 
 # Numpy has no uint128 type; allele UUIDs are stored as S16 (16-byte byte
@@ -254,12 +264,10 @@ def seq_service_calculate_seq_distances_for_new_profiles(
 
         # Retrieve relevant seq distance protocols
         seq_distance_types = list(
-            set(
-                [
-                    next(iter(model.Protocol.SEQ_PROFILE_DISTANCE_TYPE_MAP[x].value))
-                    for x in seq_profile_types
-                ]
-            )
+            {
+                next(iter(model.Protocol.SEQ_PROFILE_DISTANCE_TYPE_MAP[x].value))
+                for x in seq_profile_types
+            }
         )
         seq_distance_protocols: list[model.Protocol] = self.repository.crud(
             uow,
@@ -656,13 +664,10 @@ def _process_existing_profile_chunk(
     seq_profile_type: enum.SeqProfileType,
     new_seq_profiles: list[model.SeqProfile],
     decoded_new_profiles: list[Any],
-    new_matrix: np.ndarray | None,
-    null_new: np.ndarray | None,
-    use_int32_vocab: bool,
+    distance_inputs: _NewProfileDistanceInputs,
     max_stored_distance: float,
     new_profile_distance_maps: dict[UUID, dict[str, float]],
     logger: Any,
-    t_fn: float,
 ) -> list[model.SeqDistance]:
     """Read one profile chunk and collect existing distances that need updates."""
     t_chunk = time.perf_counter()
@@ -679,9 +684,9 @@ def _process_existing_profile_chunk(
         n_chunks,
         t_chunk,
         seq_profile_type,
-        use_int32_vocab,
-        new_matrix,
-        null_new,
+        distance_inputs.use_int32_vocab,
+        distance_inputs.new_matrix,
+        distance_inputs.null_new,
         logger,
     )
 
@@ -707,8 +712,8 @@ def _process_existing_profile_chunk(
                 existing_profile,
                 new_seq_profiles,
                 decoded_new_profiles,
-                new_matrix,
-                null_new,
+                distance_inputs.new_matrix,
+                distance_inputs.null_new,
                 new_int32,
                 profile_int32_map.get(existing_seq_distance.seq_profile_id),
                 max_stored_distance,
@@ -742,13 +747,10 @@ def _process_existing_profile_chunks(
     seq_profile_type: enum.SeqProfileType,
     new_seq_profiles: list[model.SeqProfile],
     decoded_new_profiles: list[Any],
-    new_matrix: np.ndarray | None,
-    null_new: np.ndarray | None,
-    use_int32_vocab: bool,
+    distance_inputs: _NewProfileDistanceInputs,
     max_stored_distance: float,
     new_profile_distance_maps: dict[UUID, dict[str, float]],
     logger: Any,
-    t_fn: float,
 ) -> list[model.SeqDistance]:
     """Process existing profiles in bounded-memory chunks."""
     all_modified_existing: list[model.SeqDistance] = []
@@ -765,13 +767,10 @@ def _process_existing_profile_chunks(
                 seq_profile_type,
                 new_seq_profiles,
                 decoded_new_profiles,
-                new_matrix,
-                null_new,
-                use_int32_vocab,
+                distance_inputs,
                 max_stored_distance,
                 new_profile_distance_maps,
                 logger,
-                t_fn,
             )
         )
     return all_modified_existing
@@ -975,6 +974,12 @@ def _calculate_and_store_distances(
         # null_new derived from S16 bytes before encoding — stable across chunks.
         null_new = new_matrix == _NULL_ALLELE
 
+    distance_inputs = _NewProfileDistanceInputs(
+        new_matrix=new_matrix,
+        null_new=null_new,
+        use_int32_vocab=use_int32_vocab,
+    )
+
     # Steps 4a-4d process existing profiles in bounded-memory chunks. Chunk reads
     # use short-lived read-only units of work; writes remain atomic in step 6.
     all_modified_existing = _process_existing_profile_chunks(
@@ -985,13 +990,10 @@ def _calculate_and_store_distances(
         seq_profile_type,
         new_seq_profiles,
         decoded_new_profiles,
-        new_matrix,
-        null_new,
-        use_int32_vocab,
+        distance_inputs,
         max_stored_distance,
         new_profile_distance_maps,
         logger,
-        t_fn,
     )
 
     # Step 5: intra-batch distances (new-new pairs).
@@ -1390,16 +1392,16 @@ def _calculate_profile_distance(
         seq_bytes1 = np.frombuffer(seq1.encode("ascii"), dtype=np.uint8)
         seq_bytes2 = np.frombuffer(seq2.encode("ascii"), dtype=np.uint8)
         # TODO: LSP-3268 Avoid magic strings by putting this in an enum. Also, N must be lowercase (already adjusted here)
-        _N = ord("n")
-        _DASH = ord("-")
+        n_byte = ord("n")
+        dash_byte = ord("-")
         skip = (
-            (seq_bytes1 == _N)
-            | (seq_bytes1 == _DASH)
-            | (seq_bytes2 == _N)
-            | (seq_bytes2 == _DASH)
+            (seq_bytes1 == n_byte)
+            | (seq_bytes1 == dash_byte)
+            | (seq_bytes2 == n_byte)
+            | (seq_bytes2 == dash_byte)
         )
         return float(np.count_nonzero((seq_bytes1 != seq_bytes2) & ~skip))
-    elif seq_profile_model_type == enum.SeqProfileType.ALLELE:
+    if seq_profile_model_type == enum.SeqProfileType.ALLELE:
         # Parse allele profiles as raw bytes and
         # calculate Hamming distance, ignoring missing
         # loci (where one or both are None).
@@ -1412,13 +1414,12 @@ def _calculate_profile_distance(
                 if x != y and x is not None and y is not None
             )
         )
-    elif seq_profile_model_type == enum.SeqProfileType.MLVA:
+    if seq_profile_model_type == enum.SeqProfileType.MLVA:
         # Parse MLVA profiles to get repeat numbers
         repeat_numbers1 = profile1.get_repeat_numbers(locus_set=locus_set)
         repeat_numbers2 = profile2.get_repeat_numbers(locus_set=locus_set)
         # Hamming distance: count loci where repeat numbers differ
         return float(sum(1 for x, y in zip(repeat_numbers1, repeat_numbers2) if x != y))
-    else:
-        raise NotImplementedError(
-            f"Distance calculation not implemented for {seq_profile_model_type}"
-        )
+    raise NotImplementedError(
+        f"Distance calculation not implemented for {seq_profile_model_type}"
+    )

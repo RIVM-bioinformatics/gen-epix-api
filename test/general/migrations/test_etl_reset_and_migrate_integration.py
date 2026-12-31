@@ -39,6 +39,7 @@ def _seq_connection_string() -> str:
         seqdb_enum.RepositoryType,
         log_setup=False,
     )
+    # pylint: disable-next=protected-access
     repository_cfg = etl._require_repository_cfg(
         AppType.SEQDB, app_cfg, seqdb_enum.ServiceType.SEQ.value
     )

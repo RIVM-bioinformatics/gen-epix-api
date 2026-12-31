@@ -1,3 +1,5 @@
+"""Shared FastAPI test client for authentication scenarios."""
+
 import jwt
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
@@ -5,17 +7,22 @@ from fastapi.testclient import TestClient
 from gen_epix.fastapp.app import App
 from gen_epix.fastapp.middleware import HandleAuthExceptionMiddleware
 from gen_epix.fastapp.services.auth import AuthService, OauthIdpClient
-from test.fastapp.enum import ServiceType
-from test.fastapp.unit.auth.mock_jwk_and_token import MockJWKAndToken
-from test.fastapp.user_manager import MOCK_USER, UserManager
+
+from .enum import ServiceType
+from .unit.auth.mock_jwk_and_token import MockJWKAndToken
+from .user_manager import MOCK_USER, UserManager
 
 
-class AuthTestClient:
+# This fixture exposes the app components used by authentication endpoint tests.
+class AuthTestClient:  # pylint: disable=too-many-instance-attributes
+    """Build an app and client for testing authentication endpoints."""
+
     MOCK_JWK_TOKEN = MockJWKAndToken(token_expiration_minutes=10)
     TEST_CLIENTS = None
 
     @classmethod
     def get_test_client(cls):
+        """Return the shared authentication test client."""
         if cls.TEST_CLIENTS is None:
             cls.TEST_CLIENTS = AuthTestClient()
         return cls.TEST_CLIENTS
@@ -68,15 +75,17 @@ class AuthTestClient:
             return "OK"
 
         @fast_api.get("/secure/current_user")
-        async def secure__current_user(user: registered_user_dependency) -> str:  # type: ignore
+        async def secure__current_user(
+            _user: registered_user_dependency,
+        ) -> str:  # type: ignore
             return "OK"
 
         @fast_api.get("/secure/new_user")
-        async def secure__new(user: new_user_dependency) -> str:  # type: ignore
+        async def secure__new(_user: new_user_dependency) -> str:  # type: ignore
             return "OK"
 
         @fast_api.get("/secure/idp_user")
-        async def secure__idp_user(user: idp_user_dependency) -> str:  # type: ignore
+        async def secure__idp_user(_user: idp_user_dependency) -> str:  # type: ignore
             return "OK"
 
         # Set attributes
@@ -91,4 +100,5 @@ class AuthTestClient:
 
     @staticmethod
     def mock_create_token_header(token: str) -> dict[str, str]:
+        """Create an Authorization header for the supplied bearer token."""
         return {"Authorization": f"Bearer {token}"}

@@ -5,7 +5,7 @@ This module implements OpenID Connect (OIDC) functionality on top of OAuth 2.0,
 including ID token generation, userinfo endpoint, and discovery metadata.
 """
 
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 from typing import Any
 
 from test.test_client.oauth.jwks import JWKSManager
@@ -107,7 +107,7 @@ class OIDCProvider:
         expires_in: int = 3600,
     ) -> str:
         """Create an OpenID Connect ID Token."""
-        now = datetime.now(timezone.utc)
+        now = datetime.now(UTC)
 
         # Standard OIDC claims
         payload = {
@@ -276,7 +276,7 @@ class OIDCProvider:
         """Create logout response."""
         response = {
             "status": "logged_out",
-            "timestamp": datetime.now(timezone.utc).isoformat(),
+            "timestamp": datetime.now(UTC).isoformat(),
         }
 
         if redirect_uri:

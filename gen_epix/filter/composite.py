@@ -6,7 +6,7 @@
 from __future__ import annotations
 
 from collections.abc import Callable, Generator, Hashable, Iterable, Iterator
-from typing import Any, Literal, Self, TypeAlias
+from typing import Any, Literal, Self
 
 from pydantic import BaseModel, Field, model_validator
 
@@ -47,10 +47,10 @@ FilterUnion = (
     | UuidSetFilter
     | NoFilter
 )
-_RowMapFunction: TypeAlias = (
+type _RowMapFunction = (
     dict[Hashable, Callable[[Any], Any]]
     | Callable[[Any], Any]
-    | list["_RowMapFunction"]
+    | list[_RowMapFunction]
     | None
 )
 
@@ -513,11 +513,6 @@ class CompositeFilter(Filter):
                 )
                 ^ self.invert
             )
-            # yield (
-            #     key in row_dict
-            #     and row_dict[key] is not None
-            #     and self._match(map_fn(row_dict[key]))
-            # ) ^ self.invert
         return (
             self._match_row(
                 self._not_na_row_iterator(row, na_values, is_model),

@@ -1,3 +1,6 @@
+# These tests inspect internal registries and dispatch state to verify App lifecycle
+# guarantees without adding public inspection APIs.
+# pylint: disable=protected-access
 """
 TDD tests for _summarise_command_object(), the helper that prevents large list
 
@@ -15,7 +18,7 @@ import json
 import logging
 import uuid
 from datetime import datetime
-from typing import ClassVar, List
+from typing import ClassVar
 from uuid import UUID
 
 import pytest
@@ -26,7 +29,8 @@ from gen_epix.fastapp.app import App
 from gen_epix.fastapp.enum import EventTiming
 from gen_epix.fastapp.log import LogItem
 from gen_epix.fastapp.model import Command, User
-from test.util.mock_compat import Mock
+
+from ...util.mock_compat import Mock
 
 # ---------------------------------------------------------------------------
 # Minimal Command subclass that mirrors the real RetrieveCasesByIdCommand shape
@@ -35,7 +39,7 @@ from test.util.mock_compat import Mock
 
 class _LargeListCommand(Command):
     NAME: ClassVar[str | None] = "test_large_list"
-    case_ids: List[UUID]
+    case_ids: list[UUID]
 
 
 class _CacheCommand(Command):
@@ -126,8 +130,6 @@ def test_long_list_respects_configured_max_list_items() -> None:
 @pytest.mark.scenario_ids("TC-LOG-01-01")
 def test_create_log_message_with_summarization_disabled_keeps_full_list() -> None:
     """When disabled in config, command.object preserves full lists."""
-    from gen_epix.fastapp.app import App
-
     app = App(
         logger=None,
         log_item_class=LogItem,
@@ -147,8 +149,6 @@ def test_create_log_message_with_summarization_disabled_keeps_full_list() -> Non
 @pytest.mark.scenario_ids("TC-LOG-01-01")
 def test_create_log_message_uses_configured_threshold_and_sample_size() -> None:
     """Config can tune max_list_items and sample_items."""
-    from gen_epix.fastapp.app import App
-
     app = App(
         logger=None,
         log_item_class=LogItem,
@@ -281,6 +281,7 @@ def test_long_exception_message_is_truncated_from_the_middle() -> None:
 
 @pytest.mark.scenario_ids("TC-LOG-01-01")
 def test_short_exception_message_passes_through() -> None:
+    """Keep short exception messages unmodified in command logs."""
     app = App(logger=None, log_item_class=LogItem)
     result = app._summarise_command_object_for_log({"exception": RuntimeError("boom")})
     assert result["exception"] == "boom"
@@ -289,9 +290,7 @@ def test_short_exception_message_passes_through() -> None:
 @pytest.mark.scenario_ids("TC-LOG-01-01")
 def test_create_log_message_invalid_bool_config_raises() -> None:
     """Invalid boolean config value raises InitializationServiceError."""
-    from gen_epix.fastapp.exc import InitializationServiceError
-
-    with pytest.raises(InitializationServiceError):
+    with pytest.raises(exc.InitializationServiceError):
         App(
             logger=None,
             log_item_class=LogItem,
@@ -312,8 +311,6 @@ def test_create_log_message_with_large_command_stays_under_16384_bytes() -> None
 
     that is strictly under 16 384 bytes.
     """
-    from gen_epix.fastapp.app import App
-
     app = App(logger=None, log_item_class=LogItem)
 
     cmd = _LargeListCommand(
@@ -328,13 +325,15 @@ def test_create_log_message_with_large_command_stays_under_16384_bytes() -> None
 
 
 def test_app_starts_with_empty_cache_registries() -> None:
+    """Initialize both cache registries empty."""
     app = App(logger=None)
 
-    assert app._cache_invalidator_map == {}
+    assert not app._cache_invalidator_map
     assert app._auto_invalidate_cache_set == set()
 
 
 def test_register_cache_invalidator_allows_multiple_and_rejects_duplicates() -> None:
+    """Allow multiple invalidators but reject duplicate registrations."""
     app = App(logger=None)
     first = Mock()
     second = Mock()
@@ -348,6 +347,7 @@ def test_register_cache_invalidator_allows_multiple_and_rejects_duplicates() -> 
 
 
 def test_register_cache_invalidator_logs_at_debug_level() -> None:
+    """Log cache invalidator registration when debug logging is enabled."""
     logger = Mock()
     logger.level = logging.DEBUG
     app = App(logger=logger)
@@ -358,6 +358,7 @@ def test_register_cache_invalidator_logs_at_debug_level() -> None:
 
 
 def test_invalidate_cache_uses_exact_command_type_and_propagates_errors() -> None:
+    """Match invalidators by exact command type and propagate their errors."""
     app = App(logger=None)
     invalidator = Mock()
     app.register_cache_invalidator(_CacheCommand, invalidator)
@@ -368,11 +369,13 @@ def test_invalidate_cache_uses_exact_command_type_and_propagates_errors() -> Non
     invalidator.assert_called_once()
     failing_invalidator = Mock(side_effect=RuntimeError("cache failure"))
     app.register_cache_invalidator(_OtherCacheCommand, failing_invalidator)
+    command = _OtherCacheCommand()
     with pytest.raises(RuntimeError, match="cache failure"):
-        app.invalidate_cache(_OtherCacheCommand())
+        app.invalidate_cache(command)
 
 
 def test_set_auto_invalidate_cache_toggles_without_removing_registrations() -> None:
+    """Toggle automatic invalidation without deleting registered callbacks."""
     app = App(logger=None)
     invalidator = Mock()
     app.register_cache_invalidator(_CacheCommand, invalidator)
@@ -387,6 +390,7 @@ def test_set_auto_invalidate_cache_toggles_without_removing_registrations() -> N
 
 
 def test_auto_invalidation_runs_after_success_only() -> None:
+    """Invalidate after successful handlers but not after handler failures."""
     app = App(logger=None)
     invalidator = Mock()
     app.register_handler(_CacheCommand, lambda cmd: "done")
@@ -402,12 +406,14 @@ def test_auto_invalidation_runs_after_success_only() -> None:
     )
     app.register_cache_invalidator(_OtherCacheCommand, invalidator)
     app.set_auto_invalidate_cache(_OtherCacheCommand, True)
+    command = _OtherCacheCommand()
     with pytest.raises(RuntimeError):
-        app.handle(_OtherCacheCommand())
+        app.handle(command)
     invalidator.assert_not_called()
 
 
 def test_auto_invalidation_runs_for_nested_commands() -> None:
+    """Invalidate cache entries created by a nested command."""
     app = App(logger=None)
     invalidator = Mock()
     app.register_handler(_OtherCacheCommand, lambda cmd: "inner")
@@ -461,9 +467,10 @@ def test_get_feature_flag_uses_default_when_string_key_is_missing() -> None:
 
 
 def test_destructor_handles_partial_initialization() -> None:
+    """Allow destruction of an App that was only partially initialized."""
     app = object.__new__(App)
 
-    app.__del__()
+    del app
 
 
 @pytest.mark.parametrize(
@@ -484,11 +491,13 @@ def test_destructor_handles_partial_initialization() -> None:
 def test_get_bool_from_cfg_value_accepts_supported_forms(
     value: object, expected: bool
 ) -> None:
+    """Convert supported boolean strings and values."""
     assert App._get_bool_from_cfg_value(value) is expected
 
 
 @pytest.mark.parametrize("value", [None, 1, "maybe", ""])
 def test_get_bool_from_cfg_value_rejects_unsupported_forms(value: object) -> None:
+    """Reject values that cannot represent a configured boolean."""
     with pytest.raises(exc.InitializationServiceError, match="Invalid boolean config"):
         App._get_bool_from_cfg_value(value)
 
@@ -497,11 +506,13 @@ def test_get_bool_from_cfg_value_rejects_unsupported_forms(value: object) -> Non
 def test_get_int_from_cfg_value_converts_supported_values(
     value: object, expected: int
 ) -> None:
+    """Convert supported integer configuration values."""
     assert App._get_int_from_cfg_value(value) == expected
 
 
 @pytest.mark.parametrize("value", [None, "not-an-int"])
 def test_get_int_from_cfg_value_rejects_unconvertible_values(value: object) -> None:
+    """Reject configuration values that cannot be converted to integers."""
     with pytest.raises(exc.InitializationServiceError, match="Invalid integer config"):
         App._get_int_from_cfg_value(value)
 
@@ -516,6 +527,7 @@ def test_get_int_from_cfg_value_rejects_unconvertible_values(value: object) -> N
 def test_set_feature_flag_normalizes_string_keys_and_preserves_enum_keys(
     key: object, value: bool
 ) -> None:
+    """Normalize string feature keys while preserving enum keys."""
     app = App(logger=None)
 
     app.set_feature_flag(key, value)
@@ -525,6 +537,7 @@ def test_set_feature_flag_normalizes_string_keys_and_preserves_enum_keys(
 
 
 def test_feature_flags_property_returns_a_copy() -> None:
+    """Prevent callers from mutating the App's feature-flag mapping."""
     app = App(logger=None, feature_flags={"enabled": True})
 
     flags = app.feature_flags
@@ -534,22 +547,25 @@ def test_feature_flags_property_returns_a_copy() -> None:
 
 
 def test_set_feature_flag_rejects_non_boolean_values() -> None:
+    """Reject feature-flag values that are not boolean."""
+    app = App(logger=None)
     with pytest.raises(ValueError, match="must be a boolean"):
-        App(logger=None).set_feature_flag("enabled", 1)
+        app.set_feature_flag("enabled", 1)
 
 
 def test_optional_dependency_properties_raise_when_unconfigured() -> None:
+    """Raise for unset dependencies and expose dependencies after assignment."""
     app = App(logger=None)
 
     with pytest.raises(exc.InitializationServiceError, match="Policy decision"):
         app.pdp = None
-        app.pdp
+        _ = app.pdp
     with pytest.raises(exc.InitializationServiceError, match="User manager"):
-        app.user_manager
+        _ = app.user_manager
     with pytest.raises(exc.InitializationServiceError, match="Configuration data"):
-        app.cfg
+        _ = app.cfg
     with pytest.raises(exc.InitializationServiceError, match="Implementation details"):
-        app.impl
+        _ = app.impl
 
     user_manager = object()
     config = {"test": True}
@@ -569,6 +585,7 @@ def test_optional_dependency_properties_raise_when_unconfigured() -> None:
 
 
 def test_generate_id_and_timestamp_use_injected_factories() -> None:
+    """Use injected factories for generated IDs and timestamps."""
     generated_id = uuid.uuid4()
     generated_timestamp = datetime(2024, 1, 1)
     app = App(
@@ -582,6 +599,7 @@ def test_generate_id_and_timestamp_use_injected_factories() -> None:
 
 
 def test_register_command_and_policy_forward_to_domain_and_pdp() -> None:
+    """Forward command and policy registration to their owning components."""
     app = App(logger=None)
     policy = Mock()
 
@@ -594,6 +612,7 @@ def test_register_command_and_policy_forward_to_domain_and_pdp() -> None:
 
 
 def test_listener_registration_unregistration_and_errors() -> None:
+    """Register and remove listeners while rejecting invalid operations."""
     app = App(logger=None)
     first = Mock()
     second = Mock()
@@ -610,6 +629,7 @@ def test_listener_registration_unregistration_and_errors() -> None:
 
 
 def test_handler_registration_replacement_and_parent_lookup() -> None:
+    """Replace command handlers and fall back to parent handlers."""
     app = App(logger=None)
     parent_handler = Mock(return_value="parent")
     child_handler = Mock(return_value="child")
@@ -627,6 +647,7 @@ def test_handler_registration_replacement_and_parent_lookup() -> None:
 
 
 def test_handle_runs_policy_phases_and_lifecycle_listeners() -> None:
+    """Run policy phases and listeners around command dispatch."""
     pdp = Mock()
     app = App(logger=None, pdp=pdp)
     phases = []
@@ -656,11 +677,13 @@ def test_handle_runs_policy_phases_and_lifecycle_listeners() -> None:
 
 
 def test_handle_unwinds_stack_after_policy_handler_and_resolution_errors() -> None:
+    """Clear the command stack after policy, handler, and lookup failures."""
     pdp = Mock()
     app = App(logger=None, pdp=pdp)
     pdp.apply.side_effect = RuntimeError("policy failed")
+    first_command = _CacheCommand()
     with pytest.raises(RuntimeError, match="policy failed"):
-        app.handle(_CacheCommand())
+        app.handle(first_command)
     assert app._command_stack == []
 
     pdp.apply.side_effect = None
@@ -669,16 +692,19 @@ def test_handle_unwinds_stack_after_policy_handler_and_resolution_errors() -> No
         _CacheCommand,
         lambda _cmd: (_ for _ in ()).throw(RuntimeError("handler failed")),
     )
+    second_command = _CacheCommand()
     with pytest.raises(RuntimeError, match="handler failed"):
-        app.handle(_CacheCommand())
+        app.handle(second_command)
     assert app._command_stack == []
 
+    missing_handler_command = _OtherCacheCommand()
     with pytest.raises(exc.InitializationServiceError, match="No handler set"):
-        app.handle(_OtherCacheCommand())
+        app.handle(missing_handler_command)
     assert app._command_stack == []
 
 
 def test_create_minimal_and_static_log_messages_include_command_identity() -> None:
+    """Include command identity in both minimal and static log messages."""
     app = App(logger=None, log_item_class=LogItem)
     cmd = _CacheCommand(user=_make_user())
 
@@ -706,10 +732,12 @@ def test_create_minimal_and_static_log_messages_include_command_identity() -> No
 def test_truncate_middle_handles_length_boundaries(
     text: str, max_length: int, expected: str
 ) -> None:
+    """Truncate text consistently at zero, negative, and positive limits."""
     assert App._truncate_middle(text, max_length) == expected
 
 
 def test_stack_trace_exemption_matches_exception_causes_and_avoids_cycles() -> None:
+    """Match registered causes and stop traversing cyclic exception chains."""
     app = App(logger=None)
     app.register_stack_trace_exemption(ValueError)
     root = RuntimeError("outer")
@@ -727,6 +755,7 @@ def test_stack_trace_exemption_matches_exception_causes_and_avoids_cycles() -> N
 
 
 def test_registration_methods_log_at_debug_level() -> None:
+    """Log command, policy, listener, handler, and cache registrations."""
     logger = Mock()
     logger.level = logging.DEBUG
     app = App(logger=logger)
@@ -758,6 +787,7 @@ def test_registration_methods_log_at_debug_level() -> None:
 def test_handle_logs_outer_and_nested_command_at_configured_level(
     level: int, debug_calls: int, info_calls: int
 ) -> None:
+    """Log each nested command at the configured severity."""
     logger = Mock()
     logger.level = level
     pdp = Mock()
@@ -781,8 +811,11 @@ def test_handle_logs_outer_and_nested_command_at_configured_level(
 
 
 def test_register_handler_rejects_non_command_model() -> None:
+    """Reject handler registration for classes that are not commands."""
+    app = App(logger=None)
+    handler = Mock()
     with pytest.raises(exc.InitializationServiceError, match="Handler can only"):
-        App(logger=None).register_handler(User, Mock())
+        app.register_handler(User, handler)
 
 
 @pytest.mark.parametrize(
@@ -796,14 +829,16 @@ def test_register_handler_rejects_non_command_model() -> None:
 def test_handle_logs_and_unwinds_categorized_failures(
     failure: Exception, log_method: str, has_stack_trace: bool | None
 ) -> None:
+    """Log categorized command failures and always unwind the command stack."""
     logger = Mock()
     logger.level = logging.INFO
     app = App(logger=logger)
     app.register_handler(_CacheCommand, lambda _cmd: (_ for _ in ()).throw(failure))
     logger.reset_mock()
+    command = _CacheCommand()
 
     with pytest.raises(type(failure)):
-        app.handle(_CacheCommand())
+        app.handle(command)
 
     log_method_mock = getattr(logger, log_method)
     log_method_mock.assert_called_once()
@@ -813,6 +848,7 @@ def test_handle_logs_and_unwinds_categorized_failures(
 
 
 def test_handle_logs_exempt_service_exception_without_stack_trace() -> None:
+    """Omit traceback and stack information for registered exception causes."""
     logger = Mock()
     logger.level = logging.INFO
     app = App(logger=logger)
@@ -822,15 +858,17 @@ def test_handle_logs_exempt_service_exception_without_stack_trace() -> None:
         lambda _cmd: (_ for _ in ()).throw(ValueError("remote failure")),
     )
     logger.reset_mock()
+    command = _CacheCommand()
 
     with pytest.raises(ValueError, match="remote failure"):
-        app.handle(_CacheCommand())
+        app.handle(command)
 
     assert logger.error.call_args.kwargs["exc_info"] is False
     assert logger.error.call_args.kwargs["stack_info"] is False
 
 
 def test_handle_cleans_stack_when_before_policy_rejects_command() -> None:
+    """Clear the command stack when the before-policy rejects dispatch."""
     logger = Mock()
     logger.level = logging.INFO
     pdp = Mock()
@@ -838,9 +876,10 @@ def test_handle_cleans_stack_when_before_policy_rejects_command() -> None:
     app = App(logger=logger, pdp=pdp)
     app.register_handler(_CacheCommand, lambda _cmd: None)
     logger.reset_mock()
+    command = _CacheCommand()
 
     with pytest.raises(exc.UnauthorizedAuthError):
-        app.handle(_CacheCommand())
+        app.handle(command)
 
     assert logger.info.call_count == 2
     assert "NOT_AUTHORIZED" in logger.info.call_args_list[-1].args[0]
@@ -848,15 +887,17 @@ def test_handle_cleans_stack_when_before_policy_rejects_command() -> None:
 
 
 def test_handle_logs_unexpected_before_policy_failure_and_cleans_stack() -> None:
+    """Log an unexpected before-policy failure and clear the command stack."""
     logger = Mock()
     logger.level = logging.INFO
     pdp = Mock()
     pdp.apply.side_effect = RuntimeError("policy failure")
     app = App(logger=logger, pdp=pdp)
     logger.reset_mock()
+    command = _CacheCommand()
 
     with pytest.raises(RuntimeError, match="policy failure"):
-        app.handle(_CacheCommand())
+        app.handle(command)
 
     logger.error.assert_called_once()
     assert logger.error.call_args.kwargs["exc_info"] is True
@@ -864,23 +905,26 @@ def test_handle_logs_unexpected_before_policy_failure_and_cleans_stack() -> None
 
 
 def test_handle_logs_missing_handler_and_cleans_stack() -> None:
+    """Log missing handlers and clear the command stack."""
     logger = Mock()
     logger.level = logging.INFO
     app = App(logger=logger)
     logger.reset_mock()
+    command = _OtherCacheCommand()
 
     with pytest.raises(exc.InitializationServiceError, match="No handler set"):
-        app.handle(_OtherCacheCommand())
+        app.handle(command)
 
     logger.error.assert_called_once()
     assert app._command_stack == []
 
 
 def test_destructor_logs_when_logger_is_configured() -> None:
+    """Log App destruction when a logger is configured."""
     logger = Mock()
     app = App(logger=logger)
     logger.reset_mock()
 
-    app.__del__()
+    del app
 
     logger.info.assert_called_once()

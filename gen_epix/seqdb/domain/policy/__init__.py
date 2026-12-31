@@ -13,4 +13,6 @@ from gen_epix.commondb.domain.policy.abac import (
 from gen_epix.commondb.domain.policy.abac import (
     BaseUpdateUserPolicy as BaseUpdateUserPolicy,
 )
-from gen_epix.seqdb.domain.policy.permission import RoleGenerator as RoleGenerator
+from gen_epix.seqdb.domain.policy.permission import (
+    PermissionManager as PermissionManager,
+)

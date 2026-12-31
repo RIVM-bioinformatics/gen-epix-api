@@ -33,7 +33,6 @@ def seq_service_crud_seq_profile(
     Raises:
         AssertionError: The command operation is unsupported.
     """
-    user_id = cmd.user.id if cmd.user else None
     seq_profiles: list[model.SeqProfile] = []
     if cmd.is_create():
         # Calculate all distances for these seq profiles between themselves and with all stored seq profiles

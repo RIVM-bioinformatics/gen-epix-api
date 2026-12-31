@@ -33,7 +33,7 @@ class LifecycleRow(Base):
     """Represents a row in the repository lifecycle table."""
 
     __tablename__ = "repository_lifecycle"
-    __table_args__: ClassVar[tuple[Any, ...]] = tuple()
+    __table_args__: ClassVar[tuple[Any, ...]] = ()
 
     # A length: SQL Server cannot index VARCHAR(max), so it cannot be a primary key
     id = sa.Column(sa.String(64), primary_key=True, nullable=False)
@@ -174,16 +174,17 @@ def test_repository_lifecycle(
         )
         assert created_ids == ["one", "two"]
 
+        duplicate_updates = [
+            LifecycleModel(id="one", value=10),
+            LifecycleModel(id="one", value=11),
+        ]
         with pytest.raises(exc.DuplicateIdsError):
             repository.crud(
                 uow,
                 "user",
                 LifecycleModel,
                 CrudOperation.UPDATE_SOME,
-                objs=[
-                    LifecycleModel(id="one", value=10),
-                    LifecycleModel(id="one", value=11),
-                ],
+                objs=duplicate_updates,
             )
 
         read_objs = repository.crud(

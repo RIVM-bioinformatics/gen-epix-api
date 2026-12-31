@@ -14,7 +14,6 @@ from pydantic import (
 )
 
 from gen_epix.commondb.domain.model import Model
-from gen_epix.commondb.domain.model.base import Model
 from gen_epix.fastapp.domain import Entity, create_keys, create_links
 from gen_epix.fastapp.domain.util import create_multi_links
 from gen_epix.seqdb.domain import enum

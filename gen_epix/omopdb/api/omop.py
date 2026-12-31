@@ -1,22 +1,25 @@
 """Transport adapters for OmopDB person upload, retrieval, and CRUD endpoints."""
 
+# Same-name import aliases are kept explicit as a repository convention.
+# ruff: noqa: PLC0414
+
 from collections.abc import Callable
 from typing import Any, NoReturn, cast
 
 from fastapi import APIRouter, FastAPI
 
 from gen_epix.commondb.api.exc import handle_command
-from gen_epix.commondb.api.trace_schema import AddTracesRequestBody
+from gen_epix.commondb.api.model import AddTracesRequestBody
 from gen_epix.commondb.app_impl_details import AppImplDetails
 from gen_epix.fastapp import App
 from gen_epix.fastapp.api.crud_endpoint_generator import CrudEndpointGenerator
 
 # The request and response models stay importable from this module
 # pylint: disable=useless-import-alias, unused-import
-from gen_epix.omopdb.api.omop_schema import (
+from gen_epix.omopdb.api.model import (
     RetrievePersonsByIdsRequestBody as RetrievePersonsByIdsRequestBody,
 )
-from gen_epix.omopdb.api.omop_schema import (
+from gen_epix.omopdb.api.model import (
     RetrieveSpecimenIdsByCohortIdsRequestBody as RetrieveSpecimenIdsByCohortIdsRequestBody,
 )
 from gen_epix.omopdb.domain import command, enum, model
@@ -26,7 +29,7 @@ def create_omop_endpoints(
     router: APIRouter | FastAPI,
     app: App,
     handle_exception: Callable[[str, Any, Exception], NoReturn] | None = None,
-    **kwargs: Any,
+    **_kwargs: Any,
 ) -> None:
     """Register OMOP upload, retrieval, and generated CRUD transport endpoints."""
     assert handle_exception

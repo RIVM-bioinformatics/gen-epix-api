@@ -17,7 +17,7 @@ SEQ_DISTANCE types). The _minimal_protocol_data helper handles this convention.
 """
 
 import json
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from typing import Any
 from uuid import UUID, uuid4, uuid5
 
@@ -117,16 +117,14 @@ class TestProtocolHappyPaths:
             git_repository_uri=VALID_GIT_URI,
             git_commit_hash=VALID_GIT_HASH,
             git_commit_tag="v1.0.0",
-            valid_start_datetime=datetime(2024, 1, 1, tzinfo=timezone.utc),
-            valid_end_datetime=datetime(2025, 1, 1, tzinfo=timezone.utc),
+            valid_start_datetime=datetime(2024, 1, 1, tzinfo=UTC),
+            valid_end_datetime=datetime(2025, 1, 1, tzinfo=UTC),
         )
         assert protocol.name == "My Protocol"
         assert protocol.git_commit_hash == VALID_GIT_HASH
         assert protocol.git_commit_tag == "v1.0.0"
-        assert protocol.valid_start_datetime == datetime(
-            2024, 1, 1, tzinfo=timezone.utc
-        )
-        assert protocol.valid_end_datetime == datetime(2025, 1, 1, tzinfo=timezone.utc)
+        assert protocol.valid_start_datetime == datetime(2024, 1, 1, tzinfo=UTC)
+        assert protocol.valid_end_datetime == datetime(2025, 1, 1, tzinfo=UTC)
 
 
 # ---------------------------------------------------------------------------

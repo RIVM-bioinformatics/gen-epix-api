@@ -1,3 +1,5 @@
+"""CommonDB test support for unit upload model."""
+
 from typing import Any, ClassVar, Self
 from uuid import UUID
 
@@ -18,6 +20,8 @@ from gen_epix.fastapp.service import BaseService
 
 
 class Ref1(commondb_model.Model):
+    """Support tests involving ref1."""
+
     ENTITY: ClassVar = Entity(persistable=True)
     NAME: ClassVar = "Ref1"
     code: str = Field(description="A unique code")
@@ -28,6 +32,8 @@ class Ref1(commondb_model.Model):
 
 
 class Ref2(commondb_model.Model):
+    """Support tests involving ref2."""
+
     ENTITY: ClassVar = Entity(persistable=True)
     NAME: ClassVar = "Ref2"
     code: str = Field(description="A unique code")
@@ -38,6 +44,8 @@ class Ref2(commondb_model.Model):
 
 
 class Parent(fastapp.Model):
+    """Support tests involving parent."""
+
     ENTITY: ClassVar = Entity(persistable=True, id_field_name="parent_id")
     NAME: ClassVar = "Parent"
     parent_id: UUID | None = Field(
@@ -74,12 +82,16 @@ class Parent(fastapp.Model):
 
 
 class ParentIdentifier(commondb_model.BaseIdentifier):
+    """Support tests involving parent identifier."""
+
     ENTITY: ClassVar = commondb_model.BaseIdentifier.model_entity().clone()
     NAME: ClassVar = "ParentIdentifier"
     MODEL_CLASS: ClassVar = Parent
 
 
 class Child1(fastapp.Model):
+    """Support tests involving child1."""
+
     ENTITY: ClassVar = Entity(persistable=True, id_field_name="child1_id")
     NAME: ClassVar = "Child1"
     child1_id: UUID | None = Field(
@@ -114,6 +126,8 @@ class Child1(fastapp.Model):
 
 
 class Child2(fastapp.Model):
+    """Support tests involving child2."""
+
     ENTITY: ClassVar = Entity(
         persistable=True,
         id_field_name="child2_id",
@@ -157,12 +171,16 @@ class Child2(fastapp.Model):
 
 
 class Child2Identifier(commondb_model.BaseIdentifier):
+    """Support tests involving child2 identifier."""
+
     ENTITY: ClassVar = commondb_model.BaseIdentifier.model_entity().clone()
     NAME: ClassVar = "Child2Identifier"
     MODEL_CLASS: ClassVar = Child2
 
 
 class Child1ForUpload(Child1):
+    """Support tests involving child1 for upload."""
+
     ENTITY: ClassVar = Child1.model_entity().clone(update={"persistable": False})
     NAME: ClassVar = "Child1ForUpload"
     parent_id: UUID = Field(
@@ -191,6 +209,8 @@ class Child1ForUpload(Child1):
 
 
 class Child2ForUpload(Child2, commondb_model.IdentifiersMixin):
+    """Support tests involving child2 for upload."""
+
     ENTITY: ClassVar = Child2.model_entity().clone(update={"persistable": False})
     NAME: ClassVar = "Child2ForUpload"
     IDENTIFIER_CLASS: ClassVar = Child2Identifier
@@ -206,6 +226,8 @@ class Child2ForUpload(Child2, commondb_model.IdentifiersMixin):
 
 
 class ParentForUpload(commondb_model.ParentForUpload):
+    """Support tests involving parent for upload."""
+
     ENTITY: ClassVar = commondb_model.ParentForUpload.model_entity().clone()
     NAME: ClassVar = "ParentForUpload"
     IDENTIFIER_CLASS: ClassVar = ParentIdentifier
@@ -250,6 +272,8 @@ class Child1UploadResult(commondb_model.UploadResult):
 
 
 class ParentUploadResult(commondb_model.ParentUploadResult):
+    """Support tests involving parent upload result."""
+
     RESULT_ID: ClassVar[str] = "6b4f92c7"
     ENTITY: ClassVar = commondb_model.ParentUploadResult.model_entity().clone()
     NAME: ClassVar = "ParentUploadResult"
@@ -267,6 +291,8 @@ class ParentUploadResult(commondb_model.ParentUploadResult):
 
 
 class ParentBatchForUpload(commondb_model.BaseBatchForUpload):
+    """Support tests involving parent batch for upload."""
+
     ENTITY: ClassVar = commondb_model.BaseBatchForUpload.model_entity().clone()
     NAME: ClassVar = "ParentBatchForUpload"
     PARENT_FOR_UPLOAD_CLASS: ClassVar = ParentForUpload  # type: ignore[assignment]
@@ -278,6 +304,8 @@ class ParentBatchForUpload(commondb_model.BaseBatchForUpload):
 
 
 class ParentBatchUploadResult(commondb_model.BaseBatchUploadResult):
+    """Support tests involving parent batch upload result."""
+
     RESULT_ID: ClassVar[str] = "a3e7f1b9"
     ENTITY: ClassVar = commondb_model.BaseBatchUploadResult.model_entity().clone()
     BATCH_FOR_UPLOAD_CLASS: ClassVar = ParentBatchForUpload  # type: ignore[assignment]
@@ -291,6 +319,8 @@ class ParentBatchUploadResult(commondb_model.BaseBatchUploadResult):
 class UploadParentsCommand(
     commondb_command.Command, commondb_command.UploadBatchCommandMixin
 ):
+    """Support tests involving upload parents command."""
+
     BATCH_FOR_UPLOAD_CLASS: ClassVar = ParentBatchForUpload
     BATCH_FOR_UPLOAD_FIELD_NAME: ClassVar = "parent_batch"
     BATCH_UPLOAD_RESULT_CLASS: ClassVar = ParentBatchUploadResult
@@ -384,7 +414,7 @@ class ParentBatchUploader(BatchUploader):
     def verify_refdata(
         self,
         cmd: UploadParentsCommand,
-        retval: ParentBatchUploadResult,
+        batch_result: ParentBatchUploadResult,
         uow: Any,
     ) -> bool:
         """
@@ -393,7 +423,7 @@ class ParentBatchUploader(BatchUploader):
         success = True
         user = cmd.user
         parents = cmd.parent_batch.parents
-        parent_results = retval.parents
+        parent_results = batch_result.parents
 
         # Create parent-result pairs
         parent_result_pairs = list(zip(parents, parent_results))

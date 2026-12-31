@@ -11,8 +11,9 @@ The tests cover all branches in ReadUserPolicy.filter:
 Each test verifies the return values, exceptions, and interactions with app.handle and get_mapped_class.
 """
 
+from collections.abc import Iterable
 from types import SimpleNamespace
-from typing import Any, Iterable, List, Tuple
+from typing import Any
 from uuid import UUID, uuid4
 
 import pytest
@@ -64,12 +65,12 @@ class BaseReadUserPolicyTestCase:
         organization_id: UUID,
         roles: set[str],
         is_active: bool,
-        id: UUID | None = None,
+        user_id: UUID | None = None,
         email: str = "user@example.com",
     ) -> User:
         """Create a domain User."""
         return User(
-            id=id or uuid4(),
+            id=user_id or uuid4(),
             key=email,
             email=email,
             roles=roles,
@@ -91,11 +92,14 @@ class BaseReadUserPolicyTestCase:
         """Create a minimal OrganizationAdminPolicy-like object."""
         return SimpleNamespace(organization_id=organization_id, user_id=user_id)
 
-    def _users(self, specs: Iterable[Tuple[UUID, UUID, set[str], bool]]) -> List[User]:
+    def _users(self, specs: Iterable[tuple[UUID, UUID, set[str], bool]]) -> list[User]:
         """Create a list of Users from tuples: (id, org_id, roles, is_active)."""
         return [
             self._make_user(
-                organization_id=org_id, roles=roles, is_active=is_active, id=user_id
+                organization_id=org_id,
+                roles=roles,
+                is_active=is_active,
+                user_id=user_id,
             )
             for user_id, org_id, roles, is_active in specs
         ]
@@ -155,7 +159,7 @@ class TestUnauthenticated(BaseReadUserPolicyTestCase):
             organization_id=self.org_id_1,
             roles={Role.ORG_USER.value},
             is_active=True,
-            id=None,
+            user_id=None,
         )
         bad_user.id = None
         cmd = self._make_user_cmd(bad_user, CrudOperation.READ_ALL)
@@ -217,7 +221,7 @@ class TestOrgAdminReads(BaseReadUserPolicyTestCase):
             organization_id=self.org_id_1,
             roles={Role.ORG_ADMIN.value},
             is_active=False,
-            id=policies[1].user_id,
+            user_id=policies[1].user_id,
         )
         results = [
             other_org_user,
@@ -334,13 +338,13 @@ class TestRegularUserReads(BaseReadUserPolicyTestCase):
             organization_id=self.org_id_1,
             roles={Role.ORG_ADMIN.value},
             is_active=True,
-            id=active_admin_id,
+            user_id=active_admin_id,
         )
         inactive_admin_user = self._make_user(
             organization_id=self.org_id_1,
             roles={Role.ORG_ADMIN.value},
             is_active=False,
-            id=inactive_admin_id,
+            user_id=inactive_admin_id,
         )
         other_org_user = self._make_user(
             organization_id=self.org_id_2, roles={Role.ORG_USER.value}, is_active=True
@@ -391,7 +395,7 @@ class TestRegularUserReads(BaseReadUserPolicyTestCase):
             organization_id=self.org_id_1,
             roles={Role.ORG_ADMIN.value},
             is_active=True,
-            id=active_admin_id,
+            user_id=active_admin_id,
         )
         results = [self_user, active_admin_user]
 

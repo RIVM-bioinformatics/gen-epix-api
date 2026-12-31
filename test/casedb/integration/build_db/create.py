@@ -422,7 +422,7 @@ class TestCreate:
                 elif col_type in enum.ColTypeSet.HAS_REGION_SET.value:
                     region_set = f"region_set{j}"
                 elif col_type == enum.ColType.GENETIC_DISTANCE:
-                    genetic_distance_protocol = f"genetic_distance_protocol1"
+                    genetic_distance_protocol = "genetic_distance_protocol1"
                 env.create_ref_col(
                     users[j - 1],
                     f"{ref_col_str}_{j}",
@@ -750,17 +750,17 @@ class TestCreate:
         env.create_col_set(
             "root1_1",
             "col_set1",
-            {f"col1_{i + 1}_1_1" for i in range(0, 5)},
+            {f"col1_{i + 1}_1_1" for i in range(5)},
         )
         env.create_col_set(
             "app_admin1_1",
             "col_set2",
-            {f"col2_{i + 1}_1_1" for i in range(0, 5)},
+            {f"col2_{i + 1}_1_1" for i in range(5)},
         )
         env.create_col_set(
             "app_admin1_2",
             "col_set3",
-            {f"col3_{i + 1}_1_1" for i in range(0, 5)},
+            {f"col3_{i + 1}_1_1" for i in range(5)},
         )
         env.create_col_set(
             "app_admin1_1",
@@ -823,28 +823,28 @@ class TestCreate:
         # Create additional policies
         env.create_organization_access_case_policy(
             "root1_1",
-            f"org_case_policy1_4",
+            "org_case_policy1_4",
             "case_type_set4",
             read_col_set_or_str="col_set4",
             write_col_set_or_str="col_set4",
         )
         env.create_organization_access_case_policy(
             "app_admin1_1",
-            f"org_case_policy2_5",
+            "org_case_policy2_5",
             "case_type_set5",
             read_col_set_or_str="col_set5",
             write_col_set_or_str="col_set5",
         )
         env.create_organization_access_case_policy(
             "app_admin1_1",
-            f"org_case_policy3_4",
+            "org_case_policy3_4",
             "case_type_set4",
             read_col_set_or_str="col_set4",
             write_col_set_or_str="col_set4",
         )
         env.create_organization_access_case_policy(
             "app_admin1_1",
-            f"org_case_policy3_5",
+            "org_case_policy3_5",
             "case_type_set5",
             read_col_set_or_str="col_set5",
             write_col_set_or_str="col_set5",
@@ -1093,7 +1093,7 @@ class TestCreate:
         for exec_user in BELOW_APP_ADMIN_USERS:
             with pytest.raises(exc.UnauthorizedAuthError):
                 env.create_case_type_set_member(
-                    exec_user, "case_type_set1", f"case_type1"
+                    exec_user, "case_type_set1", "case_type1"
                 )
 
     def test_create_col_set_member(self, env: Env) -> None:
@@ -1110,7 +1110,7 @@ class TestCreate:
     def test_create_col_set_member_raise(self, env: Env) -> None:
         for exec_user in BELOW_APP_ADMIN_USERS:
             with pytest.raises(exc.UnauthorizedAuthError):
-                env.create_col_set_member(exec_user, "col_set1", f"col1_1_1_1")
+                env.create_col_set_member(exec_user, "col_set1", "col1_1_1_1")
 
     @pytest.mark.skipif(SKIP_RAISE, reason="Skipped to facilitate debugging")
     def test_create_object_invalid_reference(self, env: Env) -> None:

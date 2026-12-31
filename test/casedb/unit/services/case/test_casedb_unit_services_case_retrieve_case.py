@@ -5,10 +5,11 @@ Tests follow the style and conventions of the commondb upload tests,
 using typed variables, explicit mocking, and clear structure.
 """
 
+from collections.abc import Callable
 from dataclasses import dataclass
-from datetime import date, datetime, timezone
+from datetime import UTC, date, datetime
 from decimal import Decimal
-from typing import Any, Callable, cast
+from typing import Any, cast
 from uuid import UUID, uuid4
 
 import pytest
@@ -184,7 +185,7 @@ def case_query_filter_cases() -> list[model.Case]:
             case_type_id=case_type_id,
             created_in_data_collection_id=data_collection_id,
             count=1,
-            timed_at=datetime(2024, 1, 1, tzinfo=timezone.utc),
+            timed_at=datetime(2024, 1, 1, tzinfo=UTC),
             content=row,
         )
         for index, row in enumerate(rows)
@@ -289,7 +290,7 @@ class _FakeCaseAbacPolicy(BaseCaseAbacPolicy):
         super().__init__(abac_service=abac_service_mock, abac=abac)
         self._abac = abac
 
-    def get_content(self, cmd: Any) -> Any:  # noqa: ARG002
+    def get_content(self, cmd: Any) -> Any:
         return self._abac
 
 
@@ -373,7 +374,7 @@ class BaseRetrieveCaseTestCase:
             case_type_id=self.case_type_id,
             created_in_data_collection_id=self.data_collection_id,
             count=1,
-            timed_at=timed_at or datetime.now(timezone.utc),
+            timed_at=timed_at or datetime.now(UTC),
             content=content,
         )
 
@@ -438,7 +439,7 @@ class BaseRetrieveCaseTestCase:
         self, key: UUID, members: set[str]
     ) -> StringSetFilter:
         return StringSetFilter(
-            type=FilterType.STRING_SET.value, key=str(key), members=frozenset(members)
+            type=FilterType.CONCEPT_SET.value, key=str(key), members=frozenset(members)
         )
 
     def create_typed_number_set_filter(
@@ -783,7 +784,7 @@ class TestRetrieveCasesByQuery(BaseRetrieveCaseTestCase):
             name="authorized",
             code="authorized",
             description="",
-            case_set_date=datetime.now(timezone.utc),
+            case_set_date=datetime.now(UTC),
             case_set_category_id=uuid4(),
             case_set_category=None,
             case_set_status_id=uuid4(),
@@ -938,7 +939,7 @@ class TestRetrieveCasesByQuery(BaseRetrieveCaseTestCase):
             name="authorized",
             code="authorized",
             description="",
-            case_set_date=datetime.now(timezone.utc),
+            case_set_date=datetime.now(UTC),
             case_set_category_id=uuid4(),
             case_set_category=None,
             case_set_status_id=uuid4(),

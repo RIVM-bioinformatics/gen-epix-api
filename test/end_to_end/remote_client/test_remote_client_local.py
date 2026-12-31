@@ -65,7 +65,7 @@ def _free_port() -> int:
 
 
 @pytest.fixture(scope="module")
-def oauth_server() -> Generator[ServerManager, None, None]:
+def oauth_server() -> Generator[ServerManager]:
     """Start the mock OAuth server and register the functional user."""
     if not (CERT_FILE.is_file() and KEY_FILE.is_file()):
         pytest.skip("Local TLS certificates in cert/ are required")
@@ -95,7 +95,7 @@ def oauth_server() -> Generator[ServerManager, None, None]:
 @pytest.fixture(scope="module")
 def seqdb_server(
     oauth_server: ServerManager, tmp_path_factory: pytest.TempPathFactory
-) -> Generator[ServerManager, None, None]:
+) -> Generator[ServerManager]:
     """Start a local SEQDB server that uses the mock OAuth server as IDP."""
     identity_provider_file = (
         Path(__file__).parents[1] / "casedb_seqdb_connection" / "identity_provider.toml"

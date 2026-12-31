@@ -13,6 +13,8 @@ from gen_epix.omopdb.domain import command
 
 
 class BaseAbacService(CommonAbacService):
+    # Pylint flags app-specific command adapters; each domain maps its own command types.
+    # pylint: disable=duplicate-code
     """Encapsulates OmopDB command groups for shared ABAC policy registration.
 
     Specialized shared commands are translated to their OmopDB equivalents;

@@ -6,9 +6,7 @@ Complex association entity with extensive ABAC logic.
 from typing import cast
 from uuid import UUID
 
-import gen_epix.casedb.domain.command as command
-import gen_epix.casedb.domain.model as model
-from gen_epix.casedb.domain import exc
+from gen_epix.casedb.domain import command, exc, model
 from gen_epix.casedb.domain.policy.pdp import BasePolicyDecisionPoint
 from gen_epix.casedb.services.case.base import BaseCaseService
 from gen_epix.casedb.services.case.crud_common import (

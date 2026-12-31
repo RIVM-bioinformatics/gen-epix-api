@@ -5,12 +5,6 @@ and organization repositories together with OmopDB ABAC and OMOP repositories.
 """
 
 # pylint: disable=useless-import-alias
-from gen_epix.commondb.repositories import (
-    OrganizationDictRepository as OrganizationDictRepository,
-)
-from gen_epix.commondb.repositories import (
-    OrganizationSARepository as OrganizationSARepository,
-)
 from gen_epix.commondb.repositories.system_dict import (
     SystemDictRepository as SystemDictRepository,
 )

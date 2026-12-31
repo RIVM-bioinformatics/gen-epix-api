@@ -1,23 +1,10 @@
-"""Configure the shared organization-administrator policy for OmopDB roles."""
+"""Expose the shared organization-administrator policy to OmopDB."""
 
-from typing import Any
+# Same-name import aliases are kept explicit as a repository convention.
+# ruff: noqa: PLC0414
 
-from gen_epix.commondb.domain.service import BaseAbacService
 from gen_epix.commondb.policies import (
-    IsOrganizationAdminPolicy as CommonIsOrganizationAdminPolicy,
+    IsOrganizationAdminPolicy as IsOrganizationAdminPolicy,
 )
 
-
-class IsOrganizationAdminPolicy(CommonIsOrganizationAdminPolicy):
-    """Encapsulates organization-administrator checks using the OmopDB role map."""
-
-    def __init__(
-        self,
-        abac_service: BaseAbacService,
-        **kwargs: Any,
-    ):
-        """Initialize the policy with OmopDB users and role mappings."""
-        super().__init__(
-            abac_service,
-            **kwargs,
-        )
+__all__ = ["IsOrganizationAdminPolicy"]

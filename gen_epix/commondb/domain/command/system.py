@@ -58,19 +58,13 @@ class DeleteAllRefDataCommand(Command):
 class RetrieveOutagesCommand(Command):
     """Represents a request to execute retrieval of system outage information."""
 
-    pass
-
 
 class RetrieveLicensesCommand(Command):
     """Represents a request to execute retrieval of installed-package licenses."""
 
-    pass
-
 
 class RetrieveFeatureFlagsCommand(Command):
     """Represents a request to execute retrieval of composed-application flags."""
-
-    pass
 
 
 # CRUD commands

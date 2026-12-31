@@ -1,6 +1,6 @@
 """Unit tests for gen_epix.seqdb.services.seq.retrieve_best."""
 
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from typing import Any
 from uuid import UUID, uuid4
 
@@ -23,8 +23,8 @@ from test.util.mock_compat import Mock
 # Helpers
 # ---------------------------------------------------------------------------
 
-_DT_OLD = datetime(2020, 1, 1, tzinfo=timezone.utc)
-_DT_NEW = datetime(2024, 1, 1, tzinfo=timezone.utc)
+_DT_OLD = datetime(2020, 1, 1, tzinfo=UTC)
+_DT_NEW = datetime(2024, 1, 1, tzinfo=UTC)
 
 
 def _make_user() -> User:

@@ -1,6 +1,7 @@
 import datetime
 import io
-from typing import Any, Iterable, Literal, Optional, cast
+from collections.abc import Iterable
+from typing import Any, Literal, cast
 from uuid import UUID, uuid4
 
 import pytest
@@ -24,8 +25,8 @@ class ParentModel(Model):
 class ChildModel(Model):
     id: UUID
     value: str
-    parent_id: Optional[UUID] = None
-    parent: Optional[ParentModel] = None
+    parent_id: UUID | None = None
+    parent: ParentModel | None = None
 
 
 def make_parent_entity(keys: bool = True) -> Entity:
@@ -93,7 +94,7 @@ def make_repo(
         db=db,
         extra_data=extra_data,
         missing_data=missing_data,
-        timestamp_factory=lambda: datetime.datetime.now(datetime.timezone.utc),
+        timestamp_factory=lambda: datetime.datetime.now(datetime.UTC),
     )
 
 
@@ -233,10 +234,10 @@ def test_create_repository_from_pkl_gz(monkeypatch: pytest.MonkeyPatch) -> None:
 
 @pytest.mark.scenario_ids("TC-SEC-28-03")
 def test_create_repository_from_json_invalid_format() -> None:
+    entities = [make_parent_entity()]
+    path = "/tmp/db.txt"
     with pytest.raises(exc.RepositoryServiceError):
-        DictRepository.create_repository_from_json(
-            DictRepository, [make_parent_entity()], "/tmp/db.txt"
-        )
+        DictRepository.create_repository_from_json(DictRepository, entities, path)
 
 
 @pytest.mark.scenario_ids("TC-SEC-28-03")
@@ -250,7 +251,7 @@ def test_create_repository_from_json_happy(
         def __init__(self, *_: Any, **__: Any) -> None:
             pass
 
-        def __enter__(self) -> "FakeZip":
+        def __enter__(self) -> FakeZip:
             return self
 
         def __exit__(self, exc_type: Any, exc: Any, tb: Any) -> None:
@@ -319,15 +320,17 @@ def test_init_missing_data_raise(parent_id: UUID) -> None:
 
 @pytest.mark.scenario_ids("TC-SEC-28-03")
 def test_init_extra_data_modes(child_id: UUID) -> None:
+    raise_entity = make_parent_entity(keys=False)
+    drop_entity = make_parent_entity(keys=False)
     db: dict[type[Model], dict[Any, Model]] = {
         ParentModel: {},
         ChildModel: {child_id: ChildModel(id=child_id, value="extra")},
     }
 
     with pytest.raises(ValueError, match="additional model.*ChildModel"):
-        make_repo([make_parent_entity(keys=False)], db, extra_data="raise")
+        make_repo([raise_entity], db, extra_data="raise")
 
-    repository = make_repo([make_parent_entity(keys=False)], db, extra_data="drop")
+    repository = make_repo([drop_entity], db, extra_data="drop")
     assert ChildModel not in repository.db
 
 

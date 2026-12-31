@@ -1,5 +1,8 @@
 """Seqdb-specific configuration, layered on top of the shared AppCfg spine."""
 
+# Pylint flags repeated per-app configuration structure; each app retains its own settings.
+# pylint: disable=duplicate-code
+
 from typing import Any, ClassVar
 
 from gen_epix.commondb.config.cfg import AppCfg

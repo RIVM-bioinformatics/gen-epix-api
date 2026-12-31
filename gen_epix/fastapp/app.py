@@ -7,6 +7,8 @@ execution, and manages command-triggered cache invalidation.
 
 from __future__ import annotations
 
+# Pylint flags the established domain parameter name `id` as shadowing a builtin.
+# pylint: disable=redefined-builtin
 import json
 import logging
 import uuid
@@ -60,14 +62,14 @@ class App:
     # ordinary strings: their useful content (the driver's actual error) is
     # often at the very end, after a long echoed SQL statement.
     DEFAULT_LOG_MAX_EXCEPTION_MESSAGE_LENGTH: ClassVar[int] = 2000
-    _CFG_TRUE_VALUES: set[str] = {"1", "true", "yes", "on"}
-    _CFG_FALSE_VALUES: set[str] = {"0", "false", "no", "off"}
+    _CFG_TRUE_VALUES: ClassVar[set[str]] = {"1", "true", "yes", "on"}
+    _CFG_FALSE_VALUES: ClassVar[set[str]] = {"0", "false", "no", "off"}
 
     def __init__(
         self,
         domain: Domain | None = None,
         pdp: PolicyDecisionPoint | None = None,
-        logger: logging.Logger | None = logging.getLogger(__name__),
+        logger: logging.Logger | None = logging.getLogger(__name__),  # noqa: B008
         user_manager: BaseUserManager | None = None,
         cfg: Any | None = None,
         impl: Any | None = None,
@@ -1034,11 +1036,11 @@ class App:
         """
         try:
             parsed = int(value)
-        except (TypeError, ValueError):
+        except (TypeError, ValueError) as exception:
             raise exc.InitializationServiceError(
                 "d9c8e1b1",
                 f"Invalid integer config value: {value}",
-            )
+            ) from exception
         return parsed
 
     @staticmethod

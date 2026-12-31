@@ -14,6 +14,7 @@ from gen_epix.commondb.domain.model.system import (
 
 
 def test_outage_defaults_optional_fields_to_none() -> None:
+    """Verify expected behavior for outage defaults optional fields to none."""
     outage = Outage()
 
     assert outage.description is None
@@ -26,6 +27,8 @@ def test_outage_defaults_optional_fields_to_none() -> None:
 
 
 def test_outage_preserves_explicit_window_and_override_values() -> None:
+    """Verify expected behavior for outage preserves explicit window and override
+    values."""
     active_from = datetime(2026, 1, 1, tzinfo=UTC)
     active_to = datetime(2026, 1, 2, tzinfo=UTC)
     visible_from = datetime(2025, 12, 1, tzinfo=UTC)
@@ -51,12 +54,15 @@ def test_outage_preserves_explicit_window_and_override_values() -> None:
 
 
 def test_package_metadata_requires_name_and_version() -> None:
+    """Verify expected behavior for package metadata requires name and version."""
     for payload in ({"version": "1.0"}, {"name": "example"}):
         with pytest.raises(ValidationError):
             PackageMetadata.model_validate(payload)
 
 
 def test_package_metadata_defaults_optional_fields_to_none() -> None:
+    """Verify expected behavior for package metadata defaults optional fields to
+    none."""
     metadata = PackageMetadata(name="example", version="1.0")
 
     assert metadata.license is None
@@ -69,8 +75,10 @@ def test_package_metadata_defaults_optional_fields_to_none() -> None:
     ids=["operational-data", "reference-data"],
 )
 def test_delete_result_requires_success_and_has_independent_details(
-    result_class: type[DeleteAllOperationalDataResult] | type[DeleteAllRefDataResult],
+    result_class: type[DeleteAllOperationalDataResult | DeleteAllRefDataResult],
 ) -> None:
+    """Verify expected behavior for delete result requires success and has
+    independent details."""
     with pytest.raises(ValidationError):
         result_class.model_validate({})
 

@@ -5,7 +5,7 @@ from collections.abc import Iterator
 import pytest
 
 from gen_epix.transform.pipeline import Pipeline
-from gen_epix.transform.streaming import StreamingPipeline
+from gen_epix.transform.streaming_pipeline import StreamingPipeline
 from gen_epix.transform.transform_result import TransformResult
 from test.util.mock_compat import Mock
 
@@ -50,9 +50,11 @@ def test_stream_results_in_order_and_invokes_callbacks() -> None:
 def test_stream_raises_only_when_error_rate_exceeds_threshold() -> None:
     """Allow equality with the threshold and raise once it is exceeded."""
     processor = StreamingPipeline(_pipeline_with_results(), error_threshold=0.5)
+    stream = iter([1, -1, -2])
+    results = processor.process_stream_async(stream)
 
     with pytest.raises(RuntimeError, match="exceeds threshold"):
-        list(processor.process_stream_async(iter([1, -1, -2])))
+        list(results)
 
 
 def test_collect_errors_separates_successes_and_failure_results() -> None:

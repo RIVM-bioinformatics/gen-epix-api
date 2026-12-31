@@ -10,7 +10,7 @@ from gen_epix.fastapp.repositories import SARepository, SAUnitOfWork
 from gen_epix.fastapp.unit_of_work import BaseUnitOfWork
 from gen_epix.omopdb.domain import enum, model
 from gen_epix.omopdb.domain.repository.omop import BaseOmopRepository
-from gen_epix.omopdb.repositories import sa_model as sa_model
+from gen_epix.omopdb.repositories import sa_model
 
 
 class OmopSARepository(SARepository, BaseOmopRepository):
@@ -130,6 +130,22 @@ class OmopSARepository(SARepository, BaseOmopRepository):
                 person_id = cast(UUID, getattr(obj, id_field_name))
                 objs_by_person[person_id].append(obj)
 
+    @staticmethod
+    def _map_entity_ids_to_person_ids(
+        data_class: type[model.Model],
+        entities_by_person: dict[UUID, list[model.Model]],
+    ) -> dict[UUID, UUID]:
+        """Map related entity identifiers back to their owning person IDs."""
+        entity_id_field = data_class.ENTITY.id_field_name
+        assert entity_id_field is not None
+        entity_id_to_person_id: dict[UUID, UUID] = {}
+        for person_id, entities in entities_by_person.items():
+            for entity in entities:
+                entity_id: UUID | None = getattr(entity, entity_id_field, None)
+                if entity_id is not None:
+                    entity_id_to_person_id[entity_id] = person_id
+        return entity_id_to_person_id
+
     def _load_related_identifiers(
         self,
         uow: SAUnitOfWork,
@@ -146,14 +162,11 @@ class OmopSARepository(SARepository, BaseOmopRepository):
             data_class = identifier_to_data_class.get(id_class)  # type: ignore[arg-type]
             if data_class is None:
                 continue
-            entity_id_field: str = data_class.ENTITY.id_field_name  # type: ignore[union-attr,assignment]
             # Reverse map: entity_id → person_id from already-fetched data class objects
-            entity_id_to_person_id: dict[UUID, UUID] = {}
-            for person_id, entities in db[data_class].items():  # type: ignore[index]
-                for entity in entities:
-                    entity_id: UUID | None = getattr(entity, entity_id_field, None)
-                    if entity_id is not None:
-                        entity_id_to_person_id[entity_id] = person_id
+            entity_id_to_person_id = self._map_entity_ids_to_person_ids(
+                data_class,
+                db[data_class],  # type: ignore[index]
+            )
             if not entity_id_to_person_id:
                 continue
             sa_id_class: Any = sa_model.SA_MODELS_BY_SERVICE_TYPE[
@@ -161,44 +174,32 @@ class OmopSARepository(SARepository, BaseOmopRepository):
             ][id_class]
             stmt = sa.select(sa_id_class).where(
                 self.get_in_clause(
-                    uow.session, sa_id_class.internal_id, entity_id_to_person_id
+                    uow.session,
+                    sa_id_class.internal_id,
+                    entity_id_to_person_id.keys(),
                 )
             )
             mapper = self.get_mapper(id_class)  # type: ignore[arg-type]
-            objs_by_person = db[id_class]  # type: ignore[index]
             for row in uow.session.execute(stmt):
                 obj = cast(model.Model, mapper.load(row[0]))
-                entity_id = cast(UUID, obj.internal_id)  # type: ignore[union-attr,attr-defined]
-                person_id = entity_id_to_person_id.get(entity_id)  # type: ignore[assignment]
-                if person_id is not None:
-                    objs_by_person[person_id].append(obj)
+                person_id_for_entity = entity_id_to_person_id.get(
+                    cast(UUID, obj.internal_id)  # type: ignore[union-attr,attr-defined]
+                )
+                if person_id_for_entity is not None:
+                    db[id_class][person_id_for_entity].append(obj)  # type: ignore[index]
 
     @staticmethod
     def _create_full_persons(
         person_ids: list[UUID],
         db: dict[type[model.Model], dict[UUID, list[model.Model]]],
     ) -> list[model.FullPerson]:
-        # Create FullPersons
-        class_field_map = (
-            model.FullPerson.DATA_CLASS_FIELD_MAP
-            | model.FullPerson.IDENTIFIER_FIELD_MAP
-            | {model.PersonIdentifier: "person_identifiers"}
-        )
         full_persons: list[model.FullPerson] = []
         for person_id in person_ids:
             persons = db[model.Person][person_id]
             if not persons:
                 continue
             person = cast(model.Person, persons[0])
-            full_person_kwargs = {
-                field_name: db[model_class][person_id]
-                for model_class, field_name in class_field_map.items()
-            }
             full_persons.append(
-                model.FullPerson(
-                    id=person_id,
-                    person=person,
-                    **full_person_kwargs,  # type: ignore[arg-type]
-                )
+                BaseOmopRepository._build_full_person(person_id, person, db)
             )
         return full_persons

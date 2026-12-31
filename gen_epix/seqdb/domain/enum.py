@@ -6,6 +6,9 @@ maps. Timestamp and identifier factories provide configured defaults to models
 and services, while format enums add readable names to generated JSON schemas.
 """
 
+# Same-name import aliases are kept explicit as a repository convention.
+# ruff: noqa: PLC0414
+
 # pylint: disable=wildcard-import, unused-import
 # because this is a package, and imported as such in other modules
 from __future__ import annotations
@@ -15,10 +18,17 @@ import uuid
 from enum import Enum, IntEnum
 from functools import partial
 from typing import TYPE_CHECKING, cast
+from uuid import UUID
 
 import ulid
 
 from gen_epix.commondb.domain.enum import RoleSet as RoleSet
+
+
+def _new_ulid_uuid() -> UUID:
+    """Return a UUID generated from a new ULID."""
+    return ulid.api.new().uuid
+
 
 if TYPE_CHECKING:
     from pydantic import GetJsonSchemaHandler
@@ -55,7 +65,7 @@ class IdFactory(Enum):
     """Encapsulates identifier-generation strategies used by seqdb models."""
 
     UUID4 = uuid.uuid4
-    ULID = lambda: ulid.api.new().uuid  # type: ignore[unnecessary-lambda-assignment]
+    ULID = _new_ulid_uuid
 
 
 class ServiceType(Enum):

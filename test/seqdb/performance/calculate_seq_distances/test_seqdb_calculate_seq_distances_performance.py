@@ -1,3 +1,6 @@
+# Same-name import aliases are kept explicit as a repository convention.
+# ruff: noqa: PLC0414
+
 import logging
 from pathlib import Path
 from time import perf_counter

@@ -5,6 +5,9 @@ to report command, validation, or API failures without depending directly on
 the underlying FastApp exception modules.
 """
 
+# Same-name aliases explicitly document the public exception re-exports.
+# ruff: noqa: PLC0414
+
 # pylint: disable=useless-import-alias
 from typing import TYPE_CHECKING
 

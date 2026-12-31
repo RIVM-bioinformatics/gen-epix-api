@@ -1,5 +1,8 @@
 """Define organization, user invitation, and authorization API request models and routes."""
 
+# Same-name import aliases are kept explicit as a repository convention.
+# ruff: noqa: PLC0414
+
 from collections.abc import Callable, Hashable
 from typing import Any, NoReturn, cast
 from uuid import UUID
@@ -10,29 +13,25 @@ from gen_epix.commondb.api.exc import handle_command
 
 # The request and response models stay importable from this module
 # pylint: disable=useless-import-alias, unused-import
-from gen_epix.commondb.api.organization_schema import ApiPermission as ApiPermission
-from gen_epix.commondb.api.organization_schema import CommandName as CommandName
-from gen_epix.commondb.api.organization_schema import (
+from gen_epix.commondb.api.model import ApiPermission as ApiPermission
+from gen_epix.commondb.api.model import CommandName as CommandName
+from gen_epix.commondb.api.model import (
     DataCollectionSetDataCollectionUpdateAssociationRequestBody as DataCollectionSetDataCollectionUpdateAssociationRequestBody,
 )
-from gen_epix.commondb.api.organization_schema import (
-    InviteUserRequestBody as InviteUserRequestBody,
-)
-from gen_epix.commondb.api.organization_schema import (
+from gen_epix.commondb.api.model import InviteUserRequestBody as InviteUserRequestBody
+from gen_epix.commondb.api.model import (
     OrganizationIdentifierIssuerUpdateAssociationRequestBody as OrganizationIdentifierIssuerUpdateAssociationRequestBody,
 )
-from gen_epix.commondb.api.organization_schema import (
+from gen_epix.commondb.api.model import (
     OrganizationSetOrganizationUpdateAssociationRequestBody as OrganizationSetOrganizationUpdateAssociationRequestBody,
 )
-from gen_epix.commondb.api.organization_schema import (
+from gen_epix.commondb.api.model import (
     RetrieveOrganizationContactsRequestBody as RetrieveOrganizationContactsRequestBody,
 )
-from gen_epix.commondb.api.organization_schema import (
+from gen_epix.commondb.api.model import (
     UpdateUserOwnOrganizationRequestBody as UpdateUserOwnOrganizationRequestBody,
 )
-from gen_epix.commondb.api.organization_schema import (
-    UpdateUserRequestBody as UpdateUserRequestBody,
-)
+from gen_epix.commondb.api.model import UpdateUserRequestBody as UpdateUserRequestBody
 from gen_epix.commondb.app_impl_details import AppImplDetails
 from gen_epix.commondb.domain import command, enum, model
 from gen_epix.fastapp import App

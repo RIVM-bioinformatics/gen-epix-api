@@ -3,7 +3,7 @@
 
 import json
 import sys
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from pathlib import Path
 
 
@@ -427,7 +427,7 @@ def main():
 
         cost["runs"].append(
             {
-                "date": datetime.now(timezone.utc).isoformat(),
+                "date": datetime.now(UTC).isoformat(),
                 "input_tokens": 0,
                 "output_tokens": 0,
                 "files": detection.get("total_files", 0),
@@ -449,7 +449,7 @@ def main():
             ]:
                 Path(f).unlink(missing_ok=True)
 
-        print(f"✓ Manifest saved, cost tracker updated")
+        print("✓ Manifest saved, cost tracker updated")
         print("\n" + "=" * 60)
         print("Graph complete. Outputs in graphify-out/")
         print("  graph.html            - interactive graph, open in browser")

@@ -5,6 +5,9 @@ claims to application users, and publishes configured providers. It also
 supports the no-identity-provider mode through a root-user dependency.
 """
 
+# FastAPI resolves these dependency defaults during request handling.
+# ruff: noqa: B008
+
 import logging
 import ssl
 import threading
@@ -682,7 +685,7 @@ class AuthService(BaseAuthService):
                         self.create_log_message(
                             "c1e4f2b3",
                             "User manager could not create user from claims",
-                            claim_keys=sorted(list(claims.claims.keys())),
+                            claim_keys=sorted(claims.claims),
                         )
                     )
                 raise exc.UnauthorizedAuthError(
@@ -772,7 +775,7 @@ class AuthService(BaseAuthService):
 
             return user
 
-        except exc.NoResultsError:
+        except exc.NoResultsError as exception:
             # User does not exist
             if self._logger:
                 self._logger.warning(
@@ -808,7 +811,7 @@ class AuthService(BaseAuthService):
             raise exc.UnauthorizedAuthError(
                 "f14da79c",
                 f"User ({user_key}) does not exist and auto-creation is disabled",
-            )
+            ) from exception
 
     def _auto_create_new_user(
         self,
@@ -938,10 +941,9 @@ class AuthService(BaseAuthService):
                     ssl_context=idp_cfg.get("ssl_context", ssl_context),  # type: ignore
                 )
                 return idp_client
-            else:
-                raise NotImplementedError(
-                    f"Initialization of Protocol {protocol.value} not implemented"
-                )
+            raise NotImplementedError(
+                f"Initialization of Protocol {protocol.value} not implemented"
+            )
         except NotImplementedError as not_implemented_error:
             if self._logger:
                 self._logger.error(
@@ -1041,7 +1043,8 @@ class AuthService(BaseAuthService):
 
     def _retry_pending_idp_clients(self) -> None:
         """Retry pending idp clients."""
-        if not self._retry_lock.acquire(blocking=False):
+        # A non-blocking acquire is required, so a blocking `with` is not equivalent.
+        if not self._retry_lock.acquire(blocking=False):  # pylint: disable=consider-using-with
             return
         try:
             self._initialize_pending_clients()

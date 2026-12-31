@@ -5,5 +5,3 @@ from gen_epix.fastapp import BaseRepository
 
 class BaseAbacRepository(BaseRepository):
     """Encapsulates the persistence boundary for organization-administration policies."""
-
-    pass

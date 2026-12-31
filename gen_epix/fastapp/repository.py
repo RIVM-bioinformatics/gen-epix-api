@@ -1,5 +1,8 @@
 """Repository interfaces shared by persistence implementations."""
 
+# Pylint flags the public persistence API names `id` and `filter` as builtin shadows.
+# pylint: disable=redefined-builtin
+
 import abc
 import logging
 import uuid
@@ -296,7 +299,7 @@ class BaseRepository(abc.ABC):
         to_delete_objs = [y for x, y in existing_obj_dict.items() if x not in obj_dict]
 
         # Verify that objects to create have an id
-        if any([get_association_id(x) is None for x in to_create_objs]):
+        if any(get_association_id(x) is None for x in to_create_objs):
             raise exc.InvalidModelIdsError(
                 "440b9bd4",
                 f"Model {model_class.__name__}: object(s) to create have no id",

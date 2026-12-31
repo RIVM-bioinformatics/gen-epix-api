@@ -66,9 +66,7 @@ class SAUnitOfWork(BaseUnitOfWork):
         if issubclass(exception_class, PydanticValidationError):
             # Suppress context — the original Pydantic error may include field
             # values (e.g. DNA sequences) in its str representation.
-            raise ValueError(
-                f"Model validation error: {str(exception_value)}"
-            ) from None
+            raise ValueError(f"Model validation error: {exception_value!s}") from None
         if issubclass(exception_class, sa_exc.IntegrityError):
             orig_msg = str(getattr(exception_value, "orig", exception_value))
             exc_upper = orig_msg.upper()
@@ -83,18 +81,17 @@ class SAUnitOfWork(BaseUnitOfWork):
                     "e2cabb6c",
                     f"Unique constraint violation: {orig_msg}",
                 ) from None
-            elif "NOT NULL" in exc_upper:
+            if "NOT NULL" in exc_upper:
                 raise exc.NotNullConstraintViolationError(
                     "f8368798",
                     f"Not null constraint violation: {orig_msg}",
                 ) from None
-            elif "FOREIGN KEY" in exc_upper or "REFERENCE CONSTRAINT" in exc_upper:
+            if "FOREIGN KEY" in exc_upper or "REFERENCE CONSTRAINT" in exc_upper:
                 raise exc.LinkConstraintViolationError(
                     "eba3198a",
                     f"Foreign key constraint violation: {orig_msg}",
                 ) from None
-            else:
-                raise NotImplementedError() from None
+            raise exception_value.with_traceback(traceback)
         if issubclass(exception_class, sa_exc.StatementError):
             orig_msg = str(getattr(exception_value, "orig", exception_value))
             # Suppress context — the original SA exception includes [SQL:] and

@@ -379,6 +379,7 @@ class TestCreate:
                     env.DUMMY_VALUES["fasta_bytes1"],
                     enum.FileFormat.FASTA,
                 )
+            with pytest.raises(exc.UnauthorizedAuthError):
                 env.create_file(
                     exec_user,
                     env.DUMMY_VALUES["fwd_fastq_bytes1"],
@@ -386,36 +387,42 @@ class TestCreate:
                 )
         with pytest.raises(exc.InvalidArgumentsError):
             env.create_file("root1_1", b"", enum.FileFormat.FASTA)
+        with pytest.raises(exc.InvalidArgumentsError):
             env.create_file(
                 "root1_1",
                 env.DUMMY_VALUES["invalid_fasta_bytes1"],
                 enum.FileFormat.FASTA,
                 compression=enum.FileCompression.NONE,
             )
+        with pytest.raises(exc.InvalidArgumentsError):
             env.create_file(
                 "root1_1",
                 env.DUMMY_VALUES["fasta_bytes1"],
                 enum.FileFormat.FASTA,
                 compression=enum.FileCompression.GZIP,
             )
+        with pytest.raises(exc.InvalidArgumentsError):
             env.create_file(
                 "root1_1",
                 env.DUMMY_VALUES["fasta_gzip_bytes1"],
                 enum.FileFormat.FASTA,
                 compression=enum.FileCompression.NONE,
             )
+        with pytest.raises(exc.InvalidArgumentsError):
             env.create_file(
                 "root1_1",
                 env.DUMMY_VALUES["invalid_fastq_bytes1"],
                 enum.FileFormat.FASTQ,
                 compression=enum.FileCompression.NONE,
             )
+        with pytest.raises(exc.InvalidArgumentsError):
             env.create_file(
                 "root1_1",
                 env.DUMMY_VALUES["fwd_fastq_bytes1"],
                 enum.FileFormat.FASTQ,
                 compression=enum.FileCompression.GZIP,
             )
+        with pytest.raises(exc.InvalidArgumentsError):
             env.create_file(
                 "root1_1",
                 env.DUMMY_VALUES["fwd_fastq_gzip_bytes1"],

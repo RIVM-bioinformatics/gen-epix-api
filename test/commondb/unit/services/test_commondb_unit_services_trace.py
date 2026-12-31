@@ -77,6 +77,8 @@ def test_add_traces_reads_once() -> None:
 
 
 def test_add_traces_in_uow_uses_given_uow_and_writes_only_changed_objects() -> None:
+    """Verify expected behavior for add traces in uow uses given uow and writes only
+    changed objects."""
     ids = [uuid4() for _ in range(3)]
     service = _make_service(set(ids[:2]))
     case_id = uuid4()
@@ -132,6 +134,8 @@ def _cohort(cohort_id: UUID, trace_: dict[UUID, UUID]) -> omopdb_model.Cohort:
 def test_keep_stored_traces_adds_incoming_entries_to_stored_ones(
     operation: CrudOperation,
 ) -> None:
+    """Verify expected behavior for keep stored traces adds incoming entries to
+    stored ones."""
     stored_id, new_id = uuid4(), uuid4()
     case_id1, case_id2, case_type_id1, case_type_id2 = (uuid4() for _ in range(4))
     service = _stored_cohort_service({stored_id: {case_id1: case_type_id1}})
@@ -160,6 +164,7 @@ def test_keep_stored_traces_adds_incoming_entries_to_stored_ones(
 def test_keep_stored_traces_leaves_other_operations_alone(
     operation: CrudOperation,
 ) -> None:
+    """Verify expected behavior for keep stored traces leaves other operations alone."""
     service = _stored_cohort_service({})
     cohort_id = uuid4()
     is_delete = operation == CrudOperation.DELETE_SOME

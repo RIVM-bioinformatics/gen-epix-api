@@ -1,5 +1,8 @@
 """Base service lifecycle and application integration abstractions."""
 
+# Pylint flags the public service constructor parameter `id` as shadowing a builtin.
+# pylint: disable=redefined-builtin
+
 from __future__ import annotations
 
 import abc
@@ -363,8 +366,6 @@ class BaseService[Repository: BaseRepository = BaseRepository](abc.ABC):
                 obj_ids = cmd.get_obj_ids()
                 assert obj_ids is not None
                 obj_id_list: list[Hashable]
-                if not isinstance(obj_ids, list):
-                    obj_id_list = [obj_ids]  # type: ignore[assignment]
                 if cmd.is_create():
                     # For CREATE operations, filter out None object IDs i.e. where ID is assigned during creation
                     obj_id_list = [x for x in obj_ids if x is not None]
@@ -565,11 +566,11 @@ class BaseService[Repository: BaseRepository = BaseRepository](abc.ABC):
             return
         for link in other_service_links.values():
             link_obj_ids = list(
-                set(
+                {
                     getattr(x, link.link_field_name)
                     for x in objs
                     if getattr(x, link.link_field_name) is not None
-                )
+                }
             )
             if link_obj_ids:
                 link_cmd = self._app.domain.get_crud_command_for_model(
@@ -582,11 +583,11 @@ class BaseService[Repository: BaseRepository = BaseRepository](abc.ABC):
                 )
                 try:
                     _ = self._app.handle(link_cmd)
-                except exc.InvalidIdsError:
+                except exc.InvalidIdsError as exception:
                     raise exc.InvalidLinkIdsError(
                         "2141a205",
                         f"Invalid {link.link_model_class.__name__} id(s) among input",
-                    )
+                    ) from exception
 
     def _verify_same_service_links(
         self,
@@ -617,11 +618,11 @@ class BaseService[Repository: BaseRepository = BaseRepository](abc.ABC):
                         link_obj_ids,
                         verify_duplicate=False,
                     )
-                except exc.InvalidIdsError:
+                except exc.InvalidIdsError as exception:
                     raise exc.InvalidLinkIdsError(
                         "1f342acf",
                         f"Invalid {link.link_model_class.__name__} id(s) among input",
-                    )
+                    ) from exception
 
     def __del__(self) -> None:
         """Del the requested value."""

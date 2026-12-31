@@ -15,7 +15,7 @@ def create_geo_endpoints(
     router: APIRouter | FastAPI,
     app: App,
     handle_exception: Callable[[str, Any, Exception], NoReturn] | None = None,
-    **kwargs: Any,
+    **_kwargs: Any,
 ) -> None:
     """Register geography CRUD endpoints on the given router.
 

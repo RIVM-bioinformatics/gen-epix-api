@@ -12,11 +12,14 @@ from test.util.mock_compat import Mock, patch
 
 
 def test_base_app_composer_init_is_not_implemented() -> None:
+    """Verify expected behavior for base app composer init is not implemented."""
     with pytest.raises(NotImplementedError):
         BaseAppComposer()
 
 
 def test_base_app_composer_properties_return_composition_state() -> None:
+    """Verify expected behavior for base app composer properties return composition
+    state."""
     composer = object.__new__(BaseAppComposer)
     state = {
         "_cfg": Mock(),
@@ -40,6 +43,7 @@ def test_base_app_composer_properties_return_composition_state() -> None:
 
 
 def test_create_dict_repository_forwards_file_and_options() -> None:
+    """Verify expected behavior for create dict repository forwards file and options."""
     entities = [Mock()]
     timestamp_factory = Mock()
     repository = Mock()
@@ -69,6 +73,7 @@ def test_create_dict_repository_forwards_file_and_options() -> None:
 
 
 def test_create_dict_repository_requires_file() -> None:
+    """Verify expected behavior for create dict repository requires file."""
     with pytest.raises(KeyError, match="file"):
         BaseAppComposer.create_repository(
             ServiceType.ABAC,
@@ -81,6 +86,8 @@ def test_create_dict_repository_requires_file() -> None:
 
 
 def test_create_sqlite_repository_converts_file_to_connection_string() -> None:
+    """Verify expected behavior for create sqlite repository converts file to
+    connection string."""
     entities = [Mock()]
     timestamp_factory = Mock()
     repository = Mock()
@@ -107,6 +114,8 @@ def test_create_sqlite_repository_converts_file_to_connection_string() -> None:
 
 
 def test_create_sqlite_repository_prefers_connection_string() -> None:
+    """Verify expected behavior for create sqlite repository prefers connection
+    string."""
     with patch.object(
         SARepository, "create_sa_repository", return_value=Mock()
     ) as create_repository:
@@ -130,6 +139,8 @@ def test_create_sqlite_repository_prefers_connection_string() -> None:
 
 
 def test_create_sqlite_repository_uses_memory_when_unconfigured() -> None:
+    """Verify expected behavior for create sqlite repository uses memory when
+    unconfigured."""
     with patch.object(
         SARepository, "create_sa_repository", return_value=Mock()
     ) as create_repository:
@@ -146,6 +157,8 @@ def test_create_sqlite_repository_uses_memory_when_unconfigured() -> None:
 
 
 def test_create_sqlite_repository_falls_back_from_empty_connection_string() -> None:
+    """Verify expected behavior for create sqlite repository falls back from empty
+    connection string."""
     with patch.object(
         SARepository, "create_sa_repository", return_value=Mock()
     ) as create_repository:
@@ -164,6 +177,8 @@ def test_create_sqlite_repository_falls_back_from_empty_connection_string() -> N
 
 
 def test_create_sqlite_repository_uses_memory_for_empty_connection_string() -> None:
+    """Verify expected behavior for create sqlite repository uses memory for empty
+    connection string."""
     with patch.object(
         SARepository, "create_sa_repository", return_value=Mock()
     ) as create_repository:
@@ -180,6 +195,8 @@ def test_create_sqlite_repository_uses_memory_for_empty_connection_string() -> N
 
 
 def test_create_sql_repository_forwards_connection_and_options() -> None:
+    """Verify expected behavior for create sql repository forwards connection and
+    options."""
     entities = [Mock()]
     timestamp_factory = Mock()
     repository = Mock()
@@ -208,6 +225,7 @@ def test_create_sql_repository_forwards_connection_and_options() -> None:
 
 
 def test_create_sql_repository_requires_connection_string() -> None:
+    """Verify expected behavior for create sql repository requires connection string."""
     with pytest.raises(KeyError, match="connection_string"):
         BaseAppComposer.create_repository(
             ServiceType.ABAC,
@@ -220,6 +238,8 @@ def test_create_sql_repository_requires_connection_string() -> None:
 
 
 def test_create_repository_rejects_unsupported_backend() -> None:
+    """Verify expected behavior for create repository rejects unsupported backend."""
+
     class UnsupportedRepositoryType(Enum):
         """Represent a backend not supported by the composer."""
 

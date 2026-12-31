@@ -1,5 +1,8 @@
 """Identity-provider client interface and shared response models."""
 
+# Pylint flags the identity-provider identifier parameter `id` as shadowing a builtin.
+# pylint: disable=redefined-builtin
+
 import abc
 import ssl
 import uuid

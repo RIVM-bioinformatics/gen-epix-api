@@ -159,8 +159,6 @@ class RetrieveInviteUserConstraintsCommand(Command):
     Constraints include valid roles and organizations needed for user invitations.
     """
 
-    pass
-
 
 class RetrieveOrganizationAdminNameEmailsCommand(Command):
     """Represents a request to retrieve organization administrator contact details.
@@ -169,8 +167,6 @@ class RetrieveOrganizationAdminNameEmailsCommand(Command):
     organization.
     """
 
-    pass
-
 
 class RetrieveOwnUserCommand(Command):
     """Represents a request to retrieve the executing user.
@@ -178,8 +174,6 @@ class RetrieveOwnUserCommand(Command):
     The result is the registered user that the request is authenticated as,
     including its key, roles, and organization.
     """
-
-    pass
 
 
 class AnonymizeUserCommand(Command):

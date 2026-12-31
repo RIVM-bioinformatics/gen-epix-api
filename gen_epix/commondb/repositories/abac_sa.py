@@ -6,5 +6,3 @@ from gen_epix.fastapp.repositories import SARepository
 
 class AbacSARepository(SARepository, BaseAbacRepository):
     """Encapsulates storage of ABAC policy records using FastApp's SQLAlchemy repository backend."""
-
-    pass

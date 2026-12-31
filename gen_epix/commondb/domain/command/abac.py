@@ -16,8 +16,6 @@ from gen_epix.commondb.domain.command.base import Command, CrudCommand
 class RetrieveOrganizationsUnderAdminCommand(Command):
     """Represents a request to retrieve IDs of organizations administered by the executing user."""
 
-    pass
-
 
 # CRUD
 

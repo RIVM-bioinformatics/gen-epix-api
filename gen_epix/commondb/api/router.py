@@ -21,7 +21,7 @@ from gen_epix.fastapp.api.router import RouterData
 def create_routers(
     app: App,
     handle_exception: Callable[[str, Any, Exception], NoReturn] | None = None,
-    router_kwargs: dict = {},
+    router_kwargs: dict | None = None,
 ) -> list[APIRouter]:
     """Create routers for commondb authentication, RBAC, organization, ABAC, and system APIs.
 
@@ -38,6 +38,7 @@ def create_routers(
     """
     if app is None:
         raise ValueError("app is required to create commondb routers")
+    router_kwargs = {} if router_kwargs is None else router_kwargs
     router_data: list[RouterData] = [
         # Common routers
         {

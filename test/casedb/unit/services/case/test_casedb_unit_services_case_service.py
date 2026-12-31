@@ -79,15 +79,18 @@ def test_authorize_case_returns_none_when_access_is_missing_and_not_raising() ->
 
 def test_authorize_case_raises_when_access_is_missing_and_requested() -> None:
     case = _case()
+    service = object.__new__(CaseService)
+    case_id = uuid4()
+    accessible_case_ids = set()
 
     with pytest.raises(exc.UnauthorizedAuthError):
         CaseService._authorize_case(
-            object.__new__(CaseService),
+            service,
             case,
             True,
-            uuid4(),
+            case_id,
             {},
-            set(),
+            accessible_case_ids,
         )
 
 
@@ -212,15 +215,17 @@ def test_filter_case_content_reuses_cached_columns_and_preserves_extra_access() 
 def test_filter_case_content_rejects_zero_accessible_columns() -> None:
     service = object.__new__(CaseService)
     case = _case()
+    accessible_col_ids = frozenset({uuid4()})
+    case_type_id = uuid4()
 
     with pytest.raises(AssertionError):
         service._filter_case_content(
             case,
-            frozenset({uuid4()}),
+            accessible_col_ids,
             {},
             None,
             enum.CaseRight.READ_CASE,
-            uuid4(),
+            case_type_id,
             {},
         )
 

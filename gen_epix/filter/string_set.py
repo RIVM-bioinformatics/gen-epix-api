@@ -22,7 +22,7 @@ class StringSetFilter(Filter):
     before membership is evaluated.
     """
 
-    type: Literal[FilterType.STRING_SET.value] = FilterType.STRING_SET.value  # type: ignore[name-defined]
+    type: Literal[FilterType.CONCEPT_SET.value] = FilterType.CONCEPT_SET.value  # type: ignore[name-defined]
 
     members: frozenset[str] = Field(description="The strings to match.", frozen=True)
     case_sensitive: bool = Field(

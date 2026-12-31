@@ -2,7 +2,7 @@
 
 import datetime
 
-import sqlalchemy.orm as orm
+from sqlalchemy import orm
 from sqlalchemy.orm import Mapped, declarative_mixin
 
 from gen_epix.commondb.domain import DOMAIN, enum, model

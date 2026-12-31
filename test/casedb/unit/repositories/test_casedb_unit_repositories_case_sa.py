@@ -1,7 +1,7 @@
 """Test SQL case-statistics repository behavior."""
 
 from collections.abc import Generator
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from uuid import UUID, uuid4
 
 import pytest
@@ -17,7 +17,7 @@ from gen_epix.filter.datetime_range import DatetimeRangeFilter
 
 
 @pytest.fixture
-def session() -> Generator[Session, None, None]:
+def session() -> Generator[Session]:
     """Create a SQLite session containing one case with a precise timestamp."""
     engine = sa.create_engine("sqlite://", poolclass=StaticPool)
     with engine.connect() as connection:
@@ -33,7 +33,7 @@ def session() -> Generator[Session, None, None]:
                 created_in_data_collection_id=uuid4(),
                 omopdb_cohort_trace={},
                 count=1,
-                timed_at=datetime(2024, 1, 2, 12, 34, 56, tzinfo=timezone.utc),
+                timed_at=datetime(2024, 1, 2, 12, 34, 56, tzinfo=UTC),
                 content={},
             )
         )

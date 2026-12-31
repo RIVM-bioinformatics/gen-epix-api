@@ -240,9 +240,7 @@ class Entity(BaseModel):
                 raise ValueError(
                     f"Entity already has a model set: {existing_model_class.__name__}"
                 )
-            elif on_existing == "replace":
-                pass
-            else:
+            if on_existing != "replace":
                 raise ValueError(f"Unknown on_existing value: {on_existing}")
         field_names = Entity._get_model_field_names(model_class)
 
@@ -700,10 +698,6 @@ class Entity(BaseModel):
                 f"Link field name {link.link_field_name} to {link.link_model_class} "
                 f"for model {model_class.__name__} is not a valid field name"
             )
-        # if link.link_field_name == self.id_field_name:
-        #     raise ValueError(
-        #         f"Link field name is identical to id field name: {link.link_field_name}"
-        #     )
         if link.link_field_name in link_field_names:
             raise ValueError(
                 f"Link field name {link.link_field_name}"
@@ -813,7 +807,7 @@ class Entity(BaseModel):
 
         # Build adjacency list and in-degree map for only the
         # entities in the filtered set
-        in_degree: dict[Self, int] = {entity: 0 for entity in entities}
+        in_degree: dict[Self, int] = dict.fromkeys(entities, 0)
         adjacency: dict[Self, list[Self]] = {entity: [] for entity in entities}
 
         for entity in entities:
@@ -849,7 +843,7 @@ class Entity(BaseModel):
                     "c4e91a7b",
                     f"Cycle detected in entity links, topological sort not possible. Involved entities: {extra_entities_str}",
                 )
-            elif on_cycle == OnException.IGNORE:
+            if on_cycle == OnException.IGNORE:
                 return sorted_entities
 
         return sorted_entities

@@ -1,5 +1,8 @@
 """Unit tests for SeqdbClient create_calculate_phylogenetic_tree_handler function."""
 
+# Same-name import aliases are kept explicit as a repository convention.
+# ruff: noqa: PLC0414
+
 import json
 from datetime import datetime
 from types import SimpleNamespace

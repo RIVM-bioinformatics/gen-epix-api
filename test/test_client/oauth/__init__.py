@@ -28,12 +28,12 @@ from .validators import OAuth2Validator
 __version__ = "1.0.0"
 __author__ = "Gen-EpiX Team"
 __all__ = [
-    "app",
     "Client",
     "ClientStore",
-    "Token",
-    "TokenStore",
     "JWKSManager",
     "OAuth2Validator",
     "OIDCProvider",
+    "Token",
+    "TokenStore",
+    "app",
 ]

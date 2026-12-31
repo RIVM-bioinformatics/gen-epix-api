@@ -6,5 +6,3 @@ from gen_epix.fastapp.repositories import SARepository
 
 class GeoSARepository(SARepository, BaseGeoRepository):
     """Provide SQLAlchemy-backed persistence for casedb geographic data."""
-
-    pass

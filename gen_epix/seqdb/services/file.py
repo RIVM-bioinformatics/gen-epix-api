@@ -1,6 +1,7 @@
 """Implement seqdb application service behavior for services.file."""
 
 import gzip
+import zlib
 from collections.abc import Iterable
 from io import BytesIO, StringIO
 from uuid import UUID
@@ -77,7 +78,11 @@ class FileService(BaseFileService):
             elif compression == enum.FileCompression.GZIP:
                 with gzip.GzipFile(fileobj=BytesIO(content)) as gz:
                     text_stream = StringIO(gz.read().decode("utf-8"))
-        except Exception as e:
+            else:
+                raise exc.InvalidArgumentsError(
+                    "ce8d8ba6", f"Unsupported file compression: {compression}"
+                )
+        except (OSError, EOFError, UnicodeDecodeError, zlib.error) as e:
             raise exc.InvalidArgumentsError(
                 "ce8d8ba6", "Unable to decode file content as UTF-8"
             ) from e

@@ -9,6 +9,9 @@ Importing this package creates ``DOMAIN`` and registers its models and commands,
 including schema-to-service assignments used by application composition.
 """
 
+# Pylint flags repeated per-domain metadata registration; keep each domain independent.
+# pylint: disable=duplicate-code
+
 from gen_epix.casedb.domain.command import COMMANDS_BY_SERVICE_TYPE, COMMON_COMMAND_MAP
 from gen_epix.casedb.domain.model import (
     COMMON_MODEL_MAP,

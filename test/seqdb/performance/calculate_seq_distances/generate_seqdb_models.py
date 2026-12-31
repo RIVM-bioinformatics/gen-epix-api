@@ -171,8 +171,7 @@ def build_random_nextclade_fields(
     rng.shuffle(available_positions)
 
     def _take_positions(min_count: int, max_count: int) -> list[int]:
-        if max_count < min_count:
-            max_count = min_count
+        max_count = max(max_count, min_count)
         max_available = len(available_positions)
         if max_available == 0:
             sample_size = min(max_count, max(1, seq_length))

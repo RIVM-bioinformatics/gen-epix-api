@@ -1,3 +1,5 @@
+"""Thread-local state containers."""
+
 from threading import local
 
 

@@ -1,86 +1,68 @@
 """Expose seqdb api.seq API adapters and request representations."""
 
-from collections.abc import Callable, Iterable
+# Same-name import aliases are kept explicit as a repository convention.
+# ruff: noqa: PLC0414
+
+from collections.abc import Iterable
 from datetime import datetime
-from typing import Any, NoReturn
+from functools import partial
+from typing import Any
 from uuid import UUID
 
 from fastapi import APIRouter, FastAPI
 from fastapi.responses import StreamingResponse
 
-from gen_epix.commondb.api.trace_schema import AddTracesRequestBody
+from gen_epix.commondb.api import AddTracesRequestBody
+from gen_epix.commondb.api.exc import ExceptionHandler, handle_command
 from gen_epix.commondb.app_impl_details import AppImplDetails
 from gen_epix.fastapp import App
 from gen_epix.fastapp.api import CrudEndpointGenerator
 
 # The request and response models stay importable from this module
 # pylint: disable=useless-import-alias, unused-import
-from gen_epix.seqdb.api.seq_schema import (
+from gen_epix.seqdb.api.model import (
     CalculatePhylogeneticTreeRequestBody as CalculatePhylogeneticTreeRequestBody,
 )
-from gen_epix.seqdb.api.seq_schema import (
+from gen_epix.seqdb.api.model import (
     ConvertSeqFormatRequestBody as ConvertSeqFormatRequestBody,
 )
-from gen_epix.seqdb.api.seq_schema import (
+from gen_epix.seqdb.api.model import (
     RetrieveBestSeqClassificationPerSampleRequestBody as RetrieveBestSeqClassificationPerSampleRequestBody,
 )
-from gen_epix.seqdb.api.seq_schema import (
+from gen_epix.seqdb.api.model import (
     RetrieveBestSeqPerSampleRequestBody as RetrieveBestSeqPerSampleRequestBody,
 )
-from gen_epix.seqdb.api.seq_schema import (
+from gen_epix.seqdb.api.model import (
     RetrieveBestSeqProfilePerSampleRequestBody as RetrieveBestSeqProfilePerSampleRequestBody,
 )
-from gen_epix.seqdb.api.seq_schema import (
+from gen_epix.seqdb.api.model import (
     RetrieveSampleIdentifiersByIdsRequestBody as RetrieveSampleIdentifiersByIdsRequestBody,
 )
-from gen_epix.seqdb.api.seq_schema import (
+from gen_epix.seqdb.api.model import (
     RetrieveSamplesByIdsRequestBody as RetrieveSamplesByIdsRequestBody,
 )
-from gen_epix.seqdb.api.seq_schema import (
+from gen_epix.seqdb.api.model import (
     RetrieveSeqDistancesBySeqProfilesRequestBody as RetrieveSeqDistancesBySeqProfilesRequestBody,
 )
-from gen_epix.seqdb.api.seq_schema import (
+from gen_epix.seqdb.api.model import (
     RetrieveSeqFastaRequestBody as RetrieveSeqFastaRequestBody,
 )
-from gen_epix.seqdb.api.seq_schema import (
+from gen_epix.seqdb.api.model import (
     RetrieveSimilarProfilesRequestBody as RetrieveSimilarProfilesRequestBody,
 )
-from gen_epix.seqdb.api.seq_schema import (
+from gen_epix.seqdb.api.model import (
     UpdateSeqDistancesRequestBody as UpdateSeqDistancesRequestBody,
 )
-from gen_epix.seqdb.api.seq_schema import (
+from gen_epix.seqdb.api.model import (
     UploadSamplesRequestBody as UploadSamplesRequestBody,
 )
 from gen_epix.seqdb.domain import command, enum, model
 
 
-def _handle_seq_command(
-    app: App,
-    handle_exception: Callable[[str, Any, Exception], NoReturn],
-    error_code: str,
-    user: Any,
-    cmd: Any,
-    request_ids: Any | None = None,
-) -> Any:
-    """Dispatch one SeqDB command and forward failures to the API adapter."""
-    try:
-        return app.handle(cmd)
-    except Exception as exception:
-        if request_ids is None:
-            handle_exception(error_code, user, exception)
-        else:
-            handle_exception(
-                error_code,
-                user,
-                exception,
-                request_ids=request_ids,  # type: ignore[call-arg]
-            )
-
-
 def create_seq_endpoints(
     router: APIRouter | FastAPI,
     app: App,
-    handle_exception: Callable[[str, Any, Exception], NoReturn] | None = None,
+    handle_exception: ExceptionHandler | None = None,
     **kwargs: Any,
 ) -> None:
     """Register all non-CRUD seqdb endpoints on the given router."""
@@ -99,19 +81,20 @@ def create_seq_endpoints(
         request_body: CalculatePhylogeneticTreeRequestBody,
     ) -> model.PhylogeneticTree:
         """See router description."""
-        retval: model.PhylogeneticTree = _handle_seq_command(
-            app,
-            handle_exception,
-            "dc71bce0",
-            user,
-            command.CalculatePhylogeneticTreeCommand(
+        retval: model.PhylogeneticTree = handle_command(
+            app=app,
+            user=user,
+            exception_code="dc71bce0",
+            input_handle_exception=partial(
+                handle_exception, request_ids=request_body.seq_profile_ids
+            ),
+            input_command=command.CalculatePhylogeneticTreeCommand(
                 user=user,
                 protocol_id=request_body.protocol_id,
                 tree_algorithm=request_body.tree_algorithm,
                 seq_profile_ids=request_body.seq_profile_ids,
                 leaf_names=request_body.leaf_names,
             ),
-            request_ids=request_body.seq_profile_ids,
         )
         return retval
 
@@ -126,18 +109,19 @@ def create_seq_endpoints(
         request_body: RetrieveSimilarProfilesRequestBody,
     ) -> list[UUID]:
         """See router description."""
-        retval: list[UUID] = _handle_seq_command(
-            app,
-            handle_exception,
-            "b1c8e5d9",
-            user,
-            command.RetrieveSimilarProfilesCommand(
+        retval: list[UUID] = handle_command(
+            app=app,
+            user=user,
+            exception_code="b1c8e5d9",
+            input_handle_exception=partial(
+                handle_exception, request_ids=request_body.profile_ids
+            ),
+            input_command=command.RetrieveSimilarProfilesCommand(
                 user=user,
                 protocol_id=request_body.protocol_id,
                 profile_ids=request_body.profile_ids,
                 max_distance=request_body.max_distance,
             ),
-            request_ids=request_body.profile_ids,
         )
         return retval
 
@@ -152,12 +136,12 @@ def create_seq_endpoints(
         request_body: model.SampleQuery,
     ) -> model.SampleQueryResult:
         """See router description."""
-        retval: model.SampleQueryResult = _handle_seq_command(
-            app,
-            handle_exception,
-            "8f3a1c7d",
-            user,
-            command.RetrieveSamplesByQueryCommand(
+        retval: model.SampleQueryResult = handle_command(
+            app=app,
+            user=user,
+            exception_code="8f3a1c7d",
+            input_handle_exception=handle_exception,
+            input_command=command.RetrieveSamplesByQueryCommand(
                 user=user,
                 sample_query=request_body,
             ),
@@ -175,16 +159,17 @@ def create_seq_endpoints(
         request_body: RetrieveSamplesByIdsRequestBody,
     ) -> list[model.FullSample]:
         """See router description."""
-        retval: list[model.FullSample] = _handle_seq_command(
-            app,
-            handle_exception,
-            "ac218f73",
-            user,
-            command.RetrieveSamplesByIdCommand(
+        retval: list[model.FullSample] = handle_command(
+            app=app,
+            user=user,
+            exception_code="ac218f73",
+            input_handle_exception=partial(
+                handle_exception, request_ids=request_body.sample_ids
+            ),
+            input_command=command.RetrieveSamplesByIdCommand(
                 user=user,
                 sample_ids=request_body.sample_ids,
             ),
-            request_ids=request_body.sample_ids,
         )
         return retval
 
@@ -199,16 +184,17 @@ def create_seq_endpoints(
         request_body: RetrieveSampleIdentifiersByIdsRequestBody,
     ) -> list[model.SampleIdentifier]:
         """See router description."""
-        retval: list[model.SampleIdentifier] = _handle_seq_command(
-            app,
-            handle_exception,
-            "b3f91a2e",
-            user,
-            command.RetrieveSampleIdentifiersByIdCommand(
+        retval: list[model.SampleIdentifier] = handle_command(
+            app=app,
+            user=user,
+            exception_code="b3f91a2e",
+            input_handle_exception=partial(
+                handle_exception, request_ids=request_body.sample_ids
+            ),
+            input_command=command.RetrieveSampleIdentifiersByIdCommand(
                 user=user,
                 sample_ids=request_body.sample_ids,
             ),
-            request_ids=request_body.sample_ids,
         )
         return retval
 
@@ -224,17 +210,26 @@ def create_seq_endpoints(
     ) -> list[model.SeqDistance]:
         """See router description."""
         try:
-            retval: list[model.SeqDistance] = app.handle(
-                command.RetrieveSeqDistancesBySeqProfilesCommand(
-                    user=user,
-                    seq_profile_ids=request_body.seq_profile_ids,
-                    protocol_id=request_body.protocol_id,
-                )
+            retrieve_command = command.RetrieveSeqDistancesBySeqProfilesCommand(
+                user=user,
+                seq_profile_ids=request_body.seq_profile_ids,
+                protocol_id=request_body.protocol_id,
             )
         except Exception as exception:
             handle_exception(
                 "f1c2d3e4", user, exception, request_ids=request_body.seq_profile_ids
-            )  # type: ignore[call-arg]
+            )
+            raise
+
+        retval: list[model.SeqDistance] = handle_command(
+            app=app,
+            user=user,
+            exception_code="f1c2d3e4",
+            input_handle_exception=partial(
+                handle_exception, request_ids=request_body.seq_profile_ids
+            ),
+            input_command=retrieve_command,
+        )
         return retval
 
     @router.post(
@@ -248,12 +243,12 @@ def create_seq_endpoints(
         request_body: RetrieveSeqFastaRequestBody,
     ) -> StreamingResponse:
         """See router description."""
-        fasta_iterable: Iterable[str] = _handle_seq_command(
-            app,
-            handle_exception,
-            "e4f3b8c1",
-            user,
-            command.RetrieveSeqFastaCommand(
+        fasta_iterable: Iterable[str] = handle_command(
+            app=app,
+            user=user,
+            exception_code="e4f3b8c1",
+            input_handle_exception=handle_exception,
+            input_command=command.RetrieveSeqFastaCommand(
                 user=user,
                 seq_ids=request_body.seq_ids,
                 wrap=request_body.wrap,
@@ -279,19 +274,20 @@ def create_seq_endpoints(
         request_body: ConvertSeqFormatRequestBody,
     ) -> list[UUID]:
         """See router description."""
-        retval: list[UUID] = _handle_seq_command(
-            app,
-            handle_exception,
-            "b8c4d2e1",
-            user,
-            command.ConvertSeqFormatCommand(
+        retval: list[UUID] = handle_command(
+            app=app,
+            user=user,
+            exception_code="b8c4d2e1",
+            input_handle_exception=partial(
+                handle_exception, request_ids=request_body.seq_ids
+            ),
+            input_command=command.ConvertSeqFormatCommand(
                 user=user,
                 seq_ids=request_body.seq_ids,
                 from_format=request_body.from_format,
                 to_format=request_body.to_format,
                 to_ref_seq_id=request_body.to_ref_seq_id,
             ),
-            request_ids=request_body.seq_ids,
         )
         return retval
 
@@ -306,12 +302,12 @@ def create_seq_endpoints(
         protocol_id: UUID,
     ) -> datetime | None:
         """See router description."""
-        retval: datetime | None = _handle_seq_command(
-            app,
-            handle_exception,
-            "d9e5f4a7",
-            user,
-            command.RetrieveSeqDistanceLastModifiedCommand(
+        retval: datetime | None = handle_command(
+            app=app,
+            user=user,
+            exception_code="d9e5f4a7",
+            input_handle_exception=handle_exception,
+            input_command=command.RetrieveSeqDistanceLastModifiedCommand(
                 user=user,
                 protocol_id=protocol_id,
             ),
@@ -329,12 +325,12 @@ def create_seq_endpoints(
         request_body: UpdateSeqDistancesRequestBody,
     ) -> list[model.CalculateSeqDistancesEtlResult]:
         """See router description."""
-        retval: list[model.CalculateSeqDistancesEtlResult] = _handle_seq_command(
-            app,
-            handle_exception,
-            "a7b3c1d2",
-            user,
-            command.UpdateSeqDistancesCommand(
+        retval: list[model.CalculateSeqDistancesEtlResult] = handle_command(
+            app=app,
+            user=user,
+            exception_code="a7b3c1d2",
+            input_handle_exception=handle_exception,
+            input_command=command.UpdateSeqDistancesCommand(
                 user=user,
                 protocol_id=request_body.protocol_id,
                 limit=request_body.limit,
@@ -355,12 +351,12 @@ def create_seq_endpoints(
         request_body: UploadSamplesRequestBody,
     ) -> model.SampleBatchUploadResult:
         """See router description."""
-        retval: model.SampleBatchUploadResult = _handle_seq_command(
-            app,
-            handle_exception,
-            "f1d282b4",
-            user,
-            command.UploadSamplesCommand(
+        retval: model.SampleBatchUploadResult = handle_command(
+            app=app,
+            user=user,
+            exception_code="f1d282b4",
+            input_handle_exception=handle_exception,
+            input_command=command.UploadSamplesCommand(
                 user=user,
                 **request_body.model_dump(exclude={"user"}),
             ),
@@ -378,12 +374,14 @@ def create_seq_endpoints(
         request_body: AddTracesRequestBody,
     ) -> model.TraceUpdateResult:
         """See router description."""
-        retval: model.TraceUpdateResult = _handle_seq_command(
-            app,
-            handle_exception,
-            "6e0f93b7",
-            user,
-            command.AddSampleTracesCommand(user=user, traces=request_body.traces),
+        retval: model.TraceUpdateResult = handle_command(
+            app=app,
+            user=user,
+            exception_code="6e0f93b7",
+            input_handle_exception=handle_exception,
+            input_command=command.AddSampleTracesCommand(
+                user=user, traces=request_body.traces
+            ),
         )
         return retval
 
@@ -408,17 +406,20 @@ def create_seq_endpoints(
         request_body: RetrieveBestSeqPerSampleRequestBody,
     ) -> dict[UUID, UUID]:
         """See router description."""
-        retval: dict[UUID, UUID] = _handle_seq_command(
-            app,
-            handle_exception,
-            "c3f7a9e1",
-            user,
-            command.RetrieveBestSeqPerSampleCommand(
+        retval: dict[UUID, UUID] = handle_command(
+            app=app,
+            user=user,
+            exception_code="c3f7a9e1",
+            input_handle_exception=(
+                partial(handle_exception, request_ids=request_body.sample_ids)
+                if request_body.sample_ids is not None
+                else handle_exception
+            ),
+            input_command=command.RetrieveBestSeqPerSampleCommand(
                 user=user,
                 protocol_ids=request_body.protocol_ids,
                 sample_ids=request_body.sample_ids,
             ),
-            request_ids=request_body.sample_ids,
         )
         return retval
 
@@ -433,17 +434,20 @@ def create_seq_endpoints(
         request_body: RetrieveBestSeqProfilePerSampleRequestBody,
     ) -> dict[UUID, UUID]:
         """See router description."""
-        retval: dict[UUID, UUID] = _handle_seq_command(
-            app,
-            handle_exception,
-            "e2b4d8f6",
-            user,
-            command.RetrieveBestSeqProfilePerSampleCommand(
+        retval: dict[UUID, UUID] = handle_command(
+            app=app,
+            user=user,
+            exception_code="e2b4d8f6",
+            input_handle_exception=(
+                partial(handle_exception, request_ids=request_body.sample_ids)
+                if request_body.sample_ids is not None
+                else handle_exception
+            ),
+            input_command=command.RetrieveBestSeqProfilePerSampleCommand(
                 user=user,
                 protocol_ids=request_body.protocol_ids,
                 sample_ids=request_body.sample_ids,
             ),
-            request_ids=request_body.sample_ids,
         )
         return retval
 
@@ -458,18 +462,21 @@ def create_seq_endpoints(
         request_body: RetrieveBestSeqClassificationPerSampleRequestBody,
     ) -> dict[UUID, UUID]:
         """See router description."""
-        retval: dict[UUID, UUID] = _handle_seq_command(
-            app,
-            handle_exception,
-            "a6f1c3d9",
-            user,
-            command.RetrieveBestSeqClassificationPerSampleCommand(
+        retval: dict[UUID, UUID] = handle_command(
+            app=app,
+            user=user,
+            exception_code="a6f1c3d9",
+            input_handle_exception=(
+                partial(handle_exception, request_ids=request_body.sample_ids)
+                if request_body.sample_ids is not None
+                else handle_exception
+            ),
+            input_command=command.RetrieveBestSeqClassificationPerSampleCommand(
                 user=user,
                 protocol_ids=request_body.protocol_ids,
                 sample_ids=request_body.sample_ids,
                 ranking_strategy=request_body.ranking_strategy,
                 return_primary_category_id=request_body.return_primary_category_id,
             ),
-            request_ids=request_body.sample_ids,
         )
         return retval

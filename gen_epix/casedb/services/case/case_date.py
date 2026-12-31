@@ -10,7 +10,6 @@ from collections.abc import Callable
 from typing import cast
 from uuid import UUID
 
-import gen_epix.casedb.domain.model as model
 from gen_epix.casedb.domain import enum, model
 from gen_epix.casedb.domain.service.case import BaseCaseService
 from gen_epix.fastapp import BaseUnitOfWork, CrudOperation

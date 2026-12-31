@@ -4,23 +4,35 @@ These models are kept apart from the routes that use them, so that a remote
 client can import them without importing the web framework.
 """
 
+from enum import Enum
 from uuid import UUID
 
-from pydantic import BaseModel as PydanticBaseModel
-from pydantic import Field, field_serializer
+from pydantic import BaseModel, Field, field_serializer
 
-from gen_epix.casedb.domain import command, enum, model
+from gen_epix.casedb.domain import DOMAIN, command, enum, model
 from gen_epix.commondb.domain.literal import (
     MAX_REQUEST_BODY_FILE_CONTENT_LENGTH,
     MAX_REQUEST_BODY_ITERABLE_FIELD_LENGTH,
 )
+from gen_epix.fastapp import Permission, PermissionType
 from gen_epix.filter.datetime_range import DatetimeRangeFilter
 from gen_epix.seqdb.domain import enum as seqdb_enum
 from gen_epix.util import copy_model_field
 
+CommandName = Enum("CommandName", {x: x for x in DOMAIN.command_names})  # type:ignore[misc]
 
-class CaseTypeSetCaseTypeUpdateAssociationRequestBody(PydanticBaseModel):
-    """Docstring assigned programmatically."""  # noqa: D415
+
+class ApiPermission(BaseModel, frozen=True):
+    """Represents a permission type granted for a casedb command."""
+
+    command_name: CommandName = (  # pyright: ignore[valid-type]
+        copy_model_field(Permission, "command_name")
+    )
+    permission_type: PermissionType = copy_model_field(Permission, "permission_type")
+
+
+class CaseTypeSetCaseTypeUpdateAssociationRequestBody(BaseModel):
+    """Docstring assigned programmatically."""
 
     __doc__ = command.CaseTypeSetCaseTypeUpdateAssociationCommand.__doc__
     case_type_set_members: list[model.CaseTypeSetMember] = copy_model_field(
@@ -30,8 +42,8 @@ class CaseTypeSetCaseTypeUpdateAssociationRequestBody(PydanticBaseModel):
     )
 
 
-class ColSetColUpdateAssociationRequestBody(PydanticBaseModel):
-    """Docstring assigned programmatically."""  # noqa: D415
+class ColSetColUpdateAssociationRequestBody(BaseModel):
+    """Docstring assigned programmatically."""
 
     __doc__ = command.ColSetColUpdateAssociationCommand.__doc__
     col_set_members: list[model.ColSetMember] = copy_model_field(
@@ -41,8 +53,8 @@ class ColSetColUpdateAssociationRequestBody(PydanticBaseModel):
     )
 
 
-class CreateCaseSetRequestBody(PydanticBaseModel):
-    """Docstring assigned programmatically."""  # noqa: D415
+class CreateCaseSetRequestBody(BaseModel):
+    """Docstring assigned programmatically."""
 
     __doc__ = command.CreateCaseSetCommand.__doc__
     case_set: model.CaseSet = copy_model_field(command.CreateCaseSetCommand, "case_set")
@@ -58,8 +70,8 @@ class CreateCaseSetRequestBody(PydanticBaseModel):
     )
 
 
-class UpdateCaseCreatedInDataCollectionRequestBody(PydanticBaseModel):
-    """Docstring assigned programmatically."""  # noqa: D415
+class UpdateCaseCreatedInDataCollectionRequestBody(BaseModel):
+    """Docstring assigned programmatically."""
 
     __doc__ = command.UpdateCaseCreatedInDataCollectionCommand.__doc__
     case_ids: list[UUID] = copy_model_field(
@@ -73,8 +85,8 @@ class UpdateCaseCreatedInDataCollectionRequestBody(PydanticBaseModel):
     )
 
 
-class RetrieveCaseRightsRequestBody(PydanticBaseModel):
-    """Docstring assigned programmatically."""  # noqa: D415
+class RetrieveCaseRightsRequestBody(BaseModel):
+    """Docstring assigned programmatically."""
 
     __doc__ = command.RetrieveCaseRightsCommand.__doc__
     case_type_id: UUID = copy_model_field(
@@ -87,8 +99,8 @@ class RetrieveCaseRightsRequestBody(PydanticBaseModel):
     )
 
 
-class RetrieveCasesByIdRequestBody(PydanticBaseModel):
-    """Docstring assigned programmatically."""  # noqa: D415
+class RetrieveCasesByIdRequestBody(BaseModel):
+    """Docstring assigned programmatically."""
 
     __doc__ = command.RetrieveCasesByIdCommand.__doc__
     case_type_id: UUID = copy_model_field(
@@ -101,8 +113,8 @@ class RetrieveCasesByIdRequestBody(PydanticBaseModel):
     )
 
 
-class RetrieveCaseOmopdbCohortTracesByCaseTypeRequestBody(PydanticBaseModel):
-    """Docstring assigned programmatically."""  # noqa: D415
+class RetrieveCaseOmopdbCohortTracesByCaseTypeRequestBody(BaseModel):
+    """Docstring assigned programmatically."""
 
     __doc__ = command.RetrieveCaseOmopdbCohortTracesByCaseTypeCommand.__doc__
     case_type_id: UUID = copy_model_field(
@@ -113,8 +125,8 @@ class RetrieveCaseOmopdbCohortTracesByCaseTypeRequestBody(PydanticBaseModel):
     )
 
 
-class RetrievePhylogeneticTreeRequestBody(PydanticBaseModel):
-    """Docstring assigned programmatically."""  # noqa: D415
+class RetrievePhylogeneticTreeRequestBody(BaseModel):
+    """Docstring assigned programmatically."""
 
     __doc__ = command.RetrievePhylogeneticTreeByCasesCommand.__doc__
     case_type_id: UUID = copy_model_field(
@@ -134,8 +146,8 @@ class RetrievePhylogeneticTreeRequestBody(PydanticBaseModel):
     )
 
 
-class RetrieveSeqDistancesByCasesRequestBody(PydanticBaseModel):
-    """Docstring assigned programmatically."""  # noqa: D415
+class RetrieveSeqDistancesByCasesRequestBody(BaseModel):
+    """Docstring assigned programmatically."""
 
     __doc__ = command.RetrieveSeqDistancesByCasesCommand.__doc__
     case_type_id: UUID = copy_model_field(
@@ -154,8 +166,8 @@ class RetrieveSeqDistancesByCasesRequestBody(PydanticBaseModel):
     )
 
 
-class RetrieveSimilarCasesRequestBody(PydanticBaseModel):
-    """Docstring assigned programmatically."""  # noqa: D415
+class RetrieveSimilarCasesRequestBody(BaseModel):
+    """Docstring assigned programmatically."""
 
     __doc__ = command.RetrieveSimilarCasesCommand.__doc__
     case_type_id: UUID = copy_model_field(
@@ -175,13 +187,13 @@ class RetrieveSimilarCasesRequestBody(PydanticBaseModel):
 
 
 class RetrieveSimilarCasesResponseBody(command.RetrieveSimilarCasesReturnValue):
-    """Docstring assigned programmatically."""  # noqa: D415
+    """Docstring assigned programmatically."""
 
     __doc__ = command.RetrieveSimilarCasesReturnValue.__doc__
 
 
-class RetrieveCaseTypeStatsRequestBody(PydanticBaseModel):
-    """Docstring assigned programmatically."""  # noqa: D415
+class RetrieveCaseTypeStatsRequestBody(BaseModel):
+    """Docstring assigned programmatically."""
 
     __doc__ = command.RetrieveCaseTypeStatsCommand.__doc__
     case_type_ids: set[UUID] | None = copy_model_field(
@@ -194,8 +206,8 @@ class RetrieveCaseTypeStatsRequestBody(PydanticBaseModel):
     )
 
 
-class RetrieveCaseSetStatsRequestBody(PydanticBaseModel):
-    """Docstring assigned programmatically."""  # noqa: D415
+class RetrieveCaseSetStatsRequestBody(BaseModel):
+    """Docstring assigned programmatically."""
 
     __doc__ = command.RetrieveCaseSetStatsCommand.__doc__
     case_set_ids: set[UUID] | None = copy_model_field(
@@ -208,8 +220,8 @@ class RetrieveCaseSetStatsRequestBody(PydanticBaseModel):
     )
 
 
-class CreateFileForReadSetRequestBody(PydanticBaseModel):
-    """Docstring assigned programmatically."""  # noqa: D415
+class CreateFileForReadSetRequestBody(BaseModel):
+    """Docstring assigned programmatically."""
 
     __doc__ = command.CreateFileForReadSetCommand.__doc__
     file_content: str = Field(
@@ -227,8 +239,8 @@ class CreateFileForReadSetRequestBody(PydanticBaseModel):
     )
 
 
-class CreateFileForSeqRequestBody(PydanticBaseModel):
-    """Docstring assigned programmatically."""  # noqa: D415
+class CreateFileForSeqRequestBody(BaseModel):
+    """Docstring assigned programmatically."""
 
     __doc__ = command.CreateFileForSeqCommand.__doc__
     file_content: str = Field(
@@ -243,7 +255,7 @@ class CreateFileForSeqRequestBody(PydanticBaseModel):
     )
 
 
-class RefColValidationRulesResponseBody(PydanticBaseModel):
+class RefColValidationRulesResponseBody(BaseModel):
     """Represents additional validation rules for reference columns.
 
     Model serialization:
@@ -262,3 +274,13 @@ class RefColValidationRulesResponseBody(PydanticBaseModel):
     ) -> dict[str, list[str]]:
         """Serialize dim-type keys and col-type sets to plain string dicts."""
         return {x.value: [z.value for z in y] for x, y in value.items()}
+
+
+class DiseaseEtiologicalAgentUpdateAssociationRequestBody(BaseModel):
+    """Represents etiological agents associated with a disease."""
+
+    etiologies: list[model.Etiology] = copy_model_field(
+        command.DiseaseEtiologicalAgentUpdateAssociationCommand,
+        "association_objs",
+        max_length=MAX_REQUEST_BODY_ITERABLE_FIELD_LENGTH,
+    )

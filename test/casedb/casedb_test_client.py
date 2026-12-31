@@ -1,5 +1,4 @@
 # Prevent removing unused imports, which are needed
-# ruff: noqa: F401
 import logging
 import re
 from datetime import UTC, datetime
@@ -32,7 +31,7 @@ class OrganismType(enum.Enum):
 
 
 class CasedbTestClient(TestClient):
-    TEST_CLIENTS: ClassVar[dict[str, "CasedbTestClient"]] = {}
+    TEST_CLIENTS: ClassVar[dict[str, CasedbTestClient]] = {}
 
     MODEL_KEY_MAP = TestClient.MODEL_KEY_MAP | {
         model.User: "name",
@@ -127,7 +126,7 @@ class CasedbTestClient(TestClient):
         log_level: int = logging.ERROR,
         log_setup: bool = False,
         **kwargs: Any,
-    ) -> "TestClient":
+    ) -> TestClient:
         """
         Create a test environment for the given test type and repository type. A
 
@@ -185,7 +184,7 @@ class CasedbTestClient(TestClient):
 
         # Create app
         TestClient._set_log_level(app_cfg, log_level)
-        app_composer = AppComposer(app_cfg, log_setup=log_setup, **kwargs)  #
+        app_composer = AppComposer(app_cfg, log_setup=log_setup, **kwargs)
 
         # Create endpoint test client if endpoints are to be used (including own
         # app_composer), otherwise construct app env separately
@@ -1194,7 +1193,6 @@ class CasedbTestClient(TestClient):
             )
         )
 
-        #
         case_result = case_batch_upload_result.cases[0]
 
         case: model.Case = self.app.handle(
@@ -1231,7 +1229,7 @@ class CasedbTestClient(TestClient):
             x.data_collection_id for x in stored_case_data_collection_links
         }
         if stored_data_collection_ids != set(data_collection_ids):
-            raise ValueError(f"Data collection associations mismatch")
+            raise ValueError("Data collection associations mismatch")
 
         return case
 
@@ -1384,15 +1382,15 @@ class CasedbTestClient(TestClient):
             x.data_collection_id for x in stored_case_set_data_collection_links
         }
         if stored_data_collection_ids != set(data_collection_ids):
-            raise ValueError(f"Data collection associations mismatch")
+            raise ValueError("Data collection associations mismatch")
         # Verify the case associations
         stored_member_case_ids = {x.case_id for x in stored_case_set_members}
         if cases:
             if stored_member_case_ids != set(case_ids):
-                raise ValueError(f"Case associations mismatch")
+                raise ValueError("Case associations mismatch")
         else:
             if stored_member_case_ids:
-                raise ValueError(f"Case associations mismatch")
+                raise ValueError("Case associations mismatch")
         return case_set
 
     def create_site(
@@ -1698,7 +1696,7 @@ class CasedbTestClient(TestClient):
             for x in resulting_case_data_collection_links
         }
         if expected_case_data_collections != resulting_case_data_collections:
-            raise ValueError(f"Case data collection associations mismatch")
+            raise ValueError("Case data collection associations mismatch")
         for x in new_case_data_collection_links:
             self.set_obj(x)
         return resulting_case_data_collection_links
@@ -1767,7 +1765,7 @@ class CasedbTestClient(TestClient):
         )
         # Verify outcome
         if user.organization_id != organization_id:
-            raise ValueError(f"organization_id not updated")
+            raise ValueError("organization_id not updated")
         new_user_access_case_policies = self.handle(
             command.UserAccessCasePolicyCrudCommand(
                 user=root_user,
@@ -1789,9 +1787,9 @@ class CasedbTestClient(TestClient):
         if new_user_access_case_policy_ids.intersection(
             prev_user_access_case_policy_ids
         ):
-            raise ValueError(f"User case policies not updated")
+            raise ValueError("User case policies not updated")
         if new_user_share_case_policy_ids.intersection(prev_user_share_case_policy_ids):
-            raise ValueError(f"User data collection policies not updated")
+            raise ValueError("User data collection policies not updated")
         return self.set_obj(user, update=True)  # type: ignore[return-value]
 
     # TODO LSP-2883 nit used anywhere yet, uses a key for cases as date. Why?
@@ -1801,7 +1799,7 @@ class CasedbTestClient(TestClient):
     ) -> None:
         for key, expected_case_content in expected_access.items():
             user, case_code = key
-            user: model.User = self.get_obj(model.User, user_or_str)  # type: ignore[assignment]
+            user: model.User = self.get_obj(model.User, user)  # type: ignore[assignment]
             full_case: model.Case = self.get_obj(  # type: ignore[assignment]
                 model.Case, self._convert_case_code_to_date(case_code)
             )

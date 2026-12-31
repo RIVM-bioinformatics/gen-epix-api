@@ -37,9 +37,10 @@ def test_transform_propagates_callback_error_without_mutating_field() -> None:
     data = {"value": 4}
     adapter = ObjectAdapter(data)
     transform_fn = Mock(side_effect=ValueError("invalid value"))
+    transformer = FieldTransformer("value", transform_fn)
 
     with pytest.raises(ValueError, match="invalid value"):
-        FieldTransformer("value", transform_fn).transform(adapter)
+        transformer.transform(adapter)
 
     assert data == {"value": 4}
     transform_fn.assert_called_once_with(4)

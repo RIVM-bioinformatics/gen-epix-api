@@ -5,18 +5,30 @@ client can import them without importing the web framework.
 """
 
 from datetime import datetime
+from enum import Enum
 from typing import Self
 from uuid import UUID
 
-from pydantic import BaseModel as PydanticBaseModel
-from pydantic import Field, model_validator
+from pydantic import BaseModel, Field, model_validator
 
 from gen_epix.commondb.domain.literal import (
     MAX_CODE_FIELD_LENGTH,
     MAX_REQUEST_BODY_ITERABLE_FIELD_LENGTH,
 )
-from gen_epix.seqdb.domain import command, enum, model
+from gen_epix.fastapp import Permission, PermissionType
+from gen_epix.seqdb.domain import DOMAIN, command, enum, model
 from gen_epix.util import copy_model_field
+
+CommandName = Enum("CommandName", {x: x for x in DOMAIN.command_names})  # type:ignore[misc]
+
+
+class ApiPermission(BaseModel, frozen=True):
+    """Represents an OmopDB command permission exposed by organization APIs."""
+
+    command_name: CommandName = (  # pyright: ignore[valid-type]
+        copy_model_field(Permission, "command_name")
+    )
+    permission_type: PermissionType = copy_model_field(Permission, "permission_type")
 
 
 class UploadSamplesRequestBody(command.UploadSamplesCommand):
@@ -44,7 +56,7 @@ class UploadSamplesRequestBody(command.UploadSamplesCommand):
     )
 
 
-class CalculatePhylogeneticTreeRequestBody(PydanticBaseModel):
+class CalculatePhylogeneticTreeRequestBody(BaseModel):
     """Docstring assigned programmatically."""
 
     __doc__ = command.CalculatePhylogeneticTreeCommand.__doc__
@@ -67,7 +79,7 @@ class CalculatePhylogeneticTreeRequestBody(PydanticBaseModel):
     )
 
 
-class RetrieveSimilarProfilesRequestBody(PydanticBaseModel):
+class RetrieveSimilarProfilesRequestBody(BaseModel):
     """Docstring assigned programmatically."""
 
     __doc__ = command.RetrieveSimilarProfilesCommand.__doc__
@@ -85,7 +97,7 @@ class RetrieveSimilarProfilesRequestBody(PydanticBaseModel):
     )
 
 
-class UpdateSeqDistancesRequestBody(PydanticBaseModel):
+class UpdateSeqDistancesRequestBody(BaseModel):
     """Docstring assigned programmatically."""
 
     __doc__ = command.UpdateSeqDistancesCommand.__doc__
@@ -113,7 +125,7 @@ class UpdateSeqDistancesRequestBody(PydanticBaseModel):
         return self
 
 
-class RetrieveSeqDistancesBySeqProfilesRequestBody(PydanticBaseModel):
+class RetrieveSeqDistancesBySeqProfilesRequestBody(BaseModel):
     """Docstring assigned programmatically."""
 
     __doc__ = command.RetrieveSeqDistancesBySeqProfilesCommand.__doc__
@@ -128,7 +140,7 @@ class RetrieveSeqDistancesBySeqProfilesRequestBody(PydanticBaseModel):
     )
 
 
-class RetrieveSamplesByIdsRequestBody(PydanticBaseModel):
+class RetrieveSamplesByIdsRequestBody(BaseModel):
     """Docstring assigned programmatically."""
 
     __doc__ = command.RetrieveSamplesByIdCommand.__doc__
@@ -139,7 +151,7 @@ class RetrieveSamplesByIdsRequestBody(PydanticBaseModel):
     )
 
 
-class RetrieveSampleIdentifiersByIdsRequestBody(PydanticBaseModel):
+class RetrieveSampleIdentifiersByIdsRequestBody(BaseModel):
     """Docstring assigned programmatically."""
 
     __doc__ = command.RetrieveSampleIdentifiersByIdCommand.__doc__
@@ -150,7 +162,7 @@ class RetrieveSampleIdentifiersByIdsRequestBody(PydanticBaseModel):
     )
 
 
-class RetrieveSeqFastaRequestBody(PydanticBaseModel):
+class RetrieveSeqFastaRequestBody(BaseModel):
     """Docstring assigned programmatically."""
 
     __doc__ = command.RetrieveSeqFastaCommand.__doc__
@@ -167,7 +179,7 @@ class RetrieveSeqFastaRequestBody(PydanticBaseModel):
     )
 
 
-class ConvertSeqFormatRequestBody(PydanticBaseModel):
+class ConvertSeqFormatRequestBody(BaseModel):
     """Docstring assigned programmatically."""
 
     __doc__ = command.ConvertSeqFormatCommand.__doc__
@@ -188,7 +200,7 @@ class ConvertSeqFormatRequestBody(PydanticBaseModel):
     )
 
 
-class RetrieveBestSeqPerSampleRequestBody(PydanticBaseModel):
+class RetrieveBestSeqPerSampleRequestBody(BaseModel):
     """Docstring assigned programmatically."""
 
     __doc__ = command.RetrieveBestSeqPerSampleCommand.__doc__
@@ -205,7 +217,7 @@ class RetrieveBestSeqPerSampleRequestBody(PydanticBaseModel):
     )
 
 
-class RetrieveBestSeqProfilePerSampleRequestBody(PydanticBaseModel):
+class RetrieveBestSeqProfilePerSampleRequestBody(BaseModel):
     """Docstring assigned programmatically."""
 
     __doc__ = command.RetrieveBestSeqProfilePerSampleCommand.__doc__
@@ -222,7 +234,7 @@ class RetrieveBestSeqProfilePerSampleRequestBody(PydanticBaseModel):
     )
 
 
-class RetrieveBestSeqClassificationPerSampleRequestBody(PydanticBaseModel):
+class RetrieveBestSeqClassificationPerSampleRequestBody(BaseModel):
     """Docstring assigned programmatically."""
 
     __doc__ = command.RetrieveBestSeqClassificationPerSampleCommand.__doc__
@@ -243,4 +255,14 @@ class RetrieveBestSeqClassificationPerSampleRequestBody(PydanticBaseModel):
     return_primary_category_id: bool = copy_model_field(
         command.RetrieveBestSeqClassificationPerSampleCommand,
         "return_primary_category_id",
+    )
+
+
+class CreateFileRequestBody(BaseModel):
+    """Represents a base64-encoded file creation request."""
+
+    content: str = Field(description="The content of the file as base64 encoded bytes.")
+    format: enum.FileFormat = copy_model_field(command.CreateFileCommand, "format")
+    compression: enum.FileCompression = copy_model_field(
+        command.CreateFileCommand, "compression"
     )

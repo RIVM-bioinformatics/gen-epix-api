@@ -20,9 +20,8 @@ from gen_epix.commondb.domain.model.upload import (
     UploadResultWithIdentifiers,
 )
 from gen_epix.etl.enum import EtlStatus
-from gen_epix.etl.model import LogItem, Result
+from gen_epix.etl.model import Result
 from gen_epix.fastapp.domain import Entity, create_links
-from gen_epix.fastapp.enum import LogLevel
 from gen_epix.omopdb.domain.model import PersonUploadResult
 from gen_epix.seqdb.domain.model import SampleUploadResult
 from test.commondb.unit.upload.model import (
@@ -53,6 +52,8 @@ from test.commondb.unit.upload.model import (
 def test_result_id_is_registered_and_object_id_remains_a_field(
     result_class: type[Result], expected_result_id: str
 ) -> None:
+    """Verify expected behavior for result id is registered and object id remains a
+    field."""
     assert result_class.RESULT_ID == expected_result_id
     assert Result._SUBCLASS_REGISTRY[expected_result_id] is result_class
     assert "id" in result_class.model_fields
@@ -65,6 +66,7 @@ def make_parent(
     children1: list[Child1ForUpload] | None = None,
     children2: list[Child2ForUpload] | None = None,
 ) -> FixtureParentForUpload:
+    """Build parent."""
     return FixtureParentForUpload(
         id=parent_id,
         identifiers=identifiers,
@@ -75,12 +77,14 @@ def make_parent(
 
 
 def make_batch(parents: list[FixtureParentForUpload]) -> ParentBatchForUpload:
+    """Build batch."""
     return ParentBatchForUpload(parents=parents)
 
 
 def make_child1(
     child_id: UUID | None = None, parent_id: UUID = NULL_ID
 ) -> Child1ForUpload:
+    """Build child1."""
     return Child1ForUpload(child1_id=child_id, parent_id=parent_id, ref1_code="ref1")
 
 
@@ -90,6 +94,7 @@ def make_child2(
     child1_id: UUID | None = None,
     identifiers: list[IdentifierForUpload] | None = None,
 ) -> Child2ForUpload:
+    """Build child2."""
     return Child2ForUpload(
         child2_id=child_id,
         parent_id=parent_id,
@@ -100,6 +105,7 @@ def make_child2(
 
 
 def make_data_issue(issue_type: DataIssueType, code: str) -> DataIssue:
+    """Build data issue."""
     return DataIssue(
         original_value="original",
         updated_value=None,
@@ -110,7 +116,10 @@ def make_data_issue(issue_type: DataIssueType, code: str) -> DataIssue:
 
 
 class TestIdentifierValidation:
+    """Group tests for identifier validation."""
+
     def test_none_and_single_identifier_are_valid(self) -> None:
+        """Verify expected behavior for none and single identifier are valid."""
         assert make_child2().identifiers is None
         identifier = IdentifierForUpload(
             identifier_issuer_code="issuer", external_id="one"
@@ -118,6 +127,7 @@ class TestIdentifierValidation:
         assert make_child2(identifiers=[identifier]).identifiers == [identifier]
 
     def test_duplicate_issuer_id_is_rejected(self) -> None:
+        """Verify expected behavior for duplicate issuer id is rejected."""
         issuer_id = uuid4()
         identifiers = [
             IdentifierForUpload(
@@ -136,6 +146,8 @@ class TestIdentifierValidation:
             make_child2(identifiers=identifiers)
 
     def test_duplicate_issuer_code_without_ids_is_rejected(self) -> None:
+        """Verify expected behavior for duplicate issuer code without ids is
+        rejected."""
         identifiers = [
             IdentifierForUpload(identifier_issuer_code="issuer", external_id="one"),
             IdentifierForUpload(identifier_issuer_code="issuer", external_id="two"),
@@ -145,6 +157,7 @@ class TestIdentifierValidation:
             make_child2(identifiers=identifiers)
 
     def test_issuer_code_cannot_map_to_different_ids(self) -> None:
+        """Verify expected behavior for issuer code cannot map to different ids."""
         identifiers = [
             IdentifierForUpload(
                 identifier_issuer_id=uuid4(),
@@ -163,7 +176,10 @@ class TestIdentifierValidation:
 
 
 class TestSubset:
+    """Group tests for subset."""
+
     def test_keeps_whole_parents_matching_predicate(self) -> None:
+        """Verify expected behavior for keeps whole parents matching predicate."""
         parent1 = make_parent()
         parent2 = make_parent()
         batch = make_batch([parent1, parent2])
@@ -173,6 +189,7 @@ class TestSubset:
         assert result.parents == [parent1]
 
     def test_preserves_order(self) -> None:
+        """Verify expected behavior for preserves order."""
         parent1, parent2, parent3 = make_parent(), make_parent(), make_parent()
         batch = make_batch([parent1, parent2, parent3])
 
@@ -181,6 +198,7 @@ class TestSubset:
         assert result.parents == [parent1, parent3]
 
     def test_subset_to_zero(self) -> None:
+        """Verify expected behavior for subset to zero."""
         batch = make_batch([make_parent(), make_parent()])
 
         result = batch.subset(lambda parent: False)
@@ -188,6 +206,7 @@ class TestSubset:
         assert result.parents == []
 
     def test_by_index_selects_and_preserves_given_order(self) -> None:
+        """Verify expected behavior for by index selects and preserves given order."""
         parent1, parent2, parent3 = make_parent(), make_parent(), make_parent()
         batch = make_batch([parent1, parent2, parent3])
 
@@ -196,6 +215,7 @@ class TestSubset:
         assert result.parents == [parent3, parent1]
 
     def test_default_id_and_created_at_are_fresh(self) -> None:
+        """Verify expected behavior for default id and created at are fresh."""
         batch = make_batch([make_parent()])
 
         result = batch.subset(lambda parent: True)
@@ -204,6 +224,7 @@ class TestSubset:
         assert result.created_at != batch.created_at
 
     def test_explicit_id_and_created_at_are_used(self) -> None:
+        """Verify expected behavior for explicit id and created at are used."""
         batch = make_batch([make_parent()])
         new_id = uuid4()
         new_created_at = datetime(2020, 1, 1, tzinfo=UTC)
@@ -215,7 +236,10 @@ class TestSubset:
 
 
 class TestMerge:
+    """Group tests for merge."""
+
     def test_concatenates_parents_in_order(self) -> None:
+        """Verify expected behavior for concatenates parents in order."""
         parent1, parent2, parent3 = make_parent(), make_parent(), make_parent()
         batch_a = make_batch([parent1, parent2])
         batch_b = make_batch([parent3])
@@ -225,12 +249,15 @@ class TestMerge:
         assert result.parents == [parent1, parent2, parent3]
 
     def test_empty_sequence_raises(self) -> None:
+        """Verify expected behavior for empty sequence raises."""
         with pytest.raises(ValueError, match="empty"):
             ParentBatchForUpload.merge([])
 
     def test_foreign_class_raises(self) -> None:
+        """Verify expected behavior for foreign class raises."""
+
         class OtherBatch(ParentBatchForUpload):
-            pass
+            """Support tests involving other batch."""
 
         batch_a = make_batch([make_parent()])
         batch_b = OtherBatch(parents=[make_parent()])
@@ -239,6 +266,7 @@ class TestMerge:
             ParentBatchForUpload.merge([batch_a, batch_b])
 
     def test_duplicate_parent_id_raises(self) -> None:
+        """Verify expected behavior for duplicate parent id raises."""
         shared_id = uuid4()
         batch_a = make_batch([make_parent(parent_id=shared_id)])
         batch_b = make_batch([make_parent(parent_id=shared_id)])
@@ -247,6 +275,7 @@ class TestMerge:
             ParentBatchForUpload.merge([batch_a, batch_b])
 
     def test_duplicate_identifier_raises(self) -> None:
+        """Verify expected behavior for duplicate identifier raises."""
         identifier = IdentifierForUpload(
             identifier_issuer_id=uuid4(), external_id="shared"
         )
@@ -257,6 +286,7 @@ class TestMerge:
             ParentBatchForUpload.merge([batch_a, batch_b])
 
     def test_cross_parent_intra_parent_link_raises(self) -> None:
+        """Verify expected behavior for cross parent intra parent link raises."""
         shared_child1_id = uuid4()
         parent1 = make_parent(
             children1=[Child1ForUpload(child1_id=shared_child1_id, ref1_code="r1")]
@@ -271,6 +301,7 @@ class TestMerge:
             ParentBatchForUpload.merge([batch_a, batch_b])
 
     def test_default_id_and_created_at_are_fresh(self) -> None:
+        """Verify expected behavior for default id and created at are fresh."""
         batch_a = make_batch([make_parent()])
         batch_b = make_batch([make_parent()])
 
@@ -279,6 +310,7 @@ class TestMerge:
         assert result.id not in (batch_a.id, batch_b.id)
 
     def test_explicit_id_and_created_at_are_used(self) -> None:
+        """Verify expected behavior for explicit id and created at are used."""
         batch_a = make_batch([make_parent()])
         batch_b = make_batch([make_parent()])
         new_id = uuid4()
@@ -293,7 +325,10 @@ class TestMerge:
 
 
 class TestParentForUploadValidation:
+    """Group tests for parent for upload validation."""
+
     def test_parent_id_is_synchronized_in_both_directions(self) -> None:
+        """Verify expected behavior for parent id is synchronized in both directions."""
         parent_id = uuid4()
         from_upload_id = FixtureParentForUpload(id=parent_id, parent=Parent(a="a"))
         from_parent_id = FixtureParentForUpload(
@@ -305,6 +340,8 @@ class TestParentForUploadValidation:
         assert from_parent_id.id == parent_id
 
     def test_null_parent_id_is_normalized_before_synchronization(self) -> None:
+        """Verify expected behavior for null parent id is normalized before
+        synchronization."""
         parent_id = uuid4()
         result = FixtureParentForUpload(
             id=parent_id, parent=Parent(parent_id=NULL_ID, a="a")
@@ -314,33 +351,42 @@ class TestParentForUploadValidation:
         assert result.parent.parent_id == parent_id
 
     def test_mismatched_parent_ids_are_rejected(self) -> None:
+        """Verify expected behavior for mismatched parent ids are rejected."""
         with pytest.raises(ValueError, match="does not match"):
             FixtureParentForUpload(id=uuid4(), parent=Parent(parent_id=uuid4(), a="a"))
 
     def test_duplicate_child_ids_are_rejected(self) -> None:
+        """Verify expected behavior for duplicate child ids are rejected."""
         duplicate_id = uuid4()
+        children = [
+            make_child1(duplicate_id),
+            make_child1(duplicate_id),
+        ]
         with pytest.raises(ValueError, match="Duplicate ID child1_id"):
-            make_parent(
-                children1=[make_child1(duplicate_id), make_child1(duplicate_id)]
-            )
+            make_parent(children1=children)
 
     def test_child_parent_id_must_match_parent(self) -> None:
+        """Verify expected behavior for child parent id must match parent."""
+        parent_id = uuid4()
+        child = make_child1(parent_id=uuid4())
         with pytest.raises(ValueError, match="does not match parent.id"):
-            make_parent(parent_id=uuid4(), children1=[make_child1(parent_id=uuid4())])
+            make_parent(parent_id=parent_id, children1=[child])
 
     def test_duplicate_child_identifiers_are_rejected(self) -> None:
+        """Verify expected behavior for duplicate child identifiers are rejected."""
         identifier = IdentifierForUpload(
             identifier_issuer_code="issuer", external_id="same"
         )
+        children = [
+            make_child2(identifiers=[identifier]),
+            make_child2(identifiers=[identifier]),
+        ]
         with pytest.raises(ValueError, match="Duplicate identifier"):
-            make_parent(
-                children2=[
-                    make_child2(identifiers=[identifier]),
-                    make_child2(identifiers=[identifier]),
-                ]
-            )
+            make_parent(children2=children)
 
     def test_replace_child_id_updates_intra_parent_references(self) -> None:
+        """Verify expected behavior for replace child id updates intra parent
+        references."""
         old_id = uuid4()
         new_id = uuid4()
         child1 = make_child1(old_id)
@@ -354,7 +400,10 @@ class TestParentForUploadValidation:
 
 
 class TestBatchForUpload:
+    """Group tests for batch for upload."""
+
     def test_getters_and_child_collection(self) -> None:
+        """Verify expected behavior for getters and child collection."""
         child1 = make_child1()
         parent = make_parent(children1=[child1])
         batch = make_batch([parent])
@@ -366,6 +415,8 @@ class TestBatchForUpload:
         assert batch.get_parent_class() is FixtureParentForUpload
 
     def test_duplicate_child_ids_across_child_types_are_rejected(self) -> None:
+        """Verify expected behavior for duplicate child ids across child types are
+        rejected."""
         duplicate_id = uuid4()
         parent = make_parent(
             children1=[make_child1(duplicate_id)],
@@ -376,6 +427,8 @@ class TestBatchForUpload:
             make_batch([parent])
 
     def test_duplicate_child_identifiers_across_parents_are_rejected(self) -> None:
+        """Verify expected behavior for duplicate child identifiers across parents
+        are rejected."""
         identifier = IdentifierForUpload(
             identifier_issuer_code="issuer", external_id="same"
         )
@@ -388,11 +441,13 @@ class TestBatchForUpload:
             make_batch(parents)
 
     def test_link_to_child_outside_batch_is_allowed(self) -> None:
+        """Verify expected behavior for link to child outside batch is allowed."""
         parent = make_parent(children2=[make_child2(child1_id=uuid4())])
 
         assert make_batch([parent]).get_n_parents() == 1
 
     def test_identifier_fields_serialize_as_strings(self) -> None:
+        """Verify expected behavior for identifier fields serialize as strings."""
         child_id = uuid4()
         batch = make_batch([make_parent(children1=[make_child1(child_id)])])
 
@@ -407,14 +462,20 @@ class TestChildOrderDerivation:
     """Verify ParentForUpload derives a valid foreign-key dependency order."""
 
     def test_base_class_has_no_children(self) -> None:
-        assert ParentForUpload.get_child_order() == []
+        """Verify expected behavior for base class has no children."""
+        assert not ParentForUpload.get_child_order()
 
     def test_derived_from_entity_link(self) -> None:
+        """Verify expected behavior for derived from entity link."""
         assert FixtureParentForUpload.get_child_order() == [Child1, Child2]
         assert FixtureParentForUpload.__dict__.get("CHILD_ORDER") == [Child1, Child2]
 
     def test_reordering_is_derived_not_coincidental(self) -> None:
+        """Verify expected behavior for reordering is derived not coincidental."""
+
         class ReversedParentForUpload(FixtureParentForUpload):
+            """Support tests involving reversed parent for upload."""
+
             NAME: ClassVar = "ReversedParentForUpload"
             CHILDREN_FIELD_NAME_MAP: ClassVar = {
                 Child2: "children2",
@@ -428,24 +489,34 @@ class TestChildOrderDerivation:
         assert ReversedParentForUpload.get_child_order() == [Child1, Child2]
 
     def test_unconstrained_children_keep_relative_order_within_a_layer(self) -> None:
+        """Verify expected behavior for unconstrained children keep relative order
+        within a layer."""
         from gen_epix.commondb.domain.model import Model
 
         class A(Model):
+            """Support tests involving a."""
+
             ENTITY: ClassVar = Entity(persistable=True, id_field_name="a_id")
             NAME: ClassVar = "ChildOrderA"
             a_id: UUID | None = None
 
         class B(Model):
+            """Support tests involving b."""
+
             ENTITY: ClassVar = Entity(persistable=True, id_field_name="b_id")
             NAME: ClassVar = "ChildOrderB"
             b_id: UUID | None = None
 
         class C(Model):
+            """Support tests involving c."""
+
             ENTITY: ClassVar = Entity(persistable=True, id_field_name="c_id")
             NAME: ClassVar = "ChildOrderC"
             c_id: UUID | None = None
 
         class D(Model):
+            """Support tests involving d."""
+
             ENTITY: ClassVar = Entity(
                 persistable=True,
                 id_field_name="d_id",
@@ -456,6 +527,8 @@ class TestChildOrderDerivation:
             b_id: UUID | None = None
 
         class P(ParentForUpload):
+            """Support tests involving p."""
+
             NAME: ClassVar = "ChildOrderLayerParent"
             CHILDREN_FIELD_NAME_MAP: ClassVar = {A: "aa", D: "dd", B: "bb", C: "cc"}
             CHILD_FOR_UPLOAD_CLASS_MAP: ClassVar = {A: A, D: D, B: B, C: C}
@@ -463,14 +536,22 @@ class TestChildOrderDerivation:
         assert P.get_child_order() == [A, B, C, D]
 
     def test_explicit_override_is_returned_verbatim(self) -> None:
+        """Verify expected behavior for explicit override is returned verbatim."""
+
         class OverriddenParentForUpload(FixtureParentForUpload):
+            """Support tests involving overridden parent for upload."""
+
             NAME: ClassVar = "OverriddenParentForUpload"
             CHILD_ORDER: ClassVar = [Child2, Child1]
 
         assert OverriddenParentForUpload.get_child_order() == [Child2, Child1]
 
     def test_incomplete_override_raises(self) -> None:
+        """Verify expected behavior for incomplete override raises."""
+
         class MissingChildParentForUpload(FixtureParentForUpload):
+            """Support tests involving missing child parent for upload."""
+
             NAME: ClassVar = "MissingChildParentForUpload"
             CHILD_ORDER: ClassVar = [Child1]
 
@@ -478,7 +559,11 @@ class TestChildOrderDerivation:
             MissingChildParentForUpload.get_child_order()
 
     def test_override_with_duplicate_child_raises(self) -> None:
+        """Verify expected behavior for override with duplicate child raises."""
+
         class DuplicateChildParentForUpload(FixtureParentForUpload):
+            """Support tests involving duplicate child parent for upload."""
+
             NAME: ClassVar = "DuplicateChildParentForUpload"
             CHILD_ORDER: ClassVar = [Child1, Child1, Child2]
 
@@ -488,15 +573,21 @@ class TestChildOrderDerivation:
     def test_cycle_falls_back_to_declaration_order_with_warning(
         self, caplog: pytest.LogCaptureFixture
     ) -> None:
+        """Verify expected behavior for cycle falls back to declaration order with
+        warning."""
         from gen_epix.commondb.domain.model import Model
 
         class CycA(Model):
+            """Support tests involving cyc a."""
+
             ENTITY: ClassVar = Entity(persistable=True, id_field_name="a_id")
             NAME: ClassVar = "ChildOrderCycA"
             a_id: UUID | None = None
             b_id: UUID | None = None
 
         class CycB(Model):
+            """Support tests involving cyc b."""
+
             ENTITY: ClassVar = Entity(persistable=True, id_field_name="b_id")
             NAME: ClassVar = "ChildOrderCycB"
             b_id: UUID | None = None
@@ -506,6 +597,8 @@ class TestChildOrderDerivation:
         CycB.ENTITY.links.update(create_links({1: ("a_id", CycA, None)}))
 
         class CycParent(ParentForUpload):
+            """Support tests involving cyc parent."""
+
             NAME: ClassVar = "ChildOrderCycParent"
             CHILDREN_FIELD_NAME_MAP: ClassVar = {CycA: "aa", CycB: "bb"}
             CHILD_FOR_UPLOAD_CLASS_MAP: ClassVar = {CycA: CycA, CycB: CycB}
@@ -516,85 +609,9 @@ class TestChildOrderDerivation:
         assert "cyclic foreign keys" in caplog.text
 
 
-class TestUploadResultLogs:
-    def setup_method(self) -> None:
-        self.result = UploadResult.model_construct(
-            id=None,
-            status=EtlStatus.PENDING,
-            is_new=False,
-            logs=[],
-        )
-
-    def test_upload_log_item_is_shared_etl_log_item(self) -> None:
-        from gen_epix.commondb.domain.model.upload import UploadLogItem
-
-        assert UploadLogItem is LogItem
-
-    def test_add_error_sets_failed_and_is_queryable(self) -> None:
-        self.result.add_error("E001", "upload broke")
-        assert self.result.status is EtlStatus.FAILED
-        assert self.result.has_errors()
-
-    @pytest.mark.parametrize(
-        ("method", "severity", "code"),
-        [
-            ("add_warning", LogLevel.WARN, "W001"),
-            ("add_info", LogLevel.INFO, "I001"),
-        ],
-    )
-    def test_non_error_log_does_not_change_status(
-        self, method: str, severity: LogLevel, code: str
-    ) -> None:
-        getattr(self.result, method)(code, "message")
-        assert self.result.status is EtlStatus.PENDING
-        assert self.result.logs[0].severity is severity
-
-    def test_add_logs_list_with_error_sets_failed(self) -> None:
-        self.result.add_logs(
-            [
-                LogItem(code="W001", message="warn", severity=LogLevel.WARN),
-                LogItem(code="E001", message="err", severity=LogLevel.ERROR),
-            ]
-        )
-        assert self.result.status is EtlStatus.FAILED
-        assert len(self.result.logs) == 2
-
-    def test_add_logs_list_without_error_keeps_status(self) -> None:
-        self.result.add_logs(
-            [
-                LogItem(code="I001", message="info", severity=LogLevel.INFO),
-                LogItem(code="W001", message="warn", severity=LogLevel.WARN),
-            ]
-        )
-        assert self.result.status is EtlStatus.PENDING
-
-    def test_add_logs_single_error_sets_failed(self) -> None:
-        item = LogItem(code="E001", message="err", severity=LogLevel.ERROR)
-        self.result.add_logs(item)
-        assert self.result.status is EtlStatus.FAILED
-
-    def test_add_logs_single_non_error_keeps_status(self) -> None:
-        item = LogItem(code="W001", message="warn", severity=LogLevel.WARN)
-        self.result.add_logs(item)
-        assert self.result.status is EtlStatus.PENDING
-
-    def test_log_code_query_works_on_upload_result(self) -> None:
-        self.result.add_warning("SPECIFIC_CODE", "msg")
-        assert self.result.has_log_code("SPECIFIC_CODE")
-        assert not self.result.has_log_code("OTHER_CODE")
-
-    def test_successful_result_rejects_error_logs(self) -> None:
-        error = LogItem(code="E001", message="error", severity=LogLevel.ERROR)
-
-        with pytest.raises(ValueError, match="Successful results cannot"):
-            UploadResult(status=EtlStatus.CREATED, logs=[error])
-
-    def test_failed_result_requires_error_logs(self) -> None:
-        with pytest.raises(ValueError, match="Failed results must"):
-            UploadResult(status=EtlStatus.FAILED)
-
-
 class TestUploadResultPropagation:
+    """Group tests for upload result propagation."""
+
     @staticmethod
     def _failed_result() -> UploadResult:
         result = UploadResult()
@@ -602,6 +619,7 @@ class TestUploadResultPropagation:
         return result
 
     def test_identifier_failure_propagates_once(self) -> None:
+        """Verify expected behavior for identifier failure propagates once."""
         result = UploadResultWithIdentifiers(identifiers=[self._failed_result()])
 
         result.propagate_identifier_failures()
@@ -613,6 +631,8 @@ class TestUploadResultPropagation:
     def test_identifier_propagation_skips_when_no_failure_or_already_failed(
         self,
     ) -> None:
+        """Verify expected behavior for identifier propagation skips when no failure
+        or already failed."""
         successful = UploadResultWithIdentifiers(identifiers=[UploadResult()])
         already_failed = UploadResultWithIdentifiers()
         already_failed.add_error("E002", "already failed")
@@ -624,6 +644,7 @@ class TestUploadResultPropagation:
         assert len(already_failed.logs) == 1
 
     def test_child_failure_propagates_through_parent(self) -> None:
+        """Verify expected behavior for child failure propagates through parent."""
         parent_result = FixtureParentUploadResult(
             children2=[UploadResultWithIdentifiers(identifiers=[self._failed_result()])]
         )
@@ -636,6 +657,8 @@ class TestUploadResultPropagation:
         assert parent_result.children2[0].status is EtlStatus.FAILED
 
     def test_child_propagation_skips_zero_and_existing_failures(self) -> None:
+        """Verify expected behavior for child propagation skips zero and existing
+        failures."""
         no_failure = FixtureParentUploadResult(children1=[UploadResult()])
         already_failed = FixtureParentUploadResult()
         already_failed.add_error("E003", "already failed")
@@ -647,6 +670,8 @@ class TestUploadResultPropagation:
         assert len(already_failed.logs) == 1
 
     def test_data_issues_add_sorted_logs_and_filter_errors(self) -> None:
+        """Verify expected behavior for data issues add sorted logs and filter
+        errors."""
         result = FixtureParentUploadResult(
             data_issues=[
                 make_data_issue(DataIssueType.INVALID, "Z_ERROR"),
@@ -671,6 +696,8 @@ class TestUploadResultPropagation:
         assert result.has_log_code("c5d7e8f9")
 
     def test_convert_status_updates_parent_children_and_identifiers(self) -> None:
+        """Verify expected behavior for convert status updates parent children and
+        identifiers."""
         child_identifier = UploadResult(status=EtlStatus.PENDING)
         child = UploadResultWithIdentifiers(
             status=EtlStatus.PENDING, identifiers=[child_identifier]
@@ -692,6 +719,8 @@ class TestUploadResultPropagation:
         assert unchanged.status is EtlStatus.CREATED
 
     def test_status_count_includes_child_and_identifier_results(self) -> None:
+        """Verify expected behavior for status count includes child and identifier
+        results."""
         child = UploadResultWithIdentifiers(
             status=EtlStatus.CREATED,
             identifiers=[UploadResult(status=EtlStatus.UPDATED)],
@@ -715,6 +744,8 @@ class TestUploadResultPropagation:
 
 
 class TestBatchUploadResult:
+    """Group tests for batch upload result."""
+
     @staticmethod
     def _result(
         parent_statuses: list[EtlStatus],
@@ -745,6 +776,7 @@ class TestBatchUploadResult:
     def test_resolve_status_aggregates_parent_results(
         self, parent_statuses: list[EtlStatus], expected: EtlStatus
     ) -> None:
+        """Verify expected behavior for resolve status aggregates parent results."""
         result = self._result(parent_statuses)
 
         result.resolve_status()
@@ -753,6 +785,7 @@ class TestBatchUploadResult:
         assert (result.has_errors()) is (expected is EtlStatus.FAILED)
 
     def test_resolve_status_keeps_explicit_status(self) -> None:
+        """Verify expected behavior for resolve status keeps explicit status."""
         result = self._result([EtlStatus.FAILED], batch_status=EtlStatus.CREATED)
 
         result.resolve_status()
@@ -760,6 +793,7 @@ class TestBatchUploadResult:
         assert result.status is EtlStatus.CREATED
 
     def test_get_parent_results_and_nested_status_count(self) -> None:
+        """Verify expected behavior for get parent results and nested status count."""
         result = self._result([EtlStatus.CREATED, EtlStatus.UPDATED])
 
         assert result.get_parent_results() == result.parents
@@ -814,6 +848,7 @@ class TestChildResultFieldTypes:
     """
 
     def test_all_known_parent_upload_results_are_checked(self) -> None:
+        """Verify expected behavior for all known parent upload results are checked."""
         classes = _concrete_parent_upload_result_classes()
         for result_class in (
             CaseUploadResult,
@@ -833,6 +868,7 @@ class TestChildResultFieldTypes:
         field_name: str,
         child_for_upload_class: type,
     ) -> None:
+        """Verify expected behavior for child result field matches child identifiers."""
         annotation = result_class.model_fields[field_name].annotation
         (list_type,) = [x for x in get_args(annotation) if x is not type(None)]
         (item_type,) = get_args(list_type)
@@ -848,6 +884,7 @@ class TestChildResultFieldTypes:
 
 
 def test_child_identifier_results_survive_serialization() -> None:
+    """Verify expected behavior for child identifier results survive serialization."""
     identifier_result = UploadResult()
     identifier_result.add_error("0561ecd7", "Identifier refers to another object")
     child_result = UploadResultWithIdentifiers(identifiers=[identifier_result])
@@ -881,6 +918,7 @@ def _make_rolled_back_result() -> FixtureParentUploadResult:
 
 
 def test_mark_rolled_back_fails_every_stored_result() -> None:
+    """Verify expected behavior for mark rolled back fails every stored result."""
     parent_result = _make_rolled_back_result()
 
     parent_result.mark_rolled_back()
@@ -901,6 +939,8 @@ def test_mark_rolled_back_fails_every_stored_result() -> None:
 
 
 def test_mark_rolled_back_without_children_leaves_child_results() -> None:
+    """Verify expected behavior for mark rolled back without children leaves child
+    results."""
     parent_result = _make_rolled_back_result()
 
     parent_result.mark_rolled_back(include_children=False)

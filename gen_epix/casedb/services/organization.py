@@ -7,6 +7,8 @@ from gen_epix.commondb.services import OrganizationService as CommonOrganization
 
 
 class OrganizationService(CommonOrganizationService):
+    # Pylint flags per-domain adapters; bind shared service behavior to local model classes.
+    # pylint: disable=duplicate-code
     """Encapsulates organization operations using casedb user model types."""
 
     def __init__(

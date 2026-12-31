@@ -14,6 +14,8 @@ from gen_epix.seqdb.domain import enum, model
 
 
 class BaseSeqRepository(BaseRepository):
+    # Pylint flags abstract repository contracts duplicated across independent interfaces.
+    # pylint: disable=duplicate-code
     """Encapsulates backend-independent persistence for seqdb sequence data."""
 
     @abc.abstractmethod
@@ -230,9 +232,10 @@ class BaseSeqRepository(BaseRepository):
         matching_profile_ids: set[UUID],
         distance_format: enum.SeqDistanceFormat,
         distances: str,
-        distances2: str | None = None,  # type: ignore[unused-argument]
+        distances2: str | None = None,
     ) -> None:
         """Add distance-map profiles no farther than the supplied threshold."""
+        # Other distance formats may use the second content field.
         if distance_format == enum.SeqDistanceFormat.PROFILE_DISTANCE_MAP:
             distance_dict = json.loads(distances)
             for profile_id, distance in distance_dict.items():

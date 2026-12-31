@@ -1,3 +1,6 @@
+# Same-name import aliases are kept explicit as a repository convention.
+# ruff: noqa: PLC0414
+
 import cProfile
 import logging
 import pstats

@@ -16,6 +16,8 @@ from gen_epix.seqdb.domain.enum import ServiceType
 class BaseSeqService(BaseService):
     """Encapsulates seqdb handlers implemented by concrete sequence services."""
 
+    # Keep the Seqdb-specific typed service contract separate from Casedb's.
+    # pylint: disable=duplicate-code
     SERVICE_TYPE = ServiceType.SEQ
 
     @abc.abstractmethod
