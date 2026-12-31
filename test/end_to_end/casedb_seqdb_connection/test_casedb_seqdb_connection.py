@@ -373,6 +373,13 @@ def test_casedb_seqdb_connection(
         assert restricted_unfiltered_map == filtered_map
 
     assert phylogenetic_tree.leaf_ids is not None
+    assert phylogenetic_tree.profile_ids is not None
+    assert len(phylogenetic_tree.leaf_ids) == len(phylogenetic_tree.profile_ids)
+    assert phylogenetic_tree.newick_repr.rstrip().endswith(";")
+    assert all(
+        str(leaf_id) in phylogenetic_tree.newick_repr
+        for leaf_id in phylogenetic_tree.leaf_ids
+    )
     assert set(phylogenetic_tree.leaf_ids) <= set(filtered_case_ids)
 
     genetic_sequence_cols = [
