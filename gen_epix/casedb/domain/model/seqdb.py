@@ -52,7 +52,7 @@ class PhylogeneticTree(Model):
     )
     qc_excluded_profile_ids: list[UUID] = Field(
         default_factory=list,
-        description="Requested profile IDs excluded by quality control, in request order.",
+        description="Profile IDs excluded by quality control, in request order. These remain profile IDs even when leaves use case IDs.",
     )
     newick_repr: str = Field(
         description="The Newick representation of the phylogenetic tree."

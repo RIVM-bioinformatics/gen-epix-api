@@ -9,6 +9,8 @@ from gen_epix.commondb.domain.enum import AppType
 from gen_epix.commondb.domain.util import get_app_cfgs
 from gen_epix.fastapp.enum import CrudOperation
 from gen_epix.seqdb.domain import command, enum, model
+from gen_epix.seqdb.services.client import SeqdbClient
+from gen_epix.seqdb.sparse_tree_calculator import SparseTreeCalculator
 from gen_epix.util import get_package_root
 from test.seqdb.integration.retrieve_samples.base import (
     SKIP_ENDPOINTS,
@@ -46,7 +48,7 @@ _SA_SQLITE_DEMO_FILE = (
     ],
     ids=lambda x: x.value,
 )
-def env(request: pytest.FixtureRequest) -> Env:
+def get_test_client(request: pytest.FixtureRequest) -> Env:
     """Return a test client configured for either DICT or SA_SQLITE demo repos.
 
     The fixture is parameterized so the whole module runs against both
@@ -69,6 +71,46 @@ def env(request: pytest.FixtureRequest) -> Env:
         log_level=logging.ERROR,
         use_endpoints=use_endpoints,
     )
+
+
+def test_local_tree_matches_service(env: Env) -> None:
+    """Compare the same authorized demo rows through both entry points."""
+    user = env.get_root_user()
+    rows: list[model.SeqDistance] = env.app.handle(
+        command.SeqDistanceCrudCommand(user=user, operation=CrudOperation.READ_ALL)
+    )
+    protocol_id = rows[0].protocol_id
+    protocol = env.app.handle(
+        command.ProtocolCrudCommand(
+            user=user, operation=CrudOperation.READ_ONE, obj_ids=protocol_id
+        )
+    )
+    selected = [row for row in rows if row.protocol_id == protocol_id][:5]
+    ids = [row.seq_profile_id for row in selected]
+    assert len(ids) >= 2
+    for algorithm in (
+        enum.TreeAlgorithm.SLINK,
+        enum.TreeAlgorithm.UPGMA,
+        enum.TreeAlgorithm.NJ,
+    ):
+        cmd = command.CalculatePhylogeneticTreeCommand(
+            user=user,
+            protocol_id=protocol_id,
+            seq_profile_ids=ids,
+            tree_algorithm=algorithm,
+            allowed_qc_results=set(enum.QualityControlResult),
+        )
+        remote = env.app.handle(cmd)
+        local = SeqdbClient.calculate_phylogenetic_tree_locally(
+            cmd,
+            protocol=protocol,
+            distances=selected,
+            eligible_profile_ids=set(ids),
+            qc_excluded_profile_ids=set(),
+        )
+        assert local.model_dump(exclude={"id"}) == remote.model_dump(exclude={"id"})
+        forest = SparseTreeCalculator.cut_newick(local.newick_repr, height=0)
+        assert all("".join(forest).count(str(profile_id)) == 1 for profile_id in ids)
 
 
 class TestRetrieveSamples:

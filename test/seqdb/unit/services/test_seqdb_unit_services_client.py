@@ -85,6 +85,25 @@ class TestSeqdbClient:
         ]
         assert registered_route == expected_route
 
+    @pytest.mark.parametrize("allowed", [set(), {seqdb_enum.QualityControlResult.FAIL}])
+    def test_remote_tree_preserves_qc_selection(
+        self,
+        client: SeqdbClient,
+        sample_command: seqdb_command.CalculatePhylogeneticTreeCommand,
+        allowed: set[seqdb_enum.QualityControlResult],
+    ) -> None:
+        """Keep explicit empty and non-default QC filters in the request body."""
+        sample_command.allowed_qc_results = allowed
+        with patch.object(client, "request", return_value=None) as request:
+            client.calculate_phylogenetic_tree(sample_command)
+        body = request.call_args.kwargs["model"]
+        assert (
+            CalculatePhylogeneticTreeRequestBody.model_validate_json(
+                body.model_dump_json()
+            ).allowed_qc_results
+            == allowed
+        )
+
     @patch("httpx.Client")
     def test_successful_request_with_full_response(
         self,

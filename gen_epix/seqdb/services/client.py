@@ -1,7 +1,8 @@
 """Implement seqdb application service behavior for services.client."""
 
 import base64
-from collections.abc import Iterable
+from collections.abc import Iterable, Sequence
+from collections.abc import Set as AbstractSet
 from datetime import datetime
 from typing import Any, ClassVar, cast
 from uuid import UUID
@@ -143,11 +144,62 @@ class SeqdbClient(CommondbClient):
             tree_algorithm=cmd.tree_algorithm,
             seq_profile_ids=cmd.seq_profile_ids,
             leaf_names=cmd.leaf_names,
+            allowed_qc_results=cmd.allowed_qc_results,
         )
         response_body = self.request(cmd, HttpMethod.POST, model=request_body)
         if not response_body:
             return None
         return model.PhylogeneticTree(**response_body)
+
+    @classmethod
+    # Mirror the calculator's explicit keyword-only inputs.
+    def calculate_phylogenetic_tree_locally(  # pylint: disable=too-many-arguments
+        cls,
+        cmd: command.CalculatePhylogeneticTreeCommand,
+        *,
+        protocol: model.Protocol,
+        distances: Sequence[model.SeqDistance],
+        eligible_profile_ids: AbstractSet[UUID],
+        qc_excluded_profile_ids: AbstractSet[UUID],
+        tree_id: UUID | None = None,
+    ) -> model.PhylogeneticTree:
+        """Calculate a tree from authorized inputs without contacting SeqDB.
+
+        Args:
+            cmd: Original tree request.
+            protocol: Requested distance protocol.
+            distances: Stored rows for requested profiles.
+            eligible_profile_ids: Profiles passing the requested QC filter.
+            qc_excluded_profile_ids: Profiles failing QC, excluding unknown IDs.
+            tree_id: Result identifier. Defaults to a fresh UUID4.
+
+        Returns:
+            Locally calculated tree with profile and exclusion metadata.
+
+        Raises:
+            ModuleNotFoundError: A local calculation dependency is missing.
+            InvalidArgumentsError: The inputs are inconsistent or unsupported.
+            ValueError: The distance data or NJ branch lengths are invalid.
+        """
+        try:
+            # Remote-only installations do not have the tree dependencies.
+            # pylint: disable-next=import-outside-toplevel
+            from gen_epix.seqdb.sparse_tree_calculator import SparseTreeCalculator
+        except ModuleNotFoundError as error:
+            if error.name not in {"numpy", "scipy", "Bio"}:
+                raise
+            raise ModuleNotFoundError(
+                'Install "gen-epix[tree]" for local tree calculation'
+            ) from error
+
+        return SparseTreeCalculator.calculate(
+            cmd,
+            protocol=protocol,
+            distances=distances,
+            eligible_profile_ids=eligible_profile_ids,
+            qc_excluded_profile_ids=qc_excluded_profile_ids,
+            tree_id=tree_id,
+        )
 
     def convert_seq_format(
         self,

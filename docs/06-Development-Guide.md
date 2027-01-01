@@ -232,6 +232,7 @@ Ruff import sorting and formatting, and mypy, and writes output to `test/output/
 | Install | Contents | Use |
 |---------|----------|-----|
 | `pip install gen-epix` | Base `dependencies` | Domain models, commands and the remote clients (`CasedbClient`, `SeqdbClient`, `OmopdbClient`, `CommondbClient`) |
+| `pip install "gen-epix[tree]"` | Base plus NumPy, SciPy and Biopython | [SparseTreeCalculator](../gen_epix/seqdb/sparse_tree_calculator.py) and `SeqdbClient.calculate_phylogenetic_tree_locally` on authorized, preselected inputs. The existing `calculate_phylogenetic_tree` method still calls the server. |
 | `pip install "gen-epix[server]"` | Base plus the `server` extra: FastAPI, Starlette, gunicorn, slowapi, python-multipart, SQLAlchemy, Alembic, pyodbc, cryptography, oauthlib, NumPy, SciPy, Biopython, cachetools, tomli-w, fire | Running an application, composing one in-process (`AppComposer`), SQLAlchemy repositories, the services and their calculations, `run.py` |
 
 The CI environment installs the project from this metadata with `uv sync --locked`.

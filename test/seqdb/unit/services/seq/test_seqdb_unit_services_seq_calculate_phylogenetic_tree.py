@@ -13,12 +13,12 @@ from gen_epix.fastapp.exc import InvalidArgumentsError
 from gen_epix.fastapp.unit_of_work import BaseUnitOfWork
 from gen_epix.seqdb.domain import command, enum, model
 from gen_epix.seqdb.services.seq.calculate_phylogenetic_tree import (
-    _build_condensed_distance_matrix,
-    _calculate_newick_repr,
-    _correct_nj_subtree_and_get_depth,
-    _write_nj_newick,
     seq_service_calculate_phylogenetic_tree,
 )
+from gen_epix.seqdb.sparse_tree_calculator import SparseTreeCalculator
+
+# Ruff groups the repository's test package with first-party imports.
+# pylint: disable-next=wrong-import-order
 from test.util.mock_compat import Mock
 
 
@@ -177,13 +177,17 @@ def _calculate_reference_newick(
         )
         for profile_id, distance_map in distance_rows
     ]
-    reference_matrix, _, reference_leaf_names = _build_condensed_distance_matrix(
-        distances,
-        profile_ids,
-        tree_leaf_names,
-        max_stored_distance,
+    # Exercise the dense reference path independently of sparse dispatch.
+    # pylint: disable=protected-access
+    reference_matrix, _, reference_leaf_names = (
+        SparseTreeCalculator._build_condensed_distance_matrix(
+            distances,
+            profile_ids,
+            tree_leaf_names,
+            max_stored_distance,
+        )
     )
-    return _calculate_newick_repr(
+    return SparseTreeCalculator._calculate_newick_repr(
         tree_algorithm,
         reference_matrix,
         reference_leaf_names,
@@ -193,11 +197,12 @@ def _calculate_reference_newick(
 def _get_pairwise_newick_distances(newick_repr: str) -> dict[tuple[str, str], float]:
     tree = Phylo.read(StringIO(newick_repr), "newick")
     terminals = tree.get_terminals()
-    return {
-        tuple(sorted((str(left.name), str(right.name)))): tree.distance(left, right)
-        for left_index, left in enumerate(terminals)
-        for right in terminals[left_index + 1 :]
-    }
+    distances = {}
+    for left_index, left in enumerate(terminals):
+        for right in terminals[left_index + 1 :]:
+            first, second = sorted((str(left.name), str(right.name)))
+            distances[first, second] = tree.distance(left, right)
+    return distances
 
 
 def _assert_equivalent_newick(first: str, second: str) -> None:
@@ -329,7 +334,8 @@ def test_deep_slink_uses_no_dense_matrix_or_recursion_limit_change(
         "_build_component_condensed_distance_matrix",
     ):
         monkeypatch.setattr(
-            f"{seq_service_calculate_phylogenetic_tree.__module__}.{name}",
+            SparseTreeCalculator,
+            name,
             Mock(side_effect=AssertionError),
         )
     with monkeypatch.context() as scoped:
@@ -341,20 +347,25 @@ def test_deep_slink_uses_no_dense_matrix_or_recursion_limit_change(
 
 def test_iterative_nj_preserves_quoting_precision_and_deep_branches() -> None:
     """Match Biopython on shallow input and preserve all deeper branches."""
+    # Inject a skewed clade directly without running quadratic matrix construction.
+    # pylint: disable=protected-access
     root = Clade(
         clades=[
             Clade(name="A, B", branch_length=1 / 3),
             Clade(name="C's", branch_length=0),
         ]
     )
-    assert _write_nj_newick(root) == Tree(root).format("newick")
+    assert SparseTreeCalculator._write_nj_newick(root) == Tree(root).format("newick")
     for _ in range(sys.getrecursionlimit() + 1):
         root.branch_length = 1.0
         root = Clade(clades=[root, Clade(name="D", branch_length=1.0)])
-    assert _correct_nj_subtree_and_get_depth(root) == pytest.approx(
-        sys.getrecursionlimit() + 1 + 1 / 3
+    assert SparseTreeCalculator._correct_nj_subtree_and_get_depth(
+        root
+    ) == pytest.approx(sys.getrecursionlimit() + 1 + 1 / 3)
+    assert (
+        SparseTreeCalculator._write_nj_newick(root).count(",D:1")
+        == sys.getrecursionlimit() + 1
     )
-    assert _write_nj_newick(root).count(",D:1") == sys.getrecursionlimit() + 1
 
 
 @pytest.mark.parametrize(
@@ -369,6 +380,7 @@ def test_split_linkage_preserves_distances_for_interleaved_components(
     tree_algorithm: enum.TreeAlgorithm,
     expected_ac_distance: float,
 ) -> None:
+    """Preserve pairwise heights when component members alternate in the request."""
     profile_ids = [uuid4() for _ in range(6)]
     pairs = {
         (0, 2): 1.0,
@@ -415,6 +427,7 @@ def test_split_linkage_preserves_distances_for_interleaved_components(
 
 
 def test_one_sided_zero_distance_connects_profiles_below_the_cap() -> None:
+    """Treat a one-sided zero as an edge rather than a missing value."""
     profile_ids = [uuid4() for _ in range(3)]
     tree = _calculate_tree(
         profile_ids,
@@ -435,6 +448,7 @@ def test_one_sided_zero_distance_connects_profiles_below_the_cap() -> None:
 
 
 def test_average_linkage_preserves_near_cap_merge_heights() -> None:
+    """Keep average-linkage merges just below the storage cap."""
     profile_ids = [uuid4() for _ in range(4)]
     max_stored_distance = 1e16
     pairs = {
@@ -471,6 +485,7 @@ def test_average_linkage_preserves_near_cap_merge_heights() -> None:
 
 
 def test_conflicting_directional_distances_follow_requested_profile_order() -> None:
+    """Resolve conflicting rows by request order, not repository order."""
     first_id = uuid4()
     second_id = uuid4()
     rows = [
@@ -508,8 +523,9 @@ def test_conflicting_directional_distances_follow_requested_profile_order() -> N
 def test_profiles_with_only_maximum_distances_remain_in_tree(
     tree_algorithm: enum.TreeAlgorithm,
 ) -> None:
+    """Keep isolated profiles with stored but empty distance maps."""
     profile_ids = [uuid4() for _ in range(4)]
-    distance_rows = [(profile_id, {}) for profile_id in profile_ids]
+    distance_rows = _make_distance_rows(profile_ids, {})
     tree = _calculate_tree(
         profile_ids,
         distance_rows,
@@ -533,6 +549,7 @@ def test_profiles_with_only_maximum_distances_remain_in_tree(
 
 
 def test_two_isolated_nj_leaves_each_reach_the_cap() -> None:
+    """Attach both isolated leaves at the full cap."""
     profile_ids = [uuid4(), uuid4()]
     tree = _calculate_tree(
         profile_ids,
@@ -554,6 +571,7 @@ def test_two_isolated_nj_leaves_each_reach_the_cap() -> None:
 def test_component_trees_keep_default_profile_names(
     tree_algorithm: enum.TreeAlgorithm,
 ) -> None:
+    """Use profile UUIDs as labels when no custom names are supplied."""
     profile_ids = [uuid4() for _ in range(3)]
     tree = _calculate_tree(
         profile_ids,
@@ -568,6 +586,7 @@ def test_component_trees_keep_default_profile_names(
 
 
 def test_multiple_component_nj_aligns_deepest_leaves_at_the_cap() -> None:
+    """Align maximum depths without altering within-component distances."""
     profile_ids = [uuid4() for _ in range(6)]
     leaf_names = ["A", "B", "C", "D", "E", "F"]
     pairs = {
@@ -617,6 +636,16 @@ def test_multiple_component_nj_aligns_deepest_leaves_at_the_cap() -> None:
         assert max(depths) == pytest.approx(10.0)
     assert component_leaves[frozenset(["E", "F"])].branch_length == pytest.approx(9.0)
 
+    _assert_local_nj_distances(profile_ids, leaf_names, pairs, pairwise_distances)
+
+
+def _assert_local_nj_distances(
+    profile_ids: list[UUID],
+    leaf_names: list[str],
+    pairs: dict[tuple[int, int], float],
+    pairwise_distances: dict[tuple[str, str], float],
+) -> None:
+    """Compare each subtree with NJ on its own distance matrix."""
     for component in ((0, 1, 2, 3), (4, 5)):
         component_index = {
             profile_index: local_index
@@ -667,6 +696,7 @@ def test_nj_preserves_negative_connector_for_overdepth_component() -> None:
 
 
 def test_neighbor_joining_component_corrects_negative_branch_lengths() -> None:
+    """Correct negative local NJ limbs before calculating connector lengths."""
     profile_ids = [uuid4() for _ in range(5)]
     pairs = {
         (0, 1): 9.2,
@@ -698,6 +728,7 @@ def test_neighbor_joining_component_corrects_negative_branch_lengths() -> None:
 
 
 def test_non_finite_distance_uses_the_existing_dense_fallback() -> None:
+    """Preserve dense calculation behavior for non-finite input."""
     profile_ids = [uuid4(), uuid4()]
     distance_rows = [
         (profile_ids[0], {str(profile_ids[1]): float("nan")}),
@@ -720,6 +751,7 @@ def test_non_finite_distance_uses_the_existing_dense_fallback() -> None:
 def test_single_component_keeps_the_full_matrix_result(
     tree_algorithm: enum.TreeAlgorithm,
 ) -> None:
+    """Compare a connected input with the unsplit matrix calculation."""
     profile_ids = [uuid4() for _ in range(3)]
     leaf_names = ["A", "B", "C"]
     distance_rows = _make_distance_rows(
@@ -745,6 +777,7 @@ def test_single_component_keeps_the_full_matrix_result(
 
 
 def test_empty_and_single_profile_tree_results_are_unchanged() -> None:
+    """Keep the empty and singleton Newick conventions for sparse input."""
     empty_tree = _calculate_tree(
         [],
         [],
@@ -771,6 +804,7 @@ def test_empty_and_single_profile_tree_results_are_unchanged() -> None:
 
 
 def test_unsupported_distance_based_tree_algorithm_keeps_error_path() -> None:
+    """Reject a distance algorithm that has no implementation."""
     profile_ids = [uuid4(), uuid4()]
     with pytest.raises(
         InvalidArgumentsError, match="tree algorithm not yet implemented"

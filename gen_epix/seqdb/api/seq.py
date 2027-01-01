@@ -94,6 +94,7 @@ def create_seq_endpoints(
                 tree_algorithm=request_body.tree_algorithm,
                 seq_profile_ids=request_body.seq_profile_ids,
                 leaf_names=request_body.leaf_names,
+                allowed_qc_results=request_body.allowed_qc_results,
             ),
         )
         return retval

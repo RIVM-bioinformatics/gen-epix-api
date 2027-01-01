@@ -20,6 +20,7 @@ from gen_epix.commondb.app_setup import create_fast_api
 from gen_epix.fastapp import CrudOperation, exc
 from gen_epix.seqdb.api.router import create_routers as seqdb_create_routers
 from gen_epix.seqdb.config import SeqdbAppCfg
+from gen_epix.seqdb.domain.enum import QualityControlResult
 from gen_epix.seqdb.env import AppComposer as SeqdbAppComposer
 from test.end_to_end.casedb_seqdb_connection.envvar import set_envvar
 from test.test_client.enum import ServerType
@@ -149,6 +150,12 @@ def seqdb_server(
         setup_logger=seqdb_app_cfg.setup_logger if VERBOSE else None,
         api_logger=seqdb_app_cfg.api_logger if VERBOSE else None,
         debug=VERBOSE,
+    )
+
+    schemas = seqdb_fastapi_app.openapi()["components"]["schemas"]
+    assert (
+        "allowed_qc_results"
+        in schemas["CalculatePhylogeneticTreeRequestBody"]["properties"]
     )
 
     with ServerManager(
@@ -282,6 +289,23 @@ def test_casedb_seqdb_connection(
                     )
                 )
                 is_phylogenetic_tree_retrieved = True
+                for allowed in (set(), {QualityControlResult.FAIL}):
+                    filtered_tree = casedb_app.handle(
+                        command.RetrievePhylogeneticTreeByCasesCommand(
+                            user=root_user,
+                            case_type_id=col.case_type_id,
+                            genetic_distance_col_id=col.id,
+                            tree_algorithm=tree_algorithm_code,
+                            case_ids=case_ids,
+                            allowed_qc_results=allowed,
+                        )
+                    )
+                    assert set(phylogenetic_tree.profile_ids) <= (
+                        set(filtered_tree.qc_excluded_profile_ids)
+                        | set(filtered_tree.profile_ids)
+                    )
+                    if not allowed:
+                        assert filtered_tree.newick_repr == "();"
                 similar_cases: command.RetrieveSimilarCasesReturnValue = (
                     casedb_app.handle(
                         command.RetrieveSimilarCasesCommand(
