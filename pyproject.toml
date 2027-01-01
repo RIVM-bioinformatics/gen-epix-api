@@ -42,6 +42,11 @@ dependencies = [
 biocodec = "gen_epix.biocodec.cli:main"
 
 [project.optional-dependencies]
+tree = [
+    "scipy==1.18.1",
+    "numpy==2.6.0",
+    "biopython==1.89",
+]
 # Needed to run an application: the web framework, the SQLAlchemy repositories,
 # the validation of signed tokens, the calculations and caches of the services,
 # writing the configuration and the run.py command line.

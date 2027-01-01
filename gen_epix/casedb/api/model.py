@@ -139,6 +139,9 @@ class RetrievePhylogeneticTreeRequestBody(BaseModel):
     tree_algorithm_code: enum.TreeAlgorithmType = copy_model_field(
         command.RetrievePhylogeneticTreeByCasesCommand, "tree_algorithm"
     )
+    allowed_qc_results: set[seqdb_enum.QualityControlResult] = copy_model_field(
+        command.RetrievePhylogeneticTreeByCasesCommand, "allowed_qc_results"
+    )
     case_ids: list[UUID] = copy_model_field(
         command.RetrievePhylogeneticTreeByCasesCommand,
         "case_ids",
@@ -163,6 +166,9 @@ class RetrieveSeqDistancesByCasesRequestBody(BaseModel):
     )
     filter_other_cases: bool = copy_model_field(
         command.RetrieveSeqDistancesByCasesCommand, "filter_other_cases"
+    )
+    allowed_qc_results: set[seqdb_enum.QualityControlResult] = copy_model_field(
+        command.RetrieveSeqDistancesByCasesCommand, "allowed_qc_results"
     )
 
 

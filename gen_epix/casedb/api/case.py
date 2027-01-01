@@ -407,6 +407,7 @@ def create_case_endpoints(
                     genetic_distance_col_id=request_body.genetic_distance_col_id,
                     tree_algorithm=request_body.tree_algorithm_code,
                     case_ids=request_body.case_ids,
+                    allowed_qc_results=request_body.allowed_qc_results,
                 ),
             ),
         )
@@ -435,6 +436,7 @@ def create_case_endpoints(
                     case_ids=request_body.case_ids,
                     genetic_distance_col_id=request_body.genetic_distance_col_id,
                     filter_other_cases=request_body.filter_other_cases,
+                    allowed_qc_results=request_body.allowed_qc_results,
                 ),
             ),
         )
@@ -446,8 +448,8 @@ def create_case_endpoints(
         description=command.RetrieveSimilarCasesCommand.__doc__,
     )
     def retrieve__similar_cases(
-        user: registered_user_dependency,
-        request_body: RetrieveSimilarCasesRequestBody,  # type: ignore[valid-type]
+        user: registered_user_dependency,  # type: ignore[valid-type]
+        request_body: RetrieveSimilarCasesRequestBody,
     ) -> RetrieveSimilarCasesResponseBody:
         """See router description."""
         return cast(

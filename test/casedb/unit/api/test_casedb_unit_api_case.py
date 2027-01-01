@@ -388,6 +388,7 @@ def test_retrieve_sequence_distances_forwards_parameters(
         genetic_distance_col_id=distance_col_id,
         case_ids=case_ids,
         filter_other_cases=False,
+        allowed_qc_results=set(),
     )
 
     _get_endpoint(router, "/retrieve/seq_distances_by_cases")(
@@ -400,6 +401,7 @@ def test_retrieve_sequence_distances_forwards_parameters(
     assert input_command.genetic_distance_col_id == distance_col_id
     assert input_command.case_ids == case_ids
     assert input_command.filter_other_cases is False
+    assert input_command.allowed_qc_results == set()
 
 
 def test_retrieve_similar_cases_forwards_parameters(

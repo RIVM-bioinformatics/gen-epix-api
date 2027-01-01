@@ -85,6 +85,62 @@ class TestSeqdbClient:
         ]
         assert registered_route == expected_route
 
+    def test_local_tree_derives_eligible_ids(self) -> None:
+        """Select basic rows by source ID and preserve the matching custom label."""
+        first, second = uuid4(), uuid4()
+        result = SeqdbClient.calculate_phylogenetic_tree_locally(
+            tree_algorithm=seqdb_enum.TreeAlgorithm.SLINK,
+            leaf_names=["seq2", "seq1"],
+            max_stored_distance=10,
+            seq_distances=[
+                seqdb_model.BasicSeqDistance(id=second, distances={first: 1}),
+                seqdb_model.BasicSeqDistance(id=first, distances={}),
+            ],
+            qc_excluded_profile_ids={first},
+        )
+        assert result.profile_ids == [second]
+        assert result.qc_excluded_profile_ids == [first]
+        assert result.newick_repr == "(seq2);"
+
+    def test_local_singleton_requires_source_row(self) -> None:
+        """Distinguish an absent source from an isolated leaf without explicit QC."""
+        source = uuid4()
+        missing = SeqdbClient.calculate_phylogenetic_tree_locally(
+            tree_algorithm=seqdb_enum.TreeAlgorithm.SLINK,
+            max_stored_distance=10,
+            seq_distances=[],
+        )
+        assert missing.newick_repr == "();"
+        assert missing.qc_excluded_profile_ids == []
+        isolated = SeqdbClient.calculate_phylogenetic_tree_locally(
+            [seqdb_model.BasicSeqDistance(id=source, distances={})],
+            10,
+            seqdb_enum.TreeAlgorithm.SLINK,
+            leaf_names=["only"],
+            qc_excluded_profile_ids=None,
+        )
+        assert isolated.newick_repr == "(only);"
+        assert isolated.qc_excluded_profile_ids == []
+
+    @pytest.mark.parametrize("allowed", [set(), {seqdb_enum.QualityControlResult.FAIL}])
+    def test_remote_tree_preserves_qc_selection(
+        self,
+        client: SeqdbClient,
+        sample_command: seqdb_command.CalculatePhylogeneticTreeCommand,
+        allowed: set[seqdb_enum.QualityControlResult],
+    ) -> None:
+        """Keep explicit empty and non-default QC filters in the request body."""
+        sample_command.allowed_qc_results = allowed
+        with patch.object(client, "request", return_value=None) as request:
+            client.calculate_phylogenetic_tree(sample_command)
+        body = request.call_args.kwargs["model"]
+        assert (
+            CalculatePhylogeneticTreeRequestBody.model_validate_json(
+                body.model_dump_json()
+            ).allowed_qc_results
+            == allowed
+        )
+
     @patch("httpx.Client")
     def test_successful_request_with_full_response(
         self,
@@ -697,6 +753,7 @@ class TestRetrieveSeqDistancesBySeqProfiles:
     def command(self) -> seqdb_command.RetrieveSeqDistancesBySeqProfilesCommand:
         return seqdb_command.RetrieveSeqDistancesBySeqProfilesCommand(
             user=None,
+            filter_other_seq_profiles=False,
             seq_profile_ids=[uuid4(), uuid4()],
             protocol_id=uuid4(),
         )
@@ -720,7 +777,8 @@ class TestRetrieveSeqDistancesBySeqProfiles:
         command: seqdb_command.RetrieveSeqDistancesBySeqProfilesCommand,
     ) -> None:
         """Serialize the command and hydrate returned distance models."""
-        distance = seqdb_model.SeqDistance(
+        distance = seqdb_model.FilteredSeqDistance(  # type: ignore[call-arg]
+            is_qc_excluded=False,
             id=uuid4(),
             sample_id=uuid4(),
             protocol_id=command.protocol_id,
@@ -740,7 +798,9 @@ class TestRetrieveSeqDistancesBySeqProfiles:
         request_kwargs = mock_client.request.call_args.kwargs
         assert request_kwargs["json"] == {
             "seq_profile_ids": [str(x) for x in command.seq_profile_ids],
+            "filter_other_seq_profiles": False,
             "protocol_id": str(command.protocol_id),
+            "allowed_qc_results": [x.value for x in command.allowed_qc_results],
         }
         assert request_kwargs["headers"] == {}
 

@@ -174,7 +174,7 @@ class BaseSeqdbService(BaseService):
     def retrieve_seq_distances_by_seq_profiles(
         self,
         cmd: seqdb_command.RetrieveSeqDistancesBySeqProfilesCommand,
-    ) -> list[seqdb_model.SeqDistance]:
+    ) -> list[seqdb_model.FilteredSeqDistance]:
         """Retrieve sequence distances for the requested profiles and protocol.
 
         Args:

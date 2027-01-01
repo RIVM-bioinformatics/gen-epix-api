@@ -16,6 +16,18 @@ from gen_epix.seqdb.domain.model.seq.protocol import HasProtocolMixin, Protocol
 from gen_epix.seqdb.domain.model.seq.sample import HasSampleMixin, Sample
 
 
+class BasicSeqDistance(Model):
+    """Represents one sparse distance row keyed by source and target IDs."""
+
+    ENTITY: ClassVar = Entity(
+        snake_case_plural_name="basic_seq_distances", persistable=False
+    )
+    id: UUID = Field(description="The source ID.")
+    distances: dict[UUID, float] = Field(
+        description="Distances keyed by target ID. Missing distances imply that they are above the maximum stored distance."
+    )
+
+
 class SeqDistance(
     Model, HasSampleMixin, HasProtocolMixin, ContentMixin[enum.SeqDistanceFormat]
 ):
@@ -93,6 +105,19 @@ class SeqDistance(
             raise ValueError(f"Unsupported format: {self.format}")
         content_dict = json.loads(self.content)
         return {UUID(x): y for x, y in content_dict.items()}
+
+
+# Preserve the SeqDistance wire contract and its inherited content validators.
+class FilteredSeqDistance(SeqDistance):  # pylint: disable=too-many-ancestors
+    """Represents a QC-filtered response without changing the stored row."""
+
+    NAME: ClassVar = "FilteredSeqDistance"
+    ENTITY: ClassVar = Entity(
+        snake_case_plural_name="filtered_seq_distances", persistable=False
+    )
+    is_qc_excluded: bool = Field(
+        description="Whether the source profile failed the requested QC filter."
+    )
 
 
 class CalculateSeqDistancesEtlResult(LoadResult):

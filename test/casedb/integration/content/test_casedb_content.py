@@ -519,6 +519,15 @@ class TestContent:
                         )
                     )
                     assert phylogenetic_tree.leaf_ids is not None
+                    assert phylogenetic_tree.profile_ids is not None
+                    assert len(phylogenetic_tree.leaf_ids) == len(
+                        phylogenetic_tree.profile_ids
+                    )
+                    assert phylogenetic_tree.newick_repr.rstrip().endswith(";")
+                    assert all(
+                        str(leaf_id) in phylogenetic_tree.newick_repr
+                        for leaf_id in phylogenetic_tree.leaf_ids
+                    )
                     if not set(phylogenetic_tree.leaf_ids).issubset(set(case_ids)):
                         raise ValueError("Leaf IDs should be a subset of the case IDs")
 
@@ -559,7 +568,7 @@ class TestContent:
                         obj_ids=dist_ref_col.genetic_distance_protocol_id,
                     )
                 )
-                stored_distances: list[seqdb_model.SeqDistance] = app.handle(
+                stored_distances: list[seqdb_model.FilteredSeqDistance] = app.handle(
                     seqdb_command.RetrieveSeqDistancesBySeqProfilesCommand(
                         user=org_user,
                         seq_profile_ids=list(set(case_profile_ids.values())),

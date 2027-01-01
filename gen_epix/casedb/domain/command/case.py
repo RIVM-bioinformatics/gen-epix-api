@@ -300,9 +300,13 @@ class RetrieveSeqDistancesByCasesCommand(Command):
     genetic_distance_col_id: UUID = Field(
         description="The ID of the genetic distance Col to use."
     )
+    allowed_qc_results: set[seqdb_enum.QualityControlResult] = Field(
+        default=set(seqdb_enum.QualityControlResultSet.ALL.value),
+        description="Allowed source and target profile QC results. Rejected cases have empty distances and is_qc_excluded=true.",
+    )
     filter_other_cases: bool = Field(
         default=True,
-        description="Whether to omit distances to cases not included in case_ids.",
+        description="Whether to omit distances to cases not included in case_ids. The False option allows retrieval of distances in batches, making it possible to retrieve distances for large sets of cases incrementally, under the assumption that distances have not been updated between calls. If False, distances to any cases that the user does not have read access to will still be omitted.",
     )
 
     @field_validator("case_ids", mode="after")

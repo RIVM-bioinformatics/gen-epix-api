@@ -268,7 +268,7 @@ class SeqService(BaseSeqService):
     def retrieve_seq_distances_by_seq_profiles(
         self,
         cmd: command.RetrieveSeqDistancesBySeqProfilesCommand,
-    ) -> list[model.SeqDistance]:
+    ) -> list[model.FilteredSeqDistance]:
         """Delegate sequence-distance retrieval to the distance operation."""
         return seq_service_retrieve_seq_distances_by_seq_profiles(self, cmd)
 

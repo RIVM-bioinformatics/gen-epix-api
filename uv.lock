@@ -803,6 +803,11 @@ server = [
     { name = "starlette" },
     { name = "tomli-w" },
 ]
+tree = [
+    { name = "biopython" },
+    { name = "numpy" },
+    { name = "scipy" },
+]
 
 [package.dev-dependencies]
 dev = [
@@ -838,6 +843,7 @@ erm = [
 requires-dist = [
     { name = "alembic", marker = "extra == 'server'", specifier = "==1.20.1" },
     { name = "biopython", marker = "extra == 'server'", specifier = "==1.89" },
+    { name = "biopython", marker = "extra == 'tree'", specifier = "==1.89" },
     { name = "cachetools", marker = "extra == 'server'", specifier = "==8.0.5" },
     { name = "cryptography", marker = "extra == 'server'", specifier = "==51.0.1" },
     { name = "dynaconf", specifier = "==3.3.3" },
@@ -847,6 +853,7 @@ requires-dist = [
     { name = "httpx", specifier = "==0.29.0" },
     { name = "httpx2", specifier = "==2.18.4" },
     { name = "numpy", marker = "extra == 'server'", specifier = "==2.6.0" },
+    { name = "numpy", marker = "extra == 'tree'", specifier = "==2.6.0" },
     { name = "oauthlib", marker = "extra == 'server'", specifier = "==4.0.1" },
     { name = "pydantic", specifier = "==2.14.4" },
     { name = "pydantic-settings", specifier = "==2.*" },
@@ -856,6 +863,7 @@ requires-dist = [
     { name = "python-multipart", marker = "extra == 'server'", specifier = "==0.0.37" },
     { name = "pyyaml", specifier = "==6.0.5" },
     { name = "scipy", marker = "extra == 'server'", specifier = "==1.18.1" },
+    { name = "scipy", marker = "extra == 'tree'", specifier = "==1.18.1" },
     { name = "slowapi", marker = "extra == 'server'", specifier = "==0.1.10" },
     { name = "sqlalchemy", marker = "extra == 'server'", specifier = "==2.0.54" },
     { name = "sqlalchemy-utils", marker = "extra == 'server'", specifier = "==0.43.0" },
@@ -865,7 +873,7 @@ requires-dist = [
     { name = "ulid-py", specifier = "==1.1.0" },
     { name = "urllib3", specifier = "==2.8.1" },
 ]
-provides-extras = ["server"]
+provides-extras = ["tree", "server"]
 
 [package.metadata.requires-dev]
 dev = [

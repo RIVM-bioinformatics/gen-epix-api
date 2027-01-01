@@ -578,13 +578,21 @@ class TestCaseSeqDistance:
 
         case_id = uuid4()
         target_case_id = uuid4()
-        result = CaseSeqDistance(id=case_id, distances={target_case_id: 1.25})
+        profile_id = uuid4()
+        result = CaseSeqDistance(
+            id=case_id, seq_profile_id=profile_id, distances={target_case_id: 1.25}
+        )
 
         serialized = result.model_dump(mode="json")
 
         assert serialized == {
             "id": str(case_id),
             "distances": {str(target_case_id): 1.25},
+            "created_at": None,
+            "modified_at": None,
+            "modified_by": None,
+            "seq_profile_id": str(profile_id),
+            "is_qc_excluded": False,
         }
         assert CaseSeqDistance.model_validate(serialized) == result
 
