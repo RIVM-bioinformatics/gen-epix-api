@@ -189,9 +189,9 @@ class CalculatePhylogeneticTreeCommand(Command):
     """
     Represents a request to calculate a phylogenetic tree from query profiles and a configured protocol.
 
-    The returned tree contains the query profiles and
-    any additional profiles that are within the maximum distance threshold specified in
-    the protocol for at least one of the query profiles. The leaf names in the tree
+    Only requested profiles with an allowed quality result are eligible. For
+    requests with multiple profiles, each leaf must also have a stored distance
+    row for the protocol. The leaf names in the tree
     correspond to the profile IDs, but can optionally be replaced with custom leaf names
     provided in the command (e.g. for better readability of the tree).
 

@@ -1,10 +1,12 @@
 import json
+import sys
 from io import StringIO
 from typing import Any
 from uuid import UUID, uuid4
 
 import pytest
 from Bio import Phylo
+from Bio.Phylo.BaseTree import Clade, Tree
 
 from gen_epix.fastapp.enum import CrudOperation
 from gen_epix.fastapp.exc import InvalidArgumentsError
@@ -13,6 +15,8 @@ from gen_epix.seqdb.domain import command, enum, model
 from gen_epix.seqdb.services.seq.calculate_phylogenetic_tree import (
     _build_condensed_distance_matrix,
     _calculate_newick_repr,
+    _correct_nj_subtree_and_get_depth,
+    _write_nj_newick,
     seq_service_calculate_phylogenetic_tree,
 )
 from test.util.mock_compat import Mock
@@ -61,6 +65,21 @@ class _RepositoryStub:
     def __init__(self, protocol: model.Protocol, distances: list[model.SeqDistance]):
         self.protocol = protocol
         self.distances = distances
+        self.quality: dict[UUID, enum.QualityControlResult | None] = {}
+
+    def filter_seq_profiles_by_quality(
+        self,
+        _uow: BaseUnitOfWork,
+        seq_profile_ids: list[UUID],
+        allowed_qc_results: set[enum.QualityControlResult],
+    ) -> list[UUID]:
+        """Return eligible IDs in reverse order to exercise label alignment."""
+        return [
+            profile_id
+            for profile_id in reversed(seq_profile_ids)
+            if self.quality.get(profile_id, enum.QualityControlResult.PASS)
+            in allowed_qc_results
+        ]
 
     def uow(self) -> Mock:
         return _mock_uow()
@@ -221,10 +240,121 @@ def test_calculated_tree_returns_only_leaves_with_distances() -> None:
     tree = seq_service_calculate_phylogenetic_tree(service, cmd)  # type: ignore[arg-type]
 
     assert tree.profile_ids == included_profile_ids
+    assert tree.qc_excluded_profile_ids == []
     assert tree.leaf_names == ["included-a", "included-b"]
     assert "included-a" in tree.newick_repr
     assert "included-b" in tree.newick_repr
     assert "missing" not in tree.newick_repr
+
+
+@pytest.mark.parametrize(
+    "algorithm",
+    [enum.TreeAlgorithm.SLINK, enum.TreeAlgorithm.UPGMA, enum.TreeAlgorithm.NJ],
+)
+def test_quality_filter_removes_bridge_before_partitioning(
+    algorithm: enum.TreeAlgorithm,
+) -> None:
+    """An excluded profile must not connect two otherwise isolated leaves."""
+    ids = [uuid4() for _ in range(3)]
+    protocol_id = uuid4()
+    rows = _make_distance_rows(ids, {(0, 1): 1.0, (1, 2): 1.0})
+    repository = _RepositoryStub(
+        _make_protocol(protocol_id, 10.0),
+        [
+            _make_seq_distance(protocol_id=protocol_id, profile_id=key, distances=row)
+            for key, row in rows
+        ],
+    )
+    repository.quality = {
+        ids[1]: enum.QualityControlResult.FAIL,
+        ids[2]: enum.QualityControlResult.WARN,
+    }
+    service = _SeqServiceStub(repository)
+    cmd = command.CalculatePhylogeneticTreeCommand(
+        protocol_id=protocol_id,
+        tree_algorithm=algorithm,
+        seq_profile_ids=ids,
+        leaf_names=["A", "bridge", "C"],
+    )
+    tree = seq_service_calculate_phylogenetic_tree(service, cmd)  # type: ignore[arg-type]
+    assert tree.profile_ids == [ids[0], ids[2]]
+    assert tree.qc_excluded_profile_ids == [ids[1]]
+    assert tree.leaf_names == ["A", "C"]
+    assert _get_pairwise_newick_distances(tree.newick_repr) == {("A", "C"): 20.0}
+
+    cmd.allowed_qc_results = {enum.QualityControlResult.FAIL}
+    only = seq_service_calculate_phylogenetic_tree(service, cmd)  # type: ignore[arg-type]
+    assert only.profile_ids == [ids[1]]
+    assert only.qc_excluded_profile_ids == [ids[0], ids[2]]
+    assert only.newick_repr == "(bridge);"
+    cmd.allowed_qc_results = set()
+    empty = seq_service_calculate_phylogenetic_tree(service, cmd)  # type: ignore[arg-type]
+    assert empty.profile_ids == empty.leaf_names == []
+    assert empty.qc_excluded_profile_ids == ids
+    assert empty.newick_repr == "();"
+
+    cmd.seq_profile_ids = [ids[1]]
+    cmd.leaf_names = ["bridge"]
+    singleton = seq_service_calculate_phylogenetic_tree(service, cmd)  # type: ignore[arg-type]
+    assert singleton.newick_repr == "();"
+    assert singleton.qc_excluded_profile_ids == [ids[1]]
+
+    repository.quality[ids[1]] = None
+    unknown = seq_service_calculate_phylogenetic_tree(service, cmd)  # type: ignore[arg-type]
+    assert unknown.qc_excluded_profile_ids == []
+
+
+def test_sparse_slink_preserves_zero_and_tied_cycle_heights() -> None:
+    """Ties and zero-weight edges must not depend on map order."""
+    ids = [uuid4() for _ in range(5)]
+    pairs = {(0, 2): 0.0, (0, 1): 2.0, (1, 2): 2.0, (1, 3): 1.0, (2, 3): 3.0}
+    rows = _make_distance_rows(ids, pairs)
+    algorithm = enum.TreeAlgorithm.SLINK
+    reference = _calculate_reference_newick(ids, rows, algorithm, 100.0)
+    tree = _calculate_tree(ids, rows, algorithm)
+    _assert_equivalent_newick(tree.newick_repr, reference)
+    reordered = [(key, dict(reversed(row.items()))) for key, row in reversed(rows)]
+    assert _calculate_tree(ids, reordered, algorithm).newick_repr == tree.newick_repr
+
+
+def test_deep_slink_uses_no_dense_matrix_or_recursion_limit_change(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """A single chain can exceed the interpreter's recursion limit."""
+    count = sys.getrecursionlimit() + 10
+    ids = [uuid4() for _ in range(count)]
+    rows = _make_distance_rows(ids, {(i, i + 1): 1.0 for i in range(count - 1)})
+    for name in (
+        "_build_condensed_distance_matrix",
+        "_build_component_condensed_distance_matrix",
+    ):
+        monkeypatch.setattr(
+            f"{seq_service_calculate_phylogenetic_tree.__module__}.{name}",
+            Mock(side_effect=AssertionError),
+        )
+    with monkeypatch.context() as scoped:
+        scoped.setattr(sys, "setrecursionlimit", Mock(side_effect=AssertionError))
+        tree = _calculate_tree(ids, rows, enum.TreeAlgorithm.SLINK)
+    assert tree.newick_repr.count("(") == tree.newick_repr.count(")") == count - 1
+    assert tree.newick_repr.count(":1.00") == count
+
+
+def test_iterative_nj_preserves_quoting_precision_and_deep_branches() -> None:
+    """Match Biopython on shallow input and preserve all deeper branches."""
+    root = Clade(
+        clades=[
+            Clade(name="A, B", branch_length=1 / 3),
+            Clade(name="C's", branch_length=0),
+        ]
+    )
+    assert _write_nj_newick(root) == Tree(root).format("newick")
+    for _ in range(sys.getrecursionlimit() + 1):
+        root.branch_length = 1.0
+        root = Clade(clades=[root, Clade(name="D", branch_length=1.0)])
+    assert _correct_nj_subtree_and_get_depth(root) == pytest.approx(
+        sys.getrecursionlimit() + 1 + 1 / 3
+    )
+    assert _write_nj_newick(root).count(",D:1") == sys.getrecursionlimit() + 1
 
 
 @pytest.mark.parametrize(
@@ -397,14 +527,12 @@ def test_profiles_with_only_maximum_distances_remain_in_tree(
 
     assert tree.profile_ids == profile_ids
     assert tree.leaf_names == ["A", "B", "C", "D"]
-    if tree_algorithm == enum.TreeAlgorithm.NJ:
-        assert set(_get_pairwise_newick_distances(tree.newick_repr).values()) == {7.0}
-    else:
+    if tree_algorithm != enum.TreeAlgorithm.NJ:
         _assert_equivalent_newick(tree.newick_repr, reference_newick)
-        assert set(_get_pairwise_newick_distances(tree.newick_repr).values()) == {14.0}
+    assert set(_get_pairwise_newick_distances(tree.newick_repr).values()) == {14.0}
 
 
-def test_two_profile_nj_uses_the_bounded_distance() -> None:
+def test_two_isolated_nj_leaves_each_reach_the_cap() -> None:
     profile_ids = [uuid4(), uuid4()]
     tree = _calculate_tree(
         profile_ids,
@@ -416,7 +544,7 @@ def test_two_profile_nj_uses_the_bounded_distance() -> None:
 
     assert _get_pairwise_newick_distances(tree.newick_repr)[
         ("A", "B")
-    ] == pytest.approx(8.0)
+    ] == pytest.approx(16.0)
 
 
 @pytest.mark.parametrize(
@@ -439,7 +567,7 @@ def test_component_trees_keep_default_profile_names(
     assert all(leaf_name in tree.newick_repr for leaf_name in expected_names)
 
 
-def test_multiple_component_nj_joins_local_trees_at_half_the_cap() -> None:
+def test_multiple_component_nj_aligns_deepest_leaves_at_the_cap() -> None:
     profile_ids = [uuid4() for _ in range(6)]
     leaf_names = ["A", "B", "C", "D", "E", "F"]
     pairs = {
@@ -484,9 +612,10 @@ def test_multiple_component_nj_joins_local_trees_at_half_the_cap() -> None:
         frozenset(leaf_names[:4]),
         frozenset(leaf_names[4:]),
     }
-    assert all(
-        root.branch_length == pytest.approx(5.0) for root in component_leaves.values()
-    )
+    for root in component_roots:
+        depths = [parsed_tree.distance(leaf) for leaf in root.get_terminals()]
+        assert max(depths) == pytest.approx(10.0)
+    assert component_leaves[frozenset(["E", "F"])].branch_length == pytest.approx(9.0)
 
     for component in ((0, 1, 2, 3), (4, 5)):
         component_index = {
@@ -516,10 +645,25 @@ def test_multiple_component_nj_joins_local_trees_at_half_the_cap() -> None:
         ).items():
             assert pairwise_distances[pair] == pytest.approx(distance, abs=1e-5)
 
-    for left_index in range(4):
-        for right_index in range(4, 6):
-            pair = tuple(sorted((leaf_names[left_index], leaf_names[right_index])))
-            assert pairwise_distances[pair] >= 10.0
+
+def test_nj_preserves_negative_connector_for_overdepth_component() -> None:
+    """Local correction gives B a depth of 11, so its connector must be -1."""
+    ids = [uuid4() for _ in range(5)]
+    pairs = {(0, 2): 1.0, (0, 3): 1.0, (1, 2): 1.0, (1, 3): 8.0, (2, 3): 5.0}
+    tree = _calculate_tree(
+        ids,
+        _make_distance_rows(ids, pairs),
+        enum.TreeAlgorithm.NJ,
+        max_stored_distance=10.0,
+        leaf_names=list("ABCDE"),
+    )
+    parsed = Phylo.read(StringIO(tree.newick_repr), "newick")
+    subtree, singleton = parsed.root.clades
+    assert subtree.branch_length == -1.0
+    assert singleton.branch_length == 10.0
+    assert subtree.distance("B") == 11.0
+    assert parsed.distance("B") == 10.0
+    assert max(parsed.distance(leaf) for leaf in parsed.get_terminals()) == 10.0
 
 
 def test_neighbor_joining_component_corrects_negative_branch_lengths() -> None:
@@ -547,9 +691,10 @@ def test_neighbor_joining_component_corrects_negative_branch_lengths() -> None:
     ]
 
     assert all(branch_length >= 0.0 for branch_length in branch_lengths)
-    assert [root.branch_length for root in parsed_tree.root.clades] == pytest.approx(
-        [10.0, 10.0]
-    )
+    for root in parsed_tree.root.clades:
+        assert max(
+            parsed_tree.distance(x) for x in root.get_terminals()
+        ) == pytest.approx(20.0)
 
 
 def test_non_finite_distance_uses_the_existing_dense_fallback() -> None:

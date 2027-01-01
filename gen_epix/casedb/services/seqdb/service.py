@@ -132,6 +132,7 @@ class SeqdbService(BaseSeqdbService):
         phylogenetic_tree = model.PhylogeneticTree(
             tree_algorithm_code=cmd.tree_algorithm_code,
             profile_ids=seqdb_phylogenetic_tree.profile_ids,
+            qc_excluded_profile_ids=seqdb_phylogenetic_tree.qc_excluded_profile_ids,
             leaf_ids=(
                 [UUID(x) for x in seqdb_phylogenetic_tree.leaf_names]
                 if seqdb_phylogenetic_tree.leaf_names is not None

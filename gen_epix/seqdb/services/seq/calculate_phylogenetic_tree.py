@@ -2,15 +2,15 @@
 
 import json
 import math
-import sys
 from dataclasses import dataclass
-from typing import Any, cast
+from io import StringIO
 from uuid import UUID
 
 import numpy as np
 import scipy  # type: ignore[import-untyped]
 from Bio.Phylo.BaseTree import Clade  # type: ignore[import-untyped]
 from Bio.Phylo.BaseTree import Tree as BioTree
+from Bio.Phylo.NewickIO import token_dict  # type: ignore[import-untyped]
 from Bio.Phylo.TreeConstruction import DistanceMatrix, DistanceTreeConstructor  # type: ignore[import-untyped]
 from scipy.cluster.hierarchy import ClusterNode  # type: ignore[import-untyped]
 
@@ -250,39 +250,55 @@ def _build_component_condensed_distance_matrix(
     return condensed_matrix
 
 
-def _convert_cluster_node(
-    node: ClusterNode,
-    local_to_global_index: list[int],
-    next_internal_id: int,
-) -> tuple[ClusterNode, int]:
-    """Copy a SciPy cluster tree and map its leaves to the requested order."""
-    if node.is_leaf():
-        return (
-            ClusterNode(local_to_global_index[node.id], dist=node.dist),
-            next_internal_id,
-        )
+def _single_linkage_roots(tree_data: _TreeDistanceData) -> list[ClusterNode]:
+    """Recover single-linkage merges from a minimum spanning forest."""
+    size = len(tree_data.profile_ids)
+    edges = np.fromiter(
+        (
+            (i, j, distance)
+            for i, row in enumerate(tree_data.distances)
+            for j, distance in row.items()
+            if i < j
+        ),
+        dtype=[("source", np.intp), ("target", np.intp), ("distance", float)],
+    )
 
-    # Recursively convert the left and right subtrees, mapping local leaf indices to global ones.
-    left_node, next_internal_id = _convert_cluster_node(
-        cast(ClusterNode, node.get_left()),
-        local_to_global_index,
-        next_internal_id,
+    # Positive ranks preserve zero distances and break ties in request order.
+    edges = edges[np.lexsort((edges["target"], edges["source"], edges["distance"]))]
+    graph = scipy.sparse.csr_matrix(
+        (np.arange(1, len(edges) + 1, dtype=float), (edges["source"], edges["target"])),
+        shape=(size, size),
     )
-    # Recursively convert the right subtree.
-    right_node, next_internal_id = _convert_cluster_node(
-        cast(ClusterNode, node.get_right()),
-        local_to_global_index,
-        next_internal_id,
-    )
-    # Create a new internal node with the converted left and right subtrees.
-    converted_node = ClusterNode(
-        next_internal_id,
-        left=left_node,
-        right=right_node,
-        dist=node.dist,
-        count=node.count,
-    )
-    return converted_node, next_internal_id + 1
+    forest = scipy.sparse.csgraph.minimum_spanning_tree(graph, overwrite=True)
+
+    # At each distance the forest connects exactly the same groups as the graph.
+    parent = list(range(size))
+    roots = [ClusterNode(i) for i in range(size)]
+    for node_id, rank in enumerate(np.sort(forest.data), start=size):
+        source, target, distance = edges[int(rank) - 1]
+        left = _find_component_root(parent, int(source))
+        right = _find_component_root(parent, int(target))
+        if roots[left].id > roots[right].id:
+            left, right = right, left
+        roots[left] = ClusterNode(node_id, roots[left], roots[right], float(distance))
+        parent[right] = left
+    return [
+        roots[_find_component_root(parent, group[0])] for group in tree_data.components
+    ]
+
+
+def _average_linkage_root(
+    tree_data: _TreeDistanceData, component: list[int]
+) -> ClusterNode:
+    """Calculate one component and map its leaf IDs back to request order."""
+    if len(component) == 1:
+        return ClusterNode(component[0])
+    matrix = _build_component_condensed_distance_matrix(tree_data, component)
+    linkage = scipy.cluster.hierarchy.linkage(matrix, "average")
+    root, nodes = scipy.cluster.hierarchy.to_tree(linkage, rd=True)
+    for local_index, profile_index in enumerate(component):
+        nodes[local_index].id = profile_index
+    return root
 
 
 def _calculate_hierarchical_components_newick(
@@ -295,82 +311,27 @@ def _calculate_hierarchical_components_newick(
     All distances between components equal the cap, so those components merge
     only at the final height for single and average linkage.
     """
-    scipy_tree_algorithm_code_map = {
-        enum.TreeAlgorithm.SLINK: "single",
-        enum.TreeAlgorithm.UPGMA: "average",
-    }
-    if len(tree_data.components) == 1:
-        condensed_matrix = _build_component_condensed_distance_matrix(
-            tree_data,
-            tree_data.components[0],
-        )
-        return _calculate_newick_repr(
-            tree_algorithm,
-            condensed_matrix,
-            tree_data.leaf_names,
-        )
+    if tree_algorithm == enum.TreeAlgorithm.SLINK:
+        roots = _single_linkage_roots(tree_data)
+    else:
+        # Release each average-linkage matrix before allocating the next.
+        roots = [
+            _average_linkage_root(tree_data, group) for group in tree_data.components
+        ]
 
-    sys_recursion_limit = sys.getrecursionlimit()
-    sys.setrecursionlimit(sys_recursion_limit + len(tree_data.profile_ids) + 1)
-    try:
-        component_roots: list[ClusterNode] = []
-        next_internal_id = len(tree_data.profile_ids)
-        linkage_method = scipy_tree_algorithm_code_map[tree_algorithm]
-
-        # Build and release one component matrix before calculating the next.
-        for component in tree_data.components:
-            if len(component) == 1:
-                component_roots.append(ClusterNode(component[0], dist=0.0))
-                continue
-
-            condensed_matrix = _build_component_condensed_distance_matrix(
-                tree_data,
-                component,
+    # Merge roots in stable pairs at the cap, carrying any odd root forward.
+    next_id = 2 * len(tree_data.profile_ids) - len(roots)
+    while len(roots) > 1:
+        merged = []
+        for left, right in zip(roots[::2], roots[1::2]):
+            merged.append(
+                ClusterNode(next_id, left, right, tree_data.max_stored_distance)
             )
-            linkage_result = scipy.cluster.hierarchy.linkage(
-                condensed_matrix,
-                linkage_method,
-            )
-            local_root = cast(
-                ClusterNode,
-                scipy.cluster.hierarchy.to_tree(linkage_result, False),
-            )
-            global_root, next_internal_id = _convert_cluster_node(
-                local_root,
-                component,
-                next_internal_id,
-            )
-            component_roots.append(global_root)
-            del condensed_matrix, linkage_result, local_root
-
-        # Merge roots in stable pairs at the cap, carrying any odd root forward.
-        while len(component_roots) > 1:
-            merged_roots: list[ClusterNode] = []
-            for component_index in range(0, len(component_roots) - 1, 2):
-                left_root = component_roots[component_index]
-                right_root = component_roots[component_index + 1]
-                merged_roots.append(
-                    ClusterNode(
-                        next_internal_id,
-                        left=left_root,
-                        right=right_root,
-                        dist=tree_data.max_stored_distance,
-                        count=left_root.count + right_root.count,
-                    )
-                )
-                next_internal_id += 1
-            if len(component_roots) % 2:
-                merged_roots.append(component_roots[-1])
-            component_roots = merged_roots
-
-        root = component_roots[0]
-        return _get_newick_repr_recursion(
-            root,
-            root.dist,
-            tree_data.leaf_names,
-        )
-    finally:
-        sys.setrecursionlimit(sys_recursion_limit)
+            next_id += 1
+        if len(roots) % 2:
+            merged.append(roots[-1])
+        roots = merged
+    return _write_linkage_newick(roots[0], tree_data.leaf_names)
 
 
 def _calculate_newick_repr(
@@ -379,39 +340,24 @@ def _calculate_newick_repr(
     tree_leaf_names: list[str],
 ) -> str:
     """Calculate the Newick representation for a supported tree algorithm."""
-    # Increase recursion limit to allow for larger trees
-    sys_recursion_limit = sys.getrecursionlimit()
-    sys.setrecursionlimit(sys_recursion_limit + len(tree_leaf_names) + 1)
     scipy_tree_algorithm_code_map = {
         enum.TreeAlgorithm.SLINK: "single",
         enum.TreeAlgorithm.UPGMA: "average",
     }
-    try:
-        if tree_algorithm in scipy_tree_algorithm_code_map:
-            linkage_result = scipy.cluster.hierarchy.linkage(
-                condensed_distance_matrix,
-                scipy_tree_algorithm_code_map[tree_algorithm],
-            )
-            tree = scipy.cluster.hierarchy.to_tree(linkage_result, False)
-            return _get_newick_repr_recursion(tree, tree.dist, tree_leaf_names)
-        if tree_algorithm == enum.TreeAlgorithm.NJ:
-            tree = _build_neighbor_joining_tree(
-                condensed_distance_matrix,
-                tree_leaf_names,
-            )
-            # Neighbour joining can produce negative branch lengths
-            # https://en.wikipedia.org/wiki/Neighbor_joining
-            # https://www.researchgate.net/post/How-to-correct-negative-branches-from-neighbor-joining-method
-            # These are corrected here by adding the single negative minimum branch length to all branches
-            _correct_nj_tree_negative_branch_lengths_recursion(tree.clade)
-            return tree.format("newick")  # type: ignore[no-untyped-call]
-        raise exc.InvalidArgumentsError(
-            "adca965a",
-            f"{tree_algorithm.value} tree algorithm not yet implemented",
+    if tree_algorithm in scipy_tree_algorithm_code_map:
+        linkage_result = scipy.cluster.hierarchy.linkage(
+            condensed_distance_matrix, scipy_tree_algorithm_code_map[tree_algorithm]
         )
-    finally:
-        # Always set recursion limit back to allow for larger trees
-        sys.setrecursionlimit(sys_recursion_limit)
+        return _write_linkage_newick(
+            scipy.cluster.hierarchy.to_tree(linkage_result), tree_leaf_names
+        )
+    if tree_algorithm == enum.TreeAlgorithm.NJ:
+        tree = _build_neighbor_joining_tree(condensed_distance_matrix, tree_leaf_names)
+        _correct_nj_subtree_and_get_depth(tree.clade)
+        return _write_nj_newick(tree.clade)
+    raise exc.InvalidArgumentsError(
+        "adca965a", f"{tree_algorithm.value} tree algorithm not yet implemented"
+    )
 
 
 def _build_neighbor_joining_tree(
@@ -439,45 +385,22 @@ def _calculate_neighbor_joining_components_newick(
     tree_data: _TreeDistanceData,
 ) -> str:
     """Join independently calculated NJ trees at one common root."""
-    sys_recursion_limit = sys.getrecursionlimit()
-    sys.setrecursionlimit(sys_recursion_limit + len(tree_data.profile_ids) + 1)
-    try:
-        component_roots: list[Clade] = []
-        # Equal half-cap limbs put any two component roots one cap apart.
-        root_distance = tree_data.max_stored_distance / 2.0
-        # Calculate each local NJ tree from its component alone.
-        for component in tree_data.components:
-            if len(component) == 1:
-                # Single-profile component becomes a leaf with no branch length initially.
-                component_root = Clade(  # type: ignore[no-untyped-call]
-                    name=tree_data.leaf_names[component[0]],
-                )
-            else:
-                # Multi-profile component: build its condensed distance matrix and NJ tree.
-                component_matrix = _build_component_condensed_distance_matrix(
-                    tree_data,
-                    component,
-                )
-                component_leaf_names = [
-                    tree_data.leaf_names[profile_index] for profile_index in component
-                ]
-                component_root = _build_neighbor_joining_tree(
-                    component_matrix,
-                    component_leaf_names,
-                ).clade
-                del component_matrix
-            component_root.branch_length = root_distance
-            component_roots.append(component_root)
+    component_roots: list[Clade] = []
+    for component in tree_data.components:
+        names = [tree_data.leaf_names[i] for i in component]
+        if len(component) == 1:
+            component_root = Clade(name=names[0])  # type: ignore[no-untyped-call]
+        else:
+            matrix = _build_component_condensed_distance_matrix(tree_data, component)
+            component_root = _build_neighbor_joining_tree(matrix, names).clade
+            del matrix
 
-        # Create the common root and attach all component roots as its children.
-        root = Clade(  # type: ignore[no-untyped-call]
-            clades=component_roots,
-        )
-        # Correct negative limbs once, after all local trees share the root.
-        _correct_nj_tree_negative_branch_lengths_recursion(root)
-        return BioTree(root, rooted=False).format("newick")  # type: ignore[no-untyped-call]
-    finally:
-        sys.setrecursionlimit(sys_recursion_limit)
+        # A negative connector preserves local lengths when the subtree exceeds the cap.
+        depth = _correct_nj_subtree_and_get_depth(component_root)
+        component_root.branch_length = tree_data.max_stored_distance - depth
+        component_roots.append(component_root)
+    root = Clade(clades=component_roots)  # type: ignore[no-untyped-call]
+    return _write_nj_newick(root)
 
 
 def seq_service_calculate_phylogenetic_tree(
@@ -496,8 +419,6 @@ def seq_service_calculate_phylogenetic_tree(
     Raises:
         InvalidArgumentsError: Profile IDs are duplicated or the algorithm is unsupported.
     """
-    # profiler = pyinstrument.Profiler(async_mode="enabled")
-    # profiler.start()
     user_id = cmd.user.id if cmd.user else None
     seq_profile_ids = cmd.seq_profile_ids
     tree_algorithm = cmd.tree_algorithm
@@ -510,19 +431,6 @@ def seq_service_calculate_phylogenetic_tree(
     repository: BaseSeqRepository = self.repository  # type: ignore[assignment]
     seq_distances: list[model.SeqDistance]
     with repository.uow() as uow:
-        # Filter provided seq_profile_ids by quality control result
-        # TODO: Fix filtering for sa_sql quality mixin enum conversion
-        # SA.QualityMixin.qc_result has Sa.String instead of sa.Integer.
-        # Even with sa.Integer it is stored as string.
-        # Sa.ContentMixin has a patermerized type (FormatType), which is handled differently. The issue may be here
-        # seq_profile_ids: list[UUID] = (  # type: ignore[no-redef]
-        #     repository.filter_seq_profiles_by_quality(
-        #         uow,
-        #         seq_profile_ids=seq_profile_ids,
-        #         allowed_qc_results=cast(Any, cmd).allowed_qc_results,
-        #     )
-        # )
-
         # Retrieve genetic distance protocol
         protocol: model.Protocol = repository.crud(
             uow,
@@ -532,13 +440,41 @@ def seq_service_calculate_phylogenetic_tree(
             obj_ids=protocol_id,
         )
 
-        # Special case: 0 or 1 sequences
-        if len(seq_profile_ids) < 2:
+        # Keep labels aligned even if the repository returns IDs in another order.
+        allowed_ids = set(
+            repository.filter_seq_profiles_by_quality(
+                uow, seq_profile_ids, cmd.allowed_qc_results
+            )
+        )
+        # Unknown IDs also fail the allowed query, but have no QC result to report.
+        excluded_ids = [x for x in seq_profile_ids if x not in allowed_ids]
+        if excluded_ids:
+            rejected_ids = set(
+                repository.filter_seq_profiles_by_quality(
+                    uow,
+                    excluded_ids,
+                    set(enum.QualityControlResult) - cmd.allowed_qc_results,
+                )
+            )
+            excluded_ids = [x for x in excluded_ids if x in rejected_ids]
+
+        leaf_names = [
+            name
+            for profile_id, name in zip(seq_profile_ids, leaf_names)
+            if profile_id in allowed_ids
+        ]
+        seq_profile_ids = [
+            profile_id for profile_id in seq_profile_ids if profile_id in allowed_ids
+        ]
+
+        # Only original singleton requests bypass the stored-row requirement.
+        if not seq_profile_ids or len(cmd.seq_profile_ids) == 1:
             return model.PhylogeneticTree(
                 id=self.generate_id(),  # type: ignore[arg-type]
                 tree_algorithm=tree_algorithm,
                 protocol_id=protocol_id,
                 profile_ids=seq_profile_ids,
+                qc_excluded_profile_ids=excluded_ids,
                 leaf_names=leaf_names,
                 newick_repr=f"({leaf_names[0]});" if seq_profile_ids else "();",
             )
@@ -557,7 +493,7 @@ def seq_service_calculate_phylogenetic_tree(
         ),
     )
 
-    # Stop transaction here, releasing resources, since the rest of the operations are in-memory and do not require database access. This also allows for better parallelisation if the tree calculation would be made asynchronous in the future, without the need to keep the transaction open for the entire duration of the tree calculation.
+    # Calculate in memory after releasing the database resources.
     if tree_algorithm in enum.TreeAlgorithmSet.DISTANCE_BASED.value:
         max_stored_distance = protocol.max_stored_distance
         assert max_stored_distance is not None
@@ -575,6 +511,7 @@ def seq_service_calculate_phylogenetic_tree(
                 tree_algorithm=tree_algorithm,
                 protocol_id=protocol_id,
                 profile_ids=tree_data.profile_ids,
+                qc_excluded_profile_ids=excluded_ids,
                 leaf_names=tree_data.leaf_names,
                 newick_repr=(
                     f"({tree_data.leaf_names[0]});" if tree_data.profile_ids else "();"
@@ -630,24 +567,21 @@ def seq_service_calculate_phylogenetic_tree(
         tree_algorithm=tree_algorithm,
         protocol_id=protocol_id,
         profile_ids=tree_data.profile_ids,
+        qc_excluded_profile_ids=excluded_ids,
         leaf_names=tree_data.leaf_names,
         newick_repr=newick_repr,
     )
-    # profiler.stop()
-    # profiler.write_html(
-    #     "./test/output/profile_calculate_phylogenetic_tree.html"
-    # )
     return phylogenetic_tree
 
 
-def _correct_nj_tree_negative_branch_lengths_recursion(clade: Any) -> None:
+def _correct_nj_branch_lengths(clade: Clade) -> None:
     """Correct a negative child branch length by adjusting its siblings.
 
     Only one sibling may have a negative branch length. The correction adds the
-    negative branch length to all siblings.
+    magnitude of the negative branch length to all siblings.
 
     Args:
-        clade: Biopython clade whose descendants are corrected recursively.
+        clade: Biopython clade whose direct children are corrected in place.
 
     Raises:
         ValueError: A clade has more than one negative child branch length.
@@ -656,8 +590,6 @@ def _correct_nj_tree_negative_branch_lengths_recursion(clade: Any) -> None:
     # updated (extended). As a result their distance to other clades also
     # increases, even if the distance to the sibling that had the negative branch
     # length remains identical.
-    if clade.is_terminal():
-        return
     min_branch_length = 0
     for subclade in clade.clades:
         if subclade.branch_length < 0:
@@ -667,39 +599,72 @@ def _correct_nj_tree_negative_branch_lengths_recursion(clade: Any) -> None:
     if min_branch_length < 0:
         for subclade in clade.clades:
             subclade.branch_length -= min_branch_length
-    for subclade in clade.clades:
-        _correct_nj_tree_negative_branch_lengths_recursion(subclade)
 
 
-def _get_newick_repr_recursion(
-    node: ClusterNode, parent_dist: float, leaf_names: list[str], newick: str = ""
-) -> str:
-    """Convert sciply.cluster.hierarchy.to_tree()-output to Newick format.
+def _correct_nj_subtree_and_get_depth(root: Clade) -> float:
+    """Correct local NJ branches in place and return the longest root-to-leaf path."""
+    depth = 0.0
+    pending = [(root, 0.0)]
+    while pending:
+        node, distance = pending.pop()
+        if not node.clades:
+            depth = max(depth, distance)
+            continue
+        _correct_nj_branch_lengths(node)
+        for child in node.clades:
+            pending.append((child, distance + child.branch_length))
+    return depth
 
-    :param node: output of sciply.cluster.hierarchy.to_tree()
-    :param parent_dist: output of sciply.cluster.hierarchy.to_tree().dist
-    :param leaf_names: list of leaf names
-    :param newick: leave empty, this variable is used in recursion.
-    :returns: tree in Newick format
-    """
-    # Linkage node distances are heights, so each branch is parent minus child.
-    if node.is_leaf():
-        return f"{leaf_names[node.id]}:{parent_dist - node.dist:.2f}{newick}"
-    if newick:
-        newick = f"):{parent_dist - node.dist:.2f}{newick}"
-    else:
-        newick = ");"
-    newick = _get_newick_repr_recursion(
-        cast(ClusterNode, node.get_left()),
-        node.dist,
-        leaf_names,
-        newick=newick,
-    )
-    newick = _get_newick_repr_recursion(
-        cast(ClusterNode, node.get_right()),
-        node.dist,
-        leaf_names,
-        newick=f",{newick}",
-    )
-    newick = f"({newick}"
-    return newick
+
+def _write_nj_newick(root: Clade) -> str:
+    """Emit Biopython-style NJ Newick without adjusting the connector lengths."""
+    output = StringIO()
+    pending: list[Clade | str] = [root]
+    while pending:
+        node = pending.pop()
+        if isinstance(node, str):
+            output.write(node)
+            continue
+
+        # Match Biopython's quoting and precision for generated NJ clades.
+        label = node.name or ""
+        if label and not token_dict["unquoted node label"].fullmatch(label):
+            label = "'" + label.replace("'", "''") + "'"
+        suffix = f"{label}:{node.branch_length or 0.0:.8g}"
+        if not node.clades:
+            output.write(suffix)
+            continue
+
+        output.write("(")
+        pending.append(")" + suffix)
+        for index in range(len(node.clades) - 1, -1, -1):
+            pending.append(node.clades[index])
+            if index:
+                pending.append(",")
+    output.write(";\n")
+    return output.getvalue()
+
+
+def _write_linkage_newick(root: ClusterNode, leaf_names: list[str]) -> str:
+    """Emit linkage heights as branch lengths in the original right-first order."""
+    output = StringIO()
+    pending: list[tuple[ClusterNode, float] | str] = [(root, root.dist)]
+    while pending:
+        item = pending.pop()
+        if isinstance(item, str):
+            output.write(item)
+            continue
+        node, parent_height = item
+        length = parent_height - node.dist
+        if node.is_leaf():
+            output.write(f"{leaf_names[node.id]}:{length:.2f}")
+            continue
+
+        # Delay the branch suffix until both children have been written.
+        output.write("(")
+        pending.append(")" if node is root else f"):{length:.2f}")
+        pending.append((node.left, node.dist))
+        pending.append(",")
+        pending.append((node.right, node.dist))
+    output.write(";")
+    return output.getvalue()

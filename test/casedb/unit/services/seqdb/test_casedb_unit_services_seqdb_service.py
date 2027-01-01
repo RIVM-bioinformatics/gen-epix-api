@@ -4,6 +4,7 @@ from uuid import uuid4
 
 import pytest
 
+from gen_epix.casedb.domain import command, enum
 from gen_epix.casedb.services.seqdb import service
 from gen_epix.casedb.services.seqdb.service import SeqdbService
 from gen_epix.fastapp import exc
@@ -35,6 +36,31 @@ def test_none_client_type_uses_no_app_composer() -> None:
         create_client.call_args.kwargs["app_composer_class"]
         is service.SeqdbNoAppComposer
     )
+
+
+def test_tree_keeps_excluded_profile_ids_distinct_from_case_ids() -> None:
+    """QC exclusions remain profile IDs even when case IDs label the leaves."""
+    profile, excluded, case_id = uuid4(), uuid4(), uuid4()
+    cmd = command.RetrievePhylogeneticTreeByProfilesCommand(
+        tree_algorithm_code=enum.TreeAlgorithmType.SLINK,
+        seqdb_protocol_id=uuid4(),
+        profile_ids=[profile, excluded],
+    )
+    service_mock = Mock(spec=SeqdbService)
+    service_mock.seqdb_user = None
+    service_mock.seqdb_app.handle.return_value = seqdb_model.PhylogeneticTree(
+        tree_algorithm=seqdb_enum.TreeAlgorithm.SLINK,
+        protocol_id=cmd.seqdb_protocol_id,
+        profile_ids=[profile],
+        qc_excluded_profile_ids=[excluded],
+        leaf_names=[str(case_id)],
+        newick_repr=f"({case_id});",
+    )
+    result = SeqdbService.retrieve_phylogenetic_tree(service_mock, cmd)
+    assert result is not None
+    assert result.leaf_ids == [case_id]
+    assert result.profile_ids == [profile]
+    assert result.model_dump(mode="json")["qc_excluded_profile_ids"] == [str(excluded)]
 
 
 def test_retrieve_seq_distances_uses_functional_user() -> None:

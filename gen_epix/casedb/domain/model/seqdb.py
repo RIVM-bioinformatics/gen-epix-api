@@ -44,11 +44,15 @@ class PhylogeneticTree(Model):
     )
     leaf_ids: list[UUID] | None = Field(
         default=None,
-        description="The list of unique identifiers of the leaves of the phylogenetic tree.",
+        description="The list of unique identifiers of the leaves of the phylogenetic tree. These can be different from the profile IDs.",
     )
     profile_ids: list[UUID] | None = Field(
         default=None,
         description="The list of unique identifiers of the profile of each leaf of the phylogenetic tree.",
+    )
+    qc_excluded_profile_ids: list[UUID] = Field(
+        default_factory=list,
+        description="Requested profile IDs excluded by quality control, in request order.",
     )
     newick_repr: str = Field(
         description="The Newick representation of the phylogenetic tree."

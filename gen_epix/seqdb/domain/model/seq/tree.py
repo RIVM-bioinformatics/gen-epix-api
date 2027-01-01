@@ -108,6 +108,10 @@ class PhylogeneticTree(Model):
         default=None,
         description="The list of unique identifiers of the sequence of each leaf of the phylogenetic tree.",
     )
+    qc_excluded_profile_ids: list[UUID] = Field(
+        default_factory=list,
+        description="Requested profile IDs excluded by quality control, in request order.",
+    )
     newick_repr: str = Field(
         description="The Newick representation of the phylogenetic tree."
     )
