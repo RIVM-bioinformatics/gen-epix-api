@@ -5,13 +5,13 @@ from uuid import UUID, uuid4
 
 import pytest
 
-from gen_epix.seqdb.domain import command, enum, exc
+from gen_epix.commondb.domain.literal import NULL_ID
+from gen_epix.seqdb.domain import enum, exc, model
 from gen_epix.seqdb.sparse_tree_calculator import SparseTreeCalculator
 
 # Ruff groups the repository's test package with first-party imports.
 # pylint: disable-next=wrong-import-order
 from test.seqdb.unit.services.seq.test_seqdb_unit_services_seq_calculate_phylogenetic_tree import (
-    _make_protocol,
     _make_seq_distance,
 )
 
@@ -19,28 +19,22 @@ from test.seqdb.unit.services.seq.test_seqdb_unit_services_seq_calculate_phyloge
 def test_calculate_identity_and_selection() -> None:
     """Preserve supplied IDs and generate UUID4s independently of profile selection."""
     protocol_id = uuid4()
-    first, rejected, unknown, last = [uuid4() for _ in range(4)]
-    cmd = command.CalculatePhylogeneticTreeCommand(
-        protocol_id=protocol_id,
-        tree_algorithm=enum.TreeAlgorithm.SLINK,
-        seq_profile_ids=[first, rejected, unknown, last],
-        leaf_names=["one,1", "excluded", "unknown", "four"],
-    )
+    first, rejected, last = [uuid4() for _ in range(3)]
     rows = tuple(
         _make_seq_distance(
             protocol_id=protocol_id, profile_id=profile_id, distances={str(rejected): 1}
         )
-        for profile_id in (last, first)
+        for profile_id in (first, last)
     )
-    protocol = _make_protocol(protocol_id, 10)
     tree = SparseTreeCalculator.calculate(
-        cmd,
-        protocol=protocol,
-        distances=rows,
-        eligible_profile_ids={last, first},
+        tree_algorithm=enum.TreeAlgorithm.SLINK,
+        leaf_names=["one,1", "four"],
+        max_stored_distance=10,
+        seq_distances=rows,
         qc_excluded_profile_ids={rejected},
     )
     assert isinstance(tree.id, UUID) and tree.id.version == 4
+    assert tree.protocol_id == NULL_ID
     assert tree.profile_ids == [first, last]
     assert tree.qc_excluded_profile_ids == [rejected]
     assert tree.leaf_names == ["one,1", "four"]
@@ -51,10 +45,9 @@ def test_calculate_identity_and_selection() -> None:
 
     supplied = UUID(int=0)
     empty = SparseTreeCalculator.calculate(
-        cmd,
-        protocol=protocol,
-        distances=(),
-        eligible_profile_ids={first},
+        tree_algorithm=enum.TreeAlgorithm.SLINK,
+        max_stored_distance=10,
+        seq_distances=(),
         qc_excluded_profile_ids={rejected},
         tree_id=supplied,
     )
@@ -62,23 +55,70 @@ def test_calculate_identity_and_selection() -> None:
     assert empty.newick_repr == "();"
 
 
-@pytest.mark.parametrize("problem", ["duplicate", "overlap", "extra", "protocol"])
-def test_inconsistent_selection(problem: str) -> None:
-    """Reject conflicting profile sets and protocol mismatches before calculation."""
-    profile_id, protocol_id = uuid4(), uuid4()
-    cmd = command.CalculatePhylogeneticTreeCommand(
-        protocol_id=protocol_id,
-        tree_algorithm=enum.TreeAlgorithm.NJ,
-        seq_profile_ids=[profile_id] * (2 if problem == "duplicate" else 1),
+@pytest.mark.parametrize("singleton", [True, False])
+def test_flagged_source_overrides_eligibility(singleton: bool) -> None:
+    """Combine row flags with explicit exclusions before selecting leaves."""
+    protocol_id, flagged, retained, explicit = [uuid4() for _ in range(4)]
+    source_ids = [flagged] if singleton else [flagged, retained, explicit]
+    rows = [
+        model.FilteredSeqDistance.model_validate(
+            {
+                **_make_seq_distance(
+                    protocol_id=protocol_id, profile_id=profile_id, distances={}
+                ).model_dump(),
+                "is_qc_excluded": profile_id == flagged,
+            }
+        )
+        for profile_id in source_ids
+    ]
+    excluded = None if singleton else {explicit}
+    tree = SparseTreeCalculator.calculate(
+        tree_algorithm=enum.TreeAlgorithm.SLINK,
+        leaf_names=["bad"] if singleton else ["bad", "good", "excluded"],
+        max_stored_distance=10,
+        seq_distances=rows,
+        qc_excluded_profile_ids=excluded,
     )
-    excluded = {"overlap": {profile_id}, "extra": {uuid4()}}.get(problem, set())
+    assert tree.profile_ids == ([] if singleton else [retained])
+    assert tree.newick_repr == ("();" if singleton else "(good);")
+    assert tree.qc_excluded_profile_ids == (
+        [flagged] if singleton else [flagged, explicit]
+    )
+    assert excluded is None or flagged not in excluded
+
+
+@pytest.mark.parametrize("problem", ["duplicate", "mixed", "protocol"])
+def test_inconsistent_selection(problem: str) -> None:
+    """Reject duplicate sources or inconsistent protocols."""
+    profile_id, protocol_id = uuid4(), uuid4()
     with pytest.raises(exc.InvalidArgumentsError):
         SparseTreeCalculator.calculate(
-            cmd,
-            protocol=_make_protocol(uuid4() if problem == "protocol" else protocol_id),
-            distances=[],
-            eligible_profile_ids={profile_id},
-            qc_excluded_profile_ids=excluded,
+            tree_algorithm=enum.TreeAlgorithm.NJ,
+            protocol_id=uuid4() if problem == "protocol" else NULL_ID,
+            max_stored_distance=10,
+            seq_distances=[
+                _make_seq_distance(
+                    protocol_id=protocol_id, profile_id=profile_id, distances={}
+                ),
+                _make_seq_distance(
+                    protocol_id=uuid4() if problem == "mixed" else protocol_id,
+                    profile_id=profile_id if problem == "duplicate" else uuid4(),
+                    distances={},
+                ),
+            ],
+        )
+
+
+def test_leaf_names_match_rows_before_qc() -> None:
+    """Require labels even for rows later excluded by QC."""
+    source = uuid4()
+    with pytest.raises(ValueError, match="leaf_names"):
+        SparseTreeCalculator.calculate(
+            tree_algorithm=enum.TreeAlgorithm.SLINK,
+            max_stored_distance=10,
+            seq_distances=[model.BasicSeqDistance(id=source, distances={})],
+            qc_excluded_profile_ids={source},
+            leaf_names=[],
         )
 
 

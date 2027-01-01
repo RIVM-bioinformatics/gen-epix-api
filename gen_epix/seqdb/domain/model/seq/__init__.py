@@ -13,10 +13,16 @@ from gen_epix.seqdb.domain.model.seq.classification import (
     SeqClassification as SeqClassification,
 )
 from gen_epix.seqdb.domain.model.seq.classification import SeqTaxonomy as SeqTaxonomy
+from gen_epix.seqdb.domain.model.seq.distance import (
+    BasicSeqDistance as BasicSeqDistance,
+)
 
 # pylint: disable=useless-import-alias
 from gen_epix.seqdb.domain.model.seq.distance import (
     CalculateSeqDistancesEtlResult as CalculateSeqDistancesEtlResult,
+)
+from gen_epix.seqdb.domain.model.seq.distance import (
+    FilteredSeqDistance as FilteredSeqDistance,
 )
 from gen_epix.seqdb.domain.model.seq.distance import SeqDistance as SeqDistance
 from gen_epix.seqdb.domain.model.seq.locus import Allele as Allele

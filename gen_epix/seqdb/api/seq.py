@@ -208,13 +208,15 @@ def create_seq_endpoints(
     def retrieve__seq_distances_by_seq_profiles(
         user: registered_user_dependency,  # type: ignore[valid-type]
         request_body: RetrieveSeqDistancesBySeqProfilesRequestBody,
-    ) -> list[model.SeqDistance]:
+    ) -> list[model.FilteredSeqDistance]:
         """See router description."""
         try:
             retrieve_command = command.RetrieveSeqDistancesBySeqProfilesCommand(
                 user=user,
+                filter_other_seq_profiles=request_body.filter_other_seq_profiles,
                 seq_profile_ids=request_body.seq_profile_ids,
                 protocol_id=request_body.protocol_id,
+                allowed_qc_results=request_body.allowed_qc_results,
             )
         except Exception as exception:
             handle_exception(
@@ -222,7 +224,7 @@ def create_seq_endpoints(
             )
             raise
 
-        retval: list[model.SeqDistance] = handle_command(
+        retval: list[model.FilteredSeqDistance] = handle_command(
             app=app,
             user=user,
             exception_code="f1c2d3e4",

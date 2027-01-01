@@ -52,11 +52,13 @@ from gen_epix.seqdb.domain.model.seq import AlleleForUpload as AlleleForUpload
 from gen_epix.seqdb.domain.model.seq import AstMeasurement as AstMeasurement
 from gen_epix.seqdb.domain.model.seq import AstPrediction as AstPrediction
 from gen_epix.seqdb.domain.model.seq import BaseSeq as BaseSeq
+from gen_epix.seqdb.domain.model.seq import BasicSeqDistance as BasicSeqDistance
 from gen_epix.seqdb.domain.model.seq import (
     CalculateSeqDistancesEtlResult as CalculateSeqDistancesEtlResult,
 )
 from gen_epix.seqdb.domain.model.seq import ContentMixin as ContentMixin
 from gen_epix.seqdb.domain.model.seq import Contig as Contig
+from gen_epix.seqdb.domain.model.seq import FilteredSeqDistance as FilteredSeqDistance
 from gen_epix.seqdb.domain.model.seq import FullSample as FullSample
 from gen_epix.seqdb.domain.model.seq import Locus as Locus
 from gen_epix.seqdb.domain.model.seq import LocusCodeMap as LocusCodeMap
@@ -164,6 +166,8 @@ SORTED_MODELS_BY_SERVICE_TYPE: dict[enum.ServiceType, list[type[fastapp.Model]]]
         SeqClassification,
         SeqClassificationForUpload,
         SeqDistance,
+        BasicSeqDistance,
+        FilteredSeqDistance,
         SeqTaxonomy,
         PhylogeneticTree,
         ReadSetForUpload,

@@ -7,6 +7,7 @@ from datetime import datetime
 from typing import Any, ClassVar, cast
 from uuid import UUID
 
+from gen_epix.commondb.domain.literal import NULL_ID
 from gen_epix.commondb.services.client import CommondbClient
 from gen_epix.fastapp.enum import CrudOperation, HttpMethod
 from gen_epix.fastapp.model import Command
@@ -152,25 +153,26 @@ class SeqdbClient(CommondbClient):
         return model.PhylogeneticTree(**response_body)
 
     @classmethod
-    # Mirror the calculator's explicit keyword-only inputs.
-    def calculate_phylogenetic_tree_locally(  # pylint: disable=too-many-arguments
+    # Expose the calculator options without importing it eagerly.
+    def calculate_phylogenetic_tree_locally(  # pylint: disable=too-many-arguments,too-many-positional-arguments
         cls,
-        cmd: command.CalculatePhylogeneticTreeCommand,
-        *,
-        protocol: model.Protocol,
-        distances: Sequence[model.SeqDistance],
-        eligible_profile_ids: AbstractSet[UUID],
-        qc_excluded_profile_ids: AbstractSet[UUID],
+        seq_distances: Sequence[model.SeqDistance | model.BasicSeqDistance],
+        max_stored_distance: float,
+        tree_algorithm: enum.TreeAlgorithm,
+        qc_excluded_profile_ids: AbstractSet[UUID] | None = None,
+        leaf_names: list[str] | None = None,
+        protocol_id: UUID = NULL_ID,
         tree_id: UUID | None = None,
     ) -> model.PhylogeneticTree:
         """Calculate a tree from authorized inputs without contacting SeqDB.
 
         Args:
-            cmd: Original tree request.
-            protocol: Requested distance protocol.
-            distances: Stored rows for requested profiles.
-            eligible_profile_ids: Profiles passing the requested QC filter.
-            qc_excluded_profile_ids: Profiles failing QC, excluding unknown IDs.
+            seq_distances: Authorized rows in leaf order.
+            max_stored_distance: Protocol distance cap for missing or larger values.
+            tree_algorithm: Algorithm to use for the tree.
+            qc_excluded_profile_ids: Optional exclusions in addition to row flags.
+            leaf_names: One label per input row, before QC exclusions.
+            protocol_id: Protocol to report and check, or NULL_ID if unspecified.
             tree_id: Result identifier. Defaults to a fresh UUID4.
 
         Returns:
@@ -181,22 +183,16 @@ class SeqdbClient(CommondbClient):
             InvalidArgumentsError: The inputs are inconsistent or unsupported.
             ValueError: The distance data or NJ branch lengths are invalid.
         """
-        try:
-            # Remote-only installations do not have the tree dependencies.
-            # pylint: disable-next=import-outside-toplevel
-            from gen_epix.seqdb.sparse_tree_calculator import SparseTreeCalculator
-        except ModuleNotFoundError as error:
-            if error.name not in {"numpy", "scipy", "Bio"}:
-                raise
-            raise ModuleNotFoundError(
-                'Install "gen-epix[tree]" for local tree calculation'
-            ) from error
+        # Remote-only installations do not have the tree dependencies.
+        # pylint: disable-next=import-outside-toplevel
+        from gen_epix.seqdb.sparse_tree_calculator import SparseTreeCalculator
 
         return SparseTreeCalculator.calculate(
-            cmd,
-            protocol=protocol,
-            distances=distances,
-            eligible_profile_ids=eligible_profile_ids,
+            tree_algorithm=tree_algorithm,
+            protocol_id=protocol_id,
+            leaf_names=leaf_names,
+            max_stored_distance=max_stored_distance,
+            seq_distances=seq_distances,
             qc_excluded_profile_ids=qc_excluded_profile_ids,
             tree_id=tree_id,
         )
@@ -247,16 +243,18 @@ class SeqdbClient(CommondbClient):
     def retrieve_seq_distances_by_seq_profiles(
         self,
         cmd: command.RetrieveSeqDistancesBySeqProfilesCommand,
-    ) -> list[model.SeqDistance]:
+    ) -> list[model.FilteredSeqDistance]:
         """Retrieve sequence distances from the remote Seqdb service."""
         request_body = api.RetrieveSeqDistancesBySeqProfilesRequestBody(
+            filter_other_seq_profiles=cmd.filter_other_seq_profiles,
             seq_profile_ids=cmd.seq_profile_ids,
             protocol_id=cmd.protocol_id,
+            allowed_qc_results=cmd.allowed_qc_results,
         )
         response_body: list[dict[str, Any]] = self.request(  # type: ignore[assignment]
             cmd, HttpMethod.POST, model=request_body
         )
-        return [model.SeqDistance(**x) for x in response_body]
+        return [model.FilteredSeqDistance(**x) for x in response_body]
 
     def retrieve_similar_profiles(
         self,

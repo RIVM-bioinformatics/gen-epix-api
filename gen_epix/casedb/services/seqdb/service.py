@@ -178,14 +178,18 @@ class SeqdbService(BaseSeqdbService):
     def retrieve_seq_distances_by_seq_profiles(
         self,
         cmd: seqdb_command.RetrieveSeqDistancesBySeqProfilesCommand,
-    ) -> list[seqdb_model.SeqDistance]:
+    ) -> list[seqdb_model.FilteredSeqDistance]:
         """Retrieve sequence distances from Seqdb under the functional user."""
         seqdb_cmd = seqdb_command.RetrieveSeqDistancesBySeqProfilesCommand(
             user=self.seqdb_user,
+            filter_other_seq_profiles=cmd.filter_other_seq_profiles,
             seq_profile_ids=cmd.seq_profile_ids,
             protocol_id=cmd.protocol_id,
+            allowed_qc_results=cmd.allowed_qc_results,
         )
-        seq_distances: list[seqdb_model.SeqDistance] = self.seqdb_app.handle(seqdb_cmd)
+        seq_distances: list[seqdb_model.FilteredSeqDistance] = self.seqdb_app.handle(
+            seqdb_cmd
+        )
         return seq_distances
 
     def upload_samples(

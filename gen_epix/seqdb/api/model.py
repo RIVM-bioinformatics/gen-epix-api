@@ -141,6 +141,12 @@ class RetrieveSeqDistancesBySeqProfilesRequestBody(BaseModel):
     protocol_id: UUID = copy_model_field(
         command.RetrieveSeqDistancesBySeqProfilesCommand, "protocol_id"
     )
+    allowed_qc_results: set[enum.QualityControlResult] = copy_model_field(
+        command.RetrieveSeqDistancesBySeqProfilesCommand, "allowed_qc_results"
+    )
+    filter_other_seq_profiles: bool = copy_model_field(
+        command.RetrieveSeqDistancesBySeqProfilesCommand, "filter_other_seq_profiles"
+    )
 
 
 class RetrieveSamplesByIdsRequestBody(BaseModel):

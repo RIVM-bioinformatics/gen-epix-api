@@ -568,7 +568,7 @@ class TestContent:
                         obj_ids=dist_ref_col.genetic_distance_protocol_id,
                     )
                 )
-                stored_distances: list[seqdb_model.SeqDistance] = app.handle(
+                stored_distances: list[seqdb_model.FilteredSeqDistance] = app.handle(
                     seqdb_command.RetrieveSeqDistancesBySeqProfilesCommand(
                         user=org_user,
                         seq_profile_ids=list(set(case_profile_ids.values())),

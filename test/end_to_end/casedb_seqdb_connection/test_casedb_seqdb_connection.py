@@ -152,7 +152,14 @@ def seqdb_server(
         debug=VERBOSE,
     )
 
-    schemas = seqdb_fastapi_app.openapi()["components"]["schemas"]
+    openapi = seqdb_fastapi_app.openapi()
+    schemas = openapi["components"]["schemas"]
+    response = openapi["paths"]["/v1/retrieve/seq_distances_by_seq_profiles"]["post"][
+        "responses"
+    ]["200"]
+    items = response["content"]["application/json"]["schema"]["items"]
+    assert items["$ref"] == "#/components/schemas/FilteredSeqDistance"
+    assert "is_qc_excluded" in schemas["FilteredSeqDistance"]["required"]
     assert (
         "allowed_qc_results"
         in schemas["CalculatePhylogeneticTreeRequestBody"]["properties"]
@@ -362,6 +369,21 @@ def test_casedb_seqdb_connection(
     )
 
     assert filtered_distances
+    rejected_distances: list[model.CaseSeqDistance] = casedb_app.handle(
+        command.RetrieveSeqDistancesByCasesCommand(
+            user=root_user,
+            case_type_id=selected_distance_col.case_type_id,
+            genetic_distance_col_id=selected_distance_col.id,
+            case_ids=selected_case_ids,
+            allowed_qc_results=set(),
+            filter_other_cases=False,
+        )
+    )
+    assert [row.id for row in rejected_distances] == selected_case_ids
+    assert all(row.is_qc_excluded and not row.distances for row in rejected_distances)
+    assert [row.seq_profile_id for row in rejected_distances] == [
+        row.seq_profile_id for row in filtered_distances
+    ]
     filtered_case_ids = [distance.id for distance in filtered_distances]
     unfiltered_case_ids = [distance.id for distance in unfiltered_distances]
     assert len(filtered_case_ids) == len(set(filtered_case_ids))

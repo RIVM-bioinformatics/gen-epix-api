@@ -17,6 +17,7 @@ from gen_epix.fastapp.domain import Entity
 from gen_epix.filter import CompositeFilter
 from gen_epix.filter.datetime_range import DatetimeRangeFilter
 from gen_epix.filter.uuid_set import UuidSetFilter
+from gen_epix.seqdb.domain.model import BasicSeqDistance
 
 
 class CaseStats(fastapp.Model):
@@ -365,15 +366,24 @@ class SimilarCase(BaseModel):
     timed_at: datetime = Field(description="The case date.")
 
 
-class CaseSeqDistance(fastapp.Model):
+class CaseSeqDistance(BasicSeqDistance):
     """Represents the distances from one case to other cases."""
 
+    NAME: ClassVar = "CaseSeqDistance"
     ENTITY: ClassVar = Entity(
         snake_case_plural_name="case_seq_distances",
         persistable=False,
     )
 
     id: UUID = Field(description="The case ID.")
+    seq_profile_id: UUID | None = Field(
+        default=None,
+        description="The source sequence profile ID, if readable and populated.",
+    )
+    is_qc_excluded: bool = Field(
+        default=False,
+        description="Whether the source case's profile failed the requested QC filter.",
+    )
     distances: dict[UUID, float] = Field(
         description="The mapping of target case IDs to distances. Case IDs not present in this list are assumed to be above the maximum stored distance or otherwise not yet computed."
     )

@@ -102,10 +102,10 @@ def test_local_tree_matches_service(env: Env) -> None:
         )
         remote = env.app.handle(cmd)
         local = SeqdbClient.calculate_phylogenetic_tree_locally(
-            cmd,
-            protocol=protocol,
-            distances=selected,
-            eligible_profile_ids=set(ids),
+            tree_algorithm=algorithm,
+            protocol_id=protocol_id,
+            max_stored_distance=protocol.max_stored_distance,
+            seq_distances=selected,
             qc_excluded_profile_ids=set(),
         )
         assert local.model_dump(exclude={"id"}) == remote.model_dump(exclude={"id"})

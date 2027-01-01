@@ -232,10 +232,32 @@ Ruff import sorting and formatting, and mypy, and writes output to `test/output/
 | Install | Contents | Use |
 |---------|----------|-----|
 | `pip install gen-epix` | Base `dependencies` | Domain models, commands and the remote clients (`CasedbClient`, `SeqdbClient`, `OmopdbClient`, `CommondbClient`) |
-| `pip install "gen-epix[tree]"` | Base plus NumPy, SciPy and Biopython | [SparseTreeCalculator](../gen_epix/seqdb/sparse_tree_calculator.py) and `SeqdbClient.calculate_phylogenetic_tree_locally` on authorized, preselected inputs. The existing `calculate_phylogenetic_tree` method still calls the server. |
+| `pip install "gen-epix[tree]"` | Base plus NumPy, SciPy and Biopython | [SparseTreeCalculator](../gen_epix/seqdb/sparse_tree_calculator.py) and `calculate_phylogenetic_tree_locally` on [SeqdbClient](../gen_epix/seqdb/services/client.py) and [CasedbClient](../gen_epix/casedb/services/client.py). Remote calculations still call the server. |
 | `pip install "gen-epix[server]"` | Base plus the `server` extra: FastAPI, Starlette, gunicorn, slowapi, python-multipart, SQLAlchemy, Alembic, pyodbc, cryptography, oauthlib, NumPy, SciPy, Biopython, cachetools, tomli-w, fire | Running an application, composing one in-process (`AppComposer`), SQLAlchemy repositories, the services and their calculations, `run.py` |
 
 The CI environment installs the project from this metadata with `uv sync --locked`.
+
+For a local CaseDB tree, retrieve `CaseSeqDistance` rows with the same distance
+column and `allowed_qc_results` across batches. Supply rows in the desired case
+order to `CasedbClient.calculate_phylogenetic_tree_locally(case_seq_distances, max_stored_distance, tree_algorithm)`.
+The client uses case IDs as leaf labels. An empty map alone does not exclude
+a leaf: `is_qc_excluded` identifies rejected profiles and `seq_profile_id` is
+absent when no profile is readable. For batches, use `filter_other_cases=False`
+so that cross-batch distances are retained. The local method does not fetch data.
+
+For SeqDB, call
+`SeqdbClient.calculate_phylogenetic_tree_locally(seq_distances, max_stored_distance, tree_algorithm)`.
+Both clients also accept keyword arguments. Use keywords for `SparseTreeCalculator.calculate`.
+No command is needed. Supply one optional `leaf_names` entry per row in input
+order, before exclusions. Use an empty distance map for an isolated leaf.
+Stored rows must share one protocol. Supply `protocol_id` to check and report
+that ID; otherwise the tree reports `NULL_ID`.
+`RetrieveSeqDistancesBySeqProfilesCommand` always returns `FilteredSeqDistance`
+rows. By default, it omits targets outside the request. For batches, set
+`filter_other_seq_profiles=False` to retain external targets that pass QC.
+The calculator automatically excludes source profiles marked `is_qc_excluded`
+in addition to any `qc_excluded_profile_ids` you supply. Omit this argument or
+pass `None` for no additional exclusions.
 
 The client side stays importable without the `server` extra because packages that
 re-export server-side names resolve them on first access (`gen_epix/_lazy.py`),

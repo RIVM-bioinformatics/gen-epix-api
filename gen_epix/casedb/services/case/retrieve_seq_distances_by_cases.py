@@ -20,12 +20,7 @@ from gen_epix.filter.equals_uuid import EqualsUuidFilter
 def case_service_retrieve_seq_distances_by_cases(
     self: BaseCaseService, cmd: command.RetrieveSeqDistancesByCasesCommand
 ) -> list[model.CaseSeqDistance]:
-    """Return distances within the casedb protocol maximum to permitted profiles.
-
-    Requested cases require a populated, readable distance column. External
-    targets additionally require sequence-column access when included. Each
-    result is keyed by its requested case ID, and distances are keyed by target
-    case IDs.
+    """Return CaseSeqDistances for the requested cases and allowed QC results.
 
     Args:
         self: Service handling the request.
@@ -79,11 +74,13 @@ def case_service_retrieve_seq_distances_by_cases(
                 )
             else:
                 seq_profile_case_map[seq_profile_id] = case_id
-        seq_distances: list[seqdb_model.SeqDistance] = self.app.handle(
+        seq_distances: list[seqdb_model.FilteredSeqDistance] = self.app.handle(
             seqdb_command.RetrieveSeqDistancesBySeqProfilesCommand(
                 user=cmd.user,
+                filter_other_seq_profiles=cmd.filter_other_cases,
                 seq_profile_ids=seq_profile_ids,
                 protocol_id=seqdb_seq_distance_protocol_id,
+                allowed_qc_results=cmd.allowed_qc_results,
             )
         )
 
@@ -92,7 +89,12 @@ def case_service_retrieve_seq_distances_by_cases(
         if max_stored_distance is None:
             max_stored_distance = float("inf")
         seq_profile_distances_map: dict[UUID, dict[UUID, float]] = {}
+        excluded_profiles: set[UUID] = set()
         for seq_distance in seq_distances:
+            if seq_distance.is_qc_excluded:
+                excluded_profiles.add(seq_distance.seq_profile_id)
+                seq_profile_distances_map[seq_distance.seq_profile_id] = {}
+                continue
             if seq_distance.format == seqdb_enum.SeqDistanceFormat.PROFILE_DISTANCE_MAP:
                 seq_profile_distances_map[seq_distance.seq_profile_id] = {
                     UUID(x): y
@@ -201,7 +203,10 @@ def case_service_retrieve_seq_distances_by_cases(
                 assert distances_or_none is not None
                 case_distances: dict[UUID, float] = {}
                 for target_seq_profile_id, distance in distances_or_none.items():
-                    if target_seq_profile_id not in seq_profile_case_map:
+                    if (
+                        target_seq_profile_id not in seq_profile_case_map
+                        or target_seq_profile_id in excluded_profiles
+                    ):
                         continue
                     case_distances[seq_profile_case_map[target_seq_profile_id]] = (
                         distance
@@ -212,6 +217,8 @@ def case_service_retrieve_seq_distances_by_cases(
                         case_distances[additional_case_id] = distance
                 case_seq_distance = model.CaseSeqDistance(
                     id=case_id,
+                    seq_profile_id=seq_profile_id_or_none,
+                    is_qc_excluded=seq_profile_id_or_none in excluded_profiles,
                     distances=case_distances,
                 )
             case_seq_distances.append(case_seq_distance)

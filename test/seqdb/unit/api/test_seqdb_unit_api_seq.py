@@ -74,6 +74,7 @@ def test_retrieve_seq_distances_forwards_result_and_profile_ids(
     profile_ids = [uuid4(), uuid4()]
     request = RetrieveSeqDistancesBySeqProfilesRequestBody(
         seq_profile_ids=profile_ids,
+        filter_other_seq_profiles=False,
         protocol_id=uuid4(),
     )
 
@@ -82,6 +83,7 @@ def test_retrieve_seq_distances_forwards_result_and_profile_ids(
     assert result == ["distance"]
     dispatched_command = app.handle.call_args.args[0]
     assert dispatched_command.seq_profile_ids == profile_ids
+    assert not dispatched_command.filter_other_seq_profiles
     handle_exception.assert_not_called()
 
 

@@ -74,7 +74,7 @@ def test_retrieve_seq_distances_uses_functional_user() -> None:
     )
     service_mock = Mock(spec=SeqdbService)
     service_mock.seqdb_user = seqdb_user
-    result = [Mock(spec=seqdb_model.SeqDistance)]
+    result = [Mock(spec=seqdb_model.FilteredSeqDistance)]
     service_mock.seqdb_app.handle.return_value = result
     cmd = seqdb_command.RetrieveSeqDistancesBySeqProfilesCommand(
         user=None,

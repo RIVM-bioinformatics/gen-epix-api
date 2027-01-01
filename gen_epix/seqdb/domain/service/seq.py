@@ -310,14 +310,14 @@ class BaseSeqService(BaseService):
     def retrieve_seq_distances_by_seq_profiles(
         self,
         cmd: command.RetrieveSeqDistancesBySeqProfilesCommand,
-    ) -> list[model.SeqDistance]:
+    ) -> list[model.FilteredSeqDistance]:
         """Retrieve distances between profiles.
 
         Args:
             cmd: Sequence-distance retrieval command to execute.
 
         Returns:
-            Distances between the requested profiles.
+            Stored distance rows with a QC exclusion flag for each source.
 
         Raises:
             NotImplementedError: Always, until a concrete sequence service implements it.

@@ -302,7 +302,10 @@ class RetrieveSeqDistancesBySeqProfilesCommand(Command):
     """
     Represents a request to retrieve distances between sequences.
 
-    The result contains a matrix of distances between the requested sequences.
+    The result contains one ``FilteredSeqDistance`` per stored source row.
+    When ``is_qc_excluded`` is True, it should be excluded from downstream
+    calculations because it does not meet the `allowed_qc_results`. Any
+    distances involving such profiles are omitted from the result as well.
     """
 
     seq_profile_ids: list[UUID] = Field(
@@ -311,6 +314,14 @@ class RetrieveSeqDistancesBySeqProfilesCommand(Command):
     )
     protocol_id: UUID = Field(
         description="ID of the protocol to use for distance calculation.",
+    )
+    allowed_qc_results: set[enum.QualityControlResult] = Field(
+        default=set(enum.QualityControlResultSet.ALL.value),
+        description="Allowed source and target profile QC results. Rejected sources have empty distance maps and is_qc_excluded=true.",
+    )
+    filter_other_seq_profiles: bool = Field(
+        default=True,
+        description="Omit distances to profiles outside seq_profile_ids. Set to False for batch retrieval. Targets excluded by QC are always omitted.",
     )
 
     @field_validator("seq_profile_ids", mode="after")

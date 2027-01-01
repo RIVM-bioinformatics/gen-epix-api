@@ -24,8 +24,9 @@ from gen_epix.seqdb.domain import model as seqdb_model
 from test.util.mock_compat import Mock, patch
 
 
-@pytest.fixture
-def setup() -> SimpleNamespace:
+@pytest.fixture(name="setup")
+def make_setup() -> SimpleNamespace:
+    """Set up one requested case and one external target."""
     user = model.User(
         id=uuid4(),
         key="u",
@@ -51,7 +52,8 @@ def setup() -> SimpleNamespace:
         content={dist_col_id: str(external_profile_id)},
     )
     assert case.id is not None
-    row = seqdb_model.SeqDistance(  # type: ignore[call-arg]
+    row = seqdb_model.FilteredSeqDistance(  # type: ignore[call-arg]
+        is_qc_excluded=False,
         id=uuid4(),
         sample_id=uuid4(),
         protocol_id=uuid4(),
@@ -77,7 +79,6 @@ def setup() -> SimpleNamespace:
         seqdb_seq_distance_protocol_id=row.protocol_id,
         seqdb_max_stored_distance=2.0,
     )
-    distance_col = SimpleNamespace(id=dist_col_id)
     case_profile_map = {case_id: profile_id}
     case_abac = SimpleNamespace(is_full_access=True)
     cmd = command.RetrieveSeqDistancesByCasesCommand(
@@ -96,7 +97,7 @@ def setup() -> SimpleNamespace:
         external_case=external_case,
         row=row,
         protocol=protocol,
-        distance_col=distance_col,
+        distance_col=SimpleNamespace(id=dist_col_id),
         case_profile_map=case_profile_map,
         profile_id=profile_id,
         external_profile_id=external_profile_id,
@@ -142,12 +143,30 @@ def test_filters_threshold_and_maps_target_profiles_to_case_ids(
     assert rows == [
         model.CaseSeqDistance(
             id=s.case.id,
+            seq_profile_id=s.profile_id,
             distances={s.case.id: 0.0},
         )
     ]
     assert s.row.model_dump() == original
     s.service.app.handle.assert_called_once()
     assert s.service.app.handle.call_args.args[0].seq_profile_ids == [s.profile_id]
+
+
+def test_excluded_case_keeps_profile_but_not_distances(setup: SimpleNamespace) -> None:
+    """Distinguish a rejected source from an eligible isolated case."""
+    setup.cmd.allowed_qc_results = set()
+    setup.service.app.handle.return_value = [
+        setup.row.model_copy(update={"is_qc_excluded": True})
+    ]
+    assert retrieve(setup) == [
+        model.CaseSeqDistance(
+            id=setup.case.id,
+            seq_profile_id=setup.profile_id,
+            is_qc_excluded=True,
+            distances={},
+        )
+    ]
+    assert setup.service.app.handle.call_args.args[0].allowed_qc_results == set()
 
 
 @pytest.mark.parametrize("filter_other_cases", [True, False])
@@ -305,7 +324,9 @@ def test_missing_stored_distance_row_is_an_invariant_failure(
 
 def test_unexpected_distance_format_is_rejected(setup: SimpleNamespace) -> None:
     s = setup
-    s.service.app.handle.return_value = [SimpleNamespace(format="unexpected")]
+    s.service.app.handle.return_value = [
+        SimpleNamespace(format="unexpected", is_qc_excluded=False)
+    ]
 
     with pytest.raises(AssertionError, match="Unexpected SeqDistance format"):
         retrieve(s)

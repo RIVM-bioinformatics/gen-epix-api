@@ -403,6 +403,7 @@ class TestNonCrudHandlers:
             user=None,
             case_type_id=case_type_id,
             tree_algorithm=enum.TreeAlgorithmType.UPGMA,
+            allowed_qc_results=set(),
             genetic_distance_col_id=genetic_distance_col_id,
             case_ids=[case_id],
         )
@@ -417,6 +418,7 @@ class TestNonCrudHandlers:
             "case_type_id": str(case_type_id),
             "genetic_distance_col_id": str(genetic_distance_col_id),
             "tree_algorithm_code": "UPGMA",
+            "allowed_qc_results": [],
             "case_ids": [str(case_id)],
         }
         assert result == model.PhylogeneticTree(**data)
@@ -465,6 +467,45 @@ class TestNonCrudHandlers:
         assert result.batch_id == batch_id
         assert result.cases == []
 
+    def test_local_tree_from_case_rows(self) -> None:
+        """Preserve case order, isolated leaves and profile exclusions without HTTP."""
+        first, excluded, last, missing = [uuid4() for _ in range(4)]
+        profiles = [uuid4() for _ in range(3)]
+        rows = [
+            model.CaseSeqDistance(id=last, seq_profile_id=profiles[2], distances={}),
+            model.CaseSeqDistance(id=missing, distances={}),
+            model.CaseSeqDistance(
+                id=first, seq_profile_id=profiles[0], distances={last: 3, excluded: 1}
+            ),
+            model.CaseSeqDistance(
+                id=excluded,
+                seq_profile_id=profiles[1],
+                is_qc_excluded=True,
+                distances={},
+            ),
+        ]
+        tree_id = uuid4()
+        tree = CasedbClient.calculate_phylogenetic_tree_locally(
+            rows,
+            10,
+            enum.TreeAlgorithmType.SLINK,
+            tree_id=tree_id,
+        )
+        assert tree.id == tree_id
+        assert tree.tree_algorithm_code == enum.TreeAlgorithmType.SLINK
+        assert tree.leaf_ids == [last, first]
+        assert tree.profile_ids == [profiles[2], profiles[0]]
+        assert tree.qc_excluded_profile_ids == [profiles[1]]
+        assert tree.newick_repr == f"({first}:3.00,{last}:3.00);"
+        assert rows[2].distances == {last: 3, excluded: 1}
+
+        with pytest.raises(ValueError, match="unique"):
+            CasedbClient.calculate_phylogenetic_tree_locally(
+                case_seq_distances=[rows[0], rows[0]],
+                max_stored_distance=10,
+                tree_algorithm=enum.TreeAlgorithmType.SLINK,
+            )
+
     def test_retrieve_seq_distances_by_cases(
         self, app: CasedbClient, mock_client: Any
     ) -> None:
@@ -477,6 +518,7 @@ class TestNonCrudHandlers:
             case_ids=[case_id],
             genetic_distance_col_id=genetic_distance_col_id,
             filter_other_cases=False,
+            allowed_qc_results={seqdb_enum.QualityControlResult.PASS},
         )
         distance = model.CaseSeqDistance(
             id=case_id,
@@ -497,6 +539,7 @@ class TestNonCrudHandlers:
             "genetic_distance_col_id": str(genetic_distance_col_id),
             "case_ids": [str(case_id)],
             "filter_other_cases": False,
+            "allowed_qc_results": [seqdb_enum.QualityControlResult.PASS.value],
         }
         assert result == [distance]
 

@@ -38,7 +38,7 @@ def seq_service_calculate_phylogenetic_tree(
 
     # Handle transaction
     repository: BaseSeqRepository = self.repository  # type: ignore[assignment]
-    seq_distances: list[model.SeqDistance] = []
+    rows: dict[UUID, model.BasicSeqDistance | model.FilteredSeqDistance] = {}
     with repository.uow() as uow:
         # Retrieve genetic distance protocol
         protocol: model.Protocol = repository.crud(
@@ -68,7 +68,11 @@ def seq_service_calculate_phylogenetic_tree(
             )
 
     # Only original singleton requests bypass the stored-row requirement.
-    if allowed_ids and len(seq_profile_ids) > 1:
+    if allowed_ids and len(seq_profile_ids) == 1:
+        rows[seq_profile_ids[0]] = model.BasicSeqDistance(
+            id=seq_profile_ids[0], distances={}
+        )
+    elif allowed_ids:
         if tree_algorithm not in enum.TreeAlgorithmSet.DISTANCE_BASED.value:
             raise exc.InvalidArgumentsError(
                 "1165f060", f"{tree_algorithm.value} tree algorithm not yet implemented"
@@ -79,14 +83,34 @@ def seq_service_calculate_phylogenetic_tree(
                 user=cmd.user,
                 protocol_id=protocol_id,
                 seq_profile_ids=[x for x in seq_profile_ids if x in allowed_ids],
+                # The calculator already ignores targets outside the selected rows.
+                filter_other_seq_profiles=False,
             ),
         )
+        rows.update(
+            (row.seq_profile_id, row)
+            for row in seq_distances
+            if row.seq_profile_id in allowed_ids
+        )
 
-    return SparseTreeCalculator.calculate(
-        cmd,
-        protocol=protocol,
-        distances=seq_distances,
-        eligible_profile_ids=allowed_ids,
-        qc_excluded_profile_ids=rejected_ids,
+    # Repository order is independent of request order and custom leaf labels.
+    tree = SparseTreeCalculator.calculate(
+        tree_algorithm=tree_algorithm,
+        protocol_id=protocol_id,
+        max_stored_distance=protocol.max_stored_distance,
+        seq_distances=[rows[x] for x in seq_profile_ids if x in rows],
+        leaf_names=(
+            [
+                cmd.leaf_names[i]
+                for i, profile_id in enumerate(seq_profile_ids)
+                if profile_id in rows
+            ]
+            if cmd.leaf_names is not None
+            else None
+        ),
         tree_id=self.generate_id(),  # type: ignore[arg-type]
     )
+    # Rejected profiles were not fetched, but still belong in the ordered metadata.
+    rejected_ids.update(tree.qc_excluded_profile_ids)
+    tree.qc_excluded_profile_ids = [x for x in seq_profile_ids if x in rejected_ids]
+    return tree

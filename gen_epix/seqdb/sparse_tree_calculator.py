@@ -10,15 +10,25 @@ from decimal import Decimal
 from io import StringIO
 from uuid import UUID, uuid4
 
-import numpy as np
-import scipy  # type: ignore[import-untyped]
-from Bio.Phylo.BaseTree import Clade  # type: ignore[import-untyped]
-from Bio.Phylo.BaseTree import Tree as BioTree
-from Bio.Phylo.NewickIO import token_dict  # type: ignore[import-untyped]
-from Bio.Phylo.TreeConstruction import DistanceMatrix, DistanceTreeConstructor  # type: ignore[import-untyped]
-from scipy.cluster.hierarchy import ClusterNode  # type: ignore[import-untyped]
+from gen_epix.seqdb.domain import enum, exc, model
+from gen_epix.seqdb.domain.model.seq.profile import NULL_ID
 
-from gen_epix.seqdb.domain import command, enum, exc, model
+try:
+    import numpy as np
+    import scipy  # type: ignore[import-untyped]
+    from Bio.Phylo.BaseTree import Clade  # type: ignore[import-untyped]
+    from Bio.Phylo.BaseTree import Tree as BioTree
+    from Bio.Phylo.NewickIO import token_dict  # type: ignore[import-untyped]
+    from Bio.Phylo.TreeConstruction import DistanceMatrix, DistanceTreeConstructor  # type: ignore[import-untyped]
+    from scipy.cluster.hierarchy import ClusterNode  # type: ignore[import-untyped]
+except ModuleNotFoundError as error:
+    if error.name not in {"numpy", "scipy", "Bio"}:
+        raise
+    raise ModuleNotFoundError(
+        'Install "gen-epix[tree]" for local tree calculation'
+    ) from error
+
+type _DistanceRow = model.SeqDistance | model.BasicSeqDistance
 
 
 @dataclass(slots=True)
@@ -49,25 +59,29 @@ class SparseTreeCalculator:
     _LENGTH = re.compile(r":[+-]?(?:[0-9]+(?:\.[0-9]*)?|\.[0-9]+)(?:[eE][+-]?[0-9]+)?")
 
     @classmethod
-    # Keep the explicit, keyword-only input contract shared with the client.
     def calculate(  # pylint: disable=too-many-arguments
         cls,
-        cmd: command.CalculatePhylogeneticTreeCommand,
         *,
-        protocol: model.Protocol,
-        distances: Sequence[model.SeqDistance],
-        eligible_profile_ids: AbstractSet[UUID],
-        qc_excluded_profile_ids: AbstractSet[UUID],
+        max_stored_distance: float | None,
+        seq_distances: Sequence[_DistanceRow],
+        tree_algorithm: enum.TreeAlgorithm,
+        qc_excluded_profile_ids: AbstractSet[UUID] | None = None,
+        leaf_names: list[str] | None = None,
+        protocol_id: UUID = NULL_ID,
         tree_id: UUID | None = None,
     ) -> model.PhylogeneticTree:
         """Build a tree from authorized rows and precomputed QC selections.
 
         Args:
-            cmd: Original request, including profile order and optional labels.
-            protocol: Requested distance protocol.
-            distances: Stored rows. Targets outside the selection are ignored.
-            eligible_profile_ids: Known profiles passing the command's QC filter.
-            qc_excluded_profile_ids: Known profiles failing it. Omit unknown IDs.
+            max_stored_distance: Cap for missing or larger distances, required for
+                multi-profile calculations.
+            seq_distances: Stored profile rows or basic rows in leaf order.
+                A filtered row's QC exclusion overrides eligibility for its source.
+                Targets outside the selection are ignored.
+            tree_algorithm: Algorithm to use for the tree.
+            qc_excluded_profile_ids: Additional exclusions, including IDs without rows.
+            leaf_names: One label per input row before exclusions. Defaults to IDs.
+            protocol_id: Protocol to report and check, or NULL_ID if unspecified.
             tree_id: Result identifier. Defaults to a fresh UUID4.
 
         Returns:
@@ -77,59 +91,58 @@ class SparseTreeCalculator:
             InvalidArgumentsError: Inputs disagree or the algorithm or format is unsupported.
             ValueError: Distance content or local NJ branch lengths are invalid.
         """
-        requested = set(cmd.seq_profile_ids)
-        if len(requested) != len(cmd.seq_profile_ids):
+        source_ids = [cls._row_id(row) for row in seq_distances]
+        if len(set(source_ids)) != len(source_ids):
             raise exc.InvalidArgumentsError("9b2fddbd", "profile_ids must be unique")
-        if (
-            not eligible_profile_ids.isdisjoint(qc_excluded_profile_ids)
-            or not (eligible_profile_ids | qc_excluded_profile_ids) <= requested
-        ):
-            raise exc.InvalidArgumentsError(
-                "5efc0e77", "Inconsistent QC profile selection"
-            )
-        if protocol.id != cmd.protocol_id or any(
-            row.protocol_id != cmd.protocol_id or row.seq_profile_id not in requested
-            for row in distances
-        ):
-            raise exc.InvalidArgumentsError(
-                "7c490e70", "Protocol or distance rows do not match the request"
-            )
+        if leaf_names is not None and len(leaf_names) != len(source_ids):
+            raise ValueError("leaf_names must have one entry per distance row")
+
+        # Check stored rows against one protocol even when no ID was supplied.
+        excluded_ids = set(qc_excluded_profile_ids or ())
+        expected_protocol = None if protocol_id == NULL_ID else protocol_id
+        for row in seq_distances:
+            if not isinstance(row, model.SeqDistance):
+                continue
+            if expected_protocol is None:
+                expected_protocol = row.protocol_id
+            elif row.protocol_id != expected_protocol:
+                raise exc.InvalidArgumentsError(
+                    "7c490e70", "Distance rows must match the same protocol"
+                )
+            if isinstance(row, model.FilteredSeqDistance) and row.is_qc_excluded:
+                excluded_ids.add(row.seq_profile_id)
 
         # Keep original label positions even when QC removes intermediate profiles.
-        profile_ids = [x for x in cmd.seq_profile_ids if x in eligible_profile_ids]
+        profile_ids = [x for x in source_ids if x not in excluded_ids]
         names = [
-            cmd.leaf_names[i] if cmd.leaf_names is not None else str(profile_id)
-            for i, profile_id in enumerate(cmd.seq_profile_ids)
-            if profile_id in eligible_profile_ids
+            leaf_names[i] if leaf_names is not None else str(profile_id)
+            for i, profile_id in enumerate(source_ids)
+            if profile_id not in excluded_ids
         ]
-        data = None
-        if profile_ids and len(requested) > 1:
-            if cmd.tree_algorithm not in enum.TreeAlgorithmSet.DISTANCE_BASED.value:
+        if len(profile_ids) > 1:
+            if tree_algorithm not in enum.TreeAlgorithmSet.DISTANCE_BASED.value:
                 raise exc.InvalidArgumentsError(
                     "c6bcda1e",
-                    f"{cmd.tree_algorithm.value} tree algorithm not yet implemented",
+                    f"{tree_algorithm.value} tree algorithm not yet implemented",
                 )
-            if protocol.max_stored_distance is None:
+            if max_stored_distance is None:
                 raise exc.InvalidArgumentsError(
                     "d8896543", "Missing maximum stored distance"
                 )
             data = cls._build_tree_distance_data(
-                distances, profile_ids, names, protocol.max_stored_distance
+                seq_distances, profile_ids, names, max_stored_distance
             )
-            profile_ids, names = data.profile_ids, data.leaf_names
-        if data is not None and len(profile_ids) > 1:
-            newick = cls._calculate_components(cmd.tree_algorithm, data, distances)
+            newick = cls._calculate_components(tree_algorithm, data, seq_distances)
         else:
             newick = f"({cls._quote_label(names[0])});" if names else "();"
 
         return model.PhylogeneticTree(
             id=tree_id if tree_id is not None else uuid4(),
-            tree_algorithm=cmd.tree_algorithm,
-            protocol_id=cmd.protocol_id,
+            tree_algorithm=tree_algorithm,
+            protocol_id=protocol_id,
             profile_ids=profile_ids,
-            qc_excluded_profile_ids=[
-                x for x in cmd.seq_profile_ids if x in qc_excluded_profile_ids
-            ],
+            qc_excluded_profile_ids=[x for x in source_ids if x in excluded_ids]
+            + sorted(excluded_ids.difference(source_ids)),
             leaf_names=names,
             newick_repr=newick,
         )
@@ -256,7 +269,7 @@ class SparseTreeCalculator:
         cls,
         algorithm: enum.TreeAlgorithm,
         data: _TreeDistanceData,
-        distances: Sequence[model.SeqDistance],
+        distances: Sequence[_DistanceRow],
     ) -> str:
         """Select the sparse algorithm or use the dense non-finite fallback."""
         if data.requires_dense_fallback:
@@ -300,7 +313,12 @@ class SparseTreeCalculator:
         return n * j - j * (j + 1) // 2 + i - 1 - j
 
     @classmethod
-    def _read_distances(cls, row: model.SeqDistance) -> dict[str, float]:
+    def _row_id(cls, row: _DistanceRow) -> UUID:
+        """Use the profile ID for stored rows and the source ID for basic rows."""
+        return row.seq_profile_id if isinstance(row, model.SeqDistance) else row.id
+
+    @classmethod
+    def _read_distances(cls, row: _DistanceRow) -> dict[str, float]:
         """Decode one profile distance map.
 
         Args:
@@ -313,6 +331,8 @@ class SparseTreeCalculator:
             InvalidArgumentsError: The row format is unsupported.
             json.JSONDecodeError: The content is not JSON.
         """
+        if isinstance(row, model.BasicSeqDistance):
+            return {str(target): distance for target, distance in row.distances.items()}
         if row.format != enum.SeqDistanceFormat.PROFILE_DISTANCE_MAP:
             raise exc.InvalidArgumentsError(
                 "6c579865", f"Distance format {row.format.name} is not supported"
@@ -323,12 +343,12 @@ class SparseTreeCalculator:
     @classmethod
     def _align_rows(
         cls,
-        seq_distances: Sequence[model.SeqDistance],
+        seq_distances: Sequence[_DistanceRow],
         seq_profile_ids: list[UUID],
         leaf_names: list[str],
-    ) -> tuple[list[model.SeqDistance], list[UUID], list[str]]:
+    ) -> tuple[list[_DistanceRow], list[UUID], list[str]]:
         """Keep rows, IDs and labels in request order, omitting absent rows."""
-        by_id = {row.seq_profile_id: row for row in seq_distances}
+        by_id = {cls._row_id(row): row for row in seq_distances}
         ids = [profile_id for profile_id in seq_profile_ids if profile_id in by_id]
         names = [
             name
@@ -340,11 +360,11 @@ class SparseTreeCalculator:
     @classmethod
     def _iter_capped_distances(
         cls,
-        rows: Sequence[model.SeqDistance],
+        rows: Sequence[_DistanceRow],
         max_stored_distance: float,
     ) -> Iterator[tuple[int, int, float]]:
         """Yield directed distances in row order, restricted to retained profiles."""
-        indices = {str(row.seq_profile_id): index for index, row in enumerate(rows)}
+        indices = {str(cls._row_id(row)): index for index, row in enumerate(rows)}
         for source, row in enumerate(rows):
             for target_id, distance in cls._read_distances(row).items():
                 target = indices.get(target_id)
@@ -355,7 +375,7 @@ class SparseTreeCalculator:
     @classmethod
     def _build_tree_distance_data(
         cls,
-        seq_distances: Sequence[model.SeqDistance],
+        seq_distances: Sequence[_DistanceRow],
         seq_profile_ids: list[UUID],
         leaf_names: list[str],
         max_stored_distance: float,
@@ -454,7 +474,7 @@ class SparseTreeCalculator:
     @classmethod
     def _build_condensed_distance_matrix(
         cls,
-        seq_distances: Sequence[model.SeqDistance],
+        seq_distances: Sequence[_DistanceRow],
         seq_profile_ids: list[UUID],
         leaf_names: list[str],
         max_stored_distance: float,
